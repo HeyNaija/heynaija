@@ -75,12 +75,14 @@ function showCaret(box: HTMLTextAreaElement) {
  * and scrolled to its caret until there is, or down to one line for a shorter list; where
  * even that leaves too little, the list may cover the anchor but still not the box. With `keepSide` the list stays on
  * the side it opened on while that leaves it room and only sizes change (its own content,
- * the composer growing); a scroll or a change in the window or keyboard chooses again.
+ * the composer growing, a scroll); a change in the window or keyboard chooses again.
  *
  * The cap is worked out when the list opens, and again when the window, the keyboard or
- * the composer changes size. A scroll only moves the list: the box keeps its height, so
- * the page moves as it is scrolled. A box its reader scrolled away from the caret stays
- * where they left it; only a box that showed its caret is kept showing it.
+ * the composer changes size. A scroll moves the list with the page and keeps the box's
+ * height, until the side the list is on leaves it less than `USABLE`: then the box gives
+ * up what is missing on that side, so the list keeps its height and its place by the
+ * composer. A scroll never grows the box. A box its reader scrolled away from the caret
+ * stays where they left it; only a box that showed its caret is kept showing it.
  */
 export function useFixedPlacement(
   anchor: RefObject<HTMLElement | null>,
@@ -103,9 +105,9 @@ export function useFixedPlacement(
       const whole: Span = row ? { top: Math.min(at.top, row.top), bottom: Math.max(at.bottom, row.bottom) } : at
       return { span, at, whole, row: row ?? at }
     }
-    // Caps the box so the list has room beside the box and toolbar: USABLE if it can, at least FEWEST with the box at one
-    // line, or failing that room beside the box alone. Says which to keep clear.
-    const fitBox = (): 'whole' | 'row' => {
+    // Caps the box so the list has room beside the box and toolbar: USABLE if it can (on `on`, if that side can give it),
+    // at least FEWEST with the box at one line, or failing that room beside the box alone. Says which to keep clear.
+    const fitBox = (on?: 'up' | 'down'): 'whole' | 'row' => {
       if (!textarea) return 'whole'
       const scrolled = textarea.scrollTop
       // A first cap brings the caret's row into view. A later one keeps it in view only if the box showed it.
@@ -114,12 +116,16 @@ export function useFixedPlacement(
       const full = measure()
       let keep: 'whole' | 'row' = 'whole'
       let cap: number | null = null
-      if (roomBeside(full.whole, full.span, GAP) < USABLE) {
+      if (roomBeside(full.whole, full.span, GAP, on) < USABLE) {
         const height = textarea.offsetHeight
         const smallest = oneLine(textarea)
         textarea.style.maxHeight = `${smallest}px`
         const least = measure()
-        const fits = (part: 'whole' | 'row') => boxCap({ least: USABLE, height, smallest, room: roomBeside(full[part], full.span, GAP), roomAtSmallest: roomBeside(least[part], least.span, GAP) })
+        const fitsOn = (part: 'whole' | 'row', side?: 'up' | 'down') => boxCap({ least: USABLE, height, smallest, room: roomBeside(full[part], full.span, GAP, side), roomAtSmallest: roomBeside(least[part], least.span, GAP, side) })
+        const fits = (part: 'whole' | 'row') => {
+          const held = on ? fitsOn(part, on) : undefined
+          return held === undefined ? fitsOn(part) : held
+        }
         const whole = fits('whole')
         if (whole !== undefined) cap = whole
         else if (roomBeside(least.whole, least.span, GAP) >= FEWEST) cap = smallest
@@ -149,18 +155,29 @@ export function useFixedPlacement(
       el.style.top = down ? `${part.bottom + GAP}px` : 'auto'
       el.style.bottom = down ? 'auto' : `${document.documentElement.clientHeight - part.top + GAP}px`
     }
-    // Fits the box again, then places the list. Not on a scroll: the cap depends on where the composer is on
+    // Fits the box again, then places the list. Not on every scroll: the cap depends on where the composer is on
     // screen, so fitting on a scroll would grow the box as the page moved and hold everything under it still.
+    // A list held to its side keeps it here too, or the box would grow back after a scroll capped it for that side.
     const fit = (choose: boolean) => {
       if (!list.current || !anchor.current) return
-      keepClear = fitBox()
+      keepClear = fitBox(keepSide && !choose ? side : undefined)
       place(choose)
     }
     const refit = () => fit(true)
-    const choose = () => place(true)
+    // A scroll moves a list held to its side with the page, and fits the box again only once that side has less than
+    // USABLE room, for that side, so the list neither shrinks under the box nor flips over it.
+    const follow = () => {
+      if (!keepSide) return place(true)
+      if (!list.current || !anchor.current) return
+      if (textarea && side) {
+        const { span, whole, row } = measure()
+        if (roomBeside(keepClear === 'whole' ? whole : row, span, GAP, side) < USABLE) keepClear = fitBox(side)
+      }
+      place(false)
+    }
     refit()
     const onScroll = (e: Event) => {
-      if (!list.current?.contains(e.target as Node) && e.target !== textarea) choose()
+      if (!list.current?.contains(e.target as Node) && e.target !== textarea) follow()
     }
     // The list's own content changing (a search narrowing it) only moves the list.
     const resized = new ResizeObserver((entries) => {
@@ -171,14 +188,14 @@ export function useFixedPlacement(
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', refit)
     window.visualViewport?.addEventListener('resize', refit)
-    window.visualViewport?.addEventListener('scroll', choose)
+    window.visualViewport?.addEventListener('scroll', follow)
     return () => {
       resized.disconnect()
       if (textarea) textarea.style.maxHeight = ''
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', refit)
       window.visualViewport?.removeEventListener('resize', refit)
-      window.visualViewport?.removeEventListener('scroll', choose)
+      window.visualViewport?.removeEventListener('scroll', follow)
     }
   }, [anchor, list, open, tallest, widest, clear, frame, box, keepSide])
 }

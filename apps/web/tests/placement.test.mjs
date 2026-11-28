@@ -68,3 +68,21 @@ test('a box with room enough is not capped, and one that cannot make room even a
   assert.equal(boxCap({ least: 168, height: 265, smallest: 40, room: 168, roomAtSmallest: 393 }), null)
   assert.equal(boxCap({ least: 168, height: 200, smallest: 40, room: 3, roomAtSmallest: 114 }), undefined)
 })
+
+test('the room on one side of a part is that side alone, less the gap', () => {
+  const span = { top: 72, bottom: 596 }
+  assert.equal(roomBeside({ top: 119, bottom: 460 }, span, 4, 'down'), 132)
+  assert.equal(roomBeside({ top: 119, bottom: 460 }, span, 4, 'up'), 43)
+  assert.equal(roomBeside({ top: 119, bottom: 460 }, span, 4), 132)
+})
+
+test('a page scroll that leaves the list too little room below caps the box for room below, though there is more above', () => {
+  // The 1280x800 composer scrolled 140px down with the list below it: 128px left below, 229 above. Measured on the larger
+  // side the box needs no cap and the list would flip above; measured below, the box gives up the 40px that are missing.
+  const span = { top: 8, bottom: 792 }
+  const part = { top: 241, bottom: 660 }
+  const atSmallest = { top: 241, bottom: 380 }
+  const cap = (side) => boxCap({ least: 168, height: 320, smallest: 40, room: roomBeside(part, span, 4, side), roomAtSmallest: roomBeside(atSmallest, span, 4, side) })
+  assert.equal(cap(undefined), null)
+  assert.equal(cap('down'), 280)
+})
