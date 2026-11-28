@@ -35,14 +35,28 @@ function oneLine(box: HTMLTextAreaElement) {
   return Math.max(px(style.minHeight), line + px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth))
 }
 
-/** Scrolls `box` so the row with its caret is in view, measured on a copy laid out with the text before the caret. */
-function showCaret(box: HTMLTextAreaElement) {
+/** Where the row with the caret ends in `box`'s content, its bottom padding included, measured on a copy laid out with the text before the caret. */
+function caretEnd(box: HTMLTextAreaElement) {
   const copy = box.cloneNode() as HTMLTextAreaElement
   copy.style.cssText = `position:absolute;visibility:hidden;height:0;min-height:0;max-height:none;width:${box.offsetWidth}px`
   copy.value = box.value.slice(0, box.selectionEnd)
   box.parentNode?.appendChild(copy)
   const end = copy.scrollHeight
   copy.remove()
+  return end
+}
+
+/** Whether `box` shows the row with its caret. */
+function showsCaret(box: HTMLTextAreaElement) {
+  const style = getComputedStyle(box)
+  const bottom = caretEnd(box) - (parseFloat(style.paddingBottom) || 0)
+  const line = parseFloat(style.lineHeight) || 20
+  return bottom - line >= box.scrollTop - 1 && bottom <= box.scrollTop + box.clientHeight + 1
+}
+
+/** Scrolls `box` so the row with its caret is in view. */
+function showCaret(box: HTMLTextAreaElement) {
+  const end = caretEnd(box)
   const line = parseFloat(getComputedStyle(box).lineHeight) || 20
   if (end > box.scrollTop + box.clientHeight) box.scrollTop = end - box.clientHeight
   else if (end - line < box.scrollTop) box.scrollTop = Math.max(0, end - line - parseFloat(getComputedStyle(box).paddingTop))
@@ -62,6 +76,11 @@ function showCaret(box: HTMLTextAreaElement) {
  * even that leaves too little, the list may cover the anchor but still not the box. With `keepSide` the list stays on
  * the side it opened on while that leaves it room and only sizes change (its own content,
  * the composer growing); a scroll or a change in the window or keyboard chooses again.
+ *
+ * The cap is worked out when the list opens, and again when the window, the keyboard or
+ * the composer changes size. A scroll only moves the list: the box keeps its height, so
+ * the page moves as it is scrolled. A box its reader scrolled away from the caret stays
+ * where they left it; only a box that showed its caret is kept showing it.
  */
 export function useFixedPlacement(
   anchor: RefObject<HTMLElement | null>,
@@ -89,6 +108,8 @@ export function useFixedPlacement(
     const fitBox = (): 'whole' | 'row' => {
       if (!textarea) return 'whole'
       const scrolled = textarea.scrollTop
+      // A first cap brings the caret's row into view. A later one keeps it in view only if the box showed it.
+      const follow = capped === null || showsCaret(textarea)
       textarea.style.maxHeight = ''
       const full = measure()
       let keep: 'whole' | 'row' = 'whole'
@@ -109,17 +130,17 @@ export function useFixedPlacement(
         }
       }
       textarea.style.maxHeight = cap === null ? '' : `${cap}px`
-      if (cap !== null && cap !== capped) showCaret(textarea)
-      else textarea.scrollTop = scrolled
+      textarea.scrollTop = scrolled
+      if (cap !== null && cap !== capped && follow) showCaret(textarea)
       capped = cap
       return keep
     }
+    let keepClear: 'whole' | 'row' = 'whole'
     const place = (choose: boolean) => {
       const el = list.current
       if (!el || !anchor.current) return
-      const keep = fitBox()
       const { span, at, whole, row } = measure()
-      const part = keep === 'whole' ? whole : row
+      const part = keepClear === 'whole' ? whole : row
       const { down, maxHeight } = placeList({ anchor: part, span, gap: GAP, tallest, content: el.scrollHeight, side: keepSide && !choose ? side : undefined, least: USABLE })
       side = down ? 'down' : 'up'
       el.style.left = `${at.left}px`
@@ -128,23 +149,35 @@ export function useFixedPlacement(
       el.style.top = down ? `${part.bottom + GAP}px` : 'auto'
       el.style.bottom = down ? 'auto' : `${document.documentElement.clientHeight - part.top + GAP}px`
     }
+    // Fits the box again, then places the list. Not on a scroll: the cap depends on where the composer is on
+    // screen, so fitting on a scroll would grow the box as the page moved and hold everything under it still.
+    const fit = (choose: boolean) => {
+      if (!list.current || !anchor.current) return
+      keepClear = fitBox()
+      place(choose)
+    }
+    const refit = () => fit(true)
     const choose = () => place(true)
-    choose()
+    refit()
     const onScroll = (e: Event) => {
       if (!list.current?.contains(e.target as Node) && e.target !== textarea) choose()
     }
-    const resized = new ResizeObserver(() => place(false))
+    // The list's own content changing (a search narrowing it) only moves the list.
+    const resized = new ResizeObserver((entries) => {
+      if (entries.some((entry) => entry.target !== list.current)) fit(false)
+      else place(false)
+    })
     for (const el of [anchor.current, list.current, clear?.current, frame?.current]) if (el) resized.observe(el)
     window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', choose)
-    window.visualViewport?.addEventListener('resize', choose)
+    window.addEventListener('resize', refit)
+    window.visualViewport?.addEventListener('resize', refit)
     window.visualViewport?.addEventListener('scroll', choose)
     return () => {
       resized.disconnect()
       if (textarea) textarea.style.maxHeight = ''
       window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', choose)
-      window.visualViewport?.removeEventListener('resize', choose)
+      window.removeEventListener('resize', refit)
+      window.visualViewport?.removeEventListener('resize', refit)
       window.visualViewport?.removeEventListener('scroll', choose)
     }
   }, [anchor, list, open, tallest, widest, clear, frame, box, keepSide])

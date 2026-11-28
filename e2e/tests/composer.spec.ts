@@ -667,3 +667,47 @@ for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
     await context.close()
   })
 }
+
+test('scrolling the page while the emoji picker holds a long draft short moves the page, and the box keeps its height and its place', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'emojiscroll', { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  // Room to scroll, however few posts the feed has.
+  await page.addStyleTag({ content: 'body { padding-bottom: 1500px }' })
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(`${handle}\n${lines(14)}`)
+  await box.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.blur()
+  })
+  await scrollComposerToTop(page)
+  const full = await height(box)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await expect(picker).toBeVisible()
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await settle()
+  const short = await height(box)
+  expect(short, 'the picker shortens the box').toBeLessThan(full)
+
+  // The reader scrolls the box to its top to read the start of the draft, then the page a little either way.
+  await box.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const toolbar = page.locator('#compose .composer-toolbar')
+  const top = (await rect(toolbar)).top
+  for (const by of [40, -40]) {
+    const from = (await rect(toolbar)).top
+    await page.evaluate((by) => window.scrollBy(0, by), by)
+    await settle()
+    expect(Math.round((await rect(toolbar)).top - from), 'the composer moves with the page').toBe(-by)
+    expect(await height(box)).toBe(short)
+    expect(await box.evaluate((el) => el.scrollTop)).toBe(0)
+    await expectPickerClearOf(picker, { 'the box': box })
+  }
+  expect(Math.round((await rect(toolbar)).top)).toBe(Math.round(top))
+
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  expect(await height(box)).toBe(full)
+  await context.close()
+})
