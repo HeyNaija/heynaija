@@ -19,9 +19,11 @@ export function freeSpan(view: Span, bars: Span[], edge: number): Span {
   return { top, bottom }
 }
 
-/** The room beside `part` within `span`: the larger of what is above it and below it, less `gap`. */
-export function roomBeside(part: Span, span: Span, gap: number): number {
-  return Math.max(part.top - span.top, span.bottom - part.bottom) - gap
+/** The room beside `part` within `span` on `side`, or the larger of what is above it and below it, less `gap`. */
+export function roomBeside(part: Span, span: Span, gap: number, side?: 'up' | 'down'): number {
+  const above = part.top - span.top
+  const below = span.bottom - part.bottom
+  return (side === 'up' ? above : side === 'down' ? below : Math.max(above, below)) - gap
 }
 
 /**
