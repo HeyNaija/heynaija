@@ -773,6 +773,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
           <button
             type="button"
             className="icon-btn composer-photo"
+            aria-label="Poll"
             aria-pressed={pollOpen}
             onClick={() => { setPollOpen((open) => !open); setExpanded(true) }}
           >
