@@ -205,7 +205,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const closeEmoji = () => {
     const inside = emojiPanel.current?.contains(document.activeElement)
     setEmojiOpen(false)
-    if (inside) emojiButton.current?.focus()
+    if (inside) emojiButton.current?.focus({ preventScroll: true })
   }
   // Tab left the picker, which is drawn in the body: carry on from its button, as if it sat in the toolbar.
   const leaveEmoji = (to: 'next' | 'back') => {
@@ -693,7 +693,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
               <SmileIcon size={20} />
               <span className="composer-photo-label">Emoji</span>
             </button>
-            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
+            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} onNoRoom={closeEmoji} /></PickerBoundary> : null}
           </>
         ) : null}
         {choices?.length ? (

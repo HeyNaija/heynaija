@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boxCap, freeSpan, placeList, roomBeside, scrolledCap } from '../lib/placement.ts'
+import { boxCap, freeSpan, placeList, roomBeside, scrolledSide } from '../lib/placement.ts'
 
 const view = { top: 0, bottom: 667 }
 
@@ -76,9 +76,9 @@ test('the room on one side of a part is that side alone, less the gap', () => {
   assert.equal(roomBeside({ top: 119, bottom: 460 }, span, 4), 132)
 })
 
-test('a page scroll that leaves the list too little room below caps the box for room below, though there is more above', () => {
-  // The 1280x800 composer scrolled 140px down with the list below it: 128px left below, 229 above. Measured on the larger
-  // side the box needs no cap and the list would flip above; measured below, the box gives up the 40px that are missing.
+test('a list held below as the composer grows caps the box for room below, though there is more above', () => {
+  // The 1280x800 composer with the list below it: 128px left below, 229 above. Measured on the larger side the box
+  // needs no cap and the list would flip above; measured below, the box gives up the 40px that are missing.
   const span = { top: 8, bottom: 792 }
   const part = { top: 241, bottom: 660 }
   const atSmallest = { top: 241, bottom: 380 }
@@ -87,12 +87,15 @@ test('a page scroll that leaves the list too little room below caps the box for 
   assert.equal(cap('down'), 280)
 })
 
-test('a page scroll never gives the box a larger cap than it has, and a cap it no longer needs keeps the one it has', () => {
-  // The /p/[id] reply at 1280x800 scrolled 420px up: at one line (50px) the box leaves too little below, the larger side
-  // needs no cap at all, and the list flips above. The box keeps its 50px rather than growing back to 320.
-  assert.equal(scrolledCap(null, 50), 50)
-  assert.equal(scrolledCap(80, 50), 50)
-  assert.equal(scrolledCap(40, 50), 40)
-  assert.equal(scrolledCap(null, null), null)
-  assert.equal(scrolledCap(200, null), 200)
+test('a page scroll keeps the list on its side while that side has room, flips it while the other has, and closes it when neither has', () => {
+  // The /p/[id] reply at 1280x800, its box at 320px, the list below: the page scrolls up and the composer moves down.
+  const span = { top: 8, bottom: 792 }
+  assert.equal(scrolledSide({ part: { top: 72, bottom: 450 }, span, gap: 4, side: 'down', least: 168 }), 'down')
+  // 128px left below and 300 above: the box keeps its height and the list goes above.
+  assert.equal(scrolledSide({ part: { top: 312, bottom: 660 }, span, gap: 4, side: 'down', least: 168 }), 'up')
+  assert.equal(scrolledSide({ part: { top: 312, bottom: 660 }, span, gap: 4, side: 'up', least: 168 }), 'up')
+  // A phone composer taller than the span leaves 168px on neither side: the list closes rather than shorten the box.
+  assert.equal(scrolledSide({ part: { top: 200, bottom: 500 }, span: { top: 72, bottom: 596 }, gap: 4, side: 'up', least: 168 }), null)
+  assert.equal(scrolledSide({ part: { top: 241, bottom: 425 }, span: { top: 72, bottom: 596 }, gap: 4, side: 'up', least: 168 }), null)
+  assert.equal(scrolledSide({ part: { top: 240, bottom: 424 }, span: { top: 72, bottom: 596 }, gap: 4, side: 'down', least: 168 }), 'down')
 })

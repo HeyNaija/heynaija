@@ -1,7 +1,7 @@
 'use client'
 
-import { type RefObject, useLayoutEffect } from 'react'
-import { boxCap, freeSpan, placeList, roomBeside, scrolledCap } from '@/lib/placement'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
+import { boxCap, freeSpan, placeList, roomBeside, scrolledSide } from '@/lib/placement'
 
 const GAP = 4
 const EDGE = 8
@@ -22,9 +22,9 @@ export type PickerPlace = {
   box: RefObject<HTMLTextAreaElement | null>
 }
 
-/** The emoji picker's placement: held to the side it opened on while only its content changes. */
-export function usePickerPlacement(place: PickerPlace, panel: RefObject<HTMLElement | null>, size: { tallest: number; widest: number }) {
-  useFixedPlacement(place.anchor, panel, true, { ...size, clear: place.clear, frame: place.frame, box: place.box, keepSide: true })
+/** The emoji picker's placement: held to the side it opened on while only its content changes; `onNoRoom` closes it. */
+export function usePickerPlacement(place: PickerPlace, panel: RefObject<HTMLElement | null>, size: { tallest: number; widest: number }, onNoRoom: () => void) {
+  useFixedPlacement(place.anchor, panel, true, { ...size, clear: place.clear, frame: place.frame, box: place.box, keepSide: true, onNoRoom })
 }
 
 /** The height of one line of `box`, with its padding and border, or its min-height if that is more. */
@@ -77,23 +77,22 @@ function showCaret(box: HTMLTextAreaElement) {
  * the side it opened on while that leaves it room and only sizes change (its own content,
  * the composer growing, a scroll); a change in the window or keyboard chooses again.
  *
- * The cap is worked out when the list opens, and again when the window, the keyboard or
- * the composer changes size. A scroll moves the list with the page and keeps the box's
- * height, until the side the list is on leaves it less than `USABLE`: then the box gives
- * up what is missing on that side, so the list keeps its height and its place by the
- * composer. Once the box is down to one line and that side still leaves too little, the
- * list moves to the other side and the box stays as it is. Giving up height cannot add
- * room above the box, as it shortens from the bottom, so a list opened above a full box
- * goes below once the room above runs short, and the box gives up what it needs there. A
- * scroll never grows the box. A box its reader scrolled away from the caret stays where
- * they left it; only a box that showed its caret is kept showing it.
+ * The cap is worked out afresh, for where the composer is then, when the list opens and
+ * when the window, the keyboard or the composer changes size. A scroll never changes the
+ * box: the list moves with the page, goes to the other side once its own leaves it less
+ * than `USABLE`, and closes (`onNoRoom`) once neither side does. A box its reader scrolled
+ * away from the caret stays where they left it; only a box that showed its caret is kept showing it.
  */
 export function useFixedPlacement(
   anchor: RefObject<HTMLElement | null>,
   list: RefObject<HTMLElement | null>,
   open: boolean,
-  { tallest = 320, widest = 320, clear, frame, box, keepSide = false }: { tallest?: number; widest?: number; clear?: RefObject<HTMLElement | null>; frame?: RefObject<HTMLElement | null>; box?: RefObject<HTMLTextAreaElement | null>; keepSide?: boolean } = {},
+  { tallest = 320, widest = 320, clear, frame, box, keepSide = false, onNoRoom }: { tallest?: number; widest?: number; clear?: RefObject<HTMLElement | null>; frame?: RefObject<HTMLElement | null>; box?: RefObject<HTMLTextAreaElement | null>; keepSide?: boolean; onNoRoom?: () => void } = {},
 ) {
+  const noRoom = useRef(onNoRoom)
+  useLayoutEffect(() => {
+    noRoom.current = onNoRoom
+  })
   useLayoutEffect(() => {
     if (!open) return
     let side: 'up' | 'down' | undefined
@@ -111,8 +110,7 @@ export function useFixedPlacement(
     }
     // Caps the box so the list has room beside the box and toolbar: USABLE if it can (on `on`, if that side can give it),
     // at least FEWEST with the box at one line, or failing that room beside the box alone. Says which to keep clear.
-    // After a scroll the box keeps at most the height it has.
-    const fitBox = (on?: 'up' | 'down', scrolling = false): 'whole' | 'row' => {
+    const fitBox = (on?: 'up' | 'down'): 'whole' | 'row' => {
       if (!textarea) return 'whole'
       const scrolled = textarea.scrollTop
       // A first cap brings the caret's row into view. A later one keeps it in view only if the box showed it.
@@ -140,7 +138,6 @@ export function useFixedPlacement(
           cap = row === undefined ? smallest : row
         }
       }
-      if (scrolling) cap = scrolledCap(cap, capped)
       textarea.style.maxHeight = cap === null ? '' : `${cap}px`
       textarea.scrollTop = scrolled
       if (cap !== null && cap !== capped && follow) showCaret(textarea)
@@ -161,24 +158,22 @@ export function useFixedPlacement(
       el.style.top = down ? `${part.bottom + GAP}px` : 'auto'
       el.style.bottom = down ? 'auto' : `${document.documentElement.clientHeight - part.top + GAP}px`
     }
-    // Fits the box again, then places the list. Not on every scroll: the cap depends on where the composer is on
-    // screen, so fitting on a scroll would grow the box as the page moved and hold everything under it still.
-    // A list held to its side keeps it here too, or the box would grow back after a scroll capped it for that side.
+    // Fits the box again, then places the list. Not on a scroll: the cap depends on where the composer is on
+    // screen, so fitting on a scroll would resize the box as the page moved under the reader.
     const fit = (choose: boolean) => {
       if (!list.current || !anchor.current) return
       keepClear = fitBox(keepSide && !choose ? side : undefined)
       place(choose)
     }
     const refit = () => fit(true)
-    // A scroll moves a list held to its side with the page, and fits the box again only once that side has less than
-    // USABLE room, for that side, so the list neither shrinks under the box nor flips over it.
+    // A scroll moves a list held to its side with the page, to the other side once its own is short of room.
     const follow = () => {
-      if (!keepSide) return place(true)
+      if (!keepSide || !side) return place(true)
       if (!list.current || !anchor.current) return
-      if (textarea && side) {
-        const { span, whole, row } = measure()
-        if (roomBeside(keepClear === 'whole' ? whole : row, span, GAP, side) < USABLE) keepClear = fitBox(side, true)
-      }
+      const { span, whole, row } = measure()
+      const next = scrolledSide({ part: keepClear === 'whole' ? whole : row, span, gap: GAP, side, least: USABLE })
+      if (!next) return noRoom.current?.()
+      side = next
       place(false)
     }
     refit()

@@ -52,11 +52,11 @@ export function placeList({ anchor, span, gap, tallest, content, side, least = 0
 }
 
 /**
- * The cap a page scroll leaves the box with: `cap`, worked out for where the composer is now, but never more than
- * `capped`, the one it has (null is no cap). A scroll that would free the box, because the list is better off on the
- * other side, keeps it as it is and the list moves instead.
+ * The side a page scroll leaves a list on, beside `part` as it is now: `side` while that leaves the list `least`, else
+ * the other side if it does, else null (the list closes, as a scroll never resizes the box to make room).
  */
-export function scrolledCap(cap: number | null, capped: number | null): number | null {
-  if (capped === null) return cap
-  return cap === null ? capped : Math.min(cap, capped)
+export function scrolledSide({ part, span, gap, side, least }: { part: Span; span: Span; gap: number; side: 'up' | 'down'; least: number }): 'up' | 'down' | null {
+  const other = side === 'up' ? 'down' : 'up'
+  if (roomBeside(part, span, gap, side) >= least) return side
+  return roomBeside(part, span, gap, other) >= least ? other : null
 }
