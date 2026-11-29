@@ -441,6 +441,18 @@ test('on a touch screen the Emoji button is a full touch target, in the feed and
   await context.close()
 })
 
+test('at phone width, where the toolbar shows only icons, the Poll button is still named Poll', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'pollname', { viewport: PHONE, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'New post' }).click()
+  await expect(page.locator('#compose .composer-toolbar .composer-photo-label').first()).toBeHidden()
+  const poll = page.getByRole('button', { name: 'Poll', exact: true })
+  await poll.tap()
+  await expect(poll).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByPlaceholder('Choice 2')).toBeVisible()
+  await context.close()
+})
+
 test('tapping Emoji and an emoji leaves the box unfocused, so no on-screen keyboard opens, and Escape still closes it @mobile', async ({ browser }) => {
   test.skip(!test.info().project.use.hasTouch, 'touch screens only')
   const { page, handle, context } = await newMember(browser, 'emojitap')
@@ -638,6 +650,37 @@ function caretRow(box: import('@playwright/test').Locator) {
 }
 
 for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
+  test(`on a ${size.width}x${size.height} touch screen, Enter at the end of a draft taller than the box shows the new row whole, with the emoji picker open and closed`, async ({ browser }) => {
+    const { page, handle, context } = await newMember(browser, 'emojienter', { viewport: size, hasTouch: true, isMobile: true })
+    await page.goto('/')
+    const box = page.getByRole('textbox', { name: 'New post' })
+    const hiddenBelow = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+    const enterAtEnd = async () => {
+      await box.evaluate((el: HTMLTextAreaElement) => {
+        el.focus({ preventScroll: true })
+        el.setSelectionRange(el.value.length, el.value.length)
+      })
+      await page.keyboard.press('Enter')
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    await box.fill(`${handle}\n${lines(14)}`)
+    await box.evaluate((el: HTMLTextAreaElement) => el.blur())
+    await scrollComposerToTop(page)
+    await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+    const picker = page.getByRole('dialog', { name: 'Emoji' })
+    await expect(picker).toBeVisible()
+    await enterAtEnd()
+    await expect(picker).toBeVisible()
+    expect(await hiddenBelow(), 'the box shortened by the picker').toBeLessThanOrEqual(1)
+
+    await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await box.fill(lines(40))
+    await enterAtEnd()
+    expect(await hiddenBelow(), 'the box at its own cap').toBeLessThanOrEqual(1)
+    await context.close()
+  })
+
   test(`on a ${size.width}x${size.height} touch screen the emoji picker leaves the caret's row of a long draft in view`, async ({ browser }) => {
     const { page, handle, context } = await newMember(browser, 'emojicaret', { viewport: size, hasTouch: true, isMobile: true })
     await page.goto('/')
@@ -848,8 +891,7 @@ for (const { size, where, to, action } of [
     const open = await picker.isVisible()
     const before = { box: await height(box), row: await caretRow(box) }
     if (action === 'a poll') {
-      // On a phone the button shows only its icon.
-      const poll = toolbar.locator('button', { hasText: 'Poll' })
+      const poll = toolbar.getByRole('button', { name: 'Poll', exact: true })
       await (size.touch ? poll.tap() : poll.click())
       await expect(form.getByPlaceholder('Choice 2')).toBeVisible()
     } else {
