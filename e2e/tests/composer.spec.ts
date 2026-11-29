@@ -1111,3 +1111,74 @@ for (const size of [{ width: 375, height: 667, touch: true }, { width: 1280, hei
     await context.close()
   })
 }
+
+for (const size of [{ width: 1280, height: 800, touch: false }, { width: 375, height: 667, touch: true }]) {
+  for (const where of ['a reply under a long post', 'the home composer']) {
+    test(`at ${size.width}x${size.height}, in ${where}, scrolling the page in steps until the emoji picker has shortened the box to one line, and on, never grows the box or loses the caret row`, async ({ browser }) => {
+      const { page, handle, context } = await newMember(browser, 'emojiflip', { viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+      let box: import('@playwright/test').Locator
+      if (where === 'the home composer') {
+        await page.goto('/')
+        box = page.getByRole('textbox', { name: 'New post' })
+      } else {
+        const article = await post(page, `${handle}\n${lines(40)}`, undefined, handle)
+        await page.goto(`/p/${(await article.getAttribute('id'))!.replace('post-', '')}`)
+        box = await replyBox(page)
+      }
+      // Room to scroll either way, however few posts the page has.
+      await page.addStyleTag({ content: 'body { padding-top: 800px; padding-bottom: 1500px }' })
+      await box.fill(`${handle}\n${lines(14)}`)
+      await box.evaluate((el: HTMLTextAreaElement) => {
+        el.setSelectionRange(el.value.length, el.value.length)
+        el.blur()
+      })
+      await scrollComposerToTop(page)
+      const full = await height(box)
+      const button = page.getByRole('button', { name: 'Emoji', exact: true })
+      await (size.touch ? button.tap() : button.click())
+      const picker = page.getByRole('dialog', { name: 'Emoji' })
+      await expect(picker).toBeVisible()
+      const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await settle()
+      const toolbar = page.locator('#compose .composer-toolbar')
+      // A composer in the page moves down as the page scrolls up, toward the picker below it, until the box is at one
+      // line and the picker has to go above. The phone's reply bar is fixed, so the page scrolls under it instead.
+      const opensBelow = (await rect(picker)).top >= (await rect(toolbar)).bottom
+      const by = opensBelow ? -10 : 10
+      let last = await height(box)
+      let at = 0
+      let beyond = 0
+      while (beyond < 10) {
+        const scrolled = await page.evaluate((by) => {
+          const from = window.scrollY
+          window.scrollBy(0, by)
+          return window.scrollY - from
+        }, by)
+        expect(scrolled, 'the page has room to scroll').toBe(by)
+        at += by
+        await settle()
+        const now = await height(box)
+        expect(now, `the box at ${at}px of scroll`).toBeLessThanOrEqual(last)
+        // The box has given up all it can once it stops shrinking as the page goes on scrolling.
+        if (!opensBelow || (now === last && now < full)) beyond++
+        last = now
+        const p = await rect(picker)
+        expect(p.height, `picker at ${at}px of scroll`).toBeGreaterThanOrEqual(USABLE)
+        const [t, b] = [await rect(toolbar), await rect(box)]
+        const gap = p.top >= t.bottom ? p.top - t.bottom : b.top - p.bottom
+        expect(Math.abs(gap - 4), `picker by the composer at ${at}px of scroll`).toBeLessThanOrEqual(2)
+        await expectPickerClearOf(picker, { 'the box': box })
+        const row = await caretRow(box)
+        expect(row.top, `caret row in the box at ${at}px of scroll`).toBeGreaterThanOrEqual(row.boxTop - 1)
+        expect(row.bottom).toBeLessThanOrEqual(row.boxBottom + 1)
+        expect(row.bottom, `caret row on screen at ${at}px of scroll`).toBeLessThanOrEqual(await page.evaluate(() => window.innerHeight))
+        expect(at, 'the box reaches one line within 600px of scroll').toBeGreaterThanOrEqual(-600)
+      }
+
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      expect(await height(box)).toBe(full)
+      await context.close()
+    })
+  }
+}
