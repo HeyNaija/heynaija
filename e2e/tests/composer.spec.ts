@@ -1025,10 +1025,19 @@ const boxHeights = (page: import('@playwright/test').Page) => page.evaluate(() =
 const scrollY = (page: import('@playwright/test').Page) => page.evaluate(() => window.scrollY)
 const middle = (r: DOMRect) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })
 
-/** A finger dragged from `at` far enough to scroll the page `by` px (Chromium's own touch scroll, touchmove events and all). */
+/**
+ * A finger put down at `at` and moved up a pixel at a time until the page has scrolled `by` px (or 60px past that
+ * without it doing so), then lifted. Real touch events, so Chromium's own touch slop and scrolling decide what moves.
+ * `Input.synthesizeScrollGesture` with touch sends nothing at all in Linux headless Chromium, as CI runs it.
+ */
 async function touchScroll(page: import('@playwright/test').Page, at: { x: number; y: number }, by: number) {
   const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Input.synthesizeScrollGesture', { x: at.x, y: at.y, yDistance: -by, gestureSourceType: 'touch', preventFling: true, speed: 400 })
+  const start = await scrollY(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+  for (let moved = 1; moved <= by + 60 && (await scrollY(page)) < start + by; moved++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - moved }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await cdp.detach()
 }
 
@@ -1069,7 +1078,7 @@ for (const from of ['the box', 'the Photo button'] as const) {
       const before = await scrollY(page)
       await touchScroll(page, at, by)
       await settle(page)
-      expect(await scrollY(page), `the page scrolled ${by}px`).toBeGreaterThan(before)
+      expect(await scrollY(page), `the page scrolled ${by}px`).toBeGreaterThanOrEqual(before + by)
       await expect(picker, `the picker after a ${by}px scroll`).toBeHidden()
       expect([...new Set(await boxHeights(page))], `the box while the picker was open, ${by}px scroll`).toEqual([opened])
       expect(await height(box), `the box once the picker closed, ${by}px scroll`).toBe(full)
