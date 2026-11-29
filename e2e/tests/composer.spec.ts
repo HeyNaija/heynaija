@@ -932,8 +932,18 @@ for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
   })
 }
 
+/** Fills the box with 40 rows once the page is live: text typed before hydration is reset to the empty draft. */
+async function fillFortyRows(page: import('@playwright/test').Page) {
+  // The Emoji button is in the page only once the composer's script runs.
+  await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toBeAttached()
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(lines(40))
+  return box
+}
+
 /** A 40-row draft, focused, with the caret at the end of row 5 and the box scrolled to its top. */
 async function caretOnRowFive(box: import('@playwright/test').Locator) {
+  await expect(box).toHaveValue(lines(40))
   await box.evaluate((el: HTMLTextAreaElement) => {
     el.focus({ preventScroll: true })
     const at = el.value.indexOf('line 5\n') + 'line 5'.length
@@ -958,8 +968,7 @@ async function expectCaretRowKept(box: import('@playwright/test').Locator, inser
 test('an emoji clicked into the middle of a draft taller than the box keeps the caret\'s row in view', async ({ browser }) => {
   const { page, context } = await newMember(browser, 'midmouse', { viewport: { width: 1280, height: 800 } })
   await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'New post' })
-  await box.fill(lines(40))
+  const box = await fillFortyRows(page)
   await page.getByRole('button', { name: 'Emoji', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Emoji' })
   await expect(picker).toBeVisible()
@@ -973,8 +982,7 @@ test('an emoji clicked into the middle of a draft taller than the box keeps the 
 test('on a touch screen, an emoji tapped into the middle of a focused draft taller than the box keeps the caret\'s row in view', async ({ browser }) => {
   const { page, context } = await newMember(browser, 'midtouch', { viewport: PHONE, hasTouch: true, isMobile: true })
   await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'New post' })
-  await box.fill(lines(40))
+  const box = await fillFortyRows(page)
   await box.evaluate((el: HTMLTextAreaElement) => el.blur())
   await scrollComposerToTop(page)
   await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
@@ -991,8 +999,7 @@ test('a member picked with Enter in the middle of a draft taller than the box ke
   const author = await newMember(browser, 'midmention', { viewport: { width: 1280, height: 800 } })
   const named = await newMember(browser, 'midnamed')
   await author.page.goto('/')
-  const box = author.page.getByRole('textbox', { name: 'New post' })
-  await box.fill(lines(40))
+  const box = await fillFortyRows(author.page)
   await caretOnRowFive(box)
   // Part of the handle, so the pick changes the text (before a line break it adds no space).
   await box.pressSequentially(` @${named.handle.slice(0, -2)}`)
