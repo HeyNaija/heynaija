@@ -241,7 +241,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const closeEmoji = () => {
     const inside = emojiPanel.current?.contains(document.activeElement)
     setEmojiOpen(false)
-    if (inside) emojiButton.current?.focus()
+    if (inside) emojiButton.current?.focus({ preventScroll: true })
   }
   // Tab left the picker, which is drawn in the body: carry on from its button, as if it sat in the toolbar.
   const leaveEmoji = (to: 'next' | 'back') => {
@@ -270,7 +270,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const closeGifSearch = () => {
     const inside = gifPanel.current?.contains(document.activeElement)
     setGifOpen(false)
-    if (inside) gifButton.current?.focus()
+    if (inside) gifButton.current?.focus({ preventScroll: true })
   }
 
   // Puts the emoji over the selection and the caret after it. A mouse pick keeps the box
@@ -718,6 +718,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
                       setGifOpen(false)
                       choose(['image/gif'])
                     }}
+                    onScrolled={closeGifSearch}
                   />
                 </PickerBoundary>
               ) : null}
@@ -774,7 +775,12 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             type="button"
             className="icon-btn composer-photo"
             aria-pressed={pollOpen}
-            onClick={() => { setPollOpen((open) => !open); setExpanded(true) }}
+            onClick={() => {
+              // The picker would cover the poll's choices.
+              if (!pollOpen) closeEmoji()
+              setPollOpen(!pollOpen)
+              setExpanded(true)
+            }}
           >
             <VoteIcon size={20} />
             <span className="composer-photo-label">Poll</span>
@@ -811,7 +817,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
               <SmileIcon size={20} />
               <span className="composer-photo-label">Emoji</span>
             </button>
-            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
+            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} onScrolled={closeEmoji} /></PickerBoundary> : null}
           </>
         ) : null}
         {choices?.length ? (

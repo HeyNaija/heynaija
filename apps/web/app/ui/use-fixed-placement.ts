@@ -1,7 +1,7 @@
 'use client'
 
-import { type RefObject, useLayoutEffect } from 'react'
-import { boxCap, freeSpan, placeList, roomBeside, scrolledCap } from '@/lib/placement'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
+import { boxCap, freeSpan, placeList, roomBeside } from '@/lib/placement'
 
 const GAP = 4
 const EDGE = 8
@@ -11,6 +11,10 @@ const BARS = '.square-topbar, .square-bottom-nav'
 const USABLE = 36 + 3 * 44
 // A search box, one row and the panel's padding: less than this beside the box and toolbar, and the list covers the toolbar instead.
 const FEWEST = 36 + 44 + 24
+// Keys that scroll the page when focus is not in something that takes them.
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
+// A scroll this soon after a wheel, a finger or pen moving, or one of those keys is the member's own.
+const GESTURE_MS = 500
 
 type Span = { top: number; bottom: number }
 
@@ -22,9 +26,9 @@ export type PickerPlace = {
   box: RefObject<HTMLTextAreaElement | null>
 }
 
-/** The emoji and GIF pickers' placement: held to the side they opened on while only their content changes. */
-export function usePickerPlacement(place: PickerPlace, panel: RefObject<HTMLElement | null>, size: { tallest: number; widest: number }) {
-  useFixedPlacement(place.anchor, panel, true, { ...size, clear: place.clear, frame: place.frame, box: place.box, keepSide: true })
+/** The emoji and GIF pickers' placement: held to the side they opened on while only their content changes. The member scrolling the page calls `onScrolled`, which closes them. */
+export function usePickerPlacement(place: PickerPlace, panel: RefObject<HTMLElement | null>, size: { tallest: number; widest: number }, onScrolled: () => void) {
+  useFixedPlacement(place.anchor, panel, true, { ...size, clear: place.clear, frame: place.frame, box: place.box, keepSide: true, onScrolled })
 }
 
 /** The height of one line of `box`, with its padding and border, or its min-height if that is more. */
@@ -75,25 +79,27 @@ function showCaret(box: HTMLTextAreaElement) {
  * and scrolled to its caret until there is, or down to one line for a shorter list; where
  * even that leaves too little, the list may cover the anchor but still not the box. With `keepSide` the list stays on
  * the side it opened on while that leaves it room and only sizes change (its own content,
- * the composer growing, a scroll); a change in the window or keyboard chooses again.
+ * the composer growing); a change in the window or keyboard chooses again.
  *
- * The cap is worked out when the list opens, and again when the window, the keyboard or
- * the composer changes size. A scroll moves the list with the page and keeps the box's
- * height, until the side the list is on leaves it less than `USABLE`: then the box gives
- * up what is missing on that side, so the list keeps its height and its place by the
- * composer. Once the box is down to one line and that side still leaves too little, the
- * list moves to the other side and the box stays as it is. Giving up height cannot add
- * room above the box, as it shortens from the bottom, so a list opened above a full box
- * goes below once the room above runs short, and the box gives up what it needs there. A
- * scroll never grows the box. A box its reader scrolled away from the caret stays where
- * they left it; only a box that showed its caret is kept showing it.
+ * The cap is worked out afresh, for where the composer is then, when the list opens and
+ * when the window, the keyboard or the composer changes size. With `onScrolled` a scroll
+ * of the page by the member never changes the box: it calls `onScrolled`, which closes the
+ * list, and the box is whole again. A scroll the member did not make (a script, the
+ * browser bringing focus or the caret into view) fits the box and places the list afresh,
+ * as a resize does. Without it the list follows every scroll. A box its reader scrolled
+ * away from the caret stays where they left it; only a box that showed its caret is kept showing it.
  */
 export function useFixedPlacement(
   anchor: RefObject<HTMLElement | null>,
   list: RefObject<HTMLElement | null>,
   open: boolean,
-  { tallest = 320, widest = 320, clear, frame, box, keepSide = false }: { tallest?: number; widest?: number; clear?: RefObject<HTMLElement | null>; frame?: RefObject<HTMLElement | null>; box?: RefObject<HTMLTextAreaElement | null>; keepSide?: boolean } = {},
+  { tallest = 320, widest = 320, clear, frame, box, keepSide = false, onScrolled }: { tallest?: number; widest?: number; clear?: RefObject<HTMLElement | null>; frame?: RefObject<HTMLElement | null>; box?: RefObject<HTMLTextAreaElement | null>; keepSide?: boolean; onScrolled?: () => void } = {},
 ) {
+  const scrolled = useRef(onScrolled)
+  useLayoutEffect(() => {
+    scrolled.current = onScrolled
+  })
+  const closes = onScrolled !== undefined
   useLayoutEffect(() => {
     if (!open) return
     let side: 'up' | 'down' | undefined
@@ -111,8 +117,7 @@ export function useFixedPlacement(
     }
     // Caps the box so the list has room beside the box and toolbar: USABLE if it can (on `on`, if that side can give it),
     // at least FEWEST with the box at one line, or failing that room beside the box alone. Says which to keep clear.
-    // After a scroll the box keeps at most the height it has.
-    const fitBox = (on?: 'up' | 'down', scrolling = false): 'whole' | 'row' => {
+    const fitBox = (on?: 'up' | 'down'): 'whole' | 'row' => {
       if (!textarea) return 'whole'
       const scrolled = textarea.scrollTop
       // A first cap brings the caret's row into view. A later one keeps it in view only if the box showed it.
@@ -140,7 +145,6 @@ export function useFixedPlacement(
           cap = row === undefined ? smallest : row
         }
       }
-      if (scrolling) cap = scrolledCap(cap, capped)
       textarea.style.maxHeight = cap === null ? '' : `${cap}px`
       textarea.scrollTop = scrolled
       if (cap !== null && cap !== capped && follow) showCaret(textarea)
@@ -161,29 +165,32 @@ export function useFixedPlacement(
       el.style.top = down ? `${part.bottom + GAP}px` : 'auto'
       el.style.bottom = down ? 'auto' : `${document.documentElement.clientHeight - part.top + GAP}px`
     }
-    // Fits the box again, then places the list. Not on every scroll: the cap depends on where the composer is on
-    // screen, so fitting on a scroll would grow the box as the page moved and hold everything under it still.
-    // A list held to its side keeps it here too, or the box would grow back after a scroll capped it for that side.
+    // Fits the box again, then places the list. A list held to its side keeps it while only sizes change.
     const fit = (choose: boolean) => {
       if (!list.current || !anchor.current) return
       keepClear = fitBox(keepSide && !choose ? side : undefined)
       place(choose)
     }
     const refit = () => fit(true)
-    // A scroll moves a list held to its side with the page, and fits the box again only once that side has less than
-    // USABLE room, for that side, so the list neither shrinks under the box nor flips over it.
-    const follow = () => {
-      if (!keepSide) return place(true)
-      if (!list.current || !anchor.current) return
-      if (textarea && side) {
-        const { span, whole, row } = measure()
-        if (roomBeside(keepClear === 'whole' ? whole : row, span, GAP, side) < USABLE) keepClear = fitBox(side, true)
-      }
-      place(false)
-    }
     refit()
+    let gestureAt = -Infinity
+    const gesture = () => {
+      gestureAt = performance.now()
+    }
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.buttons) gesture()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.target instanceof Element ? e.target : null
+      if (SCROLL_KEYS.has(e.key) && !at?.closest('input, textarea, select, [contenteditable]') && !list.current?.contains(at)) gesture()
+    }
+    // The list's own scroll and the box's are not the page's.
     const onScroll = (e: Event) => {
-      if (!list.current?.contains(e.target as Node) && e.target !== textarea) follow()
+      const target = e.target instanceof Node ? e.target : null
+      if ((target && list.current?.contains(target)) || target === textarea) return
+      if (!closes) return place(true)
+      if (performance.now() - gestureAt < GESTURE_MS) scrolled.current?.()
+      else refit()
     }
     // The list's own content changing (a search narrowing it) only moves the list.
     const resized = new ResizeObserver((entries) => {
@@ -191,17 +198,28 @@ export function useFixedPlacement(
       else place(false)
     })
     for (const el of [anchor.current, list.current, clear?.current, frame?.current]) if (el) resized.observe(el)
+    const passive = { capture: true, passive: true }
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', refit)
     window.visualViewport?.addEventListener('resize', refit)
-    window.visualViewport?.addEventListener('scroll', follow)
+    window.visualViewport?.addEventListener('scroll', onScroll)
+    if (closes) {
+      window.addEventListener('wheel', gesture, passive)
+      window.addEventListener('touchmove', gesture, passive)
+      window.addEventListener('pointermove', onPointer, passive)
+      window.addEventListener('keydown', onKey, true)
+    }
     return () => {
       resized.disconnect()
       if (textarea) textarea.style.maxHeight = ''
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', refit)
       window.visualViewport?.removeEventListener('resize', refit)
-      window.visualViewport?.removeEventListener('scroll', follow)
+      window.visualViewport?.removeEventListener('scroll', onScroll)
+      window.removeEventListener('wheel', gesture, passive)
+      window.removeEventListener('touchmove', gesture, passive)
+      window.removeEventListener('pointermove', onPointer, passive)
+      window.removeEventListener('keydown', onKey, true)
     }
-  }, [anchor, list, open, tallest, widest, clear, frame, box, keepSide])
+  }, [anchor, list, open, tallest, widest, clear, frame, box, keepSide, closes])
 }

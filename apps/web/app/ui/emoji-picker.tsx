@@ -38,6 +38,7 @@ export default function EmojiPicker({
   focusSearch,
   onPick,
   onExit,
+  onScrolled,
 }: {
   place: PickerPlace
   panel: RefObject<HTMLDivElement | null>
@@ -47,6 +48,8 @@ export default function EmojiPicker({
   onPick: (emoji: string, pointer: string | null) => void
   /** Tab went past the last stop (`next`) or before the first (`back`). */
   onExit: (to: 'next' | 'back') => void
+  /** The member scrolled the page. */
+  onScrolled: () => void
 }) {
   const id = useId()
   const search = useRef<HTMLInputElement>(null)
@@ -58,7 +61,7 @@ export default function EmojiPicker({
   const latest = useRef(recent)
   const [active, setActive] = useState(0)
   const pressedBy = usePressedBy()
-  usePickerPlacement(place, panel, { tallest: 360, widest: 340 })
+  usePickerPlacement(place, panel, { tallest: 360, widest: 340 }, onScrolled)
 
   useEffect(() => {
     if (focusSearch) search.current?.focus({ preventScroll: true })

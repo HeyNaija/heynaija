@@ -23,6 +23,7 @@ export default function GifPicker({
   focusSearch,
   onPick,
   onUpload,
+  onScrolled,
 }: {
   place: PickerPlace
   panel: RefObject<HTMLDivElement | null>
@@ -34,6 +35,8 @@ export default function GifPicker({
   onPick: (gif: { id: string; title: string; media?: GifMedia }, pointer: string | null, provider: GifProvider) => void
   /** The member would rather add a GIF file of their own. */
   onUpload: () => void
+  /** The member scrolled the page. */
+  onScrolled: () => void
 }) {
   const id = useId()
   const pressedBy = usePressedBy()
@@ -67,7 +70,7 @@ export default function GifPicker({
     }
     return client
   }, [provider, apiKey])
-  usePickerPlacement(place, panel, { tallest: 440, widest: 360 })
+  usePickerPlacement(place, panel, { tallest: 440, widest: 360 }, onScrolled)
 
   useEffect(() => {
     if (focusSearch) search.current?.focus({ preventScroll: true })
