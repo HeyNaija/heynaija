@@ -32,16 +32,17 @@ description.
   is plain text checked by the API, not a list in the database: adding a provider then
   needs no migration, and a provider dropped later leaves its rows valid.
 - **API.** `apps/api/src/gifs/registry.ts` lists the providers a new post may name, each
-  with its id rule (narrower than the database's). `GIF_PROVIDERS` (environment, default
-  `giphy`) says which of them take new posts; the `giphyGifs` flag still gates GIFs as a
-  whole. A provider switched off for new posts keeps its GIFs: posts come back with their
-  tag whatever the settings say. The API never calls a provider.
+  with its id rule (no wider than the database's) and its feature flag: a new post may
+  name a provider only while its flag (`gifSearchGiphy`, `gifSearchKlipy`) is on for the
+  member, and the `giphyGifs` flag still gates GIFs as a whole. A provider switched off for
+  new posts keeps its GIFs: posts come back with their tag whatever the flags say. The API
+  never calls a provider.
 - **Web.** `apps/web/lib/gif/` has one file per provider (`giphy.ts`) implementing
   `GifProvider` (`types.ts`): its label, id rule, search placeholder, attribution and
   credit, its media addresses built from a well-formed id only, and its search, loaded
   when the picker opens. `GifPicker` is the one search box for every provider, keeping
-  the placement, press, retry and boundary rules in one place. `GIF_SEARCH_PROVIDER`
-  (default `giphy`) picks the composer's provider. Every renderer (posts, replies, quote
+  the placement, press, retry and boundary rules in one place. The same flags pick the
+  composer's searches; with more than one on, it has a tab for each. Every renderer (posts, replies, quote
   pages, the report queue) draws by the post's own tag; a tag the app does not know shows
   "GIF unavailable" and fetches nothing.
 
@@ -80,12 +81,22 @@ production access removes the limit.
 and its key `NEXT_PUBLIC_*` values, fixed into the bundle at build time from GitHub
 repository variables. That put settings in GitHub that every other server setting keeps in
 the server's `.env`, gave staging and production one shared key (they run the same image),
-and needed a new image to change a key. Now the web container gets `GIF_SEARCH_PROVIDER`,
-`GIPHY_API_KEY` and `KLIPY_API_KEY` from the server's `.env`, and the main layout reads them
-on each request (behind its own Suspense boundary, after `connection()`, so the shell stays
-prerendered) and hands the browser only the searched provider's key and the lookup keys
-(`lib/gif/settings.ts`, `app/ui/gif-settings.tsx`). The keys are public by nature, so
-handing them to the browser this way gives away nothing the bundle did not.
+and needed a new image to change a key. Now the web container gets `GIPHY_API_KEY` and
+`KLIPY_API_KEY` from the server's `.env`, and the main layout reads them on each request
+(behind its own Suspense boundary, after `connection()`, so the shell stays prerendered) and
+hands them to the browser (`lib/gif/settings.ts`, `app/ui/gif-settings.tsx`). The keys are
+public by nature, so handing them to the browser this way gives away nothing the bundle did
+not.
+
+**Flags pick the searches** (29 November 2026). Which provider the post box searches was a
+server setting (`GIF_SEARCH_PROVIDER`), and which providers new posts may name another
+(`GIF_PROVIDERS`). Both gave way to a flag per provider, `gifSearchGiphy` and
+`gifSearchKlipy`: an admin switches either at runtime, per environment, for everyone or an
+allow-list, and the apps read the same flags from `me.features`. Each flag offers its
+provider's search and lets new posts name it. With both on, the search has a tab for each,
+which KLIPY's rules allow (its results in a tab of their own, never mixed with another
+provider's). Flags are on or off, so there is one per provider rather than one naming a
+provider.
 
 ## Not done
 

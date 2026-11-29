@@ -15,38 +15,45 @@ The two providers differ in one way that matters here:
   loads the GIF from the address KLIPY gives. Showing KLIPY GIFs therefore needs KLIPY's
   key on the web server, even when the post box searches GIPHY.
 
+## Which searches: the flags
+
+Which provider's search the post box offers is up to feature flags, changed at runtime from
+the admin flags page, per environment, with no restart (docs/feature-flags.md):
+
+| Flag | What it does |
+|---|---|
+| `giphyGifs` | The master switch: GIFs from any provider in new posts. |
+| `gifSearchGiphy` | GIPHY's search, and new posts naming GIPHY. |
+| `gifSearchKlipy` | KLIPY's search, and new posts naming KLIPY. |
+
+With both search flags on, the search has a tab for each (GIPHY's first); KLIPY's results are
+never mixed with GIPHY's. An allow-list on a search flag offers that provider to some members
+only, to try it first. The API refuses a new post's GIF from a provider whose flag is off for
+that member (`feature_unavailable`). GIFs already posted are drawn by the provider named on
+each post, whatever the flags say (a KLIPY GIF as long as the web server has KLIPY's key). A
+post naming a provider the web app does not know shows "GIF unavailable" and asks nothing of
+anyone.
+
 ## The settings
 
-All four are ordinary settings in each server's `.env`, read when the app runs. Nothing
-about GIFs is stored in GitHub or fixed into an image, so staging and production keep their
-own keys (KLIPY's testing key on staging, its production key on production), and a change
-needs only a restart.
+Two keys, ordinary settings in each server's `.env`, read when the app runs. Nothing about
+GIFs is stored in GitHub or fixed into an image, so staging and production keep their own keys
+(KLIPY's testing key on staging, its production key on production), and a change needs only a
+restart.
 
 | Setting | Where | Empty or unset | What it does |
 |---|---|---|---|
-| `GIF_SEARCH_PROVIDER` | web | `giphy` | The provider the post box searches: `giphy` or `klipy`. A name the web app does not know offers no search (the "Add a GIF" button adds a GIF file). |
-| `GIPHY_API_KEY` | web | no GIPHY search | GIPHY's **client** key. |
+| `GIPHY_API_KEY` | web | no GIPHY search, whatever its flag says | GIPHY's **client** key. Not needed to show GIPHY GIFs. |
 | `KLIPY_API_KEY` | web | no KLIPY search, and KLIPY GIFs show "GIF unavailable" | KLIPY's key. Used for the search and, in every reader's browser, to look up posted KLIPY GIFs. |
-| `GIF_PROVIDERS` | API | `giphy` | Providers new posts may name, comma-separated (`giphy,klipy`), or `none`. A list with no names in it (`,` or spaces) counts as empty, so it is `giphy` too: only `none` turns GIFs off. A name the API does not know, or `none` listed beside a provider, stops it at boot. |
 
-GIFs already posted are drawn by the provider named on each post, whatever these say: a
-provider can be switched off for new posts and its old GIFs keep showing (a KLIPY GIF as
-long as the web server has KLIPY's key). A post naming a provider the web app does not know
-shows "GIF unavailable" and asks nothing of anyone.
+## Switching to KLIPY
 
-## Switching the post box to KLIPY
-
-On each server, in the `.env` that `infra/deploy/compose.yml` reads:
-
-1. Add `KLIPY_API_KEY` (KLIPY's key) and `GIF_SEARCH_PROVIDER=klipy`.
-2. Set `GIF_PROVIDERS=giphy,klipy`. Keep `giphy` in the list only while a GIPHY search may
-   still be open in someone's tab; GIPHY GIFs already posted keep showing either way.
-3. Restart the web and API: `docker compose up -d web api` in `infra/deploy` (the next
-   deploy does it too).
-
-The API answers a GIF from a provider not in `GIF_PROVIDERS` with `feature_unavailable`,
-so the post box's provider must be in that list. GIPHY's key can stay as a fallback for its
-search; it is not needed to show GIPHY GIFs.
+1. In each server's `.env` (next to `infra/deploy/compose.yml`), add `KLIPY_API_KEY`, then
+   restart the web: `docker compose up -d web` in `infra/deploy` (the next deploy does it
+   too).
+2. On the admin flags page, turn `gifSearchKlipy` on (for everyone, or for an allow-list
+   first).
+3. To offer KLIPY alone, turn `gifSearchGiphy` off. GIPHY GIFs already posted keep showing.
 
 ## The keys
 
@@ -55,20 +62,19 @@ the request's path). So they are not secrets, but they are still kept out of the
 and its settings, like every other server setting. The path:
 
 1. The server's `.env` (next to `infra/deploy/compose.yml`).
-2. `infra/deploy/compose.yml` passes `GIF_SEARCH_PROVIDER`, `GIPHY_API_KEY` and
-   `KLIPY_API_KEY` to the web container, and `GIF_PROVIDERS` to the API.
+2. `infra/deploy/compose.yml` passes `GIPHY_API_KEY` and `KLIPY_API_KEY` to the web
+   container.
 3. On each request the main layout (`apps/web/app/(main)/layout.tsx`) reads them with
-   `gifSettingsFrom` (`apps/web/lib/gif/settings.ts`) and hands the browser only what it
-   needs: the searched provider and its key, and the keys of providers whose posted GIFs are
-   looked up (KLIPY). GIPHY's key is not handed out while the search is KLIPY's.
+   `gifSettingsFrom` (`apps/web/lib/gif/settings.ts`) and hands them to the browser.
 4. In the browser, `useGifSettings` (`apps/web/app/ui/gif-settings.tsx`) gives them to the
-   post box and to posted GIFs. They arrive a moment after the page is drawn: until then the
-   GIF button adds a GIF file and KLIPY GIFs wait.
+   post box, which offers each provider whose search flag is on for the member and whose
+   key is there, and to posted GIFs. They arrive a moment after the page is drawn: until then
+   the GIF button adds a GIF file and KLIPY GIFs wait.
 
 For `pnpm dev:web`, put them in `apps/web/.env.local`. CI's e2e job sets stand-ins for both
 keys (`.github/workflows/ci.yml`).
 
-**An empty key for the post box's provider means no GIF search** (no request to the
+**With no key for any provider whose flag is on, there is no GIF search** (no request to a
 provider), and the "Add a GIF" button keeps adding a GIF file. A wrong key shows "Could not
 load GIFs from GIPHY" (or KLIPY) in the picker, and for KLIPY, "Could not load this GIF from
 KLIPY" on posted GIFs.

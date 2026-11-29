@@ -79,6 +79,18 @@ export const FLAGS = {
     owner: 'media',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  gifSearchGiphy: {
+    description:
+      'Searching GIPHY for a GIF from the post box, with giphyGifs on. The web server also needs GIPHY_API_KEY. Off: no GIPHY search, and a new post naming a GIPHY GIF is refused; GIPHY GIFs already posted keep showing. With gifSearchKlipy on too, the search has a tab for each.',
+    owner: 'media',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  gifSearchKlipy: {
+    description:
+      'Searching KLIPY for a GIF from the post box, with giphyGifs on. The web server also needs KLIPY_API_KEY. Off: no KLIPY search, and a new post naming a KLIPY GIF is refused; KLIPY GIFs already posted keep showing (with KLIPY\'s key). With gifSearchGiphy on too, the search has a tab for each.',
+    owner: 'media',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   videoPosts: {
     description:
       'Attaching one short video to a post (ADR 0019). Gating creation only: videos already published keep playing. Also needs an upload scanner in production: with none bound, video stays closed even if this is on.',

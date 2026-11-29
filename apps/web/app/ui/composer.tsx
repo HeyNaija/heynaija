@@ -26,7 +26,7 @@ import { useMentionSuggestions } from './use-mention-suggestions'
 import { PostVideo } from './post-video'
 import { composerOffers } from '@/lib/composer-offers'
 import { composerContent } from '@/lib/composer-required'
-import { gifSearchOf } from '@/lib/gif/settings'
+import { gifSearchesOf } from '@/lib/gif/settings'
 import type { GifMedia, GifProvider } from '@/lib/gif/types'
 import { gifSource } from '@/lib/gif/providers'
 import { postedReplyHref } from '@/lib/posted-href'
@@ -106,8 +106,12 @@ type Props = {
   replyControls?: boolean
   /** Who the member may let reply, the default first (`Me.replyAudiences`): a minor's never include everyone. */
   replyAudiences?: readonly ReplyAudience[]
-  /** From `me.features.giphyGifs`: the GIF search is offered, if this server has the searched provider's key (lib/gif/settings.ts). */
-  gifs?: boolean
+  /**
+   * The providers whose GIF search is on for this member (`gifSearchNames(me.features)`: giphyGifs,
+   * and gifSearchGiphy or gifSearchKlipy). Each is offered if this server has its key
+   * (lib/gif/settings.ts); with more than one, the search has a tab for each.
+   */
+  gifs?: readonly string[]
   /** False for a text-only box: no pictures, GIFs or video to attach. */
   media?: boolean
   /**
@@ -130,7 +134,9 @@ const REPLY_AUDIENCE_CHOICE = {
   mentioned: 'Only people mentioned',
 } satisfies Record<ReplyAudience, string>
 
-export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = false, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
+const NO_GIF_SEARCHES: readonly string[] = []
+
+export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
   const inputId = useId()
   const privacyId = `${inputId}-privacy`
   const recipientId = `${inputId}-recipient`
@@ -167,7 +173,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const [gif, setGif] = useState<PickedGif | null>(null)
   // The provider this server searches and its key (lib/gif/settings.ts), once the page has them.
   const gifSettings = useGifSettings()
-  const gifSearch = useMemo(() => gifSearchOf(gifSettings), [gifSettings])
+  const gifSearches = useMemo(() => gifSearchesOf(gifSettings, gifs), [gifSettings, gifs])
   const offers = composerOffers({
     media,
     polls,
@@ -175,7 +181,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     replyTo,
     pollOpen,
     videoDrafted: video.draft !== null,
-    gifAvailable: gifs && gifSearch !== null,
+    gifAvailable: gifSearches.length > 0,
     gifDrafted: gif !== null,
     imagesDrafted: images.drafts.length > 0,
   })
@@ -696,13 +702,12 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
                 <GifIcon size={20} />
                 <span className="composer-photo-label">GIF</span>
               </button>
-              {gifOpen && offers.gifSearch && gifSearch ? (
+              {gifOpen && offers.gifSearch && gifSearches.length > 0 ? (
                 <PickerBoundary onError={gifFailed}>
                   <GifPicker
                     place={pickerPlace}
                     panel={gifDialog}
-                    provider={gifSearch.provider}
-                    apiKey={gifSearch.apiKey}
+                    searches={gifSearches}
                     focusSearch={gifByKeyboard}
                     onPick={(picked, pointer, provider) => {
                       setGif({ provider, id: picked.id, description: picked.title, media: picked.media ?? null })

@@ -9,50 +9,51 @@ import type { GifProvider } from './types.ts'
  */
 export const GIF_KEY_SETTINGS: Record<string, string> = { giphy: 'GIPHY_API_KEY', klipy: 'KLIPY_API_KEY' }
 
-/** What members' browsers are told about GIFs: the post box's search, and the keys for looking up posted GIFs. */
-export type GifSettings = {
-  /** The provider the post box searches and its key, or null when there is no search. */
-  search: { provider: string; apiKey: string } | null
-  /** Keys for providers whose posted GIFs readers' browsers look up (KLIPY), by provider name. */
-  lookup: Record<string, string>
-}
-
 /**
- * Which provider's search the composer offers, with its key: GIF_SEARCH_PROVIDER (GIPHY when
- * empty or unset) and that provider's key. Null, with no search, when the provider is not one this
- * app knows or it has no key. GIFs already posted are drawn by their own provider, whatever this says.
+ * The feature flag that offers each provider's search, with `giphyGifs` on (docs/feature-flags.md).
+ * The API checks the same flag before taking a new post's GIF (apps/api/src/gifs/registry.ts;
+ * tests/gif-providers.test.mjs keeps the two equal). With more than one on, the search has a
+ * tab for each, in this order.
  */
-export function composerGif(
-  { provider, keys }: { provider: string | undefined; keys: Record<string, string | undefined> },
-  providers: Record<string, GifProvider> = GIF_PROVIDERS,
-): { provider: GifProvider; apiKey: string } | null {
-  const chosen = gifProvider(provider?.trim() || 'giphy', providers)
-  const apiKey = chosen && Object.hasOwn(keys, chosen.id) ? keys[chosen.id]?.trim() : undefined
-  return chosen && apiKey ? { provider: chosen, apiKey } : null
-}
+export const GIF_SEARCH_FLAGS: Record<string, string> = { giphy: 'gifSearchGiphy', klipy: 'gifSearchKlipy' }
 
-/**
- * The GIF settings from a server's environment (GIF_SEARCH_PROVIDER and each provider's key).
- * Only what browsers need goes out: the searched provider's key, and the keys of providers whose
- * posted GIFs are looked up. Read on the server, per request (app/(main)/layout.tsx).
- */
+/** What members' browsers are told about GIFs: the keys this server has, by provider name. */
+export type GifSettings = { keys: Record<string, string> }
+
+/** The GIF settings from a server's environment: each provider's key, when it is set. Read on the server, per request (app/(main)/layout.tsx). */
 export function gifSettingsFrom(env: Record<string, string | undefined>, providers: Record<string, GifProvider> = GIF_PROVIDERS): GifSettings {
-  const keys: Record<string, string | undefined> = {}
-  for (const [name, setting] of Object.entries(GIF_KEY_SETTINGS)) keys[name] = env[setting]
-  const chosen = composerGif({ provider: env.GIF_SEARCH_PROVIDER, keys }, providers)
-  const lookup: Record<string, string> = {}
-  for (const [name, provider] of Object.entries(providers)) {
-    const key = Object.hasOwn(keys, name) ? keys[name]?.trim() : undefined
-    if (provider.lookup && key) lookup[name] = key
+  const keys: Record<string, string> = {}
+  for (const name of Object.keys(providers)) {
+    const setting = Object.hasOwn(GIF_KEY_SETTINGS, name) ? GIF_KEY_SETTINGS[name]! : null
+    const key = setting ? env[setting]?.trim() : undefined
+    if (key) keys[name] = key
   }
-  return { search: chosen ? { provider: chosen.provider.id, apiKey: chosen.apiKey } : null, lookup }
+  return { keys }
 }
 
-/** The post box's search from the settings: the provider and its key, or null. */
-export function gifSearchOf(settings: GifSettings | null, providers: Record<string, GifProvider> = GIF_PROVIDERS): { provider: GifProvider; apiKey: string } | null {
-  const provider = settings?.search ? gifProvider(settings.search.provider, providers) : null
-  return provider && settings?.search ? { provider, apiKey: settings.search.apiKey } : null
+/** The providers whose search is on for this member (`me.features`): `giphyGifs`, and each provider's own flag. */
+export function gifSearchNames(features: Record<string, boolean> | null | undefined): string[] {
+  if (!features?.giphyGifs) return []
+  return Object.entries(GIF_SEARCH_FLAGS)
+    .filter(([, flag]) => Object.hasOwn(features, flag) && features[flag] === true)
+    .map(([name]) => name)
+}
+
+/** The post box's searches: each named provider this app knows and this server has a key for, in GIF_SEARCH_FLAGS's order. */
+export function gifSearchesOf(
+  settings: GifSettings | null,
+  names: readonly string[],
+  providers: Record<string, GifProvider> = GIF_PROVIDERS,
+): { provider: GifProvider; apiKey: string }[] {
+  if (!settings) return []
+  const searches: { provider: GifProvider; apiKey: string }[] = []
+  for (const name of Object.keys(GIF_SEARCH_FLAGS)) {
+    const provider = names.includes(name) ? gifProvider(name, providers) : null
+    const apiKey = provider && Object.hasOwn(settings.keys, name) ? settings.keys[name] : undefined
+    if (provider && apiKey) searches.push({ provider, apiKey })
+  }
+  return searches
 }
 
 /** The key to look up `provider`'s posted GIFs with, or null when this server has none for it. */
-export const lookupKeyOf = (settings: GifSettings, provider: string) => (Object.hasOwn(settings.lookup, provider) ? settings.lookup[provider]! : null)
+export const lookupKeyOf = (settings: GifSettings, provider: string) => (Object.hasOwn(settings.keys, provider) ? settings.keys[provider]! : null)

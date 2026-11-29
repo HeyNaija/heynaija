@@ -60,12 +60,22 @@ the code in review.
 Off in production, on in staging and development. Gates creating a post with a GIF from
 any provider (the API refuses `gif` with `feature_unavailable`; the web hides the search from
 `me.features.giphyGifs`). The name is from when GIPHY was the only provider; it was kept
-because flag overrides are stored by name. The search also needs the web server's provider and
-its key (`GIF_SEARCH_PROVIDER`, `GIPHY_API_KEY` or `KLIPY_API_KEY`), and the API takes only the
-providers in `GIF_PROVIDERS`, so on means "offered where the web server has a key" (without one the
-search is not shown at all). Posts with a GIF keep showing while it is off. These GIFs are
-not scanned by us and members' browsers contact the provider: [safety/gifs.md](safety/gifs.md),
-[deployment/gifs.md](deployment/gifs.md).
+because flag overrides are stored by name. It is the master switch: which provider's search a
+member gets is up to `gifSearchGiphy` and `gifSearchKlipy` (below). Posts with a GIF keep
+showing while it is off. These GIFs are not scanned by us and members' browsers contact the
+provider: [safety/gifs.md](safety/gifs.md), [deployment/gifs.md](deployment/gifs.md).
+
+## `gifSearchGiphy` and `gifSearchKlipy`
+
+Off in production, on in staging and development. With `giphyGifs` on, each offers its
+provider's search in the post box, and lets a new post name that provider (the API refuses a
+GIF from a provider whose flag is off for the member, with `feature_unavailable`). With both
+on, the search has a tab for each, GIPHY's first; turn one off to offer only the other. An
+allow-list tries a provider with some members first. The web server also needs the provider's
+key (`GIPHY_API_KEY`, `KLIPY_API_KEY`): on without a key means no search for it. GIFs already
+posted keep showing whatever these say (a KLIPY GIF as long as the web server has KLIPY's
+key). Each provider's flag is named in `apps/api/src/gifs/registry.ts` and
+`apps/web/lib/gif/settings.ts`, which a test keeps equal.
 
 ## Flags with a code rule on top: `videoPosts`
 

@@ -72,8 +72,6 @@ x-api-env: &api-env
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
   KEKE_MONTHLY_BUDGET_USD: ${KEKE_MONTHLY_BUDGET_USD:-}
   KEKE_ALERT_EMAIL: ${KEKE_ALERT_EMAIL:-}
-  # Which GIF providers new posts may name (docs/deployment/gifs.md). Empty means giphy.
-  GIF_PROVIDERS: ${GIF_PROVIDERS:-}
   # Safety (docs/safety/abuse-material-scanning.md): where alerts are emailed, the
   # upload scanners' logins (Arachnid Shield, PhotoDNA once approved), and what
   # purging Cloudflare's cache needs. Each is optional; without them alerts are
@@ -120,11 +118,10 @@ services:
       KRATOS_INTERNAL_URL: http://kratos:4433
       # Absolute links in link previews (apps/web/lib/previews.ts).
       WEB_PUBLIC_URL: ${SITE_URL:?}
-      # GIFs (docs/deployment/gifs.md): the provider the post box searches (empty means giphy)
-      # and the providers' client keys. Read per request and handed to members' browsers, so
-      # each server has its own and a change needs only a restart. Without KLIPY's key, KLIPY
-      # GIFs show "GIF unavailable"; without the searched provider's, there is no GIF search.
-      GIF_SEARCH_PROVIDER: ${GIF_SEARCH_PROVIDER:-}
+      # GIF providers' client keys (docs/deployment/gifs.md). Read per request and handed to
+      # members' browsers, so each server has its own and a change needs only a restart. Which
+      # searches are offered is the gifSearchGiphy and gifSearchKlipy flags' call. Without
+      # KLIPY's key, KLIPY GIFs show "GIF unavailable"; without a provider's key, no search for it.
       GIPHY_API_KEY: ${GIPHY_API_KEY:-}
       KLIPY_API_KEY: ${KLIPY_API_KEY:-}
       # Copies of the web server sharing its port, each rendering on its own core
