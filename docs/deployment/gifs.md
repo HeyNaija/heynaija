@@ -48,9 +48,18 @@ restart.
 
 ## Switching to KLIPY
 
-1. In each server's `.env` (next to `infra/deploy/compose.yml`), add `KLIPY_API_KEY`, then
-   restart the web: `docker compose up -d web` in `infra/deploy` (the next deploy does it
-   too).
+1. In each server's `.env` (next to `infra/deploy/compose.yml`), add `KLIPY_API_KEY`. Then
+   deploy the release the server already runs, which restarts the web with it (the next
+   deploy does it too):
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)"
+   ```
+
+   It uses the images already on the server and restarts only what the change touches.
+   Don't run `docker compose up` there yourself: only `deploy.sh` names the release's
+   images, so compose looks for a `latest` image that doesn't exist and starts building
+   one on the server.
 2. On the admin flags page, turn `gifSearchKlipy` on (for everyone, or for an allow-list
    first).
 3. To offer KLIPY alone, turn `gifSearchGiphy` off. GIPHY GIFs already posted keep showing.

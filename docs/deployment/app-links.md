@@ -88,10 +88,17 @@ A copy of the app that did not come from Play is signed with another key, so
 Android does not open the links in it without asking. That is only builds people
 install themselves: the upload key's release build from the Release workflow,
 or a debug build. To have them verified on a server too, add their SHA-256s to
-its `.env`, comma-separated, then `docker compose up -d web`:
+its `.env`, comma-separated:
 
 ```bash
 ANDROID_CERT_SHA256=<SHA-256>,<SHA-256>
+```
+
+Then deploy the release the server already runs, which restarts the web with it
+(not `docker compose up`, which looks for a `latest` image and builds one):
+
+```bash
+cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)"
 ```
 
 The upload key's is on the same App integrity page; a debug key's is in
