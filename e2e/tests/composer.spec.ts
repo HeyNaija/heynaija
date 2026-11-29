@@ -171,7 +171,7 @@ test('typing after the emoji picker failed to load clears its error', async ({ b
   await context.close()
 })
 
-test('focus leaving the emoji picker for nothing closes it and puts focus back on its button', async ({ browser }) => {
+test('focus leaving the emoji search for nothing on a focused page keeps the picker open and the search', async ({ browser }) => {
   const { page, handle, context } = await newMember(browser, 'emojiblur')
   await page.goto('/')
   await page.getByRole('textbox', { name: 'New post' }).fill(`Blur ${handle}`)
@@ -179,10 +179,40 @@ test('focus leaving the emoji picker for nothing closes it and puts focus back o
   await toggle.focus()
   await page.keyboard.press('Enter')
   const picker = page.getByRole('dialog', { name: 'Emoji' })
-  await expect(picker.getByRole('searchbox', { name: 'Search emoji' })).toBeFocused()
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  const search = picker.getByRole('searchbox', { name: 'Search emoji' })
+  await expect(search).toBeFocused()
+  await search.fill('heart')
+  await search.evaluate((el: HTMLInputElement) => el.blur())
+  await expect(picker).toBeVisible()
+  await expect(search).toHaveValue('heart')
+  await expect(toggle).not.toBeFocused()
+  // Nothing has focus now; Escape still closes it.
+  await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
-  await expect(toggle).toBeFocused()
+  await context.close()
+})
+
+test('on a touch screen, closing the on-screen keyboard from the emoji search keeps the picker and what was typed', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'emojikbd', { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(`Keyboard ${handle}`)
+  await box.evaluate((el: HTMLTextAreaElement) => el.blur())
+  const toggle = page.getByRole('button', { name: 'Emoji', exact: true })
+  await toggle.tap()
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  const search = picker.getByRole('searchbox', { name: 'Search emoji' })
+  await search.tap()
+  await expect(search).toBeFocused()
+  await search.pressSequentially('heart')
+  // The keyboard's own close key blurs the field to nothing; the page keeps its focus.
+  await search.evaluate((el: HTMLInputElement) => el.blur())
+  expect(await page.evaluate(() => document.hasFocus())).toBe(true)
+  await expect(picker).toBeVisible()
+  await expect(search).toHaveValue('heart')
+  await expect(toggle).not.toBeFocused()
+  await picker.getByRole('button', { name: 'red heart', exact: true }).tap()
+  await expect(box).toHaveValue(`Keyboard ${handle}❤️`)
   await context.close()
 })
 
@@ -529,3 +559,286 @@ test('while searching, no emoji section is labelled by a heading that is not dra
   expect(dangling).toEqual([])
   await context.close()
 })
+
+type Rect = { top: number; bottom: number; left: number; right: number }
+const overlaps = (a: Rect, b: Rect) => a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right
+
+/** The picker overlaps none of `parts`, each named for the failure message. */
+async function expectPickerClearOf(picker: import('@playwright/test').Locator, parts: Record<string, import('@playwright/test').Locator>) {
+  await expect(picker).toBeVisible()
+  // Placement follows the composer on its next layout; let it settle.
+  await picker.page().evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const p = await rect(picker)
+  for (const [name, part] of Object.entries(parts)) {
+    for (const r of await part.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+      expect(overlaps(p, r), `picker ${Math.round(p.top)}-${Math.round(p.bottom)} overlaps ${name} ${Math.round(r.top)}-${Math.round(r.bottom)}`).toBe(false)
+    }
+  }
+}
+
+/** Scrolls the feed so the composer sits right under the top bar, as it does once the page has been read a little. */
+async function scrollComposerToTop(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    const bar = document.querySelector('.square-topbar')?.getBoundingClientRect().bottom ?? 0
+    window.scrollBy(0, document.querySelector('#compose')!.getBoundingClientRect().top - Math.max(0, bar))
+  })
+}
+
+const composerParts = (page: import('@playwright/test').Page) => ({
+  'the box': page.getByRole('textbox', { name: 'New post' }),
+  'a poll choice': page.locator('#compose .composer-poll input'),
+  'a toolbar button': page.locator('#compose .composer-toolbar button'),
+  'an attached picture': page.locator('#compose .composer-images'),
+})
+
+test('the emoji picker moves when the composer grows under it: a poll or a photo added while it is open', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'emojigrow', { viewport: { width: 1280, height: 800 } })
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.click()
+  await box.fill(`${'A long draft that wraps over many lines of the box. '.repeat(21)}end`)
+  await scrollComposerToTop(page)
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await page.getByRole('button', { name: 'Emoji', exact: true }).click()
+  await expectPickerClearOf(picker, composerParts(page))
+  expect((await rect(picker)).top).toBeGreaterThanOrEqual((await rect(page.locator('#compose .composer-toolbar'))).bottom)
+
+  await page.getByRole('button', { name: 'Poll' }).click()
+  await expect(page.getByPlaceholder('Choice 2')).toBeVisible()
+  await expect(picker).toBeVisible()
+  await expectPickerClearOf(picker, composerParts(page))
+
+  await box.press('Escape')
+  await expect(picker).toBeHidden()
+  await page.getByRole('button', { name: 'Emoji', exact: true }).click()
+  await expectPickerClearOf(picker, composerParts(page))
+  await page.locator('#compose input[type="file"]:not([accept*="video"])').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.getByRole('list', { name: 'Images' })).toBeVisible()
+  await expect(picker).toBeVisible()
+  await expectPickerClearOf(picker, composerParts(page))
+  await context.close()
+})
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+/** Where the caret's row is on screen, by laying out the text before the caret in a copy of the box. */
+function caretRow(box: import('@playwright/test').Locator) {
+  return box.evaluate((el: HTMLTextAreaElement) => {
+    const copy = el.cloneNode() as HTMLTextAreaElement
+    copy.style.cssText = `position:absolute;visibility:hidden;height:0;min-height:0;max-height:none;width:${el.offsetWidth}px`
+    copy.value = el.value.slice(0, el.selectionEnd)
+    el.parentNode!.appendChild(copy)
+    const end = copy.scrollHeight - parseFloat(getComputedStyle(el).paddingBottom)
+    copy.remove()
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    const r = el.getBoundingClientRect()
+    const bottom = r.top + el.clientTop + end - el.scrollTop
+    return { top: bottom - line, bottom, left: r.left, right: r.right, boxTop: r.top + el.clientTop, boxBottom: r.top + el.clientTop + el.clientHeight }
+  })
+}
+
+for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
+  test(`on a ${size.width}x${size.height} touch screen the emoji picker leaves the caret's row of a long draft in view`, async ({ browser }) => {
+    const { page, handle, context } = await newMember(browser, 'emojicaret', { viewport: size, hasTouch: true, isMobile: true })
+    await page.goto('/')
+    const box = page.getByRole('textbox', { name: 'New post' })
+    await box.fill(`${handle}\n${lines(9)}`)
+    await box.evaluate((el: HTMLTextAreaElement) => {
+      el.setSelectionRange(el.value.length, el.value.length)
+      el.blur()
+    })
+    await scrollComposerToTop(page)
+    const before = await height(box)
+    await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+    const picker = page.getByRole('dialog', { name: 'Emoji' })
+    await expect(picker).toBeVisible()
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const [p, row] = [await rect(picker), await caretRow(box)]
+    expect(overlaps(p, row), `picker ${Math.round(p.top)}-${Math.round(p.bottom)} covers the caret row ${Math.round(row.top)}-${Math.round(row.bottom)}`).toBe(false)
+    expect(row.top).toBeGreaterThanOrEqual(row.boxTop - 1)
+    expect(row.bottom).toBeLessThanOrEqual(row.boxBottom + 1)
+    expect(row.top).toBeGreaterThanOrEqual(0)
+    expect(row.bottom).toBeLessThanOrEqual(size.height)
+    expect(p.height).toBeGreaterThanOrEqual(USABLE)
+
+    await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    expect(await height(box)).toBe(before)
+    await context.close()
+  })
+}
+
+test('scrolling the page while the emoji picker holds a long draft short moves the page, and the box keeps its height and its place', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'emojiscroll', { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  // Room to scroll, however few posts the feed has.
+  await page.addStyleTag({ content: 'body { padding-bottom: 1500px }' })
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(`${handle}\n${lines(14)}`)
+  await box.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.blur()
+  })
+  await scrollComposerToTop(page)
+  const full = await height(box)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await expect(picker).toBeVisible()
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await settle()
+  const short = await height(box)
+  expect(short, 'the picker shortens the box').toBeLessThan(full)
+
+  // The reader scrolls the box to its top to read the start of the draft, then the page a little either way.
+  await box.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const toolbar = page.locator('#compose .composer-toolbar')
+  const top = (await rect(toolbar)).top
+  for (const by of [40, -40]) {
+    const from = (await rect(toolbar)).top
+    await page.evaluate((by) => window.scrollBy(0, by), by)
+    await settle()
+    expect(Math.round((await rect(toolbar)).top - from), 'the composer moves with the page').toBe(-by)
+    expect(await height(box)).toBe(short)
+    expect(await box.evaluate((el) => el.scrollTop)).toBe(0)
+    await expectPickerClearOf(picker, { 'the box': box })
+  }
+  expect(Math.round((await rect(toolbar)).top)).toBe(Math.round(top))
+
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  expect(await height(box)).toBe(full)
+  await context.close()
+})
+
+for (const size of [{ width: 375, height: 667, touch: true }, { width: 1280, height: 800, touch: false }]) {
+  test(`at ${size.width}x${size.height}, scrolling the page up to 140px either way in steps, or 190px at once, keeps the emoji picker usable and by the composer`, async ({ browser }) => {
+    const { page, handle, context } = await newMember(browser, 'emojiroom', { viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+    await page.goto('/')
+    await page.addStyleTag({ content: 'body { padding-bottom: 1500px }' })
+    const box = page.getByRole('textbox', { name: 'New post' })
+    await box.fill(`${handle}\n${lines(14)}`)
+    await box.evaluate((el: HTMLTextAreaElement) => {
+      el.setSelectionRange(el.value.length, el.value.length)
+      el.blur()
+    })
+    const button = page.getByRole('button', { name: 'Emoji', exact: true })
+    const picker = page.getByRole('dialog', { name: 'Emoji' })
+    const toolbar = page.locator('#compose .composer-toolbar')
+    const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+    for (const { step, stops } of [{ step: 10, stops: [-40, -90, -140, 0, 40, 90, 140, 0] }, { step: 190, stops: [-190, 0, 190, 0] }]) {
+      await scrollComposerToTop(page)
+      const full = await height(box)
+      await (size.touch ? button.tap() : button.click())
+      await expect(picker).toBeVisible()
+      await settle()
+      const below = (await rect(picker)).top >= (await rect(toolbar)).bottom
+      // How far the picker is from the edge of the composer it opened by: below the toolbar, or above the box.
+      const offset = async () => {
+        const p = await rect(picker)
+        return below ? p.top - (await rect(toolbar)).bottom : (await rect(box)).top - p.bottom
+      }
+      expect((await rect(picker)).height).toBeGreaterThanOrEqual(USABLE)
+
+      let at = 0
+      for (const to of stops) {
+        while (at !== to) {
+          const by = Math.sign(to - at) * step
+          const scrolled = await page.evaluate((by) => {
+            const from = window.scrollY
+            window.scrollBy(0, by)
+            return window.scrollY - from
+          }, by)
+          expect(scrolled, 'the page has room to scroll').toBe(by)
+          at += by
+          await settle()
+          const p = await rect(picker)
+          expect(p.height, `picker at ${at}px of scroll in ${step}px steps`).toBeGreaterThanOrEqual(USABLE)
+          expect(Math.abs((await offset()) - 4), `picker stays by the composer at ${at}px of scroll in ${step}px steps`).toBeLessThanOrEqual(2)
+          await expectPickerClearOf(picker, { 'the box': box, 'a toolbar button': page.locator('#compose .composer-toolbar button') })
+          const row = await caretRow(box)
+          expect(row.top, `caret row in the box at ${at}px of scroll`).toBeGreaterThanOrEqual(row.boxTop - 1)
+          expect(row.bottom).toBeLessThanOrEqual(row.boxBottom + 1)
+        }
+      }
+
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      expect(await height(box)).toBe(full)
+    }
+    await context.close()
+  })
+}
+
+for (const size of [{ width: 1280, height: 800, touch: false }, { width: 375, height: 667, touch: true }]) {
+  for (const where of ['a reply under a long post', 'the home composer']) {
+    test(`at ${size.width}x${size.height}, in ${where}, scrolling the page in steps until the emoji picker has shortened the box to one line, and on, never grows the box or loses the caret row`, async ({ browser }) => {
+      const { page, handle, context } = await newMember(browser, 'emojiflip', { viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+      let box: import('@playwright/test').Locator
+      if (where === 'the home composer') {
+        await page.goto('/')
+        box = page.getByRole('textbox', { name: 'New post' })
+      } else {
+        const article = await post(page, `${handle}\n${lines(40)}`, undefined, handle)
+        await page.goto(`/p/${(await article.getAttribute('id'))!.replace('post-', '')}`)
+        box = await replyBox(page)
+      }
+      // Room to scroll either way, however few posts the page has.
+      await page.addStyleTag({ content: 'body { padding-top: 800px; padding-bottom: 1500px }' })
+      await box.fill(`${handle}\n${lines(14)}`)
+      await box.evaluate((el: HTMLTextAreaElement) => {
+        el.setSelectionRange(el.value.length, el.value.length)
+        el.blur()
+      })
+      await scrollComposerToTop(page)
+      const full = await height(box)
+      const button = page.getByRole('button', { name: 'Emoji', exact: true })
+      await (size.touch ? button.tap() : button.click())
+      const picker = page.getByRole('dialog', { name: 'Emoji' })
+      await expect(picker).toBeVisible()
+      const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await settle()
+      const toolbar = page.locator('#compose .composer-toolbar')
+      // A composer in the page moves down as the page scrolls up, toward the picker below it, until the box is at one
+      // line and the picker has to go above. The phone's reply bar is fixed, so the page scrolls under it instead.
+      const opensBelow = (await rect(picker)).top >= (await rect(toolbar)).bottom
+      const by = opensBelow ? -10 : 10
+      let last = await height(box)
+      let at = 0
+      let beyond = 0
+      while (beyond < 10) {
+        const scrolled = await page.evaluate((by) => {
+          const from = window.scrollY
+          window.scrollBy(0, by)
+          return window.scrollY - from
+        }, by)
+        expect(scrolled, 'the page has room to scroll').toBe(by)
+        at += by
+        await settle()
+        const now = await height(box)
+        expect(now, `the box at ${at}px of scroll`).toBeLessThanOrEqual(last)
+        // The box has given up all it can once it stops shrinking as the page goes on scrolling.
+        if (!opensBelow || (now === last && now < full)) beyond++
+        last = now
+        const p = await rect(picker)
+        expect(p.height, `picker at ${at}px of scroll`).toBeGreaterThanOrEqual(USABLE)
+        const [t, b] = [await rect(toolbar), await rect(box)]
+        const gap = p.top >= t.bottom ? p.top - t.bottom : b.top - p.bottom
+        expect(Math.abs(gap - 4), `picker by the composer at ${at}px of scroll`).toBeLessThanOrEqual(2)
+        await expectPickerClearOf(picker, { 'the box': box })
+        const row = await caretRow(box)
+        expect(row.top, `caret row in the box at ${at}px of scroll`).toBeGreaterThanOrEqual(row.boxTop - 1)
+        expect(row.bottom).toBeLessThanOrEqual(row.boxBottom + 1)
+        expect(row.bottom, `caret row on screen at ${at}px of scroll`).toBeLessThanOrEqual(await page.evaluate(() => window.innerHeight))
+        expect(at, 'the box reaches one line within 600px of scroll').toBeGreaterThanOrEqual(-600)
+      }
+
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      expect(await height(box)).toBe(full)
+      await context.close()
+    })
+  }
+}
