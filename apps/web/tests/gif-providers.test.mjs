@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { composerGif } from '../lib/gif/composer.ts'
 import { giphy } from '../lib/gif/giphy.ts'
-import { GIF_PROVIDERS, gifMedia, gifProvider } from '../lib/gif/providers.ts'
+import { klipy } from '../lib/gif/klipy.ts'
+import { GIF_PROVIDERS, gifMedia, gifProvider, gifShow } from '../lib/gif/providers.ts'
+import { GIF_KEY_SETTINGS, GIF_SEARCH_FLAGS, gifSearchesOf, gifSearchNames, gifSettingsFrom, lookupKeyOf } from '../lib/gif/settings.ts'
 
 const ID = 'xT9IgzoKnwFNmISR8I'
 const HOSTILE_IDS = ['', '..', '../x', 'a/b', 'a//b', '//evil.example/x', 'a.webp', 'a b', 'a?x=1', 'a#b', '%2e%2e', 'a\\b', 'é', 'a'.repeat(33), 'a\nb']
@@ -35,9 +36,74 @@ test('a GIPHY id that could change the URL builds none', () => {
 })
 
 test('a provider this app does not know builds no URL: the post shows "GIF unavailable"', () => {
-  for (const provider of ['testgif', 'klipy', 'GIPHY', '', '../giphy', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+  for (const provider of ['testgif', 'tenor', 'GIPHY', 'KLIPY', '', '../giphy', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     assert.equal(gifProvider(provider), null, provider)
     assert.equal(gifMedia({ provider, id: ID }), null, provider)
+    assert.equal(gifShow({ provider, id: ID }), null, provider)
+  }
+})
+
+test("KLIPY's media is never built from the id: the reader's browser asks KLIPY for it", () => {
+  assert.deepEqual(gifShow({ provider: 'klipy', id: 'hello-hi-662' }), { provider: klipy, media: null })
+  assert.equal(gifMedia({ provider: 'klipy', id: 'hello-hi-662' }), null)
+  assert.equal(klipy.media, undefined)
+})
+
+test('a KLIPY id that could change the lookup is not asked for: the post shows "GIF unavailable"', () => {
+  for (const id of ['', '..', '../x', 'a/b', 'a,b', 'a b', 'a?x=1', 'a#b', '%2e%2e', 'a.webp', 'é', 'a'.repeat(201), 'a\nb']) {
+    assert.equal(gifShow({ provider: 'klipy', id }), null, JSON.stringify(id))
+  }
+  assert.ok(gifShow({ provider: 'klipy', id: 'a'.repeat(200) }))
+  // The longest slug seen from KLIPY's search, 85 characters with its search tag.
+  assert.ok(gifShow({ provider: 'klipy', id: 'flowers-buenos-dias-buen-dia-cmp-cmpbycosart-have-a-great-day-good-morning--k8DgfJia5' }))
+})
+
+test('every provider gives its media one way: built from the id, or asked for', () => {
+  for (const [name, provider] of Object.entries(GIF_PROVIDERS)) {
+    assert.equal(typeof provider.media === 'function', typeof provider.lookup !== 'function', name)
+  }
+})
+
+test("the server's environment gives browsers each provider's key it has, and nothing else", () => {
+  assert.deepEqual(gifSettingsFrom({ GIPHY_API_KEY: ' g1 ', KLIPY_API_KEY: ' k1 ' }), { keys: { giphy: 'g1', klipy: 'k1' } })
+  assert.deepEqual(gifSettingsFrom({ KLIPY_API_KEY: 'k1', DATABASE_URL: 'postgres://secret' }), { keys: { klipy: 'k1' } })
+  for (const key of [undefined, '', '  ']) assert.deepEqual(gifSettingsFrom({ KLIPY_API_KEY: key }), { keys: {} }, JSON.stringify(key))
+  // Old names are not read: GIF_SEARCH_PROVIDER gave way to the flags, NEXT_PUBLIC_* to runtime settings.
+  assert.deepEqual(gifSettingsFrom({ GIF_SEARCH_PROVIDER: 'klipy', NEXT_PUBLIC_GIPHY_API_KEY: 'g1', NEXT_PUBLIC_KLIPY_API_KEY: 'k1' }), { keys: {} })
+  assert.deepEqual(Object.keys(GIF_KEY_SETTINGS).sort(), Object.keys(GIF_PROVIDERS).sort(), 'every provider has a key setting')
+  assert.deepEqual(Object.keys(GIF_SEARCH_FLAGS).sort(), Object.keys(GIF_PROVIDERS).sort(), 'every provider has a search flag')
+})
+
+test('the flags decide whose search a member gets: giphyGifs, and each provider\'s own flag', () => {
+  const on = { giphyGifs: true, gifSearchGiphy: true, gifSearchKlipy: true }
+  assert.deepEqual(gifSearchNames(on), ['giphy', 'klipy'])
+  assert.deepEqual(gifSearchNames({ ...on, gifSearchGiphy: false }), ['klipy'])
+  assert.deepEqual(gifSearchNames({ ...on, gifSearchKlipy: false }), ['giphy'])
+  assert.deepEqual(gifSearchNames({ ...on, giphyGifs: false }), [], 'giphyGifs is the master switch')
+  assert.deepEqual(gifSearchNames({ giphyGifs: true }), [], 'a flag the API does not send is off')
+  for (const features of [null, undefined, {}]) assert.deepEqual(gifSearchNames(features), [])
+})
+
+test('a search is offered for each flagged provider this server has a key for, GIPHY first, and none before the settings arrive', () => {
+  const both = gifSettingsFrom({ GIPHY_API_KEY: 'g1', KLIPY_API_KEY: 'k1' })
+  assert.deepEqual(gifSearchesOf(both, ['klipy', 'giphy']), [{ provider: giphy, apiKey: 'g1' }, { provider: klipy, apiKey: 'k1' }])
+  assert.deepEqual(gifSearchesOf(both, ['klipy']), [{ provider: klipy, apiKey: 'k1' }])
+  assert.deepEqual(gifSearchesOf(gifSettingsFrom({ GIPHY_API_KEY: 'g1' }), ['giphy', 'klipy']), [{ provider: giphy, apiKey: 'g1' }], 'no key, no search')
+  assert.deepEqual(gifSearchesOf(both, []), [])
+  assert.deepEqual(gifSearchesOf(null, ['giphy', 'klipy']), [])
+  assert.deepEqual(gifSearchesOf(both, ['tenor', 'constructor', '__proto__']), [])
+})
+
+test('a KLIPY GIF is looked up with KLIPY\'s key, and a server without one asks no one', () => {
+  assert.equal(lookupKeyOf(gifSettingsFrom({ KLIPY_API_KEY: 'k1' }), 'klipy'), 'k1')
+  assert.equal(lookupKeyOf(gifSettingsFrom({ GIPHY_API_KEY: 'g1' }), 'klipy'), null)
+  for (const name of ['constructor', '__proto__', 'toString']) assert.equal(lookupKeyOf(gifSettingsFrom({ KLIPY_API_KEY: 'k1' }), name), null, name)
+})
+
+test("each provider's search flag is the one the API checks", async () => {
+  const api = await readFile(new URL('../../api/src/gifs/registry.ts', import.meta.url), 'utf8')
+  for (const [name, flag] of Object.entries(GIF_SEARCH_FLAGS)) {
+    assert.match(api, new RegExp(`${name}: \\{ label: '[^']+', id: [^\\n]*, flag: '${flag}' \\}`), `apps/api/src/gifs/registry.ts has a different flag for ${name}`)
   }
 })
 
@@ -56,24 +122,5 @@ test("each provider's id rule is the one the API checks", async () => {
   const api = await readFile(new URL('../../api/src/gifs/registry.ts', import.meta.url), 'utf8')
   for (const [name, provider] of Object.entries(GIF_PROVIDERS)) {
     assert.ok(api.includes(`${name}: { label: '${provider.label}', id: ${provider.idPattern},`), `apps/api/src/gifs/registry.ts has a different ${name} id rule`)
-  }
-})
-
-test('the composer offers GIPHY when no provider is named, and only with its key', () => {
-  for (const provider of [undefined, '', '  ']) {
-    assert.deepEqual(composerGif({ provider, keys: { giphy: ' abc123 ' } }), { provider: giphy, apiKey: 'abc123' }, JSON.stringify(provider))
-  }
-  for (const key of [undefined, '', '   ']) assert.equal(composerGif({ provider: 'giphy', keys: { giphy: key } }), null, JSON.stringify(key))
-})
-
-test('naming another provider changes what the composer offers, and old GIPHY posts still render', () => {
-  assert.deepEqual(composerGif({ provider: 'testgif', keys: { giphy: 'abc', testgif: 'k' } }, both), { provider: testgif, apiKey: 'k' })
-  assert.equal(composerGif({ provider: 'testgif', keys: { giphy: 'abc' } }, both), null, 'no key for it, no search')
-  assert.ok(gifMedia({ provider: 'giphy', id: ID }, both), 'a GIPHY post is drawn by its own tag, whatever the composer offers')
-})
-
-test('a provider name the app does not know offers no search, rather than falling back to another', () => {
-  for (const provider of ['klipy', 'tenor', 'GIPHY', 'constructor']) {
-    assert.equal(composerGif({ provider, keys: { giphy: 'abc' } }), null, provider)
   }
 })

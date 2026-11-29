@@ -1,7 +1,7 @@
 'use client'
 
-import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { GifHit, GifProvider, GifSearch } from '@/lib/gif/types'
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { GifHit, GifMedia, GifProvider, GifSearch } from '@/lib/gif/types'
 import { type PickerPlace, usePickerPlacement } from './use-fixed-placement'
 import { usePressedBy } from './use-pressed-by'
 import { useReducedMotion } from './use-gif'
@@ -12,25 +12,26 @@ const PAGE = 12
  * The GIF search of the composer, the same for every provider, in its own chunk; the provider's
  * search (and any client library it uses) is loaded when this opens. The member's browser talks to
  * the provider directly. Searching waits for Enter, so a few keystrokes do not spend a key's
- * hourly allowance.
+ * hourly allowance. With more than one provider's search on (gifSearchGiphy, gifSearchKlipy) it
+ * has a tab for each: KLIPY asks that its results have a tab or section of their own, never mixed
+ * with another provider's. A new tab searches the same words from the start.
  */
 export default function GifPicker({
   place,
   panel,
-  provider,
-  apiKey,
+  searches,
   focusSearch,
   onPick,
   onUpload,
 }: {
   place: PickerPlace
   panel: RefObject<HTMLDivElement | null>
-  provider: GifProvider
-  apiKey: string
+  /** The providers to search, each with its key; one tab each when there is more than one. */
+  searches: readonly { provider: GifProvider; apiKey: string }[]
   /** Opened from the keyboard: focus moves into the picker. Opened by pointer, the box keeps it. */
   focusSearch: boolean
   /** `pointer` is the pointerType of the press that picked, or null for the keyboard or a screen reader. */
-  onPick: (gif: { id: string; title: string }, pointer: string | null, provider: GifProvider) => void
+  onPick: (gif: { id: string; title: string; media?: GifMedia }, pointer: string | null, provider: GifProvider) => void
   /** The member would rather add a GIF file of their own. */
   onUpload: () => void
 }) {
@@ -38,6 +39,10 @@ export default function GifPicker({
   const pressedBy = usePressedBy()
   const reducedMotion = useReducedMotion()
   const search = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState(0)
+  const active = Math.min(tab, searches.length - 1)
+  const { provider, apiKey } = searches[active]!
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [draft, setDraft] = useState('')
   const [term, setTerm] = useState('')
   const [found, setFound] = useState<GifHit[]>([])
@@ -49,14 +54,18 @@ export default function GifPicker({
   const run = useRef(0)
   // Counts Try again presses, for the provider's search (lib/gif/types.ts).
   const retries = useRef(0)
-  // The provider's search, loaded once; a failed load is forgotten so Try again loads it again.
-  const client = useRef<Promise<GifSearch> | null>(null)
+  // Each provider's search, loaded once; a failed load is forgotten so Try again loads it again.
+  const clients = useRef(new Map<string, Promise<GifSearch>>())
   const searcher = useCallback(() => {
-    client.current ??= provider.search(apiKey).catch((err: unknown) => {
-      client.current = null
-      throw err
-    })
-    return client.current
+    let client = clients.current.get(provider.id)
+    if (!client) {
+      client = provider.search(apiKey).catch((err: unknown) => {
+        clients.current.delete(provider.id)
+        throw err
+      })
+      clients.current.set(provider.id, client)
+    }
+    return client
   }, [provider, apiKey])
   usePickerPlacement(place, panel, { tallest: 440, widest: 360 })
 
@@ -67,11 +76,9 @@ export default function GifPicker({
   const fetchPage = useCallback(
     async (offset: number) => {
       const search = await searcher()
-      const page = await search({ term, offset, limit: PAGE, retry: retries.current })
-      // An id the provider's own rule refuses could not be posted, so it is not offered.
-      return { ...page, found: page.found.filter((gif) => provider.idPattern.test(gif.id)) }
+      return search({ term, offset, limit: PAGE, retry: retries.current })
     },
-    [searcher, provider, term],
+    [searcher, term],
   )
 
   // A new term (or a retry) starts the list again; an answer to an earlier one is dropped.
@@ -119,6 +126,16 @@ export default function GifPicker({
       })
   }
 
+  // Left and Right move between the tabs, as in any tab list; the new tab is shown at once.
+  const moveTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    const next = (active + step + searches.length) % searches.length
+    setTab(next)
+    tabs.current[next]?.focus()
+  }
+
   const status = failed
     ? ''
     : loading
@@ -129,6 +146,28 @@ export default function GifPicker({
 
   return (
     <div ref={panel} role="dialog" aria-label="Search GIFs" className="emoji-picker gif-picker" onPointerDown={pressedBy.onPointerDown} onKeyDown={pressedBy.onKeyDown}>
+      {searches.length > 1 ? (
+        <div role="tablist" aria-label="Where to search" className="gif-tabs" onKeyDown={moveTab}>
+          {searches.map((one, i) => (
+            <button
+              key={one.provider.id}
+              ref={(el) => {
+                tabs.current[i] = el
+              }}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${one.provider.id}`}
+              aria-selected={i === active}
+              aria-controls={`${id}-results`}
+              tabIndex={i === active ? 0 : -1}
+              className="gif-tab"
+              onClick={() => setTab(i)}
+            >
+              {one.provider.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <label htmlFor={`${id}-search`} className="sr-only">Search GIFs</label>
       <input
         ref={search}
@@ -147,7 +186,12 @@ export default function GifPicker({
           setTerm(draft.trim())
         }}
       />
-      <div className="emoji-scroll">
+      <div
+        className="emoji-scroll"
+        id={`${id}-results`}
+        role={searches.length > 1 ? 'tabpanel' : undefined}
+        aria-labelledby={searches.length > 1 ? `${id}-tab-${provider.id}` : undefined}
+      >
         <p role="status" className="gif-status">{status}</p>
         {failed ? (
           <p role="alert" className="gif-error">
@@ -166,19 +210,25 @@ export default function GifPicker({
           </p>
         ) : null}
         <div className="gif-grid">
-          {found.map((gif) => (
-            <button
-              key={gif.id}
-              type="button"
-              className="gif-btn"
-              aria-label={gif.title}
-              title={gif.title}
-              onClick={() => onPick({ id: gif.id, title: gif.title }, pressedBy.take(), provider)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- the provider's own small rendition, loaded by the member's browser */}
-              <img src={reducedMotion ? gif.still : gif.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-            </button>
-          ))}
+          {found.map((gif) => {
+            // An id the provider's own rule refuses could not be posted. It is still shown, in its
+            // place: KLIPY asks that its results are not filtered or reordered.
+            const postable = provider.idPattern.test(gif.id)
+            return (
+              <button
+                key={gif.id}
+                type="button"
+                className="gif-btn"
+                aria-label={postable ? gif.title : `${gif.title} (cannot be posted here)`}
+                title={postable ? gif.title : 'This GIF cannot be posted here'}
+                disabled={!postable}
+                onClick={() => onPick({ id: gif.id, title: gif.title, media: gif.media }, pressedBy.take(), provider)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- the provider's own small rendition, loaded by the member's browser */}
+                <img src={reducedMotion ? gif.still : gif.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+              </button>
+            )
+          })}
         </div>
         {next !== null && !failed ? (
           <button type="button" className="btn btn-sm gif-more" disabled={loading} onClick={more}>More GIFs</button>

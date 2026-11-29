@@ -36,11 +36,12 @@ export const POST_ADULT_LABELS = [...ADULT_LABELS, 'community'] as const
 
 /**
  * The shapes every GIF provider's name and id must fit (posts_gif_check). Each provider's own
- * id rule (apps/api/src/gifs/gif-providers.ts) is narrower. The id goes into a media URL, so
- * nothing that could change a URL's path or host fits.
+ * id rule (apps/api/src/gifs/registry.ts) is no wider. The id goes into a media URL or a lookup,
+ * so nothing that could change a URL's path, query or host fits. 200 leaves room above KLIPY's
+ * longest slugs (85 characters seen in 500, with the tag its search adds; migration 0058).
  */
 export const GIF_PROVIDER_PATTERN = '^[a-z][a-z0-9]{0,19}$'
-export const GIF_ID_PATTERN = '^[A-Za-z0-9_-]{1,64}$'
+export const GIF_ID_PATTERN = '^[A-Za-z0-9_-]{1,200}$'
 
 // A member of the network. `id` is the Ory Kratos identity ID: Kratos owns the
 // email, password and sessions; this table holds only what the app itself needs.
@@ -326,7 +327,7 @@ export const posts = pgTable(
     // The first web address in the text, without its #fragment: the one that gets a
     // preview card. Matches link_previews.url; null when the text has no address.
     linkUrl: text('link_url'),
-    // A GIF the member picked in their browser from a GIF provider (GIPHY today): only
+    // A GIF the member picked in their browser from a GIF provider (GIPHY, KLIPY): only
     // the provider's name and its id for the GIF are kept, and readers' browsers load it
     // from that provider. All three null when the post has none; gif_alt is the author's
     // description.

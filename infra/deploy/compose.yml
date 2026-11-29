@@ -72,8 +72,6 @@ x-api-env: &api-env
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
   KEKE_MONTHLY_BUDGET_USD: ${KEKE_MONTHLY_BUDGET_USD:-}
   KEKE_ALERT_EMAIL: ${KEKE_ALERT_EMAIL:-}
-  # Which GIF providers new posts may name (docs/deployment/gifs.md). Empty means giphy.
-  GIF_PROVIDERS: ${GIF_PROVIDERS:-}
   # Safety (docs/safety/abuse-material-scanning.md): where alerts are emailed, the
   # upload scanners' logins (Arachnid Shield, PhotoDNA once approved), and what
   # purging Cloudflare's cache needs. Each is optional; without them alerts are
@@ -112,12 +110,6 @@ services:
     build:
       context: ../..
       target: web
-      # Fixed into the bundle at build time; the images the servers pull get them from the
-      # repository variables of the same names (docs/deployment/gifs.md). An empty provider
-      # means giphy; an empty key hides the GIF search.
-      args:
-        NEXT_PUBLIC_GIF_PROVIDER: ${NEXT_PUBLIC_GIF_PROVIDER:-}
-        NEXT_PUBLIC_GIPHY_API_KEY: ${NEXT_PUBLIC_GIPHY_API_KEY:-}
     ports:
       # Loopback only: nginx on the host is the way in.
       - "127.0.0.1:${WEB_PORT:-3100}:3000"
@@ -126,6 +118,12 @@ services:
       KRATOS_INTERNAL_URL: http://kratos:4433
       # Absolute links in link previews (apps/web/lib/previews.ts).
       WEB_PUBLIC_URL: ${SITE_URL:?}
+      # GIF providers' client keys (docs/deployment/gifs.md). Read per request and handed to
+      # members' browsers, so each server has its own and a change needs only a restart. Which
+      # searches are offered is the gifSearchGiphy and gifSearchKlipy flags' call. Without
+      # KLIPY's key, KLIPY GIFs show "GIF unavailable"; without a provider's key, no search for it.
+      GIPHY_API_KEY: ${GIPHY_API_KEY:-}
+      KLIPY_API_KEY: ${KLIPY_API_KEY:-}
       # Copies of the web server sharing its port, each rendering on its own core
       # (apps/web/workers.mjs). Production's .env sets 4 for its 8 cores, leaving
       # the rest to Postgres, the API and Kratos. The default stays 1 so a server

@@ -57,7 +57,7 @@ import { LabelNotAllowedError } from '../governance/adult-content.js'
 import { ReplyAudienceNotAllowedError } from '../governance/minors.js'
 import { DISCOVER_RULES, discoverPageQuery } from './discover.js'
 import { parseHashtag } from './hashtags.js'
-import { GifProviders } from '../gifs/gif-providers.js'
+import { GIF_PROVIDERS, isGifProviderName } from '../gifs/registry.js'
 import { replyOrderQuery, replyPageQuery } from './reply-cursor.js'
 
 const createPostBody = newPost(slugParam)
@@ -88,7 +88,6 @@ export class PostsController {
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
     @Inject(FeatureFlags) private readonly flags: FeatureFlags,
-    @Inject(GifProviders) private readonly gifs: GifProviders,
     // Video (ADR 0019). Without the gate video is closed: a post cannot be made with one.
     @Optional() @Inject(VideoGate) private readonly videoGate?: VideoGate,
     @Optional() @Inject(VideoService) private readonly videos?: VideoService,
@@ -197,8 +196,11 @@ export class PostsController {
     if (poll) await this.requireFeature(req, 'polls', 'Polls')
     if (gif) {
       await this.requireFeature(req, 'giphyGifs', 'GIFs')
-      if (!this.gifs.acceptsNew(gif.provider)) {
-        throw new BadRequestException({ code: 'feature_unavailable', message: `GIFs from ${this.gifs.label(gif.provider)} are not available` })
+      // Each provider's own flag (gifSearchGiphy, gifSearchKlipy) offers its search and lets new
+      // posts name it; GIFs already posted keep showing whatever it says.
+      const provider = isGifProviderName(gif.provider) ? GIF_PROVIDERS[gif.provider] : null
+      if (!provider || !(await this.flags.isEnabled(provider.flag, req.member.id))) {
+        throw new BadRequestException({ code: 'feature_unavailable', message: `GIFs from ${provider?.label ?? gif.provider} are not available` })
       }
     }
     if (replyAudience && replyAudience !== 'everyone') await this.requireFeature(req, 'replyControls', 'Reply controls')

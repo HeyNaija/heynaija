@@ -10,7 +10,8 @@ import { FeatureFlags } from '../flags/feature-flags.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { PostsController } from '../posts/posts.controller.js'
 import { PostsService, newPost } from '../posts/posts.service.js'
-import { GIF_PROVIDERS, GifProviders, gifInputFor } from './gif-providers.js'
+import { FLAGS } from '../flags/registry.js'
+import { GIF_PROVIDERS, gifInputFor } from './gif-providers.js'
 import { isGifProviderName } from './registry.js'
 
 // A GIF is a provider and an id on the post, picked in the member's browser: the API never calls the provider.
@@ -45,7 +46,7 @@ test('a post can be just a GIF, with an optional description', () => {
 })
 
 test('a provider the API does not know is refused, whatever it is called', () => {
-  for (const provider of ['klipy', 'tenor', 'testgif', 'GIPHY', ' giphy', 'giphy/', '../x', '', 'https://evil.example', 'constructor', '__proto__', 'toString']) {
+  for (const provider of ['tenor', 'testgif', 'GIPHY', 'KLIPY', ' giphy', 'klipy ', 'giphy/', '../x', '', 'https://evil.example', 'constructor', '__proto__', 'toString']) {
     assert.deepEqual(issues({ gif: { provider, id: ID } }), ['gif.provider: not a GIF provider HeyNaija knows'], JSON.stringify(provider))
   }
   assert.deepEqual(issues({ gif: { id: ID } }), ['gif.provider: Invalid input: expected string, received undefined'])
@@ -59,8 +60,18 @@ test('a Giphy id is short and alphanumeric: anything that could change the media
   assert.deepEqual(issues({ gif: giphy('a'.repeat(32)) }), [])
 })
 
+test('a KLIPY id is its slug: letters, digits, - and _, up to 200, and anything that could change a lookup is refused', () => {
+  const klipy = (id: string) => ({ provider: 'klipy', id })
+  // The longest slug seen from KLIPY's search, 85 characters with its search tag.
+  const long = 'flowers-buenos-dias-buen-dia-cmp-cmpbycosart-have-a-great-day-good-morning--k8DgfJia5'
+  for (const id of ['hello-hi-662', 'bubu-dancing-dance--k5qYOIzM7', long, 'a', 'A_b-9', 'a'.repeat(200)]) assert.deepEqual(issues({ gif: klipy(id) }), [], id)
+  for (const id of ['', '..', '../x', 'a/b', 'a,b', 'a b', 'a?x=1', 'a#b', '%2e%2e', 'a.webp', 'é', 'a'.repeat(201), 'a\nb']) {
+    assert.deepEqual(issues({ gif: klipy(id) }), ['gif.id: a KLIPY id is letters, digits, - and _ only, up to 200'], JSON.stringify(id))
+  }
+})
+
 test('a second provider is one more entry: its own id rule applies to it, and Giphy keeps its own', () => {
-  const testgif = { label: 'TestGIF', id: /^tg-[0-9]{1,6}$/, idRule: 'a TestGIF id is tg- and up to 6 digits' }
+  const testgif = { label: 'TestGIF', id: /^tg-[0-9]{1,6}$/, idRule: 'a TestGIF id is tg- and up to 6 digits', flag: 'giphyGifs' as const }
   const both = gifInputFor({ ...GIF_PROVIDERS, testgif })
   assert.deepEqual(both.parse({ provider: 'testgif', id: 'tg-42' }), { provider: 'testgif', id: 'tg-42', description: '' })
   assert.deepEqual(issues({ provider: 'testgif', id: ID }, both), ['id: a TestGIF id is tg- and up to 6 digits'])
@@ -118,9 +129,10 @@ test('the database refuses half a GIF, or a provider or id outside the shapes an
   await refused('a'.repeat(21), ID)
   await refused('giphy', '../x')
   await refused('giphy', 'a/b')
-  await refused('giphy', 'a'.repeat(65))
+  await refused('giphy', 'a'.repeat(201))
   await insert('giphy', ID)
   await insert('klipy', 'Ab_9-z')
+  await insert('klipy', `${'a'.repeat(189)}--k5qYOIzM7`)
   await insert(null, null)
 })
 
@@ -176,29 +188,23 @@ test('a deleted post gives its GIF to no one', async () => {
   assert.equal(await service().post(null, id), null)
 })
 
-test('the providers that take new GIFs come from settings, and only known ones', () => {
-  assert.equal(new GifProviders(['giphy']).acceptsNew('giphy'), true)
-  assert.equal(new GifProviders([]).acceptsNew('giphy'), false)
-  assert.equal(new GifProviders(['giphy']).acceptsNew('testgif'), false)
+test('each provider has a flag of its own, which offers its search and lets new posts name it', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(GIF_PROVIDERS).map(([name, p]) => [name, p.flag])), { giphy: 'gifSearchGiphy', klipy: 'gifSearchKlipy' })
+  for (const provider of Object.values(GIF_PROVIDERS)) assert.ok(Object.hasOwn(FLAGS, provider.flag), provider.flag)
 })
 
 test('the registry knows none of the names every object inherits', () => {
-  const providers = new GifProviders(['giphy'])
-  for (const name of ['toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf']) {
-    assert.equal(isGifProviderName(name), false, name)
-    assert.equal(providers.acceptsNew(name), false, name)
-    assert.equal(providers.label(name), name, name)
-  }
+  for (const name of ['toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf']) assert.equal(isGifProviderName(name), false, name)
 })
 
-const controller = (appEnv: 'production' | 'staging', providers = new GifProviders(['giphy'])) =>
+const flags = (appEnv: 'production' | 'staging') => new FeatureFlags(db, appEnv)
+const controller = (appEnv: 'production' | 'staging', featureFlags = flags(appEnv)) =>
   new PostsController(
     service(),
     {} as never,
     { request: async () => {} } as never,
     { hit: async () => {} } as never,
-    new FeatureFlags(db, appEnv),
-    providers,
+    featureFlags,
   )
 const req = { member: { id: ada, handle: 'ada' } } as never
 
@@ -213,9 +219,13 @@ test('with giphyGifs off (production default) a post with a GIF is refused, not 
   assert.equal((await db.select().from(posts)).length, 0)
 })
 
-test('a GIF from a provider not taking new posts is refused, though the flag is on', async () => {
-  await assert.rejects(controller('staging', new GifProviders([])).create(req, { gif: giphy() }), refusedWith('GIFs from GIPHY are not available'))
+test("a GIF from a provider whose flag is off is refused, though giphyGifs is on, and the other provider's still works", async () => {
+  const featureFlags = flags('staging')
+  await featureFlags.set(bayo, 'gifSearchGiphy', { enabled: false })
+  await assert.rejects(controller('staging', featureFlags).create(req, { gif: giphy() }), refusedWith('GIFs from GIPHY are not available'))
   assert.equal((await db.select().from(posts)).length, 0)
+  const { id } = await controller('staging', featureFlags).create(req, { gif: { provider: 'klipy', id: 'hello-hi-662' } })
+  assert.equal((await service().post(null, id))!.gif?.provider, 'klipy')
 })
 
 test('POST with the read shape of a GIF is a 400 naming the key, and nothing is stored', async () => {
@@ -227,7 +237,30 @@ test('POST with the read shape of a GIF is a 400 naming the key, and nothing is 
   assert.equal((await db.select().from(posts)).length, 0)
 })
 
-test('with giphyGifs on and Giphy taking new posts, a post with a GIF is created', async () => {
+test('with giphyGifs and gifSearchGiphy on (staging), a post with a GIPHY GIF is created', async () => {
   const { id } = await controller('staging').create(req, { gif: giphy() })
   assert.deepEqual((await service().post(null, id))!.gif, { provider: 'giphy', id: ID, alt: '' })
+})
+
+test('a KLIPY GIF is refused while gifSearchKlipy is off, and stored by its slug, tag and all, once it is on', async () => {
+  const gif = { provider: 'klipy', id: 'hello-hi-662--k5qYOIzM7', description: 'Waving hello' }
+  const featureFlags = flags('staging')
+  await featureFlags.set(bayo, 'gifSearchKlipy', { enabled: false })
+  await assert.rejects(controller('staging', featureFlags).create(req, { gif }), refusedWith('GIFs from KLIPY are not available'))
+  await featureFlags.set(bayo, 'gifSearchKlipy', { enabled: true })
+  const { id } = await controller('staging', featureFlags).create(req, { gif })
+  assert.deepEqual((await service().post(null, id))!.gif, { provider: 'klipy', id: 'hello-hi-662--k5qYOIzM7', alt: 'Waving hello' })
+})
+
+test("a provider's flag limited to some members lets only them post its GIFs", async () => {
+  const featureFlags = flags('production')
+  await featureFlags.set(bayo, 'giphyGifs', { enabled: true })
+  await featureFlags.set(bayo, 'gifSearchKlipy', { enabled: null, handles: ['ada'] })
+  const gif = { provider: 'klipy', id: 'hello-hi-662' }
+  const { id } = await controller('production', featureFlags).create(req, { gif })
+  assert.equal((await service().post(null, id))!.gif?.provider, 'klipy')
+  const asBayo = { member: { id: bayo, handle: 'bayo' } } as never
+  await assert.rejects(controller('production', featureFlags).create(asBayo, { gif }), refusedWith('GIFs from KLIPY are not available'))
+  // GIPHY's flag is off in production by default: nobody is offered it.
+  await assert.rejects(controller('production', featureFlags).create(req, { gif: giphy() }), refusedWith('GIFs from GIPHY are not available'))
 })

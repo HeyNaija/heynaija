@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, type KeyboardEvent, type ReactNode, useActionState, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Component, type KeyboardEvent, type ReactNode, useActionState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -26,12 +26,13 @@ import { useMentionSuggestions } from './use-mention-suggestions'
 import { PostVideo } from './post-video'
 import { composerOffers } from '@/lib/composer-offers'
 import { composerContent } from '@/lib/composer-required'
-import { COMPOSER_GIF } from '@/lib/gif/composer'
-import type { GifProvider } from '@/lib/gif/types'
+import { gifSearchesOf } from '@/lib/gif/settings'
+import type { GifMedia, GifProvider } from '@/lib/gif/types'
 import { gifSource } from '@/lib/gif/providers'
 import { postedReplyHref } from '@/lib/posted-href'
 import { useOneVideo } from './use-one-video'
 import { GifToggle, useGif } from './use-gif'
+import { useGifSettings } from './gif-settings'
 import { VideoPlayer } from './video-player'
 import { graphemes, POST_MAX } from '@/lib/post-length'
 
@@ -105,8 +106,12 @@ type Props = {
   replyControls?: boolean
   /** Who the member may let reply, the default first (`Me.replyAudiences`): a minor's never include everyone. */
   replyAudiences?: readonly ReplyAudience[]
-  /** From `me.features.giphyGifs`: the GIF search is offered, if the configured provider's key is built in (lib/gif/composer.ts). */
-  gifs?: boolean
+  /**
+   * The providers whose GIF search is on for this member (`gifSearchNames(me.features)`: giphyGifs,
+   * and gifSearchGiphy or gifSearchKlipy). Each is offered if this server has its key
+   * (lib/gif/settings.ts); with more than one, the search has a tab for each.
+   */
+  gifs?: readonly string[]
   /** False for a text-only box: no pictures, GIFs or video to attach. */
   media?: boolean
   /**
@@ -129,7 +134,9 @@ const REPLY_AUDIENCE_CHOICE = {
   mentioned: 'Only people mentioned',
 } satisfies Record<ReplyAudience, string>
 
-export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = false, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
+const NO_GIF_SEARCHES: readonly string[] = []
+
+export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
   const inputId = useId()
   const privacyId = `${inputId}-privacy`
   const recipientId = `${inputId}-recipient`
@@ -161,8 +168,12 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   }, [clearImages, clearVideo])
   const videoPicker = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  // The one GIF picked from a provider, with the description that goes with it.
-  const [gif, setGif] = useState<{ provider: GifProvider; id: string; description: string } | null>(null)
+  // The one GIF picked from a provider, with the description that goes with it, and its media from
+  // the search for a provider whose addresses cannot be built from the id (KLIPY).
+  const [gif, setGif] = useState<PickedGif | null>(null)
+  // The provider this server searches and its key (lib/gif/settings.ts), once the page has them.
+  const gifSettings = useGifSettings()
+  const gifSearches = useMemo(() => gifSearchesOf(gifSettings, gifs), [gifSettings, gifs])
   const offers = composerOffers({
     media,
     polls,
@@ -170,7 +181,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     replyTo,
     pollOpen,
     videoDrafted: video.draft !== null,
-    gifAvailable: gifs && COMPOSER_GIF !== null,
+    gifAvailable: gifSearches.length > 0,
     gifDrafted: gif !== null,
     imagesDrafted: images.drafts.length > 0,
   })
@@ -691,16 +702,15 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
                 <GifIcon size={20} />
                 <span className="composer-photo-label">GIF</span>
               </button>
-              {gifOpen && offers.gifSearch && COMPOSER_GIF ? (
+              {gifOpen && offers.gifSearch && gifSearches.length > 0 ? (
                 <PickerBoundary onError={gifFailed}>
                   <GifPicker
                     place={pickerPlace}
                     panel={gifDialog}
-                    provider={COMPOSER_GIF.provider}
-                    apiKey={COMPOSER_GIF.apiKey}
+                    searches={gifSearches}
                     focusSearch={gifByKeyboard}
                     onPick={(picked, pointer, provider) => {
-                      setGif({ provider, id: picked.id, description: picked.title })
+                      setGif({ provider, id: picked.id, description: picked.title, media: picked.media ?? null })
                       setGifOpen(false)
                       if (focusOnOpen(pointer) !== 'none') input.current?.focus({ preventScroll: true })
                     }}
@@ -1044,11 +1054,13 @@ function DraftRow({
   )
 }
 
+type PickedGif = { provider: GifProvider; id: string; description: string; media: GifMedia | null }
+
 /** The GIF picked from a provider: a preview from the provider, its description, and a way to take it off. */
-function GifRow({ gif, onRemove, onDescribe }: { gif: { provider: GifProvider; id: string; description: string }; onRemove: () => void; onDescribe: (description: string) => void }) {
+function GifRow({ gif, onRemove, onDescribe }: { gif: PickedGif; onRemove: () => void; onDescribe: (description: string) => void }) {
   const id = useId()
   const { playing, toggle } = useGif()
-  const media = gif.provider.media(gif.id)
+  const media = gif.provider.media?.(gif.id) ?? gif.media
   return (
     <li className="composer-image">
       {/* eslint-disable-next-line @next/next/no-img-element -- the member's pick, loaded from the provider by their browser */}

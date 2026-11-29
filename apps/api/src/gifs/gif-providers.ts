@@ -1,7 +1,7 @@
 import { GIF_ID_PATTERN, GIF_PROVIDER_PATTERN } from '@heynaija/db'
 import { z } from 'zod'
 import { ALT_MAX } from '../media/media.service.js'
-import { GIF_PROVIDERS, type GifProvider, type GifProviderName, isGifProviderName, UNKNOWN_GIF_PROVIDER } from './registry.js'
+import { GIF_PROVIDERS, type GifProvider, UNKNOWN_GIF_PROVIDER } from './registry.js'
 
 export { GIF_PROVIDERS, type GifProvider, type GifProviderName } from './registry.js'
 
@@ -30,16 +30,3 @@ export const gifInputFor = (providers: Record<string, GifProvider>) =>
 
 export const gifInput = gifInputFor(GIF_PROVIDERS)
 export type GifInput = z.infer<typeof gifInput>
-
-/** Which providers take new GIFs (GIF_PROVIDERS). Turning one off leaves its GIFs already posted as they are. */
-export class GifProviders {
-  constructor(private readonly forNewPosts: readonly GifProviderName[]) {}
-
-  acceptsNew(name: string): boolean {
-    return isGifProviderName(name) && this.forNewPosts.includes(name)
-  }
-
-  label(name: string): string {
-    return isGifProviderName(name) ? GIF_PROVIDERS[name].label : name
-  }
-}

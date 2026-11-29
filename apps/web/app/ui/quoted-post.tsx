@@ -4,6 +4,7 @@ import { quoteMedia } from '@/lib/quote-media'
 import { Avatar } from './avatar'
 import { FounderBadge } from './founder-badge'
 import { LocalTime } from './local-time'
+import { QuoteGif } from './quote-gif'
 
 /**
  * The post a quote post quotes, shown inside it as one link to that post. Its
@@ -38,6 +39,8 @@ export function QuotedPostCard({ quote, now, saver = false, label = 'Quoted post
           {/* eslint-disable-next-line @next/next/no-img-element -- the provider's own first frame, loaded from them directly */}
           <img src={media.src} alt={media.alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
         </span>
+      ) : media?.kind === 'gif-lookup' ? (
+        <QuoteGif gif={media.gif} alt={media.alt} />
       ) : media?.kind === 'images' ? (
         <span className="quoted-post-images" data-count={quote.images.length}>
           {quote.images.map((image) => (

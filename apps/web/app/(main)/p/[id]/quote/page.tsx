@@ -10,6 +10,7 @@ import { QuotedPostCard } from '@/app/ui/quoted-post'
 import { getCommunities, getPost, getViewer } from '@/lib/api'
 import { currentDataSaver } from '@/lib/low-data-server'
 import { composerOffersMark } from '@/lib/sensitive'
+import { gifSearchNames } from '@/lib/gif/settings'
 
 export const metadata: Metadata = { title: 'Quote post' }
 
@@ -46,7 +47,7 @@ async function QuoteView({ params }: Props) {
         avatar={viewer.me.avatar}
         choices={joined}
         polls={viewer.me.features?.polls ?? false}
-        gifs={viewer.me.features?.giphyGifs ?? false}
+        gifs={gifSearchNames(viewer.me.features)}
         replyControls={viewer.me.features?.replyControls ?? false}
         replyAudiences={viewer.me.replyAudiences}
         sensitiveLabels={composerOffersMark(viewer.me)}

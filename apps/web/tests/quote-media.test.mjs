@@ -14,6 +14,13 @@ test("a quoted GIF shows its first frame, never the animation, without a referre
   assert.deepEqual(quoteMedia({ ...quote, gif }, false), { kind: 'gif', src: 'https://media1.giphy.com/media/abc123/giphy_s.gif', alt: 'A cat waving' })
 })
 
+test("a quoted KLIPY GIF is left for the reader's browser to ask KLIPY for, and a bad slug is unavailable", () => {
+  const klipy = { provider: 'klipy', id: 'hello-hi-662', alt: ' Waving ' }
+  assert.deepEqual(quoteMedia({ ...quote, gif: klipy }, false), { kind: 'gif-lookup', gif: klipy, alt: 'Waving' })
+  assert.deepEqual(quoteMedia({ ...quote, gif: { ...klipy, id: '../x' } }, false), { kind: 'note', text: 'GIF unavailable.' })
+  assert.deepEqual(quoteMedia({ ...quote, gif: klipy }, true), { kind: 'note', text: 'GIF not loaded. Open the post to load.' })
+})
+
 test('a quoted GIF from a provider this app does not know says so, and builds no address', () => {
   assert.deepEqual(quoteMedia({ ...quote, gif: { provider: 'testgif', id: 'tg-1', alt: '' } }, false), { kind: 'note', text: 'GIF unavailable.' })
 })

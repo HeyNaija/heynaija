@@ -29,6 +29,7 @@ import { discoverPeriod } from '@/lib/discover'
 import { FEED_COOKIE, type HomeFeed, homeFeed } from '@/lib/home-feed'
 import { sitePicturePreview } from '@/lib/previews-server'
 import { composerOffersMark } from '@/lib/sensitive'
+import { gifSearchNames } from '@/lib/gif/settings'
 
 // The address people share most. Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
@@ -221,7 +222,7 @@ async function HomeFeed({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
           avatar={me.avatar}
           choices={joined}
           polls={me.features?.polls ?? false}
-          gifs={me.features?.giphyGifs ?? false}
+          gifs={gifSearchNames(me.features)}
           replyControls={me.features?.replyControls ?? false}
           replyAudiences={me.replyAudiences}
           videoLimits={me.videoLimits ?? null}
