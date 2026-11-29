@@ -63,6 +63,19 @@ test('what the model is sent: other members’ handles become @someone; @keke st
   assert.match(system, /<page path="\/privacy" title="Privacy policy">\nWhat HeyNaija collects\.\n<\/page>/)
 })
 
+test('a guide is marked as one for the model, and the rules for it are in the prompt', () => {
+  const system = systemPrompt([...pages, { path: '/election', title: '2027 general elections: a guide', text: 'The dates.' }])
+  assert.match(system, /<page path="\/election" title="2027 general elections: a guide" guide="yes">\nThe dates\.\n<\/page>/)
+  assert.doesNotMatch(system, /<page path="\/privacy"[^>]*guide=/)
+  assert.match(system, /Never say who or what anyone should vote for or support/)
+  assert.match(system, /never say who is winning or has won/)
+  // A guide's question still ends with our link to the guide, like any answer.
+  assert.deepEqual(
+    composeReply({ kind: 'answered', answer: 'The presidential election is on Saturday 16 January 2027.', sources: ['/election'] }, [...pages, { path: '/election', title: 'Guide', text: 'The dates.' }], site),
+    { text: `The presidential election is on Saturday 16 January 2027.\n\n${site}/election`, outcome: 'answered' },
+  )
+})
+
 test('choosing a model: Haiku unless kekeDeepSeek is on, and the other one once as the fallback', () => {
   const haiku = { family: 'haiku' } as KekeModel
   const deepseek = { family: 'deepseek' } as KekeModel

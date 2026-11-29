@@ -13,11 +13,13 @@ export function PolicyPage({
   title,
   summary,
   updated,
+  updatedLabel = 'Last updated',
   version,
   draft = true,
   notice,
   header,
   numbered = true,
+  footer,
   sections,
 }: {
   eyebrow: string
@@ -25,6 +27,8 @@ export function PolicyPage({
   summary: ReactNode
   /** Shown as "Last updated", e.g. "15 October 2026". */
   updated: string
+  /** The words before the date; a guide says "Checked on". */
+  updatedLabel?: string
   /** Shown before the date, e.g. "Draft v0.2". */
   version?: string
   draft?: boolean
@@ -34,6 +38,8 @@ export function PolicyPage({
   header?: ReactNode
   /** Number the contents list; off when the section titles carry their own numbers. */
   numbered?: boolean
+  /** Replaces the list of governance documents at the foot, for a page that is not one of them. */
+  footer?: ReactNode
   sections: PolicySection[]
 }) {
   return (
@@ -43,7 +49,7 @@ export function PolicyPage({
         <h1 className="page-title">{title}</h1>
         <p className="policy-summary">{summary}</p>
         <p className="policy-updated">
-          {version ? <>{version} · </> : null}Last updated {updated}
+          {version ? <>{version} · </> : null}{updatedLabel} {updated}
         </p>
         {header}
       </header>
@@ -78,8 +84,12 @@ export function PolicyPage({
       ))}
 
       <footer className="policy-footer">
-        <p>Governance documents</p>
-        <PolicyLinks />
+        {footer ?? (
+          <>
+            <p>Governance documents</p>
+            <PolicyLinks />
+          </>
+        )}
       </footer>
     </article>
   )

@@ -38,6 +38,12 @@ export class KekeController {
     return { ...help, news }
   }
 
+  /** Which guide pages are open (GUIDE_PAGES), so the website shows a guide only while its flag is on. Public. */
+  @Get('guides')
+  async guides() {
+    return this.keke.guides()
+  }
+
   /** This month's questions, answers by kind, spend and which model answered. Site moderators only. */
   @Get('month')
   @UseGuards(SessionGuard)

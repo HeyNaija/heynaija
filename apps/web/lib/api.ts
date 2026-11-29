@@ -509,6 +509,16 @@ export async function getKekeAbout(): Promise<KekeAbout> {
   return res.json()
 }
 
+/** Which guide pages are open (their flags). Nothing open if the API cannot say: a guide is never shown unchecked. */
+export async function getGuides(): Promise<{ election: boolean }> {
+  try {
+    const res = await api('/v1/keke/guides')
+    return res.ok ? await res.json() : { election: false }
+  } catch {
+    return { election: false }
+  }
+}
+
 export type KekeOutcome = 'answered' | 'not_covered' | 'off_topic' | 'unsourced' | 'failed' | 'refused'
 
 /** Keke's month, for site moderators on /mod: each model's calls by outcome and cost, and the cap. */

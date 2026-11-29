@@ -23,8 +23,8 @@ export default function KekePage() {
         <p className="page-eyebrow">How HeyNaija works</p>
         <h1 className="page-title">Keke, the help bot</h1>
         <p className="page-description">
-          Keke answers questions about HeyNaija. Write @keke in a post or a reply with your question, and it answers in the
-          thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
+          Keke answers questions about HeyNaija, and questions its guides cover. Write @keke in a post or a reply with your
+          question, and it answers in the thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
           Nigerian news, which a person checks first. It is an automated account, and it can be wrong.
         </p>
       </header>
@@ -35,8 +35,12 @@ export default function KekePage() {
           <li>Write @keke and your question in a post or a reply. Keke replies under it, usually within a minute. Its reply is public, like every post.</li>
           <li>It answers questions about HeyNaija itself: how it works, its rules, your privacy and what is being built.</li>
           <li>
-            When the pages do not answer your question, it says so rather than guess. When the question is not about HeyNaija, it
-            says that too. Both of those replies are words we wrote, not the model&rsquo;s.
+            It also answers what a guide covers. A guide is a page of facts about something else, each fact from a named
+            source. Keke gives no opinion and no prediction, and it never says who anyone should vote for.
+          </li>
+          <li>
+            When the pages do not answer your question, it says so rather than guess. When the question is about neither
+            HeyNaija nor a guide&rsquo;s subject, it says that too. Both of those replies are words we wrote, not the model&rsquo;s.
           </li>
           <li>
             Every answer ends with a link to the page it came from. The page is what counts: where Keke and the page disagree, the
@@ -180,6 +184,13 @@ async function Details() {
               you want to talk about.
             </li>
           </ol>
+          {keke.pages.includes('/election') ? (
+            <p>
+              Until a week after the governorship vote of 6 February 2027, the day&rsquo;s post ends with one fixed line that
+              links to the <Link href="/election" className={link}>election guide</Link>. We wrote the line; the model
+              does not.
+            </p>
+          ) : null}
           <p>
             The outlets, named in this order:{' '}
             {keke.news.sources.map((s, i) => (

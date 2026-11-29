@@ -106,6 +106,33 @@ test('Knowledge: reads every page from the site once an hour, keeps a page’s l
   assert.ok(second.some((p) => p.path === '/terms'))
 })
 
+test('Knowledge: a guide whose flag is off is not read, not listed, and forgotten if it was read before', async () => {
+  const asked: string[] = []
+  let guideOn = true
+  const knowledge = new Knowledge(
+    'https://heynaija.test',
+    async (url) => {
+      const path = new URL(url).pathname
+      asked.push(path)
+      return page(`<h1>${path}</h1><p>${filler}</p>`, '')
+    },
+    0,
+    async (path) => path !== '/election' || guideOn,
+  )
+  assert.ok((await knowledge.paths()).includes('/election'))
+  assert.ok((await knowledge.pages()).some((p) => p.path === '/election'))
+
+  guideOn = false
+  asked.length = 0
+  assert.ok(!(await knowledge.paths()).includes('/election'))
+  await knowledge.pages() // stale: the refresh runs behind
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const after = await knowledge.pages()
+  assert.ok(!after.some((p) => p.path === '/election'))
+  assert.equal(after.length, KNOWLEDGE_PAGES.length - 1)
+  assert.ok(!asked.includes('/election'))
+})
+
 test('Knowledge: when no page can be read, nothing is kept and the next question tries the site again', async () => {
   let up = false
   let asked = 0

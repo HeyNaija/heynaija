@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common'
+import type { FlagKey } from '../flags/registry.js'
 import { decodeEntities } from '../links/page-meta.js'
 import { Refreshing } from '../refreshing.js'
 import { cleanLines } from '../text.js'
@@ -7,6 +8,9 @@ import { cleanLines } from '../text.js'
  * What Keke answers from (docs/adr/0030): HeyNaija's own public pages, read from
  * the site as a signed-out visitor sees them. The page is the source of truth,
  * so there is no second copy to drift. /about/keke lists the same pages.
+ *
+ * Most are about HeyNaija itself. A guide (GUIDE_PAGES) is about something else
+ * members ask about, written and checked by a person, with its sources on it.
  */
 export const KNOWLEDGE_PAGES = [
   '/about',
@@ -20,9 +24,16 @@ export const KNOWLEDGE_PAGES = [
   '/child-safety',
   '/governance',
   '/progress',
+  '/election',
 ] as const
 
 export type KnowledgePath = (typeof KNOWLEDGE_PAGES)[number]
+
+/** The guides among the pages, and the flag each needs: off, the page is not there and is not read. */
+export const GUIDE_PAGES: Partial<Record<KnowledgePath, FlagKey>> = { '/election': 'electionGuide' }
+
+/** Whether a page is one to read just now. A page with no flag always is. */
+export type PageIsOn = (path: KnowledgePath) => Promise<boolean>
 
 export type KnowledgePage = { path: KnowledgePath; title: string; text: string }
 
@@ -198,6 +209,7 @@ export class Knowledge {
     private readonly siteUrl: string,
     private readonly fetchPage: FetchPage = fetchOwnPage,
     ttlMs = 60 * 60 * 1000,
+    private readonly isOn: PageIsOn = async () => true,
   ) {
     this.cache = new Refreshing(ttlMs, () => this.load())
   }
@@ -206,9 +218,18 @@ export class Knowledge {
     return this.cache.get()
   }
 
+  /** The pages Keke reads just now: all of them but a guide whose flag is off. Asked afresh each time, for /about/keke. */
+  async paths(): Promise<KnowledgePath[]> {
+    const on = await Promise.all(KNOWLEDGE_PAGES.map((path) => this.isOn(path)))
+    return KNOWLEDGE_PAGES.filter((_, i) => on[i])
+  }
+
   private async load(): Promise<KnowledgePage[]> {
+    const paths = await this.paths()
+    // A guide switched off is forgotten, so no copy of it read before is answered from.
+    for (const path of this.lastGood.keys()) if (!paths.includes(path)) this.lastGood.delete(path)
     const read = await Promise.all(
-      KNOWLEDGE_PAGES.map(async (path): Promise<KnowledgePage | null> => {
+      paths.map(async (path): Promise<KnowledgePage | null> => {
         try {
           const page = { path, ...mainText(await this.fetchPage(`${this.siteUrl}${path}`)) }
           this.lastGood.set(path, page)
