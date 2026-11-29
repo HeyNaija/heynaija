@@ -4,7 +4,7 @@
 // request. E2E_ALL=1 runs it here anyway.
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { isFileArg, withFileFilters } from './cli-args.ts'
+import { isFileArg, projectArgs, withFileFilters } from './cli-args.ts'
 import { holdRunLock } from './lock.ts'
 
 const args = process.argv.slice(2)
@@ -30,8 +30,9 @@ Actions → CI → Run workflow. To run it all here anyway: E2E_ALL=1 pnpm e2e`)
 // The Google tests restart Kratos, so their projects wait for the whole desktop
 // and mobile suites, which naming any of their tests would then run too (`auth`
 // also matches google-auth.spec.ts). A run that names tests leaves them out
-// unless it names projects itself; pnpm e2e:google runs them on their own.
-const projects = picked && !args.some((arg) => /^--project(=|$)/.test(arg)) ? ['--project=desktop', '--project=mobile'] : []
+// unless it names projects itself; pnpm e2e:google runs them on their own. A spec
+// that switches a flag for the whole site, named, runs alone (projectArgs).
+const projects = picked ? projectArgs(args) : []
 if (projects.length && named.some((name) => /google/i.test(name))) {
   console.error('The Google sign-in tests restart Kratos, so they run on their own: pnpm e2e:google')
   process.exit(2)

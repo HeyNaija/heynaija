@@ -3,6 +3,8 @@
 // folders above tests/: in a worktree at .claude/worktrees/gists, `pnpm e2e gists`
 // ran all 37 files. Here a bare name only ever matches within a spec file's own name.
 
+import { SITE_WIDE_FLAG_SPECS } from './site-wide.ts'
+
 /** Options whose value is the next argument, so that value is not taken for a file. */
 export const TAKES_VALUE = new Set([
   '-c', '--config', '-j', '--workers', '--project', '--reporter', '--output', '--retries', '--repeat-each',
@@ -31,3 +33,25 @@ export function fileFilter(name: string): string {
 
 /** The arguments with every file name rewritten by fileFilter, options untouched. */
 export const withFileFilters = (args: readonly string[]) => args.map((arg, i) => (isFileArg(args, i) ? fileFilter(arg) : arg))
+
+/** Whether a name given to pnpm e2e picks a spec that switches a flag for the whole site (site-wide.ts). */
+export function namesSiteWideSpec(name: string): boolean {
+  const pattern = new RegExp(fileFilter(name).replace(/(:\d+){1,2}$/, ''), 'i')
+  return SITE_WIDE_FLAG_SPECS.some((file) => pattern.test(`/e2e/tests/${file}`))
+}
+
+/**
+ * The projects a run that names tests gets, unless it names projects itself: the
+ * desktop and mobile suites, and the flags project when a name picks one of its
+ * specs. That project waits for the whole desktop and mobile suites
+ * (playwright.config.ts), so here it runs without waiting (--no-deps) and with one
+ * worker, so nothing runs beside a test that switches a flag for everyone.
+ */
+export function projectArgs(args: readonly string[]): string[] {
+  const named = args.filter((_, i) => isFileArg(args, i))
+  if (args.some((arg) => /^--project(=|$)/.test(arg))) return []
+  const projects = ['--project=desktop', '--project=mobile']
+  if (!named.some(namesSiteWideSpec)) return projects
+  const workers = args.some((arg) => /^(-j|--workers)(=|$)/.test(arg)) ? [] : ['--workers=1']
+  return [...projects, '--project=flags', '--no-deps', ...workers]
+}
