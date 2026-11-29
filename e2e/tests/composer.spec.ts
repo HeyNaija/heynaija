@@ -1192,6 +1192,47 @@ test('on a 375x667 touch screen, a finger dragged 30px from the box with only to
   await context.close()
 })
 
+// Playwright hides scrollbars; a Windows or Linux desktop draws a classic one, which can be dragged with no wheel or key.
+test('at 1280x800, pressing and dragging the page scrollbar closes the emoji picker, and the box keeps its height until then', async ({ playwright }) => {
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
+  const { page, handle, context } = await newMember(browser, 'emojibar', { viewport: { width: 1280, height: 800 } })
+  await page.goto('/')
+  await page.addStyleTag({ content: 'body { padding-top: 800px; padding-bottom: 1500px } ::-webkit-scrollbar { width: 15px } ::-webkit-scrollbar-thumb { background: #888 }' })
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(`${handle}\n${lines(14)}`)
+  await box.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.blur()
+  })
+  await scrollComposerToTop(page)
+  await settle(page)
+  const full = await height(box)
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await page.getByRole('button', { name: 'Emoji', exact: true }).click()
+  await expect(picker).toBeVisible()
+  await settle(page)
+  const opened = await height(box)
+  await watchBoxWhilePickerOpen(box)
+  const bar = await page.evaluate(() => {
+    const doc = document.documentElement
+    const thumb = (innerHeight / doc.scrollHeight) * innerHeight
+    return { width: innerWidth - doc.clientWidth, x: innerWidth - (innerWidth - doc.clientWidth) / 2, y: (window.scrollY / doc.scrollHeight) * innerHeight + thumb / 2 }
+  })
+  expect(bar.width, 'a classic scrollbar beside the page').toBeGreaterThanOrEqual(15)
+  const before = await scrollY(page)
+  await page.mouse.move(bar.x, bar.y)
+  await page.mouse.down()
+  for (let i = 1; i <= 10; i++) await page.mouse.move(bar.x, bar.y - i * 3)
+  await page.mouse.up()
+  await settle(page)
+  expect(await scrollY(page), 'the drag scrolled the page').toBeLessThan(before)
+  await expect(picker).toBeHidden()
+  expect([...new Set(await boxHeights(page))], 'the box while the picker was open').toEqual([opened])
+  expect(await height(box), 'the box once the picker closed').toBe(full)
+  await context.close()
+  await browser.close()
+})
+
 for (const where of ['the home composer', 'a reply under a long post'] as const) {
   test(`at 1280x800, in ${where}, a wheel scroll of the page closes the emoji picker and the box is whole again; a wheel over the emoji grid, or a scroll the member did not make, leaves it open by the composer`, async ({ browser }) => {
     const { page, handle, context } = await newMember(browser, 'emojiwheel', { viewport: { width: 1280, height: 800 } })
