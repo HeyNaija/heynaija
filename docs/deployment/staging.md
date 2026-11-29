@@ -563,6 +563,7 @@ existing account.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deploy                | Push or merge to `staging`                                                                                                                   |
 | Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>` |
+| Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
 | Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |
 | Invite people         | `docker compose exec api node dist/cli/create-invite.js --uses 5 --days 14`                                                              |
