@@ -22,7 +22,7 @@ export type PickerPlace = {
   box: RefObject<HTMLTextAreaElement | null>
 }
 
-/** The emoji picker's placement: held to the side it opened on while only its content changes. */
+/** The emoji and GIF pickers' placement: held to the side they opened on while only their content changes. */
 export function usePickerPlacement(place: PickerPlace, panel: RefObject<HTMLElement | null>, size: { tallest: number; widest: number }) {
   useFixedPlacement(place.anchor, panel, true, { ...size, clear: place.clear, frame: place.frame, box: place.box, keepSide: true })
 }
