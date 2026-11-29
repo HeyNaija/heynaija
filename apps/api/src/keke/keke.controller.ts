@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Req, UseGuards } from '@nestjs/common'
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common'
 import { z } from 'zod'
 import { type AuthedRequest, SessionGuard } from '../auth/session.guard.js'
 import { parse } from '../http.js'
@@ -42,6 +42,29 @@ export class KekeController {
   @Get('guides')
   async guides() {
     return this.keke.guides()
+  }
+
+  /**
+   * The documents Keke quotes from (docs/adr/0032), for the public pages under
+   * /sources. An empty list, and not found below, while that is off.
+   */
+  @Get('sources')
+  async sources() {
+    return { sources: await this.keke.sources() }
+  }
+
+  @Get('sources/:id')
+  async source(@Param('id') id: string) {
+    const source = await this.keke.source(id)
+    if (!source) throw new NotFoundException()
+    return source
+  }
+
+  @Get('sources/:id/units/:slug')
+  async sourceUnit(@Param('id') id: string, @Param('slug') slug: string) {
+    const unit = await this.keke.sourceUnit(id, slug)
+    if (!unit) throw new NotFoundException()
+    return unit
   }
 
   /** This month's questions, answers by kind, spend and which model answered. Site moderators only. */

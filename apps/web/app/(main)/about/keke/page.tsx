@@ -96,12 +96,49 @@ async function Details() {
         </ul>
       </section>
 
+      {keke.sources?.length ? (
+        <section id="sources" className="content-panel" aria-labelledby="keke-sources">
+          <h2 id="keke-sources" className="section-title">The law, quoted</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Keke also answers a question about what the law says. It does that only by quoting a document we keep
+            section by section:
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
+            {keke.sources.map((source) => (
+              <li key={source.id}>
+                <Link href={`/sources/${source.id}`} className={link}>{source.title}</Link>
+                {source.checked ? null : '. This copy is still being checked.'}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+            <li>
+              Such an answer has four parts: a plain answer, the document&rsquo;s own words in quotation marks, the name of
+              the section, and a link to the section&rsquo;s page.
+            </li>
+            <li>
+              Our code checks the quoted words. They must be in the section Keke names, word for word. If they are not,
+              nothing the model wrote is posted.
+            </li>
+            <li>The plain answer can still be wrong. The quoted words are what count, so read the section.</li>
+            <li>
+              Keke gives no opinion and no legal advice, and it does not say who is right in a dispute. Courts decide what a
+              law means. For those questions it replies with words we wrote.
+            </li>
+            <li>
+              A question about the law goes to the model twice: first with a list of section titles, then with the few
+              sections it picked.
+            </li>
+          </ul>
+        </section>
+      ) : null}
+
       <section id="sent" className="content-panel" aria-labelledby="keke-sent">
         <h2 id="keke-sent" className="section-title">What is sent, and to whom</h2>
         <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted">
           <p>
             Keke&rsquo;s answers are written by a language model run by another company. When you mention Keke, the text of
-            your post is sent to it with the pages above, and, if your post is a reply, the text of the post it answers, so
+            your post is sent to it with the pages above{keke.sources?.length ? ' or the sections it quotes' : ''}, and, if your post is a reply, the text of the post it answers, so
             the question makes sense. Other members&rsquo; @handles in them are replaced with @someone. Your name, your
             handle, your email, your pictures and anything private are not sent.
           </p>
@@ -145,7 +182,10 @@ async function Details() {
             It does not reply where it may not: in a conversation whose author limited who may reply, or to someone who blocked
             it.
           </li>
-          <li>An answer is at most {keke.answerMax} characters, plus the link to its page.</li>
+          <li>
+            An answer is at most {keke.answerMax} characters, plus the link to its page
+            {keke.sources?.length ? '. An answer that quotes the law is shorter, with a passage of at most 300 characters' : ''}.
+          </li>
           <li>We spend at most a fixed amount on Keke each month. If it is reached, Keke stops answering until the next month.</li>
         </ul>
       </section>
