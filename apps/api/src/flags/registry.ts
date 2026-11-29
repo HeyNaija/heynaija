@@ -151,6 +151,12 @@ export const FLAGS = {
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  kekeSources: {
+    description:
+      'Keke answering from sources (docs/adr/0032): a question about what Nigerian law says is answered by quoting a section of the Constitution, with the section named and a link to its page, and the public pages /sources that show each section. Needs `keke` too. Per member for answers; the pages are there while it is on for anyone. Off: Keke answers from HeyNaija’s own pages only, as before, and the pages are not found.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   trivia: {
     description:
       'Trivia in Games (docs/adr/0028, phase 7): live rounds of questions hosted by site moderators, answered at once by members, with who was first decided by the server. Needs `games` too. Turning it off hides Trivia and stops its background work; rounds and results stay.',

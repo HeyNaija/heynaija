@@ -102,8 +102,8 @@ export function sourcePath(source: string, sent: ReadonlySet<string>, siteUrl: s
   return sent.has(path) ? path : null
 }
 
-/** The model's answer made safe to post: no @mentions, no links to anywhere but HeyNaija, no longer than ANSWER_MAX. */
-export function cleanAnswer(answer: string, siteUrl: string): string {
+/** The model's answer made safe to post: no @mentions, no links to anywhere but HeyNaija, no longer than `max`. */
+export function cleanAnswer(answer: string, siteUrl: string, max = ANSWER_MAX): string {
   const site = new URL(siteUrl).host.replace(/^www\./, '')
   // Links first, as an address can hold an @.
   let text = ''
@@ -122,7 +122,7 @@ export function cleanAnswer(answer: string, siteUrl: string): string {
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ +([.,;:!?)\]])/g, '$1')
     .trim()
-  return shorten(text, ANSWER_MAX)
+  return shorten(text, max)
 }
 
 /** At most `max` characters, ending at a sentence if one ends late enough, otherwise at a word, with an ellipsis. */
@@ -135,15 +135,21 @@ function shorten(text: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
-export type ReplyOutcome = Exclude<(typeof KEKE_OUTCOMES)[number], 'failed' | 'refused'>
+export type ReplyOutcome = Exclude<(typeof KEKE_OUTCOMES)[number], 'failed' | 'refused' | 'routed'>
 
 /**
  * What Keke posts for a model's answer, and how the answer is recorded. An
  * answer with no page among those sent (made up, or none named) is not posted:
  * the not-covered wording goes instead.
  */
-export function composeReply(answer: ModelAnswer, pages: KnowledgePage[], siteUrl: string): { text: string; outcome: ReplyOutcome } {
-  if (answer.kind === 'off_topic') return { text: offTopicText(siteUrl), outcome: 'off_topic' }
+export function composeReply(
+  answer: ModelAnswer,
+  pages: KnowledgePage[],
+  siteUrl: string,
+  /** The off-topic wording, when Keke answers from more than its pages (source-answer.ts). */
+  offTopic: string = offTopicText(siteUrl),
+): { text: string; outcome: ReplyOutcome } {
+  if (answer.kind === 'off_topic') return { text: offTopic, outcome: 'off_topic' }
   if (answer.kind === 'not_covered') return { text: notCoveredText(siteUrl), outcome: 'not_covered' }
   const sent = new Set<string>(pages.map((p) => p.path))
   const source = answer.sources.map((s) => sourcePath(s, sent, siteUrl)).find((p) => p !== null)

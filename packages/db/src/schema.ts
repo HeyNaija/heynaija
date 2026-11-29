@@ -1418,14 +1418,17 @@ export const KEKE_OUTCOMES = [
   'refused',
   // The daily news: the day's headlines grouped into stories.
   'drafted',
+  // A question about the law (docs/adr/0032): the first step named the sections to read, and a second call answers.
+  'routed',
 ] as const
 
 export const kekeUsage = pgTable(
   'keke_usage',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // What the call was for: answering a mention (later also drafting the daily news).
-    job: text('job', { enum: ['answer', 'news'] }).notNull(),
+    // What the call was for: answering a mention, drafting the daily news, or the first
+    // step of an answer from a source, which only finds the sections to read.
+    job: text('job', { enum: ['answer', 'news', 'find'] }).notNull(),
     // The model as named to whoever ran it: claude-haiku-5-5, deepseek/deepseek-v4.1-flash-1017.
     model: text('model').notNull(),
     // Who it was sent to: Anthropic directly, or OpenRouter.

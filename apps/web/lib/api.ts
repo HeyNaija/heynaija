@@ -7,6 +7,7 @@ import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
 import type { ReplyAudience } from './reply-audience'
 import type { ReplyContext } from './reply-context'
+import { isSourceContents, isSourceParam, isSourceSummary, isUnitPage, type SourceContents, type SourceSummary, type UnitPage } from './sources'
 import type { VideoLimits, VideoRendition } from './video'
 import type { ReplyOrder } from './thread-state'
 
@@ -484,6 +485,8 @@ export type KekeAbout = {
   firstChoice: 'haiku' | 'deepseek' | null
   trial: boolean
   pages: string[]
+  /** The documents Keke quotes from, section by section (/sources). Empty or absent while that is off. */
+  sources?: SourceSummary[]
   answerMax: number
   perHour: number
   perDay: number
@@ -518,6 +521,44 @@ export async function getGuides(): Promise<{ election: boolean }> {
     return { election: false }
   }
 }
+
+/**
+ * Keke's sources (/sources): the documents Keke quotes, a page for each section.
+ * Public, and there only while their flag is on. Each of these fails closed: the
+ * flag off, an unknown id, an answer that is not what lib/sources.ts expects, or
+ * the API down all read as "not found", so the law's words are never shown from
+ * a guess. `cache` lets a page and its metadata share one request.
+ */
+async function getSourceJson<T>(path: string, valid: (body: unknown) => body is T): Promise<T | null> {
+  try {
+    const res = await api(path)
+    if (!res.ok) return null
+    const body: unknown = await res.json()
+    return valid(body) ? body : null
+  } catch {
+    return null
+  }
+}
+
+/** Every source, while the flag is on; none when it is off or the API cannot say. */
+export const getSources = cache(async (): Promise<SourceSummary[]> => {
+  const body = await getSourceJson('/v1/keke/sources', (b): b is { sources: unknown[] } =>
+    typeof b === 'object' && b !== null && Array.isArray((b as { sources?: unknown }).sources),
+  )
+  return body ? body.sources.filter(isSourceSummary) : []
+})
+
+/** A source and its contents, or null. */
+export const getSource = cache(async (id: string): Promise<SourceContents | null> =>
+  isSourceParam(id) ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}`, isSourceContents) : null,
+)
+
+/** One unit (a section, a part of a schedule) with its source and the units either side, or null. */
+export const getSourceUnit = cache(async (id: string, slug: string): Promise<UnitPage | null> =>
+  isSourceParam(id) && isSourceParam(slug)
+    ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}/units/${encodeURIComponent(slug)}`, isUnitPage)
+    : null,
+)
 
 export type KekeOutcome = 'answered' | 'not_covered' | 'off_topic' | 'unsourced' | 'failed' | 'refused'
 
