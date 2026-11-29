@@ -13,8 +13,11 @@ const USABLE = 36 + 3 * 44
 const FEWEST = 36 + 44 + 24
 // Keys that scroll the page when focus is not in something that takes them.
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
-// A scroll this soon after a wheel, a finger or pen moving, or one of those keys is the member's own.
+// A scroll this soon after a wheel, a finger or pen dragged, or one of those keys is the member's own.
 const GESTURE_MS = 500
+// How far a finger or pen goes from where it went down before it is a drag: a tap wobbles a few px, and the keyboard it
+// opens scrolls the page with no drag at all. Browsers start a touch scroll at about 10 (iOS) to 15px (Chromium).
+const SLOP = 10
 
 type Span = { top: number; bottom: number }
 
@@ -177,12 +180,30 @@ export function useFixedPlacement(
     const gesture = () => {
       gestureAt = performance.now()
     }
+    const inList = (target: EventTarget | null) => target instanceof Node && !!list.current?.contains(target)
+    // Where the finger or pen went down; none when it went down in the list, whose own scroll is not the page's.
+    let down: { x: number; y: number } | null = null
+    const press = (x: number, y: number, target: EventTarget | null) => {
+      down = inList(target) ? null : { x, y }
+    }
+    const drag = (x: number, y: number) => {
+      if (down && Math.hypot(x - down.x, y - down.y) > SLOP) gesture()
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') press(e.clientX, e.clientY, e.target)
+    }
     const onPointer = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' && e.buttons) gesture()
+      if (e.pointerType !== 'mouse' && e.buttons) drag(e.clientX, e.clientY)
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) press(e.touches[0].clientX, e.touches[0].clientY, e.target)
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length) drag(e.touches[0].clientX, e.touches[0].clientY)
     }
     const onKey = (e: KeyboardEvent) => {
       const at = e.target instanceof Element ? e.target : null
-      if (SCROLL_KEYS.has(e.key) && !at?.closest('input, textarea, select, [contenteditable]') && !list.current?.contains(at)) gesture()
+      if (SCROLL_KEYS.has(e.key) && !at?.closest('input, textarea, select, [contenteditable]') && !inList(at)) gesture()
     }
     // The list's own scroll and the box's are not the page's.
     const onScroll = (e: Event) => {
@@ -205,7 +226,9 @@ export function useFixedPlacement(
     window.visualViewport?.addEventListener('scroll', onScroll)
     if (closes) {
       window.addEventListener('wheel', gesture, passive)
-      window.addEventListener('touchmove', gesture, passive)
+      window.addEventListener('touchstart', onTouchStart, passive)
+      window.addEventListener('touchmove', onTouchMove, passive)
+      window.addEventListener('pointerdown', onPointerDown, passive)
       window.addEventListener('pointermove', onPointer, passive)
       window.addEventListener('keydown', onKey, true)
     }
@@ -217,7 +240,9 @@ export function useFixedPlacement(
       window.visualViewport?.removeEventListener('resize', refit)
       window.visualViewport?.removeEventListener('scroll', onScroll)
       window.removeEventListener('wheel', gesture, passive)
-      window.removeEventListener('touchmove', gesture, passive)
+      window.removeEventListener('touchstart', onTouchStart, passive)
+      window.removeEventListener('touchmove', onTouchMove, passive)
+      window.removeEventListener('pointerdown', onPointerDown, passive)
       window.removeEventListener('pointermove', onPointer, passive)
       window.removeEventListener('keydown', onKey, true)
     }

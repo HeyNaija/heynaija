@@ -1087,6 +1087,75 @@ for (const from of ['the box', 'the Photo button'] as const) {
   })
 }
 
+/**
+ * A tap on `target` whose finger wanders `wobble` px before it lifts, sent as iOS Safari sends it: pointer and touch
+ * events for every move (Chromium holds back moves inside its touch slop, so its own touch input cannot send these).
+ */
+async function wobblyTap(target: import('@playwright/test').Locator, wobble: number) {
+  await target.evaluate((el: HTMLElement, wobble) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const send = (type: 'start' | 'move' | 'end', dy: number) => {
+      const point = { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y + dy, bubbles: true, cancelable: true, composed: true }
+      el.dispatchEvent(new PointerEvent(type === 'start' ? 'pointerdown' : type === 'move' ? 'pointermove' : 'pointerup', { ...point, buttons: type === 'end' ? 0 : 1 }))
+      const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y + dy })
+      const touches = type === 'end' ? [] : [touch]
+      el.dispatchEvent(new TouchEvent(`touch${type}`, { touches, targetTouches: touches, changedTouches: [touch], bubbles: true, cancelable: true, composed: true }))
+    }
+    send('start', 0)
+    for (let dy = 1; dy <= wobble; dy++) send('move', dy)
+    send('end', wobble)
+    el.focus()
+  }, wobble)
+}
+
+// The keyboard opening after a tap scrolls the page, and the member did not scroll it: a tap whose finger wobbled a little,
+// in the picker's search or on the box, is not a scroll by the member, so the picker is placed again and stays open.
+// Nor is a finger dragged inside the picker, which scrolls the picker, not the page.
+for (const [on, wobble] of [['the emoji search', 3], ['the box', 3], ['the emoji grid', 30]] as const) {
+  test(`on a 375x667 touch screen, a finger on ${on} moved ${wobble}px, then a scroll the member did not make, leaves the emoji picker open`, async ({ browser }) => {
+    const { page, context, box } = await phoneDraft(browser, 'emojiwobble')
+    const picker = page.getByRole('dialog', { name: 'Emoji' })
+    await scrollComposerToTop(page)
+    await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+    await expect(picker).toBeVisible()
+    const target = { 'the box': box, 'the emoji search': picker.getByRole('searchbox', { name: 'Search emoji' }), 'the emoji grid': picker.locator('.emoji-scroll') }[on]
+    await wobblyTap(target, wobble)
+    await expect(picker, 'the picker after the tap').toBeVisible()
+    const before = await scrollY(page)
+    await page.evaluate(() => window.scrollBy(0, 40))
+    await settle(page)
+    expect(await scrollY(page), 'the page scrolled').toBeGreaterThan(before)
+    await expect(picker).toBeVisible()
+    await page.waitForTimeout(100)
+    await expect(picker).toBeVisible()
+    await context.close()
+  })
+}
+
+test('on a 375x667 touch screen, a finger dragged 30px from the box with only touch events, as iOS Safari sends them once it scrolls, then the page scrolling, closes the emoji picker', async ({ browser }) => {
+  const { page, context, box } = await phoneDraft(browser, 'emojiiosdrag')
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await scrollComposerToTop(page)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+  await expect(picker).toBeVisible()
+  // iOS sends pointercancel once a touch starts scrolling, and then only touchmove.
+  await box.evaluate((el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const touch = (dy: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y - dy })
+    const send = (type: string, dy: number, ended = false) => el.dispatchEvent(new TouchEvent(type, { touches: ended ? [] : [touch(dy)], changedTouches: [touch(dy)], bubbles: true, composed: true }))
+    send('touchstart', 0)
+    for (let dy = 1; dy <= 30; dy++) send('touchmove', dy)
+    send('touchend', 30, true)
+  })
+  await page.evaluate(() => window.scrollBy(0, 30))
+  await expect(picker).toBeHidden()
+  await context.close()
+})
+
 for (const where of ['the home composer', 'a reply under a long post'] as const) {
   test(`at 1280x800, in ${where}, a wheel scroll of the page closes the emoji picker and the box is whole again; a wheel over the emoji grid, or a scroll the member did not make, leaves it open by the composer`, async ({ browser }) => {
     const { page, handle, context } = await newMember(browser, 'emojiwheel', { viewport: { width: 1280, height: 800 } })
