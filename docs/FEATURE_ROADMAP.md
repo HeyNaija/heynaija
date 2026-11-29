@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 51 | 21 | 16 | 11 | 99 |
+| 52 | 21 | 16 | 11 | 100 |
 
 ## Priority order
 
@@ -607,6 +607,15 @@ This tracks product development, not formal governance decisions. Priority means
 - **Dependencies:** `keke`, `keke-news`
 - **Inspected evidence:** `docs/adr/0030-keke.md`, `apps/web/app/(main)/election/page.tsx`, `apps/api/src/keke/knowledge.ts`, `apps/api/src/keke/answer.ts`, `apps/api/src/keke/news-rule.ts`, `apps/api/src/keke/knowledge.test.ts`, `apps/api/src/keke/answer.test.ts`, `apps/api/src/keke/news.service.test.ts`
 - **Audit notes:** Built 29 Nov 2026 (ADR 0030, "Guides"), behind the electionGuide flag: on in development and staging, off in production. /election is the first guide: a page about something other than HeyNaija that Keke also answers from. With the flag off the page is not found, Keke does not read it and the headline line is left out. Keke's rule widened only as far as a guide's own text: it gives the guide's facts, and no opinion, prediction or advice on who to vote for; anything about candidates or parties still gets the fixed off-topic wording. The 08:00 post ends with one fixed line linking to the guide until 13 Feb 2027. Facts checked against INEC's pages on 29 Nov 2026; the owner has still to read the page before it is switched on in production. No candidates, results or polling-unit addresses are on the page: it links to INEC for those.
+
+#### Keke quotes its sources
+
+- **ID:** `keke-sources`
+- **Priority:** P2 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Keke answers a question about what Nigerian law says by quoting a section of the Constitution: a plain answer, the section's own words, the section's name and a link to a page that shows it. The code posts an answer only if the quoted words are in the section named.
+- **Dependencies:** `keke`
+- **Inspected evidence:** `docs/adr/0032-keke-sources.md`, `apps/api/src/keke/sources.ts`, `apps/api/src/keke/source-answer.ts`, `apps/api/src/keke/sources/constitution.json`, `apps/api/src/keke/sources/README.md`, `apps/api/src/keke/keke.service.ts`, `apps/api/src/keke/sources.test.ts`, `apps/api/src/keke/source-answer.test.ts`, `apps/api/src/keke/keke.service.test.ts`, `apps/web/app/(main)/sources/page.tsx`
+- **Audit notes:** Built 29 Nov 2026 (ADR 0032), behind the kekeSources flag: on in development and staging, off in production. The owner's rule: if Keke is to know a lot, every answer must give its source. A question takes two model calls: the first sees only titles and names up to five sections; the second sees those sections and must return the passage it relies on. The code checks the passage is in the section word for word, and writes the citation and the link itself. Opinions, disputes, predictions and advice about someone's own case get a fixed reply. The first source is the Constitution of 1999 as altered to June 2023, 368 sections and schedule parts, made from PLAC's edition with 132 slips corrected against the amending Acts and the 1999 print. Before production: a person has to check the copy (its `checked` field is null and the section pages say so), and the owner is to ask a lawyer whether Keke may quote the Constitution to members if it gives no advice. Not built: the Electoral Act 2026 as a second source, the First Schedule's tables, court rulings.
 
 #### More local discovery
 

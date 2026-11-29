@@ -44,7 +44,8 @@ test('every page of the site says where it opens on a phone with the app', () =>
 })
 
 /** A real address for a page's folder path. */
-const example = (page) => page.replace(/\[[^\]]+\]/g, (param) => (param === '[number]' ? '42' : param === '[handle]' ? 'ada' : '0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e'))
+const EXAMPLES = { '[number]': '42', '[handle]': 'ada', '[source]': 'constitution', '[unit]': '254C' }
+const example = (page) => page.replace(/\[[^\]]+\]/g, (param) => EXAMPLES[param] ?? '0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e')
 
 /**
  * Apple's matching: the first pattern a path matches decides; `*` is any run, `?` any
@@ -89,7 +90,9 @@ test('a page the app has a screen for, or might have one for, goes to the app; a
     assert.equal(opensInApp(path), opens !== 'website', `iOS: ${path}`)
     assert.equal(opensInAndroidApp(path), opens !== 'website', `Android 15: ${path}`)
   }
-  for (const path of ['/', '/p/abc/anything', '/a-page-made-after-this-release', '/u/ada/followers']) {
+  // Keke links to a section of a source; the app has no screen for it yet and hands it to the browser.
+  for (const page of ['/sources', '/sources/[source]', '/sources/[source]/[unit]']) assert.equal(PAGES[page], 'browser', page)
+  for (const path of ['/', '/p/abc/anything', '/a-page-made-after-this-release', '/u/ada/followers', '/sources/constitution/schedule-3-part-i-f']) {
     assert.equal(opensInApp(path), true, path)
     assert.equal(opensInAndroidApp(path), true, path)
   }

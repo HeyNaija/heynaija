@@ -2529,6 +2529,51 @@ a.result-row:hover { color: var(--accent-strong); }
 .constitution-status p { max-width: 70ch; }
 .constitution-promise { border-left: 2px solid var(--accent); padding-left: 14px; color: var(--brand-deep); font-weight: 500; }
 .policy-body .constitution-versions { list-style: none; padding-left: 0; }
+
+/* Keke's sources (/sources): the policy pages' cards, with the law's own words set
+   for long reading. One paragraph a line; "(a)" lines set in one step and "(i)"
+   lines two; a schedule's paragraph titles small and muted, apart from the words. */
+.source-notice p + p { margin-top: 8px; }
+.source-notice a { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.source-trail { display: flex; flex-wrap: wrap; gap: 2px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.source-trail li { display: inline; }
+.source-trail a { color: var(--accent-strong); font-weight: 600; }
+.source-trail a:hover { text-decoration: underline; }
+.source-trail-mark { padding-inline: 7px; color: var(--muted); }
+.page-intro .source-unit-title { margin-top: 10px; overflow-wrap: break-word; }
+.source-text-note { max-width: 68ch; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.source-text { max-width: 68ch; margin-top: 14px; font-size: 15px; line-height: 1.75; overflow-wrap: break-word; }
+.source-text > * + * { margin-top: 12px; }
+.source-text > .is-sub, .source-text > .is-sub-sub { margin-top: 6px; }
+.source-text > .is-sub { padding-left: 22px; }
+.source-text > .is-sub-sub { padding-left: 44px; }
+.source-text > .source-paragraph-title { margin-top: 22px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.source-text > .source-paragraph-title:first-child { margin-top: 0; }
+.source-text > .source-paragraph-title + p { margin-top: 2px; }
+.policy-body .source-list { list-style: none; padding-left: 0; }
+.policy-body .source-list li + li { margin-top: 0; }
+.policy-body .source-list a { display: block; padding-block: 5px; font-weight: 500; line-height: 1.5; text-decoration: none; }
+.policy-body .source-list a:hover { text-decoration: underline; }
+.source-group { scroll-margin-top: 88px; }
+.policy-body .source-group-title { margin-top: 0; font-size: 14px; font-weight: 700; line-height: 1.5; }
+.policy-body .source-group .source-group .source-group-title { color: var(--muted); font-size: 13px; font-weight: 600; }
+.source-group-body { margin-top: 4px; border-left: 2px solid var(--line-strong); padding-left: 12px; }
+.source-group-body > * + * { margin-top: 10px; }
+.source-pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.source-pager-link { display: flex; min-height: 64px; flex-direction: column; justify-content: center; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); padding: 12px 16px; transition: border-color 0.15s; }
+.source-pager-link:hover { border-color: var(--line-strong); }
+.source-pager-link.is-next { grid-column: 2; text-align: right; }
+.source-pager-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.source-pager-title { color: var(--accent-strong); font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: break-word; }
+@media (max-width: 639px) {
+  .source-pager { grid-template-columns: 1fr; }
+  .source-pager-link.is-next { grid-column: auto; text-align: left; }
+}
+@media (max-width: 419px) {
+  .source-text > .is-sub { padding-left: 16px; }
+  .source-text > .is-sub-sub { padding-left: 32px; }
+  .source-group-body { padding-left: 10px; }
+}
 .square-bottom-nav { background: var(--surface); }
 .bottom-tab { display: flex; min-width: 0; min-height: 62px; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .bottom-tab[aria-current="page"] { color: var(--accent-strong); font-weight: 700; }

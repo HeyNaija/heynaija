@@ -32,6 +32,11 @@ export type KnowledgePath = (typeof KNOWLEDGE_PAGES)[number]
 /** The guides among the pages, and the flag each needs: off, the page is not there and is not read. */
 export const GUIDE_PAGES: Partial<Record<KnowledgePath, FlagKey>> = { '/election': 'electionGuide' }
 
+/** What each guide covers, in a line, for the step that only decides where an answer would be found (source-answer.ts). */
+export const GUIDE_TOPICS: Partial<Record<KnowledgePath, string>> = {
+  '/election': 'the 2027 election days, voter cards (PVCs), finding a polling unit, how voting and counting go on the day, INEC’s results portal (IReV), and where to check a claim',
+}
+
 /** Whether a page is one to read just now. A page with no flag always is. */
 export type PageIsOn = (path: KnowledgePath) => Promise<boolean>
 

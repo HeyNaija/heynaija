@@ -241,6 +241,17 @@ website asks `GET /v1/keke/guides`. Keke rereads its pages once an hour, so it f
 a change within the hour. Read the page against INEC's own pages before turning this
 on in production.
 
+`kekeSources` (the same defaults) lets Keke answer a question about the law by quoting
+a source (ADR 0032): today the Constitution, section by section. It needs `keke` too. It
+is read per member for answers: on for a member, their question first goes to a small
+step that says where its answer would be found, and one about the law is answered with a
+passage the code has checked is in the section named, the section's name and a link to
+its page. Off for a member, Keke answers from HeyNaija's pages alone, in one call, as
+before. The public pages `/sources`, `/sources/constitution` and one for each section are
+there while the flag is on for anyone at all (a list of handles counts); otherwise they
+answer "not found". Turn it on in production only once a person has checked the copy of
+the Constitution and `checked` is set in `apps/api/src/keke/sources/constitution.json`.
+
 ## `trivia`
 
 Trivia, the Games section's live quiz rounds (ADR 0028, phase 7). `trivia` (off in
