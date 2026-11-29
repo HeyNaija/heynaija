@@ -70,6 +70,8 @@ jobs:
         run: bash infra/deploy/worker.test.sh
       - name: Test the nightly clean-up of Kratos's sent emails
         run: bash infra/deploy/kratos-cleanup.test.sh
+      - name: Test restoring a backup (the release's own images, nothing touched without them)
+        run: bash infra/deploy/restore.test.sh
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
