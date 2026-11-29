@@ -1,7 +1,7 @@
 'use client'
 
 import { type RefObject, useLayoutEffect } from 'react'
-import { boxCap, freeSpan, placeList, roomBeside } from '@/lib/placement'
+import { boxCap, freeSpan, placeList, roomBeside, scrolledCap } from '@/lib/placement'
 
 const GAP = 4
 const EDGE = 8
@@ -81,8 +81,12 @@ function showCaret(box: HTMLTextAreaElement) {
  * the composer changes size. A scroll moves the list with the page and keeps the box's
  * height, until the side the list is on leaves it less than `USABLE`: then the box gives
  * up what is missing on that side, so the list keeps its height and its place by the
- * composer. A scroll never grows the box. A box its reader scrolled away from the caret
- * stays where they left it; only a box that showed its caret is kept showing it.
+ * composer. Once the box is down to one line and that side still leaves too little, the
+ * list moves to the other side and the box stays as it is. Giving up height cannot add
+ * room above the box, as it shortens from the bottom, so a list opened above a full box
+ * goes below once the room above runs short, and the box gives up what it needs there. A
+ * scroll never grows the box. A box its reader scrolled away from the caret stays where
+ * they left it; only a box that showed its caret is kept showing it.
  */
 export function useFixedPlacement(
   anchor: RefObject<HTMLElement | null>,
@@ -107,7 +111,8 @@ export function useFixedPlacement(
     }
     // Caps the box so the list has room beside the box and toolbar: USABLE if it can (on `on`, if that side can give it),
     // at least FEWEST with the box at one line, or failing that room beside the box alone. Says which to keep clear.
-    const fitBox = (on?: 'up' | 'down'): 'whole' | 'row' => {
+    // After a scroll the box keeps at most the height it has.
+    const fitBox = (on?: 'up' | 'down', scrolling = false): 'whole' | 'row' => {
       if (!textarea) return 'whole'
       const scrolled = textarea.scrollTop
       // A first cap brings the caret's row into view. A later one keeps it in view only if the box showed it.
@@ -135,6 +140,7 @@ export function useFixedPlacement(
           cap = row === undefined ? smallest : row
         }
       }
+      if (scrolling) cap = scrolledCap(cap, capped)
       textarea.style.maxHeight = cap === null ? '' : `${cap}px`
       textarea.scrollTop = scrolled
       if (cap !== null && cap !== capped && follow) showCaret(textarea)
@@ -171,7 +177,7 @@ export function useFixedPlacement(
       if (!list.current || !anchor.current) return
       if (textarea && side) {
         const { span, whole, row } = measure()
-        if (roomBeside(keepClear === 'whole' ? whole : row, span, GAP, side) < USABLE) keepClear = fitBox(side)
+        if (roomBeside(keepClear === 'whole' ? whole : row, span, GAP, side) < USABLE) keepClear = fitBox(side, true)
       }
       place(false)
     }

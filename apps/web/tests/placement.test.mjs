@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boxCap, freeSpan, placeList, roomBeside } from '../lib/placement.ts'
+import { boxCap, freeSpan, placeList, roomBeside, scrolledCap } from '../lib/placement.ts'
 
 const view = { top: 0, bottom: 667 }
 
@@ -85,4 +85,14 @@ test('a page scroll that leaves the list too little room below caps the box for 
   const cap = (side) => boxCap({ least: 168, height: 320, smallest: 40, room: roomBeside(part, span, 4, side), roomAtSmallest: roomBeside(atSmallest, span, 4, side) })
   assert.equal(cap(undefined), null)
   assert.equal(cap('down'), 280)
+})
+
+test('a page scroll never gives the box a larger cap than it has, and a cap it no longer needs keeps the one it has', () => {
+  // The /p/[id] reply at 1280x800 scrolled 420px up: at one line (50px) the box leaves too little below, the larger side
+  // needs no cap at all, and the list flips above. The box keeps its 50px rather than growing back to 320.
+  assert.equal(scrolledCap(null, 50), 50)
+  assert.equal(scrolledCap(80, 50), 50)
+  assert.equal(scrolledCap(40, 50), 40)
+  assert.equal(scrolledCap(null, null), null)
+  assert.equal(scrolledCap(200, null), 200)
 })
