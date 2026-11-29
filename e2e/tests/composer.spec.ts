@@ -1187,12 +1187,14 @@ for (const where of ['the home composer', 'a reply under a long post'] as const)
     await scrollComposerToTop(page)
     await button.click()
     await expect(picker).toBeVisible()
+    // The picker slides 4px into place as it opens (`menu-in`); measured before that ends it is up to 4px off its place.
+    await picker.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     // A scroll the page makes, not the member (a script, the browser bringing focus into view): the picker stays by the composer.
     for (const by of [30, -60]) {
       await page.evaluate((by) => window.scrollBy(0, by), by)
       await settle(page)
       await expect(picker).toBeVisible()
-      expect(Math.abs((await offset()) - 4), `picker by the composer after the page scrolled itself ${by}px`).toBeLessThanOrEqual(2)
+      expect(Math.abs((await offset()) - 4), `picker by the composer after the page scrolled itself ${by}px`).toBeLessThanOrEqual(0.5)
       await expectPickerClearOf(picker, { 'the box': box, 'a toolbar button': toolbar.locator('button') })
     }
     // The member scrolling the emoji grid scrolls the grid, not the page.
