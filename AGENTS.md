@@ -50,7 +50,12 @@ other agents on this machine. Do not stop it, reset it or wipe
 
 - **Database:** edit the schema in `packages/db/src`, then `pnpm db:generate` to
   write a migration and `pnpm db:migrate`. Do not hand-edit or rewrite existing
-  migrations.
+  migrations, and never `drizzle-kit push` or reset the shared database.
+  Migrations after the baseline (27) are additive: new columns nullable or
+  defaulted, and a destructive statement needs `-- allow-breaking: <reason>` on
+  the line before it (`scripts/migrations.mjs` enforces this; `CONCURRENTLY` and
+  `VACUUM` are refused). After merging `staging` into a branch, renumber yours
+  if another migration landed first, by regenerating rather than editing the journal.
 - **Generated files:** `docs/FEATURE_ROADMAP.md` comes from
   `docs/feature-roadmap.json` (`pnpm roadmap:generate`, then `pnpm roadmap:check`).
   Governance public/CAC text is checked with `pnpm governance:check`. Edit the
@@ -65,13 +70,17 @@ other agents on this machine. Do not stop it, reset it or wipe
 - **Governance switches** (`NIN_VERIFICATION_ENABLED`,
   `BINDING_GOVERNANCE_VOTING_ENABLED`, `UNDER_18_ACCOUNTS_ENABLED`) stay false;
   the API refuses to start otherwise. Do not build around turning them on.
-- **Commits:** Conventional Commits with a scope, e.g. `fix(api): ...`,
-  `feat(web): ...`, `test(e2e): ...`, `chore(kratos): ...`. Commit only when asked.
+- **Branches and commits:** branches are `feat|fix|docs|ci/<slug>`. Commits are
+  Conventional Commits with a scope and a lowercase subject, e.g. `fix(api): ...`,
+  `feat(web): ...`, `test(e2e): ...`. Commit only when asked. Pull requests go
+  into `staging` (never `main`, which deploys to production) and are merged with
+  a merge commit; bring `staging` into your branch by merging, not rebasing. Work
+  in a git worktree, not the main checkout.
 
 ## Product rules that are easy to break
 
-- Say "members", not users. Other terms: communities, invite, moderator,
-  decision log, appeal, Discover / Latest / Following.
+- Say "members", not users, and "sign in", never "log in". Other terms:
+  communities, invite, moderator, decision log, appeal, Discover / Latest / Following.
 - Never claim community ownership, voting, verification or a treasury is live.
   Never invent members, posts, counts, votes or testimonials in UI or seed copy.
 - Every post is public; communities are public groupings. Do not imply privacy.
@@ -92,11 +101,14 @@ pnpm test                              # API tests on a scratch Postgres (needs 
 pnpm --filter @heynaija/web test       # web unit tests
 pnpm roadmap:check                     # if you touched the roadmap registry
 pnpm governance:check                  # if you touched governance text
+pnpm migrations:check && pnpm migrations:test && pnpm db:check   # if you touched packages/db
 pnpm e2e <area>                        # browser tests for what you changed, see below
 ```
 
-CI (`.github/workflows/ci.yml`) runs build, typecheck, tests, a dependency audit
-and the full e2e suite on every pull request.
+There is no lint step; `pnpm typecheck` and `pnpm build` are the static checks.
+CI (`.github/workflows/ci.yml`) runs build, typecheck, tests, the roadmap,
+governance and migration checks, `pnpm audit --prod --audit-level high` and the
+full e2e suite on every pull request.
 
 ## End-to-end tests
 
