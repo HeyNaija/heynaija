@@ -34,10 +34,17 @@ export function fileFilter(name: string): string {
 /** The arguments with every file name rewritten by fileFilter, options untouched. */
 export const withFileFilters = (args: readonly string[]) => args.map((arg, i) => (isFileArg(args, i) ? fileFilter(arg) : arg))
 
-/** Whether a name given to pnpm e2e picks a spec that switches a flag for the whole site (site-wide.ts). */
+/**
+ * Whether a name given to pnpm e2e picks a spec that switches a flag for the whole
+ * site (site-wide.ts), read as fileFilter has Playwright read it, but as plain text:
+ * a bare name is part of a spec file's own name, and a path is part of a spec's path.
+ */
 export function namesSiteWideSpec(name: string): boolean {
-  const pattern = new RegExp(fileFilter(name).replace(/(:\d+){1,2}$/, ''), 'i')
-  return SITE_WIDE_FLAG_SPECS.some((file) => pattern.test(`/e2e/tests/${file}`))
+  const wanted = name.replace(/(:\d+){1,2}$/, '').replace(/\\/g, '/').toLowerCase()
+  const path = wanted.includes('/') || wanted.endsWith('.ts')
+  return SITE_WIDE_FLAG_SPECS.some((file) =>
+    path ? `/e2e/tests/${file}`.includes(wanted) : file.replace(/\.spec\.ts$/, '').includes(wanted.replace(/\.spec$/, '')),
+  )
 }
 
 /**

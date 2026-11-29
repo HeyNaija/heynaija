@@ -50,10 +50,10 @@ test('options and their values are left alone; only file names are rewritten', (
 })
 
 test('naming a spec that switches a flag for everyone runs it alone, without waiting for the whole suite', () => {
-  for (const name of ['games-dark', 'games', 'dark', 'games-dark.spec', 'tests/games-dark.spec.ts', 'games-dark:29']) {
+  for (const name of ['games-dark', 'games', 'dark', 'Games-Dark', 'games-dark.spec', 'tests/games-dark.spec.ts', 'e2e\\tests\\games-dark.spec.ts', 'tests/games', 'games-dark:29']) {
     assert.equal(namesSiteWideSpec(name), true, name)
   }
-  for (const name of ['gists', 'posting', 'gists-dark']) assert.equal(namesSiteWideSpec(name), false, name)
+  for (const name of ['gists', 'posting', 'gists-dark', 'tests/gists-dark.spec.ts', 'spec', 'a+b']) assert.equal(namesSiteWideSpec(name), false, name)
 
   assert.deepEqual(projectArgs(['games-dark']), ['--project=desktop', '--project=mobile', '--project=flags', '--no-deps', '--workers=1'])
   // games.spec.ts and games-dark.spec.ts together still run one test at a time.
