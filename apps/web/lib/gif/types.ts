@@ -28,8 +28,8 @@ export type GifLookup = (ids: string[]) => Promise<Map<string, GifMedia>>
 /**
  * A GIF provider in the web app. The member's browser searches it and readers' browsers load
  * its media directly; HeyNaija stores only `{ provider: id, id }` (docs/adr/0031-gif-providers.md).
- * Adding one is a file like ./giphy.ts, a line in ./providers.ts, and its key in ./composer.ts
- * (and in ./keys.ts too, for one with a `lookup`).
+ * Adding one is a file like ./giphy.ts, a line in ./providers.ts, and its key's setting in
+ * ./settings.ts.
  *
  * A provider gives its media one of two ways, never both: `media` builds the addresses from the
  * id (GIPHY documents its media path), and `lookup` asks the provider for them from the reader's

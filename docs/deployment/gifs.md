@@ -13,63 +13,65 @@ The two providers differ in one way that matters here:
 - **KLIPY** asks that its media addresses are used exactly as its API gives them, never
   rebuilt. So each reader's browser asks KLIPY's API for a posted GIF by its slug, then
   loads the GIF from the address KLIPY gives. Showing KLIPY GIFs therefore needs KLIPY's
-  key in the web build, even when the composer searches GIPHY.
+  key on the web server, even when the post box searches GIPHY.
 
 ## The settings
 
+All four are ordinary settings in each server's `.env`, read when the app runs. Nothing
+about GIFs is stored in GitHub or fixed into an image, so staging and production keep their
+own keys (KLIPY's testing key on staging, its production key on production), and a change
+needs only a restart.
+
 | Setting | Where | Empty or unset | What it does |
 |---|---|---|---|
-| `NEXT_PUBLIC_GIF_PROVIDER` | web, build time | `giphy` | The provider the composer searches: `giphy` or `klipy`. A name the web app does not know offers no search (the "Add a GIF" button adds a GIF file). |
-| `NEXT_PUBLIC_GIPHY_API_KEY` | web, build time | no GIPHY search | GIPHY's **client** key. |
-| `NEXT_PUBLIC_KLIPY_API_KEY` | web, build time | no KLIPY search, and KLIPY GIFs show "GIF unavailable" | KLIPY's key. Used for the search and, in every reader's browser, to look up posted KLIPY GIFs. |
-| `GIF_PROVIDERS` | API, runtime | `giphy` | Providers new posts may name, comma-separated (`giphy,klipy`), or `none`. A list with no names in it (`,` or spaces) counts as empty, so it is `giphy` too: only `none` turns GIFs off. A name the API does not know, or `none` listed beside a provider, stops it at boot. |
+| `GIF_SEARCH_PROVIDER` | web | `giphy` | The provider the post box searches: `giphy` or `klipy`. A name the web app does not know offers no search (the "Add a GIF" button adds a GIF file). |
+| `GIPHY_API_KEY` | web | no GIPHY search | GIPHY's **client** key. |
+| `KLIPY_API_KEY` | web | no KLIPY search, and KLIPY GIFs show "GIF unavailable" | KLIPY's key. Used for the search and, in every reader's browser, to look up posted KLIPY GIFs. |
+| `GIF_PROVIDERS` | API | `giphy` | Providers new posts may name, comma-separated (`giphy,klipy`), or `none`. A list with no names in it (`,` or spaces) counts as empty, so it is `giphy` too: only `none` turns GIFs off. A name the API does not know, or `none` listed beside a provider, stops it at boot. |
 
 GIFs already posted are drawn by the provider named on each post, whatever these say: a
 provider can be switched off for new posts and its old GIFs keep showing (a KLIPY GIF as
-long as the web build has KLIPY's key). A post naming a provider the web app does not know
+long as the web server has KLIPY's key). A post naming a provider the web app does not know
 shows "GIF unavailable" and asks nothing of anyone.
 
-## Switching the composer to KLIPY
+## Switching the post box to KLIPY
 
-1. Set the repository variables `NEXT_PUBLIC_KLIPY_API_KEY` (KLIPY's key) and
-   `NEXT_PUBLIC_GIF_PROVIDER` (`klipy`), and build a new web image.
-2. Set `GIF_PROVIDERS=giphy,klipy` in the API's `.env` and restart it. Keep `giphy` in the
-   list only while a GIPHY search may still be open in someone's tab; GIPHY GIFs already
-   posted keep showing either way.
-3. Keep GIPHY's key in the build while you want its search back as a fallback; it is not
-   needed to show GIPHY GIFs.
+On each server, in the `.env` that `infra/deploy/compose.yml` reads:
+
+1. Add `KLIPY_API_KEY` (KLIPY's key) and `GIF_SEARCH_PROVIDER=klipy`.
+2. Set `GIF_PROVIDERS=giphy,klipy`. Keep `giphy` in the list only while a GIPHY search may
+   still be open in someone's tab; GIPHY GIFs already posted keep showing either way.
+3. Restart the web and API: `docker compose up -d web api` in `infra/deploy` (the next
+   deploy does it too).
 
 The API answers a GIF from a provider not in `GIF_PROVIDERS` with `feature_unavailable`,
-so the composer's provider must be in that list.
+so the post box's provider must be in that list. GIPHY's key can stay as a fallback for its
+search; it is not needed to show GIPHY GIFs.
 
 ## The keys
 
-The `NEXT_PUBLIC_*` values are public by nature: they are fixed into the web bundle when
-`next build` runs, so a change needs a new web image, not a restart.
+The keys are public by nature: members' browsers send them to the provider (KLIPY's sits in
+the request's path). So they are not secrets, but they are still kept out of the repository
+and its settings, like every other server setting. The path:
 
-The whole path, for each of `NEXT_PUBLIC_GIF_PROVIDER`, `NEXT_PUBLIC_GIPHY_API_KEY` and
-`NEXT_PUBLIC_KLIPY_API_KEY`:
+1. The server's `.env` (next to `infra/deploy/compose.yml`).
+2. `infra/deploy/compose.yml` passes `GIF_SEARCH_PROVIDER`, `GIPHY_API_KEY` and
+   `KLIPY_API_KEY` to the web container, and `GIF_PROVIDERS` to the API.
+3. On each request the main layout (`apps/web/app/(main)/layout.tsx`) reads them with
+   `gifSettingsFrom` (`apps/web/lib/gif/settings.ts`) and hands the browser only what it
+   needs: the searched provider and its key, and the keys of providers whose posted GIFs are
+   looked up (KLIPY). GIPHY's key is not handed out while the search is KLIPY's.
+4. In the browser, `useGifSettings` (`apps/web/app/ui/gif-settings.tsx`) gives them to the
+   post box and to posted GIFs. They arrive a moment after the page is drawn: until then the
+   GIF button adds a GIF file and KLIPY GIFs wait.
 
-1. The repository variable of the same name (GitHub: Settings, Secrets and variables,
-   Actions, **Variables**: a variable, not a secret).
-2. `.github/workflows/build-images.yml` passes it to the web image as a build argument.
-3. `Dockerfile` (`ARG`, in the stage that runs `pnpm build`) exports it to the build.
-4. `apps/web/lib/gif/composer.ts` reads them for the search, and the composer shows the
-   GIF search only when the provider is known and its key is set.
-   `apps/web/lib/gif/keys.ts` reads KLIPY's again for readers' lookups.
+For `pnpm dev:web`, put them in `apps/web/.env.local`. CI's e2e job sets stand-ins for both
+keys (`.github/workflows/ci.yml`).
 
-`GIF_PROVIDERS` is an ordinary API setting: `infra/deploy/compose.yml` passes it from the
-host's `.env`.
-
-Staging and production are built by the same workflow from the same variables, so they use
-one key per provider. Setting a `NEXT_PUBLIC_*` value in a host's `.env` does nothing for an
-image pulled from the registry; `infra/deploy/compose.yml` forwards them only for a local
-`docker compose build`. For `pnpm dev:web`, put them in `apps/web/.env.local`.
-
-**An empty key for the composer's provider hides the GIF search entirely** (no request to
-the provider), and the "Add a GIF" button keeps adding a GIF file. A wrong key shows "Could
-not load GIFs from GIPHY" (or KLIPY) in the picker, and for KLIPY, "Could not load this GIF
-from KLIPY" on posted GIFs.
+**An empty key for the post box's provider means no GIF search** (no request to the
+provider), and the "Add a GIF" button keeps adding a GIF file. A wrong key shows "Could not
+load GIFs from GIPHY" (or KLIPY) in the picker, and for KLIPY, "Could not load this GIF from
+KLIPY" on posted GIFs.
 
 ## GIPHY: limits and launch
 
@@ -114,7 +116,7 @@ KLIPY's integration requirements (docs.klipy.com, "Integration Requirements" and
 
 The `giphyGifs` flag stays off in production, where it is off by default
 ([feature-flags.md](../feature-flags.md)), until a provider is settled and its production
-key is in the build. The privacy page (`/privacy`, "Who helps us run it", since 29 November
+key is on the server. The privacy page (`/privacy`, "Who helps us run it", since 29 November
 2026) names GIPHY and KLIPY as sites members' browsers contact directly (their IP address,
 what they search for and which GIFs they see), and under Cookies GIPHY's per-session
 pingback id (`giphyPingbackId`). A new provider is added there before it goes live.

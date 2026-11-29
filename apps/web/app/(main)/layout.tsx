@@ -1,6 +1,9 @@
 import { redirect } from 'next/navigation'
+import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { getViewer } from '@/lib/api'
+import { gifSettingsFrom } from '@/lib/gif/settings'
+import { GifSettingsHandoff } from '@/app/ui/gif-settings'
 import { GistDock } from '@/app/ui/gists/gist-dock'
 import { GistProvider } from '@/app/ui/gists/gist-provider'
 import { BottomNav, RightRail, Sidebar, TopBar } from '@/app/ui/shell'
@@ -15,6 +18,9 @@ export default function MainLayout({ children }: LayoutProps<'/'>) {
       <div className="town-square">
         <Suspense fallback={null}>
           <BirthDateGate />
+        </Suspense>
+        <Suspense fallback={null}>
+          <GifSettings />
         </Suspense>
         <a href="#main-content" className="skip-link">
           Skip to content
@@ -51,4 +57,14 @@ async function BirthDateGate() {
   const viewer = await getViewer().catch(() => null)
   if (viewer?.state === 'member' && viewer.me.birthDateNeeded) redirect('/birth-date')
   return null
+}
+
+/**
+ * The GIF search and lookup keys (lib/gif/settings.ts), read from this server's environment
+ * each time a page is asked for, never fixed into the build: each server keeps its own keys.
+ * Behind its own Suspense boundary, so the shell is still prerendered.
+ */
+async function GifSettings() {
+  await connection()
+  return <GifSettingsHandoff settings={gifSettingsFrom(process.env)} />
 }

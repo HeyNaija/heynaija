@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { lookupKey } from '@/lib/gif/keys'
 import { knownGif, lookupGif } from '@/lib/gif/lookup'
 import { gifShow } from '@/lib/gif/providers'
+import { lookupKeyOf } from '@/lib/gif/settings'
 import type { GifMedia, GifProvider } from '@/lib/gif/types'
+import { useGifSettings } from './gif-settings'
 
 export type GifShown =
   | { state: 'ready'; provider: GifProvider; media: GifMedia }
-  /** Asking the provider; or, while `ask` is false, not asked yet. */
+  /** Asking the provider; or not asked yet, while `ask` is false or the page has no GIF settings yet. */
   | { state: 'waiting'; provider: GifProvider }
   /** The provider could not be reached: `retry` asks again. */
   | { state: 'failed'; provider: GifProvider; retry: () => void }
@@ -26,7 +27,9 @@ export function useGifMedia(tag: { provider: string; id: string }, ask = true): 
   const shown = gifShow(tag)
   const provider = shown?.provider ?? null
   const asks = shown !== null && shown.media === null
-  const apiKey = asks && provider ? lookupKey(provider.id) : null
+  // The key comes with the page (gif-settings.tsx); null settings means not yet.
+  const settings = useGifSettings()
+  const apiKey = asks && provider && settings ? lookupKeyOf(settings, provider.id) : null
   const wanted = `${tag.provider}:${tag.id}`
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -51,7 +54,8 @@ export function useGifMedia(tag: { provider: string; id: string }, ask = true): 
 
   if (!shown || !provider) return { state: 'unavailable' }
   if (shown.media) return { state: 'ready', provider, media: shown.media }
-  // A build with no key for the provider cannot ask it.
+  if (!settings) return { state: 'waiting', provider }
+  // A server with no key for the provider cannot ask it.
   if (!apiKey) return { state: 'unavailable' }
   const known = answer?.for === wanted ? answer : null
   const media = known && 'media' in known ? known.media : knownGif(provider, tag.id)

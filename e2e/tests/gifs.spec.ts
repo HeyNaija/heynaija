@@ -104,7 +104,7 @@ test('GIFs have a button of their own, which offers only GIFs, apart from the ph
   const picker = page.locator('#compose input[type="file"]:not([accept*="video"])')
 
   // Built with a GIF search, the GIF button opens it and the file comes through its "Upload a GIF file instead".
-  // The page says which it was built with; the key may be in apps/web/.env.local rather than this shell.
+  // The page says which it runs with; the key may be in apps/web/.env.local rather than this shell.
   await context.route(/^https:\/\/api\.giphy\.com\//, (route) => route.abort())
   const photo = page.getByRole('button', { name: /^Add images/ })
   const gifButton = page.getByRole('button', { name: /^(Search GIFs$|Add a GIF)/ })
@@ -181,12 +181,12 @@ test("a quote of a post with a GIPHY GIF shows the GIF's first frame, which neve
 })
 
 // KLIPY's media addresses come from its API, as given: each reader's browser asks KLIPY's Items
-// API for a posted GIF by its slug. These need a web app built with a KLIPY key (any value: KLIPY
+// API for a posted GIF by its slug. These need a web app running with a KLIPY key (any value: KLIPY
 // is answered here, never reached). CI builds with a stand-in; here:
 //
-//   NEXT_PUBLIC_KLIPY_API_KEY=stand-in pnpm dev:web
-//   NEXT_PUBLIC_KLIPY_API_KEY=stand-in pnpm e2e gifs
-const KLIPY_KEY = 'needs a web app built with a KLIPY key; see the comment above this test'
+//   KLIPY_API_KEY=stand-in pnpm dev:web
+//   KLIPY_API_KEY=stand-in pnpm e2e gifs
+const KLIPY_KEY = 'needs a web app running with a KLIPY key; see the comment above this test'
 const KLIPY_STATIC = 'https://static.klipy.com/ii/e2e'
 const klipyFiles = (slug: string) => ({
   md: { webp: { url: `${KLIPY_STATIC}/${slug}-md.webp`, width: 498, height: 373 }, jpg: { url: `${KLIPY_STATIC}/${slug}-md.jpg`, width: 498, height: 373 } },
@@ -212,7 +212,7 @@ async function answerKlipy(context: import('@playwright/test').BrowserContext, {
 }
 
 test("a KLIPY GIF in a post is asked for by its slug from the reader's browser, with its credit and Pause", async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_KLIPY_API_KEY, KLIPY_KEY)
+  test.skip(!process.env.KLIPY_API_KEY, KLIPY_KEY)
   const { page, handle, context } = await newMember(browser, 'klipypost')
   const items = await answerKlipy(context)
   const plain = `e2e-wave-${crypto.randomUUID().slice(0, 8)}`
@@ -227,7 +227,7 @@ test("a KLIPY GIF in a post is asked for by its slug from the reader's browser, 
   // Every KLIPY GIF the page shows is asked for in one request; this post's is among them.
   const asked = items.map((url) => new URL(url)).find((url) => url.searchParams.get('slugs')?.split(',').includes(slug))
   expect(asked, 'the Items API was asked for this slug').toBeTruthy()
-  expect(asked!.origin + asked!.pathname).toBe(`https://api.klipy.com/api/v1/${process.env.NEXT_PUBLIC_KLIPY_API_KEY}/gifs/items`)
+  expect(asked!.origin + asked!.pathname).toBe(`https://api.klipy.com/api/v1/${process.env.KLIPY_API_KEY}/gifs/items`)
   expect(asked!.searchParams.has('customer_id')).toBe(false)
   await article.getByRole('button', { name: 'Pause GIF' }).click()
   await expect(picture).toHaveAttribute('src', `${KLIPY_STATIC}/${plain}-md.jpg`)
@@ -235,7 +235,7 @@ test("a KLIPY GIF in a post is asked for by its slug from the reader's browser, 
 })
 
 test('a KLIPY GIF that KLIPY no longer serves says "GIF unavailable", and its quote says so too', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_KLIPY_API_KEY, KLIPY_KEY)
+  test.skip(!process.env.KLIPY_API_KEY, KLIPY_KEY)
   const { page, handle, context } = await newMember(browser, 'klipygone')
   const slug = `e2e-gone-${crypto.randomUUID().slice(0, 8)}`
   await answerKlipy(context, { gone: [slug] })
@@ -252,7 +252,7 @@ test('a KLIPY GIF that KLIPY no longer serves says "GIF unavailable", and its qu
 })
 
 test("a quote of a post with a KLIPY GIF shows the first frame KLIPY gives, which never moves", async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_KLIPY_API_KEY, KLIPY_KEY)
+  test.skip(!process.env.KLIPY_API_KEY, KLIPY_KEY)
   const { page, handle, context } = await newMember(browser, 'quoteklipy')
   await answerKlipy(context)
   const slug = `e2e-quote-${crypto.randomUUID().slice(0, 8)}`
@@ -267,7 +267,7 @@ test("a quote of a post with a KLIPY GIF shows the first frame KLIPY gives, whic
 })
 
 test('when KLIPY cannot be reached the post says so, and Try again asks again', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_KLIPY_API_KEY, KLIPY_KEY)
+  test.skip(!process.env.KLIPY_API_KEY, KLIPY_KEY)
   const { page, handle, context } = await newMember(browser, 'klipyretry')
   const klipy = { down: true }
   const items = await answerKlipy(context, { klipy })

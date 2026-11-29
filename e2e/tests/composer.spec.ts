@@ -334,14 +334,14 @@ test('pressing inside the emoji picker keeps a reply box open around it, and Esc
   await context.close()
 })
 
-// The Giphy controls exist only in a web app built with a key (NEXT_PUBLIC_GIPHY_API_KEY, any
-// value: Giphy itself is answered here, never reached), so this runs only when the run is told
-// the app has one. CI builds and runs with the stand-in; here:
+// The Giphy controls exist only in a web app running with a key (GIPHY_API_KEY, any value: Giphy
+// itself is answered here, never reached), so this runs only when the run is told the app has
+// one. CI runs with the stand-in; here:
 //
-//   NEXT_PUBLIC_GIPHY_API_KEY=stand-in pnpm dev:web
-//   NEXT_PUBLIC_GIPHY_API_KEY=stand-in pnpm e2e composer
+//   GIPHY_API_KEY=stand-in pnpm dev:web
+//   GIPHY_API_KEY=stand-in pnpm e2e composer
 test('a GIF from Giphy with no words can be posted', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, 'needs a web app built with a Giphy key; see the comment above this test')
+  test.skip(!process.env.GIPHY_API_KEY, 'needs a web app running with a Giphy key; see the comment above this test')
   const { page, handle, context } = await newMember(browser, 'gifonly')
   const id = `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
   const title = `Waving for ${handle}`
@@ -380,7 +380,7 @@ test('a GIF from Giphy with no words can be posted', async ({ browser }) => {
 })
 
 test('a device that asks for less motion sees still GIFs in the search and the picked preview, until Play', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, 'needs a web app built with a Giphy key; see the comment above the test before this one')
+  test.skip(!process.env.GIPHY_API_KEY, 'needs a web app running with a Giphy key; see the comment above the test before this one')
   const { page, context } = await newMember(browser, 'gifstill')
   const id = `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
   const moving = { url: `https://media1.giphy.com/media/${id}/100w.gif`, width: '100', height: '100' }
@@ -415,7 +415,7 @@ test('a device that asks for less motion sees still GIFs in the search and the p
 })
 
 test('when the GIF search cannot be downloaded it closes and says so, the draft stays, and the next open tries again', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, 'needs a web app built with a Giphy key; see the comment above the test before this one')
+  test.skip(!process.env.GIPHY_API_KEY, 'needs a web app running with a Giphy key; see the comment above the test before this one')
   const { page, handle, context } = await newMember(browser, 'gifoffline')
   await context.route(/^https:\/\/[a-z0-9.-]*\bgiphy\.com\//, (route) =>
     route.fulfill({
@@ -452,7 +452,7 @@ test('when the GIF search cannot be downloaded it closes and says so, the draft 
 })
 
 test('a poll or a picture that hides the GIF search closes it, so taking them away does not open it again', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, 'needs a web app built with a Giphy key; see the comment above the test before this one')
+  test.skip(!process.env.GIPHY_API_KEY, 'needs a web app running with a Giphy key; see the comment above the test before this one')
   const { page, handle, context } = await newMember(browser, 'gifhidden')
   let searches = 0
   await context.route(/^https:\/\/[a-z0-9.-]*\bgiphy\.com\//, (route) => {
@@ -793,7 +793,7 @@ function caretRow(box: import('@playwright/test').Locator) {
   })
 }
 
-const NEEDS_KEY = 'needs a web app built with a Giphy key; see the comment above "a GIF from Giphy with no words can be posted"'
+const NEEDS_KEY = 'needs a web app running with a Giphy key; see the comment above "a GIF from Giphy with no words can be posted"'
 
 /** Answers Giphy for `context`: `count` GIFs for any search, or a 500 for the first `failing` calls. Returns the call count. */
 async function answerGiphy(context: import('@playwright/test').BrowserContext, { count = 6, failing = 0 } = {}) {
@@ -817,7 +817,7 @@ async function answerGiphy(context: import('@playwright/test').BrowserContext, {
 }
 
 test('the GIF search closes when the post is sent, and its button waits until the post lands', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, handle, context } = await newMember(browser, 'gifsend')
   await answerGiphy(context)
   await page.goto('/')
@@ -847,7 +847,7 @@ test('the GIF search closes when the post is sent, and its button waits until th
 })
 
 test('typing after the GIF search failed to load clears its error', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, handle, context } = await newMember(browser, 'giftypeon')
   await page.goto('/')
   const box = page.getByRole('textbox', { name: 'New post' })
@@ -864,7 +864,7 @@ test('typing after the GIF search failed to load clears its error', async ({ bro
 })
 
 test('the GIF search says it is loading while it downloads', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, context } = await newMember(browser, 'gifwait')
   await answerGiphy(context)
   await page.goto('/')
@@ -892,7 +892,7 @@ const PICKERS = [
 
 for (const kind of PICKERS) for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
   test(`on a ${size.width}x${size.height} touch screen the ${kind.what} leaves the caret's row of a long draft in view`, async ({ browser }) => {
-    test.skip(kind.giphy && !process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+    test.skip(kind.giphy && !process.env.GIPHY_API_KEY, NEEDS_KEY)
     const { page, handle, context } = await newMember(browser, 'pickcaret', { viewport: size, hasTouch: true, isMobile: true })
     if (kind.giphy) await answerGiphy(context)
     await page.goto('/')
@@ -925,7 +925,7 @@ for (const kind of PICKERS) for (const size of [{ width: 375, height: 667 }, { w
 }
 
 test('a GIF search that opens upward goes above the box, not over it', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, context } = await newMember(browser, 'gifabove', { viewport: { width: 1280, height: 800 } })
   await answerGiphy(context)
   await page.goto('/')
@@ -941,7 +941,7 @@ test('a GIF search that opens upward goes above the box, not over it', async ({ 
 })
 
 test('tapping Search GIFs and a GIF on a touch screen leaves the box unfocused, so no on-screen keyboard opens', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, handle, context } = await newMember(browser, 'giftap', { viewport: PHONE, hasTouch: true, isMobile: true })
   await answerGiphy(context)
   await page.goto('/')
@@ -959,7 +959,7 @@ test('tapping Search GIFs and a GIF on a touch screen leaves the box unfocused, 
 })
 
 test('Try again right after GIPHY fails asks GIPHY again', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, context } = await newMember(browser, 'gifretry')
   const calls = await answerGiphy(context, { failing: 1 })
   await page.goto('/')
@@ -975,7 +975,7 @@ test('Try again right after GIPHY fails asks GIPHY again', async ({ browser }) =
 })
 
 test('the GIF search closes on Escape with focus on nothing, stays open when focus goes to nothing, and closes when Tab leaves it', async ({ browser }) => {
-  test.skip(!process.env.NEXT_PUBLIC_GIPHY_API_KEY, NEEDS_KEY)
+  test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
   const { page, handle, context } = await newMember(browser, 'gifkeys')
   await answerGiphy(context, { count: 2 })
   await page.goto('/')

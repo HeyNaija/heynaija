@@ -40,13 +40,13 @@ description.
   `GifProvider` (`types.ts`): its label, id rule, search placeholder, attribution and
   credit, its media addresses built from a well-formed id only, and its search, loaded
   when the picker opens. `GifPicker` is the one search box for every provider, keeping
-  the placement, press, retry and boundary rules in one place. `NEXT_PUBLIC_GIF_PROVIDER`
+  the placement, press, retry and boundary rules in one place. `GIF_SEARCH_PROVIDER`
   (default `giphy`) picks the composer's provider. Every renderer (posts, replies, quote
   pages, the report queue) draws by the post's own tag; a tag the app does not know shows
   "GIF unavailable" and fetches nothing.
 
 Adding a provider is one adapter file in `apps/web/lib/gif/`, one line in its
-`providers.ts` and its key in `composer.ts`, and one entry in the API registry; the
+`providers.ts` and its key's setting in `settings.ts`, and one entry in the API registry; the
 id rule must be the same in both (`apps/web/tests/gif-providers.test.mjs` checks).
 
 ## KLIPY (added 29 November 2026)
@@ -72,10 +72,20 @@ characters ids had, the longest 85, so migration 0058 raises the limit to 200. T
 longer drops any provider's results for that reason. The composer's preview of a picked KLIPY
 GIF uses the media from the search result.
 
-Showing KLIPY GIFs needs `NEXT_PUBLIC_KLIPY_API_KEY` in the build whatever the composer
-searches, so `lib/gif/keys.ts` carries it to pages that show posts. With a testing key's
-100 requests an hour, every reader's page now spends requests too; production access
-removes the limit.
+Showing KLIPY GIFs needs KLIPY's key on the web server whatever the composer searches.
+With a testing key's 100 requests an hour, every reader's page now spends requests too;
+production access removes the limit.
+
+**Keys are read when the app runs, not built in** (29 November 2026). #194 made the provider
+and its key `NEXT_PUBLIC_*` values, fixed into the bundle at build time from GitHub
+repository variables. That put settings in GitHub that every other server setting keeps in
+the server's `.env`, gave staging and production one shared key (they run the same image),
+and needed a new image to change a key. Now the web container gets `GIF_SEARCH_PROVIDER`,
+`GIPHY_API_KEY` and `KLIPY_API_KEY` from the server's `.env`, and the main layout reads them
+on each request (behind its own Suspense boundary, after `connection()`, so the shell stays
+prerendered) and hands the browser only the searched provider's key and the lookup keys
+(`lib/gif/settings.ts`, `app/ui/gif-settings.tsx`). The keys are public by nature, so
+handing them to the browser this way gives away nothing the bundle did not.
 
 ## Not done
 

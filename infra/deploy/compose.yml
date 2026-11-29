@@ -112,13 +112,6 @@ services:
     build:
       context: ../..
       target: web
-      # Fixed into the bundle at build time; the images the servers pull get them from the
-      # repository variables of the same names (docs/deployment/gifs.md). An empty provider
-      # means giphy; an empty key hides the GIF search.
-      args:
-        NEXT_PUBLIC_GIF_PROVIDER: ${NEXT_PUBLIC_GIF_PROVIDER:-}
-        NEXT_PUBLIC_GIPHY_API_KEY: ${NEXT_PUBLIC_GIPHY_API_KEY:-}
-        NEXT_PUBLIC_KLIPY_API_KEY: ${NEXT_PUBLIC_KLIPY_API_KEY:-}
     ports:
       # Loopback only: nginx on the host is the way in.
       - "127.0.0.1:${WEB_PORT:-3100}:3000"
@@ -127,6 +120,13 @@ services:
       KRATOS_INTERNAL_URL: http://kratos:4433
       # Absolute links in link previews (apps/web/lib/previews.ts).
       WEB_PUBLIC_URL: ${SITE_URL:?}
+      # GIFs (docs/deployment/gifs.md): the provider the post box searches (empty means giphy)
+      # and the providers' client keys. Read per request and handed to members' browsers, so
+      # each server has its own and a change needs only a restart. Without KLIPY's key, KLIPY
+      # GIFs show "GIF unavailable"; without the searched provider's, there is no GIF search.
+      GIF_SEARCH_PROVIDER: ${GIF_SEARCH_PROVIDER:-}
+      GIPHY_API_KEY: ${GIPHY_API_KEY:-}
+      KLIPY_API_KEY: ${KLIPY_API_KEY:-}
       # Copies of the web server sharing its port, each rendering on its own core
       # (apps/web/workers.mjs). Production's .env sets 4 for its 8 cores, leaving
       # the rest to Postgres, the API and Kratos. The default stays 1 so a server

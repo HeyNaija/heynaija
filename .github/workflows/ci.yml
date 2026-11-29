@@ -105,11 +105,11 @@ jobs:
       # Kratos runs in a container and calls the API's invite webhooks through
       # host.docker.internal, which on Linux only reaches ports bound beyond loopback.
       API_HOST: 0.0.0.0
-      # Builds the GIF search into the web app so its tests run, and lets posted KLIPY GIFs be
-      # looked up; GIPHY and KLIPY themselves are answered by the tests and never reached, so
-      # these are not keys.
-      NEXT_PUBLIC_GIPHY_API_KEY: stand-in
-      NEXT_PUBLIC_KLIPY_API_KEY: stand-in
+      # The web app reads these when it runs (lib/gif/settings.ts): they turn on the GIF search
+      # so its tests run, and let posted KLIPY GIFs be looked up. GIPHY and KLIPY themselves
+      # are answered by the tests and never reached, so these are not keys.
+      GIPHY_API_KEY: stand-in
+      KLIPY_API_KEY: stand-in
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

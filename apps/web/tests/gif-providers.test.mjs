@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { composerGif } from '../lib/gif/composer.ts'
 import { giphy } from '../lib/gif/giphy.ts'
-import { lookupKey } from '../lib/gif/keys.ts'
 import { klipy } from '../lib/gif/klipy.ts'
 import { GIF_PROVIDERS, gifMedia, gifProvider, gifShow } from '../lib/gif/providers.ts'
+import { composerGif, GIF_KEY_SETTINGS, gifSearchOf, gifSettingsFrom, lookupKeyOf } from '../lib/gif/settings.ts'
 
 const ID = 'xT9IgzoKnwFNmISR8I'
 const HOSTILE_IDS = ['', '..', '../x', 'a/b', 'a//b', '//evil.example/x', 'a.webp', 'a b', 'a?x=1', 'a#b', '%2e%2e', 'a\\b', 'é', 'a'.repeat(33), 'a\nb']
@@ -65,10 +64,25 @@ test('every provider gives its media one way: built from the id, or asked for', 
   }
 })
 
-test('a KLIPY GIF is asked for with the KLIPY key only, and a build without one asks no one', () => {
-  assert.equal(lookupKey('klipy', { klipy: ' k1 ' }), 'k1')
-  for (const key of [undefined, '', '  ']) assert.equal(lookupKey('klipy', { klipy: key }), null, JSON.stringify(key))
-  for (const name of ['giphy', 'constructor', '__proto__']) assert.equal(lookupKey(name, { klipy: 'k1' }), null, name)
+test("the server's environment decides the GIF settings browsers get: the search, and keys only for lookups", () => {
+  assert.deepEqual(gifSettingsFrom({ GIPHY_API_KEY: ' g1 ', KLIPY_API_KEY: ' k1 ' }), { search: { provider: 'giphy', apiKey: 'g1' }, lookup: { klipy: 'k1' } })
+  // Searching KLIPY: GIPHY's key is not handed out, since nothing in the browser needs it.
+  assert.deepEqual(gifSettingsFrom({ GIF_SEARCH_PROVIDER: 'klipy', GIPHY_API_KEY: 'g1', KLIPY_API_KEY: 'k1' }), { search: { provider: 'klipy', apiKey: 'k1' }, lookup: { klipy: 'k1' } })
+  assert.deepEqual(gifSettingsFrom({ GIF_SEARCH_PROVIDER: 'klipy', GIPHY_API_KEY: 'g1' }), { search: null, lookup: {} })
+  assert.deepEqual(gifSettingsFrom({ GIF_SEARCH_PROVIDER: 'tenor', GIPHY_API_KEY: 'g1', KLIPY_API_KEY: 'k1' }), { search: null, lookup: { klipy: 'k1' } })
+  for (const key of [undefined, '', '  ']) assert.deepEqual(gifSettingsFrom({ KLIPY_API_KEY: key }), { search: null, lookup: {} }, JSON.stringify(key))
+  // Old build-time names are not read.
+  assert.deepEqual(gifSettingsFrom({ NEXT_PUBLIC_GIPHY_API_KEY: 'g1', NEXT_PUBLIC_KLIPY_API_KEY: 'k1' }), { search: null, lookup: {} })
+  assert.deepEqual(Object.keys(GIF_KEY_SETTINGS).sort(), Object.keys(GIF_PROVIDERS).sort(), 'every provider has a key setting')
+})
+
+test('the browser turns the settings into a search and lookup keys, and nothing before they arrive', () => {
+  const settings = gifSettingsFrom({ GIF_SEARCH_PROVIDER: 'klipy', KLIPY_API_KEY: 'k1' })
+  assert.deepEqual(gifSearchOf(settings), { provider: klipy, apiKey: 'k1' })
+  assert.equal(gifSearchOf(null), null)
+  assert.equal(gifSearchOf({ search: { provider: 'constructor', apiKey: 'x' }, lookup: {} }), null)
+  assert.equal(lookupKeyOf(settings, 'klipy'), 'k1')
+  for (const name of ['giphy', 'constructor', '__proto__']) assert.equal(lookupKeyOf(settings, name), null, name)
 })
 
 test('a second provider renders through the same lookup, by its own tag and id rule', () => {

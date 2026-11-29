@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, type KeyboardEvent, type ReactNode, useActionState, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Component, type KeyboardEvent, type ReactNode, useActionState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -26,12 +26,13 @@ import { useMentionSuggestions } from './use-mention-suggestions'
 import { PostVideo } from './post-video'
 import { composerOffers } from '@/lib/composer-offers'
 import { composerContent } from '@/lib/composer-required'
-import { COMPOSER_GIF } from '@/lib/gif/composer'
+import { gifSearchOf } from '@/lib/gif/settings'
 import type { GifMedia, GifProvider } from '@/lib/gif/types'
 import { gifSource } from '@/lib/gif/providers'
 import { postedReplyHref } from '@/lib/posted-href'
 import { useOneVideo } from './use-one-video'
 import { GifToggle, useGif } from './use-gif'
+import { useGifSettings } from './gif-settings'
 import { VideoPlayer } from './video-player'
 import { graphemes, POST_MAX } from '@/lib/post-length'
 
@@ -105,7 +106,7 @@ type Props = {
   replyControls?: boolean
   /** Who the member may let reply, the default first (`Me.replyAudiences`): a minor's never include everyone. */
   replyAudiences?: readonly ReplyAudience[]
-  /** From `me.features.giphyGifs`: the GIF search is offered, if the configured provider's key is built in (lib/gif/composer.ts). */
+  /** From `me.features.giphyGifs`: the GIF search is offered, if this server has the searched provider's key (lib/gif/settings.ts). */
   gifs?: boolean
   /** False for a text-only box: no pictures, GIFs or video to attach. */
   media?: boolean
@@ -164,6 +165,9 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   // The one GIF picked from a provider, with the description that goes with it, and its media from
   // the search for a provider whose addresses cannot be built from the id (KLIPY).
   const [gif, setGif] = useState<PickedGif | null>(null)
+  // The provider this server searches and its key (lib/gif/settings.ts), once the page has them.
+  const gifSettings = useGifSettings()
+  const gifSearch = useMemo(() => gifSearchOf(gifSettings), [gifSettings])
   const offers = composerOffers({
     media,
     polls,
@@ -171,7 +175,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     replyTo,
     pollOpen,
     videoDrafted: video.draft !== null,
-    gifAvailable: gifs && COMPOSER_GIF !== null,
+    gifAvailable: gifs && gifSearch !== null,
     gifDrafted: gif !== null,
     imagesDrafted: images.drafts.length > 0,
   })
@@ -692,13 +696,13 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
                 <GifIcon size={20} />
                 <span className="composer-photo-label">GIF</span>
               </button>
-              {gifOpen && offers.gifSearch && COMPOSER_GIF ? (
+              {gifOpen && offers.gifSearch && gifSearch ? (
                 <PickerBoundary onError={gifFailed}>
                   <GifPicker
                     place={pickerPlace}
                     panel={gifDialog}
-                    provider={COMPOSER_GIF.provider}
-                    apiKey={COMPOSER_GIF.apiKey}
+                    provider={gifSearch.provider}
+                    apiKey={gifSearch.apiKey}
                     focusSearch={gifByKeyboard}
                     onPick={(picked, pointer, provider) => {
                       setGif({ provider, id: picked.id, description: picked.title, media: picked.media ?? null })
