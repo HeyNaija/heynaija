@@ -75,7 +75,7 @@ const service = (budget = 10, models = { haiku, deepseek }) =>
     new MemoryRateLimiter(),
     { request: async (url: string) => void previews.push(url) },
     models,
-    { pages: async () => pages },
+    { pages: async () => pages, paths: async () => ['/about', '/election'] },
     { siteUrl: site, monthlyBudgetUsd: budget },
     alerts,
   )
@@ -287,6 +287,9 @@ test('this month’s numbers for /mod, and what /about/keke and /privacy are tol
 
   const about = await keke.about()
   assert.equal(about.live, true)
+  // The pages are the ones being read just now, a guide only while its flag is on.
+  assert.deepEqual(about.pages, ['/about', '/election'])
+  assert.deepEqual(await keke.guides(), { election: true })
   assert.equal(about.firstChoice, 'haiku')
   assert.deepEqual(about.models.map((m) => m.name), ['Claude Haiku 5.5', 'DeepSeek V4.1 Flash'])
   await flags.set(siteMod, 'keke', { enabled: null, handles: ['ada'] })

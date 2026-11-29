@@ -1,4 +1,4 @@
-// The trial before Keke is turned on (docs/adr/0030): about 40 written questions,
+// The trial before Keke is turned on (docs/adr/0030): about 50 written questions,
 // through each model this machine's keys reach, with how each did and what it cost.
 // Usage, from the repository root, with ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY in .env:
 //   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show]

@@ -13,6 +13,7 @@ export const PAGE_NAMES: Record<string, string> = {
   '/child-safety': 'Child safety standards',
   '/governance': 'Governance',
   '/progress': 'Progress (the product roadmap)',
+  '/election': '2027 general elections: a guide',
 }
 
 /**

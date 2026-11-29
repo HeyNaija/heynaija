@@ -41,6 +41,7 @@ export const PAGES = {
   '/c/[slug]': 'app',
   '/charter': 'browser',
   '/child-safety': 'browser',
+  '/election': 'browser',
   '/email-off': 'website',
   '/flash': 'website',
   '/games': 'app',
