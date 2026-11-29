@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 50 | 21 | 16 | 11 | 98 |
+| 51 | 21 | 16 | 11 | 99 |
 
 ## Priority order
 
@@ -598,6 +598,15 @@ This tracks product development, not formal governance decisions. Priority means
 - **Dependencies:** `keke`, `community-announcements`, `link-previews`
 - **Inspected evidence:** `docs/adr/0030-keke.md`, `packages/db/drizzle/0054_keke_news.sql`, `apps/api/src/keke/news.service.ts`, `apps/api/src/keke/news-rule.ts`, `apps/api/src/keke/news-feeds.ts`, `apps/api/src/keke/news-sources.ts`, `apps/web/app/ui/keke-news.tsx`, `apps/web/app/(main)/about/keke/page.tsx`, `apps/api/src/keke/news.service.test.ts`
 - **Audit notes:** Built 15 Nov 2026 (ADR 0030), behind the kekeNews flag: on in development and staging, off in production. The outlets' feeds are read every hour and their headlines, links and short descriptions kept 48 hours, since most feeds hold only a few hours. At 05:30 Nigerian time the model groups the last 24 hours' headlines into stories with one neutral sentence each; code keeps stories carried by 3 or more outlets, the 5 carried by most, and makes no post with fewer than 3. A site moderator edits, approves or skips it on /mod until 08:00, when an approved draft is posted in Naija Today as its daily announcement with a reply per story naming the outlets and one outlet's link. Naija Today is made with the first draft and only Keke starts posts there. The outlet list awaits the owner's confirmation. First run on live feeds with real models 15-17 Nov 2026: a full day is 400 to 500 headlines, so the model is asked only for stories from 3 or more outlets and has up to 4 minutes. Since 17 Nov 2026 every site moderator is told how each morning went (ready to check, too few stories, the model failed, the cap reached), once per outcome, as a notification in the app and by push, then by email after the usual 5 minutes if unseen; a failed morning shows on /mod and is tried again at 06:30 and 07:30, and the draft is saved by 07:59 at the latest.
+
+#### 2027 election guide
+
+- **ID:** `election-guide`
+- **Priority:** P2 · **Status:** Implemented · **Availability:** Not live
+- **Description:** A public page with the two election days, how to collect a PVC, how to vote and how results reach INEC's results portal, each fact linked to INEC, the Electoral Act 2026 or a named outlet. Keke answers from it, and the 08:00 headlines link to it.
+- **Dependencies:** `keke`, `keke-news`
+- **Inspected evidence:** `docs/adr/0030-keke.md`, `apps/web/app/(main)/election/page.tsx`, `apps/api/src/keke/knowledge.ts`, `apps/api/src/keke/answer.ts`, `apps/api/src/keke/news-rule.ts`, `apps/api/src/keke/knowledge.test.ts`, `apps/api/src/keke/answer.test.ts`, `apps/api/src/keke/news.service.test.ts`
+- **Audit notes:** Built 29 Nov 2026 (ADR 0030, "Guides"), behind the electionGuide flag: on in development and staging, off in production. /election is the first guide: a page about something other than HeyNaija that Keke also answers from. With the flag off the page is not found, Keke does not read it and the headline line is left out. Keke's rule widened only as far as a guide's own text: it gives the guide's facts, and no opinion, prediction or advice on who to vote for; anything about candidates or parties still gets the fixed off-topic wording. The 08:00 post ends with one fixed line linking to the guide until 13 Feb 2027. Facts checked against INEC's pages on 29 Nov 2026; the owner has still to read the page before it is switched on in production. No candidates, results or polling-unit addresses are on the page: it links to INEC for those.
 
 #### More local discovery
 

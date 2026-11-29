@@ -232,6 +232,15 @@ everyone, not per member, as the news is one public post. Off, nothing is read o
 drafted, and an approved draft is not posted. The daily notice also needs
 `communityAnnouncements`; without it the news is posted with no notice.
 
+`electionGuide` (the same defaults) turns on the 2027 election guide. It is read for
+everyone, not per member. On: the public page `/election` is shown, Keke reads it with
+its other pages and answers election questions from it, and the 08:00 post in Naija
+Today ends with one fixed line linking to it, until 13 February 2027. Off: the page
+answers "not found", Keke neither reads nor lists it, and the line is left out. The
+website asks `GET /v1/keke/guides`. Keke rereads its pages once an hour, so it follows
+a change within the hour. Read the page against INEC's own pages before turning this
+on in production.
+
 ## `trivia`
 
 Trivia, the Games section's live quiz rounds (ADR 0028, phase 7). `trivia` (off in

@@ -9,7 +9,7 @@ import { DB } from '../tokens.js'
 import { ANSWER_MAX, ANSWER_SCHEMA, composeReply, type ModelAnswer, modelAnswer, questionPrompt, systemPrompt } from './answer.js'
 import { KEKE_ID } from './keke-ids.js'
 import { chooseModels, KEKE_MODELS, type KekeModel, type KekeModels, MODEL_NAMES, ModelCallError, type ModelUsage } from './keke-model.js'
-import { KNOWLEDGE_PAGES, Knowledge } from './knowledge.js'
+import { Knowledge } from './knowledge.js'
 
 /** Most replies Keke writes in one conversation, whoever asks. */
 export const PER_CONVERSATION = 3
@@ -53,7 +53,7 @@ export class KekeService {
     @Inject(RateLimiter) private readonly limits: RateLimiter,
     @Inject(LinksService) private readonly links: Pick<LinksService, 'request'>,
     @Inject(KEKE_MODELS) private readonly models: KekeModels,
-    @Inject(Knowledge) private readonly knowledge: Pick<Knowledge, 'pages'>,
+    @Inject(Knowledge) private readonly knowledge: Pick<Knowledge, 'pages' | 'paths'>,
     @Inject(KEKE_SETTINGS) private readonly settings: KekeSettings,
     @Inject(KEKE_ALERTS) private readonly alerts: KekeAlerts,
   ) {}
@@ -175,6 +175,11 @@ export class KekeService {
     return true
   }
 
+  /** Which guide pages are open just now: the website shows a guide only while its flag is on. */
+  async guides(): Promise<{ election: boolean }> {
+    return { election: (await this.knowledge.paths()).includes('/election') }
+  }
+
   /** Whether Keke can answer at all on this server, and who handles a question: for /about/keke and /privacy. */
   async about(): Promise<KekeAbout> {
     const configured = Boolean(this.models.haiku || this.models.deepseek)
@@ -194,7 +199,7 @@ export class KekeService {
       models,
       firstChoice: chooseModels(this.models, deepSeekForAll)[0]?.family ?? null,
       trial: Boolean(this.models.haiku && this.models.deepseek) && deepSeekForAny && !deepSeekForAll,
-      pages: KNOWLEDGE_PAGES,
+      pages: await this.knowledge.paths(),
       answerMax: ANSWER_MAX,
       perHour: LIMITS.kekeAsk[0]!.max,
       perDay: LIMITS.kekeAsk[1]!.max,

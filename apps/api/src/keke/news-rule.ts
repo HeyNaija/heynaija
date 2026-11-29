@@ -110,10 +110,20 @@ export function chooseStories(items: NewsItem[], result: Grouping, sources: read
 /** "Punch, Premium Times and Channels". */
 export const outletList = (names: string[]) => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
-/** The day's post: "Naija today, Saturday 15 November" and the sentences, numbered. */
-export function newsPostText(day: string, stories: NewsStory[]): string {
+/**
+ * The election guide's line in the day's post (flag electionGuide): the same
+ * fixed words every morning up to a week after the governorship vote of
+ * 6 February 2027. It links to our own page, which names its sources.
+ */
+export const ELECTION_GUIDE = { path: '/election', lastDay: '2027-02-13' } as const
+
+export const electionGuideLine = (day: string, siteUrl: string): string | null =>
+  day <= ELECTION_GUIDE.lastDay ? `Election dates and how to vote: ${siteUrl}${ELECTION_GUIDE.path}` : null
+
+/** The day's post: "Naija today, Saturday 15 November", the sentences, numbered, and any fixed lines after them. */
+export function newsPostText(day: string, stories: NewsStory[], lines: string[] = []): string {
   const date = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-  return [`Naija today, ${date}`, '', ...stories.map((s, i) => `${i + 1}. ${s.sentence}`), '', 'Reply under a headline to talk about it.'].join('\n')
+  return [`Naija today, ${date}`, '', ...stories.map((s, i) => `${i + 1}. ${s.sentence}`), '', 'Reply under a headline to talk about it.', ...lines.flatMap((l) => ['', l])].join('\n')
 }
 
 /** One story's reply: its sentence, who carried it, and one outlet's link (which gets a preview card). */

@@ -14,7 +14,7 @@ import { type KekeModel, ModelCallError, type ModelRequest } from './keke-model.
 import { ensureKeke } from './keke-setup.js'
 import { type KekeAlerts, KekeService } from './keke.service.js'
 import { parseFeed } from './news-feeds.js'
-import { chooseStories, lagosDay, lagosTime, NEWS_RULE, type NewsStory, outletList } from './news-rule.js'
+import { chooseStories, electionGuideLine, lagosDay, lagosTime, NEWS_RULE, type NewsStory, newsPostText, outletList } from './news-rule.js'
 import type { NewsSource } from './news-sources.js'
 import { ensureNaijaToday, KekeNews, NAIJA_TODAY, NAIJA_TODAY_FIRST, NewsDecisionError } from './news.service.js'
 
@@ -120,7 +120,7 @@ beforeEach(async () => {
   const settings = { siteUrl: site, monthlyBudgetUsd: 10 }
   const models = { haiku: model, deepseek: null }
   const links = { request: async () => {} }
-  const keke = new KekeService(db, postsService, flags, new MemoryRateLimiter(), links, models, { pages: async () => [] }, settings, alerts)
+  const keke = new KekeService(db, postsService, flags, new MemoryRateLimiter(), links, models, { pages: async () => [], paths: async () => [] }, settings, alerts)
   news = new KekeNews(db, postsService, flags, links, models, keke, settings, fetcher, sources)
 })
 after(() => pool.end())
@@ -338,7 +338,9 @@ test('08:00: one announcement in Naija Today and a reply per story; members repl
   assert.equal(main!.communityId, community!.id)
   assert.match(main!.text, /^Naija today, \w+day \d+ \w+\n\n1\. Story 0\.\n2\. Story 1\.\n3\. Story 2\./)
   // "Headline", not "story": a story is a member's post and its updates (ADR 0024).
-  assert.match(main!.text, /\n\nReply under a headline to talk about it\.$/)
+  // Then the election guide's fixed line, while its flag is on and the season lasts.
+  const guide = electionGuideLine(day, site)
+  assert.ok(main!.text.endsWith(`\n\nReply under a headline to talk about it.${guide ? `\n\n${guide}` : ''}`), main!.text)
   assert.equal(replies.length, 3)
   assert.ok(replies.every((r) => r.replyParentId === main!.id))
   assert.equal(replies[0]!.text, 'Story 0.\n\nCarried by Outlet A, Outlet B, Outlet C, Outlet D and Outlet E\n\nhttps://a.example/fuel')
@@ -385,14 +387,30 @@ test('the announcement slot a few seconds short: publishing waits for it', async
   assert.ok(community!.announcedAt!.getTime() > Date.now() - 10_000)
 })
 
+test('the election guide’s line: the same words each morning until a week after the governorship vote, then none', () => {
+  assert.equal(electionGuideLine('2026-12-01', site), `Election dates and how to vote: ${site}/election`)
+  assert.equal(electionGuideLine('2027-02-13', site), `Election dates and how to vote: ${site}/election`)
+  assert.equal(electionGuideLine('2027-02-14', site), null)
+  const story = { sentence: 'Fuel price falls.', outlets: [], link: 'https://a.example/fuel' }
+  assert.equal(newsPostText('2026-12-01', [story]), 'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.')
+  assert.equal(
+    newsPostText('2026-12-01', [story], [electionGuideLine('2026-12-01', site)!]),
+    `Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.\n\nElection dates and how to vote: ${site}/election`,
+  )
+})
+
 test('with community announcements off, the news is posted and nobody is notified', async () => {
   await flags.set(mod, 'communityAnnouncements', { enabled: false })
   await news.draft(at(5, 30))
   const [community] = await db.select().from(communities).where(eq(communities.slug, NAIJA_TODAY_SLUG))
   await db.insert(communityMemberships).values({ communityId: community!.id, memberId: ada })
   await news.decide(mod, day, { stories: [{ index: 0, sentence: 'Story.' }] }, at(7))
+  await flags.set(mod, 'electionGuide', { enabled: false })
   assert.equal(await news.publish(at(8)), 'published')
   assert.equal((await db.select().from(notifications).where(eq(notifications.recipientId, ada))).length, 0)
+  // With the election guide off, its line is left out.
+  const [main] = await db.select().from(posts).where(and(eq(posts.authorId, KEKE_ID), isNull(posts.replyParentId)))
+  assert.match(main!.text, /\n\nReply under a headline to talk about it\.$/)
   const [after] = await db.select().from(communities).where(and(eq(communities.slug, NAIJA_TODAY_SLUG), isNull(communities.announcedAt)))
   assert.ok(after)
 })
