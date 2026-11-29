@@ -1,7 +1,7 @@
 'use client'
 
 import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { GifHit, GifProvider, GifSearch } from '@/lib/gif/types'
+import type { GifHit, GifMedia, GifProvider, GifSearch } from '@/lib/gif/types'
 import { type PickerPlace, usePickerPlacement } from './use-fixed-placement'
 import { usePressedBy } from './use-pressed-by'
 import { useReducedMotion } from './use-gif'
@@ -30,7 +30,7 @@ export default function GifPicker({
   /** Opened from the keyboard: focus moves into the picker. Opened by pointer, the box keeps it. */
   focusSearch: boolean
   /** `pointer` is the pointerType of the press that picked, or null for the keyboard or a screen reader. */
-  onPick: (gif: { id: string; title: string }, pointer: string | null, provider: GifProvider) => void
+  onPick: (gif: { id: string; title: string; media?: GifMedia }, pointer: string | null, provider: GifProvider) => void
   /** The member would rather add a GIF file of their own. */
   onUpload: () => void
 }) {
@@ -67,11 +67,9 @@ export default function GifPicker({
   const fetchPage = useCallback(
     async (offset: number) => {
       const search = await searcher()
-      const page = await search({ term, offset, limit: PAGE, retry: retries.current })
-      // An id the provider's own rule refuses could not be posted, so it is not offered.
-      return { ...page, found: page.found.filter((gif) => provider.idPattern.test(gif.id)) }
+      return search({ term, offset, limit: PAGE, retry: retries.current })
     },
-    [searcher, provider, term],
+    [searcher, term],
   )
 
   // A new term (or a retry) starts the list again; an answer to an earlier one is dropped.
@@ -166,19 +164,25 @@ export default function GifPicker({
           </p>
         ) : null}
         <div className="gif-grid">
-          {found.map((gif) => (
-            <button
-              key={gif.id}
-              type="button"
-              className="gif-btn"
-              aria-label={gif.title}
-              title={gif.title}
-              onClick={() => onPick({ id: gif.id, title: gif.title }, pressedBy.take(), provider)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- the provider's own small rendition, loaded by the member's browser */}
-              <img src={reducedMotion ? gif.still : gif.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-            </button>
-          ))}
+          {found.map((gif) => {
+            // An id the provider's own rule refuses could not be posted. It is still shown, in its
+            // place: KLIPY asks that its results are not filtered or reordered.
+            const postable = provider.idPattern.test(gif.id)
+            return (
+              <button
+                key={gif.id}
+                type="button"
+                className="gif-btn"
+                aria-label={postable ? gif.title : `${gif.title} (cannot be posted here)`}
+                title={postable ? gif.title : 'This GIF cannot be posted here'}
+                disabled={!postable}
+                onClick={() => onPick({ id: gif.id, title: gif.title, media: gif.media }, pressedBy.take(), provider)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- the provider's own small rendition, loaded by the member's browser */}
+                <img src={reducedMotion ? gif.still : gif.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+              </button>
+            )
+          })}
         </div>
         {next !== null && !failed ? (
           <button type="button" className="btn btn-sm gif-more" disabled={loading} onClick={more}>More GIFs</button>

@@ -45,7 +45,7 @@ test('a post can be just a GIF, with an optional description', () => {
 })
 
 test('a provider the API does not know is refused, whatever it is called', () => {
-  for (const provider of ['klipy', 'tenor', 'testgif', 'GIPHY', ' giphy', 'giphy/', '../x', '', 'https://evil.example', 'constructor', '__proto__', 'toString']) {
+  for (const provider of ['tenor', 'testgif', 'GIPHY', 'KLIPY', ' giphy', 'klipy ', 'giphy/', '../x', '', 'https://evil.example', 'constructor', '__proto__', 'toString']) {
     assert.deepEqual(issues({ gif: { provider, id: ID } }), ['gif.provider: not a GIF provider HeyNaija knows'], JSON.stringify(provider))
   }
   assert.deepEqual(issues({ gif: { id: ID } }), ['gif.provider: Invalid input: expected string, received undefined'])
@@ -57,6 +57,16 @@ test('a Giphy id is short and alphanumeric: anything that could change the media
     assert.deepEqual(issues({ gif: giphy(id) }), ['gif.id: a GIPHY id is letters and digits only, up to 32'], JSON.stringify(id))
   }
   assert.deepEqual(issues({ gif: giphy('a'.repeat(32)) }), [])
+})
+
+test('a KLIPY id is its slug: letters, digits, - and _, up to 200, and anything that could change a lookup is refused', () => {
+  const klipy = (id: string) => ({ provider: 'klipy', id })
+  // The longest slug seen from KLIPY's search, 85 characters with its search tag.
+  const long = 'flowers-buenos-dias-buen-dia-cmp-cmpbycosart-have-a-great-day-good-morning--k8DgfJia5'
+  for (const id of ['hello-hi-662', 'bubu-dancing-dance--k5qYOIzM7', long, 'a', 'A_b-9', 'a'.repeat(200)]) assert.deepEqual(issues({ gif: klipy(id) }), [], id)
+  for (const id of ['', '..', '../x', 'a/b', 'a,b', 'a b', 'a?x=1', 'a#b', '%2e%2e', 'a.webp', 'é', 'a'.repeat(201), 'a\nb']) {
+    assert.deepEqual(issues({ gif: klipy(id) }), ['gif.id: a KLIPY id is letters, digits, - and _ only, up to 200'], JSON.stringify(id))
+  }
 })
 
 test('a second provider is one more entry: its own id rule applies to it, and Giphy keeps its own', () => {
@@ -118,9 +128,10 @@ test('the database refuses half a GIF, or a provider or id outside the shapes an
   await refused('a'.repeat(21), ID)
   await refused('giphy', '../x')
   await refused('giphy', 'a/b')
-  await refused('giphy', 'a'.repeat(65))
+  await refused('giphy', 'a'.repeat(201))
   await insert('giphy', ID)
   await insert('klipy', 'Ab_9-z')
+  await insert('klipy', `${'a'.repeat(189)}--k5qYOIzM7`)
   await insert(null, null)
 })
 
@@ -178,6 +189,9 @@ test('a deleted post gives its GIF to no one', async () => {
 
 test('the providers that take new GIFs come from settings, and only known ones', () => {
   assert.equal(new GifProviders(['giphy']).acceptsNew('giphy'), true)
+  assert.equal(new GifProviders(['giphy']).acceptsNew('klipy'), false)
+  assert.equal(new GifProviders(['giphy', 'klipy']).acceptsNew('klipy'), true)
+  assert.equal(new GifProviders(['klipy']).acceptsNew('giphy'), false)
   assert.equal(new GifProviders([]).acceptsNew('giphy'), false)
   assert.equal(new GifProviders(['giphy']).acceptsNew('testgif'), false)
 })
@@ -230,4 +244,11 @@ test('POST with the read shape of a GIF is a 400 naming the key, and nothing is 
 test('with giphyGifs on and Giphy taking new posts, a post with a GIF is created', async () => {
   const { id } = await controller('staging').create(req, { gif: giphy() })
   assert.deepEqual((await service().post(null, id))!.gif, { provider: 'giphy', id: ID, alt: '' })
+})
+
+test('a KLIPY GIF is refused until KLIPY takes new posts, then stored by its slug', async () => {
+  const gif = { provider: 'klipy', id: 'hello-hi-662', description: 'Waving hello' }
+  await assert.rejects(controller('staging').create(req, { gif }), refusedWith('GIFs from KLIPY are not available'))
+  const { id } = await controller('staging', new GifProviders(['giphy', 'klipy'])).create(req, { gif })
+  assert.deepEqual((await service().post(null, id))!.gif, { provider: 'klipy', id: 'hello-hi-662', alt: 'Waving hello' })
 })

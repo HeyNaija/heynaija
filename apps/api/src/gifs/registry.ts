@@ -7,7 +7,7 @@ import { z } from 'zod'
  */
 export type GifProvider = {
   label: string
-  /** Narrower than GIF_ID_PATTERN in packages/db: the id goes into the provider's media URL. */
+  /** No wider than GIF_ID_PATTERN in packages/db: the id goes into the provider's media URL or lookup. */
   id: RegExp
   idRule: string
 }
@@ -15,6 +15,9 @@ export type GifProvider = {
 /** Every provider a new post may name. Posts already made keep whatever name they were made with. */
 export const GIF_PROVIDERS = {
   giphy: { label: 'GIPHY', id: /^[A-Za-z0-9]{1,32}$/, idRule: 'a GIPHY id is letters and digits only, up to 32' },
+  // KLIPY's slugs ("hello-hi-662--k5qYOIzM7"), as wide as the database takes: KLIPY asks that
+  // its search results are not filtered, so the composer offers every slug that can be stored.
+  klipy: { label: 'KLIPY', id: /^[A-Za-z0-9_-]{1,200}$/, idRule: 'a KLIPY id is letters, digits, - and _ only, up to 200' },
 } as const satisfies Record<string, GifProvider>
 
 export type GifProviderName = keyof typeof GIF_PROVIDERS

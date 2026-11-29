@@ -18,9 +18,10 @@ export function composerGif(
 /**
  * Fixed into the bundle when `next build` runs (NEXT_PUBLIC_*): the Docker build takes them as
  * build arguments. Each is written out because Next.js replaces only `process.env.NAME` as written.
- * Only the composer imports this file, so other pages carry no key.
+ * Only the composer imports this file, so other pages carry no search key (KLIPY's is also in
+ * ./keys.ts, for readers' browsers to look up GIFs already posted).
  */
 export const COMPOSER_GIF = composerGif({
   provider: process.env.NEXT_PUBLIC_GIF_PROVIDER,
-  keys: { giphy: process.env.NEXT_PUBLIC_GIPHY_API_KEY },
+  keys: { giphy: process.env.NEXT_PUBLIC_GIPHY_API_KEY, klipy: process.env.NEXT_PUBLIC_KLIPY_API_KEY },
 })

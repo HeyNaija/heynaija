@@ -27,7 +27,7 @@ import { PostVideo } from './post-video'
 import { composerOffers } from '@/lib/composer-offers'
 import { composerContent } from '@/lib/composer-required'
 import { COMPOSER_GIF } from '@/lib/gif/composer'
-import type { GifProvider } from '@/lib/gif/types'
+import type { GifMedia, GifProvider } from '@/lib/gif/types'
 import { gifSource } from '@/lib/gif/providers'
 import { postedReplyHref } from '@/lib/posted-href'
 import { useOneVideo } from './use-one-video'
@@ -161,8 +161,9 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   }, [clearImages, clearVideo])
   const videoPicker = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  // The one GIF picked from a provider, with the description that goes with it.
-  const [gif, setGif] = useState<{ provider: GifProvider; id: string; description: string } | null>(null)
+  // The one GIF picked from a provider, with the description that goes with it, and its media from
+  // the search for a provider whose addresses cannot be built from the id (KLIPY).
+  const [gif, setGif] = useState<PickedGif | null>(null)
   const offers = composerOffers({
     media,
     polls,
@@ -700,7 +701,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
                     apiKey={COMPOSER_GIF.apiKey}
                     focusSearch={gifByKeyboard}
                     onPick={(picked, pointer, provider) => {
-                      setGif({ provider, id: picked.id, description: picked.title })
+                      setGif({ provider, id: picked.id, description: picked.title, media: picked.media ?? null })
                       setGifOpen(false)
                       if (focusOnOpen(pointer) !== 'none') input.current?.focus({ preventScroll: true })
                     }}
@@ -1044,11 +1045,13 @@ function DraftRow({
   )
 }
 
+type PickedGif = { provider: GifProvider; id: string; description: string; media: GifMedia | null }
+
 /** The GIF picked from a provider: a preview from the provider, its description, and a way to take it off. */
-function GifRow({ gif, onRemove, onDescribe }: { gif: { provider: GifProvider; id: string; description: string }; onRemove: () => void; onDescribe: (description: string) => void }) {
+function GifRow({ gif, onRemove, onDescribe }: { gif: PickedGif; onRemove: () => void; onDescribe: (description: string) => void }) {
   const id = useId()
   const { playing, toggle } = useGif()
-  const media = gif.provider.media(gif.id)
+  const media = gif.provider.media?.(gif.id) ?? gif.media
   return (
     <li className="composer-image">
       {/* eslint-disable-next-line @next/next/no-img-element -- the member's pick, loaded from the provider by their browser */}

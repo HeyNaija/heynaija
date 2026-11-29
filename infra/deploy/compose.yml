@@ -118,6 +118,7 @@ services:
       args:
         NEXT_PUBLIC_GIF_PROVIDER: ${NEXT_PUBLIC_GIF_PROVIDER:-}
         NEXT_PUBLIC_GIPHY_API_KEY: ${NEXT_PUBLIC_GIPHY_API_KEY:-}
+        NEXT_PUBLIC_KLIPY_API_KEY: ${NEXT_PUBLIC_KLIPY_API_KEY:-}
     ports:
       # Loopback only: nginx on the host is the way in.
       - "127.0.0.1:${WEB_PORT:-3100}:3000"
