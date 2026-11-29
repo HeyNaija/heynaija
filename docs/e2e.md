@@ -143,6 +143,17 @@ out unless it names projects itself, and `pnpm e2e google-auth` points to
 `pnpm e2e:google`. The dependency also means that when any desktop or mobile
 test fails, Playwright does not run the Google tests at all; the report lists
 them as not run, so check for that before reading a red run as one failure.
+
+A test that switches a [feature flag](feature-flags.md) for the whole site
+(`games-dark.spec.ts` keeps `games` to one member while it runs) would switch it
+off for any test running beside it. So those specs, listed in
+`e2e/lib/site-wide.ts`, have a project of their own, `flags`, that runs after
+desktop and mobile and before Google. Naming one (`pnpm e2e games-dark`, or
+`pnpm e2e games`, which matches it too) runs it without waiting for the whole
+suites, but with one worker, so nothing runs beside it. A new spec that calls
+`/api/v1/admin/flags` must be added to that list; `pnpm --filter @heynaija/e2e test`
+fails until it is.
+
 The first time, install the browser:
 
 ```bash
