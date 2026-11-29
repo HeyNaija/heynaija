@@ -181,10 +181,18 @@ export function useFixedPlacement(
       gestureAt = performance.now()
     }
     const inList = (target: EventTarget | null) => target instanceof Node && !!list.current?.contains(target)
-    // Where the finger or pen went down; none when it went down in the list, whose own scroll is not the page's.
+    // Whether `target` is in a part of the list that scrolls itself (the emoji grid, the GIF results): a drag there scrolls
+    // that part, not the page. Elsewhere in the list (its search, its edges) a drag scrolls the page like one anywhere else.
+    const inListScroller = (target: EventTarget | null) => {
+      for (let el = target instanceof Element ? target : null; el && el !== list.current && inList(el); el = el.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return true
+      }
+      return false
+    }
+    // Where the finger or pen went down; none when it went down in a part of the list that scrolls itself.
     let down: { x: number; y: number } | null = null
     const press = (x: number, y: number, target: EventTarget | null) => {
-      down = inList(target) ? null : { x, y }
+      down = inListScroller(target) ? null : { x, y }
     }
     const drag = (x: number, y: number) => {
       if (down && Math.hypot(x - down.x, y - down.y) > SLOP) gesture()

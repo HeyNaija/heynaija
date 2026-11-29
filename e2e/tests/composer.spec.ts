@@ -1008,13 +1008,13 @@ test('the GIF search closes on Escape with focus on nothing, stays open when foc
 
 const settle = (page: import('@playwright/test').Page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 
-/** Notes the box's height on every frame while the emoji picker is open; `boxHeights` reads them. */
+/** Notes the box's height on every frame while the emoji picker or GIF search is open; `boxHeights` reads them. */
 async function watchBoxWhilePickerOpen(box: import('@playwright/test').Locator) {
   await box.evaluate((el) => {
     const seen: number[] = []
     ;(window as unknown as { boxHeights: number[] }).boxHeights = seen
     const tick = () => {
-      if (!document.querySelector('[role="dialog"][aria-label="Emoji"]')) return
+      if (!document.querySelector('[role="dialog"].emoji-picker')) return
       seen.push(Math.round(el.getBoundingClientRect().height))
       requestAnimationFrame(tick)
     }
@@ -1057,9 +1057,20 @@ async function phoneDraft(browser: import('@playwright/test').Browser, name: str
   return { ...member, box }
 }
 
+/** Where a finger goes down to scroll the page: the middle of `from`, or just inside the top edge of the picker's panel. */
+async function startOf(page: import('@playwright/test').Page, from: string, picker: import('@playwright/test').Locator, box: import('@playwright/test').Locator) {
+  if (from.startsWith('the top of')) {
+    const r = await rect(picker)
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 3) }
+  }
+  const at = { 'the box': box, 'the Photo button': page.getByRole('button', { name: /^Add images/ }), 'the emoji search': picker.getByRole('searchbox'), 'the GIF search': picker.getByRole('searchbox') }[from]!
+  return middle(await rect(at))
+}
+
 // A press outside the composer closes the picker already, so a finger that scrolls the page with it open starts in the
-// composer: on the box (a capped box at its end hands the scroll on to the page) or on a toolbar button.
-for (const from of ['the box', 'the Photo button'] as const) {
+// composer: on the box (a capped box at its end hands the scroll on to the page) or on a toolbar button. Or on the picker,
+// outside the part that scrolls itself: its search or its top edge, from where the page scrolls.
+for (const from of ['the box', 'the Photo button', 'the emoji search', 'the top of the emoji picker'] as const) {
   test(`on a 375x667 touch screen, a page scroll of 5, 10 or 20px by a finger on ${from} closes the emoji picker; the box keeps its height until then and is whole after`, async ({ browser }) => {
     const { page, context, box } = await phoneDraft(browser, 'emojiswipe')
     const button = page.getByRole('button', { name: 'Emoji', exact: true })
@@ -1074,7 +1085,7 @@ for (const from of ['the box', 'the Photo button'] as const) {
       const opened = await height(box)
       expect(opened, 'the picker shortens a long draft on a phone').toBeLessThan(full)
       await watchBoxWhilePickerOpen(box)
-      const at = middle(await rect(from === 'the box' ? box : page.getByRole('button', { name: /^Add images/ })))
+      const at = await startOf(page, from, picker, box)
       const before = await scrollY(page)
       await touchScroll(page, at, by)
       await settle(page)
@@ -1083,6 +1094,31 @@ for (const from of ['the box', 'the Photo button'] as const) {
       expect([...new Set(await boxHeights(page))], `the box while the picker was open, ${by}px scroll`).toEqual([opened])
       expect(await height(box), `the box once the picker closed, ${by}px scroll`).toBe(full)
     }
+    await context.close()
+  })
+}
+
+for (const from of ['the GIF search', 'the top of the GIF search'] as const) {
+  test(`on a 375x667 touch screen, a page scroll of 10px by a finger on ${from} closes it; the box keeps its height until then and is whole after`, async ({ browser }) => {
+    test.skip(!process.env.GIPHY_API_KEY, NEEDS_KEY)
+    const { page, context, box } = await phoneDraft(browser, 'gifswipe')
+    await answerGiphy(context)
+    const picker = page.getByRole('dialog', { name: 'Search GIFs' })
+    await scrollComposerToTop(page)
+    await settle(page)
+    const full = await height(box)
+    await page.getByRole('button', { name: 'Search GIFs', exact: true }).tap()
+    await expect(picker.getByRole('button', { name: 'Wave 1' })).toBeVisible()
+    await settle(page)
+    const opened = await height(box)
+    await watchBoxWhilePickerOpen(box)
+    const before = await scrollY(page)
+    await touchScroll(page, await startOf(page, from, picker, box), 10)
+    await settle(page)
+    expect(await scrollY(page), 'the page scrolled 10px').toBeGreaterThanOrEqual(before + 10)
+    await expect(picker).toBeHidden()
+    expect([...new Set(await boxHeights(page))], 'the box while the GIF search was open').toEqual([opened])
+    expect(await height(box), 'the box once the GIF search closed').toBe(full)
     await context.close()
   })
 }
