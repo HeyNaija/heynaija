@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="15 November 2026"
+      updated="29 November 2026"
       draft={false}
       sections={[
         {
@@ -150,6 +150,29 @@ export default function PrivacyPage() {
                 mention Keke, the companies that run its model, mainly in the United States and Europe, each under its
                 own data protection terms. It is encrypted on its way to each of them.
               </p>
+              <p>
+                GIFs work differently. When you search for a GIF, or see a post with one, your browser contacts the GIF
+                service directly. The service is not working for us: it handles what it receives under its own privacy
+                policy.
+              </p>
+              <ul>
+                <li>
+                  <strong>GIPHY</strong> (<a href="https://giphy.com/privacy">its privacy policy</a>) gets your IP address,
+                  the words you search for, and which of its GIFs you see. Its search also sends a random id it makes for
+                  each browser session.
+                </li>
+                <li>
+                  <strong>KLIPY</strong> (<a href="https://klipy.com/support/privacy-policy">its privacy policy</a>) gets
+                  your IP address, the words you search for, and which of its GIFs you see: your browser asks KLIPY for
+                  each of its GIFs a page shows.
+                </li>
+              </ul>
+              <p>
+                Neither gets your name, handle, email or anything else about your account, or which page you are on. A
+                post with a GIF keeps only which service it came from, the GIF&rsquo;s id there, and its description. We
+                do not check these GIFs ourselves: each service moderates its own. If you choose to save data, a GIF in a
+                post loads only when you tap it.
+              </p>
             </>
           ),
         },
@@ -161,11 +184,15 @@ export default function PrivacyPage() {
               <li><code>hn_session</code>: keeps you signed in, for up to 14 days.</li>
               <li><code>hn_invite</code>: holds your invite code while you sign up, for up to an hour.</li>
               <li><code>hn_age</code>: holds that you confirmed you are 18 or older while you sign up, until your account exists, and for up to an hour.</li>
+              <li><code>hn_age_refused</code>: that you were told you are too young to join, so sending another date of birth straight away is refused too, for a day.</li>
               <li>A security cookie from our sign-in service, which stops other sites submitting forms as you.</li>
               <li><code>hn_feed</code>: which tab you last chose on Home (Discover, Latest or Following), so Home opens on it, for up to a year.</li>
               <li><code>hn_deletion</code>: the date your account will be erased, shown to you once you ask for it to be deleted, for an hour.</li>
+              <li><code>hn_push</code>: if you turn on push notifications, which subscription is this browser's, so signing out stops them, for up to 400 days.</li>
+              <li><code>hn_flash</code>: the name of a short message to show on your next page, such as “Post deleted”, for up to 30 seconds.</li>
               <li><code>hn_data</code>: whether you chose to save data (Automatic, Save data or Always load), so pictures can be held back until you tap them, for up to a year.</li>
               <li>Your light or dark theme is saved in your browser, not sent to us.</li>
+              <li>If you search GIPHY for a GIF, GIPHY&rsquo;s search keeps the random id it makes in your browser (<code>giphyPingbackId</code>) until you close the tab, and sends it to GIPHY with each search. It is not sent to us.</li>
             </ul>
           ),
         },

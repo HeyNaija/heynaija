@@ -11,6 +11,7 @@ import { SubmitButton } from '@/app/ui/submit-button'
 import { type Competition, type CompetitionStanding, getCompetition, getViewer } from '@/lib/api'
 import { competitionAction } from '../actions'
 import { clockLabel, ELIGIBILITY, gameLabel, scoreLabel, STATUS, When } from '../_bits'
+import { requireGames } from '../../_components/require-games'
 
 export const metadata: Metadata = { title: 'Competition', robots: { index: false } }
 
@@ -27,7 +28,8 @@ export default function CompetitionPage({ params, searchParams }: PageProps<'/ga
 
 async function CompetitionView({ params, searchParams }: Pick<PageProps<'/games/competitions/[id]'>, 'params' | 'searchParams'>) {
   const [{ id }, query, viewer] = await Promise.all([params, searchParams, getViewer()])
-  if (viewer.state !== 'member' || !viewer.me.features.games || !/^[0-9a-f-]{36}$/i.test(id)) notFound()
+  requireGames(viewer, `/games/competitions/${id}`)
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const c = await getCompetition(id)
   if (!c) notFound()
   const error = typeof query.error === 'string' ? query.error.slice(0, 200) : null
@@ -85,7 +87,7 @@ async function CompetitionView({ params, searchParams }: Pick<PageProps<'/games/
             <SubmitButton className="btn btn-primary" name="action" value="enter">Enter</SubmitButton>
           ) : null}
           {c.you.canWithdraw ? (
-            <SubmitButton className="btn btn-secondary" name="action" value="withdraw" confirmMessage="Withdraw from this competition? Points you scored in it go too.">
+            <SubmitButton className="btn btn-secondary" name="action" value="withdraw" confirmMessage="Withdraw from this competition? Points you scored in it go too." confirmLabel="Withdraw">
               Withdraw
             </SubmitButton>
           ) : null}
@@ -102,7 +104,7 @@ async function CompetitionView({ params, searchParams }: Pick<PageProps<'/games/
             <input type="hidden" name="id" value={c.id} />
             {c.status === 'draft' ? <SubmitButton className="btn btn-primary" name="action" value="publish">Publish</SubmitButton> : null}
             {editable ? <Link href={`/games/competitions/${c.id}/edit`} className="btn btn-secondary">Change</Link> : null}
-            <SubmitButton className="btn btn-danger" name="action" value="cancel" confirmMessage="Cancel this competition? It cannot be undone.">
+            <SubmitButton className="btn btn-danger" name="action" value="cancel" confirmMessage="Cancel this competition? It cannot be undone." confirmLabel="Cancel competition" cancelLabel="Keep it">
               Cancel competition
             </SubmitButton>
           </form>
@@ -204,7 +206,7 @@ function TournamentRules({ c, t, error }: { c: Competition; t: NonNullable<Compe
       {c.you.canCancel ? (
         <form action={competitionAction} className="mt-3 flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">
           <input type="hidden" name="id" value={c.id} />
-          <SubmitButton className="btn btn-danger" name="action" value="cancel_tournament" confirmMessage="Cancel this tournament? It ends on Lichess too, and cannot be undone.">
+          <SubmitButton className="btn btn-danger" name="action" value="cancel_tournament" confirmMessage="Cancel this tournament? It ends on Lichess too, and cannot be undone." confirmLabel="Cancel tournament" cancelLabel="Keep it">
             Cancel tournament
           </SubmitButton>
         </form>

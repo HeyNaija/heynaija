@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fileFilter, isFileArg, withFileFilters } from './cli-args.ts'
+import { fileFilter, isFileArg, namesSiteWideSpec, projectArgs, withFileFilters } from './cli-args.ts'
 
 // Playwright's own reading of a name: a case-insensitive regex, after any :line is cut off.
 const matches = (name: string, file: string) => new RegExp(fileFilter(name).replace(/(:\d+){1,2}$/, ''), 'i').test(file)
@@ -47,4 +47,22 @@ test('options and their values are left alone; only file names are rewritten', (
   assert.equal(out[5], '--workers=1')
   assert.notEqual(out[0], 'posting')
   assert.notEqual(out[6], 'threads')
+})
+
+test('naming a spec that switches a flag for everyone runs it alone, without waiting for the whole suite', () => {
+  for (const name of ['games-dark', 'games', 'dark', 'Games-Dark', 'games-dark.spec', 'tests/games-dark.spec.ts', 'e2e\\tests\\games-dark.spec.ts', 'tests/games', 'games-dark:29']) {
+    assert.equal(namesSiteWideSpec(name), true, name)
+  }
+  for (const name of ['gists', 'posting', 'gists-dark', 'tests/gists-dark.spec.ts', 'spec', 'a+b']) assert.equal(namesSiteWideSpec(name), false, name)
+
+  assert.deepEqual(projectArgs(['games-dark']), ['--project=desktop', '--project=mobile', '--project=flags', '--no-deps', '--workers=1'])
+  // games.spec.ts and games-dark.spec.ts together still run one test at a time.
+  assert.deepEqual(projectArgs(['games', 'keno']), ['--project=desktop', '--project=mobile', '--project=flags', '--no-deps', '--workers=1'])
+  // A number of workers given is kept.
+  assert.deepEqual(projectArgs(['games-dark', '--workers=2']), ['--project=desktop', '--project=mobile', '--project=flags', '--no-deps'])
+  assert.deepEqual(projectArgs(['games-dark', '-j', '2']), ['--project=desktop', '--project=mobile', '--project=flags', '--no-deps'])
+  // Other names get desktop and mobile as before, and naming a project is left to the run.
+  assert.deepEqual(projectArgs(['posting']), ['--project=desktop', '--project=mobile'])
+  assert.deepEqual(projectArgs(['-g', 'games-dark']), ['--project=desktop', '--project=mobile'])
+  assert.deepEqual(projectArgs(['games-dark', '--project=flags']), [])
 })

@@ -60,7 +60,12 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   keke: false,
   kekeDeepSeek: false,
   kekeNews: false,
+  electionGuide: false,
+  kekeSources: false,
   trivia: false,
+  giphyGifs: false,
+  gifSearchGiphy: false,
+  gifSearchKlipy: false,
 }
 
 /** The real registry, except that `polls` is not launched in production: for tests of that case. */

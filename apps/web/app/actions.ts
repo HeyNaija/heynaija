@@ -17,6 +17,8 @@ import { announcementWait } from '@/lib/announcements'
 import { DATA_COOKIE, DATA_COOKIE_MAX_AGE, dataMode } from '@/lib/low-data'
 import { AGE_COOKIE, AGE_COOKIE_VALUE, AGE_REFUSED_COOKIE, INVITE_COOKIE } from '@/lib/invite'
 import { forgetEndedSession, reauthUrl, startAuthUrl } from '@/lib/auth/server'
+import { blockFlash, deleteFlash, FLASH_COOKIE, pinFlash } from '@/lib/flash'
+import { flash } from '@/lib/flash-server'
 import { siteOrigin } from '@/lib/previews'
 import { preferencesFromForm } from '@/lib/notification-preferences'
 import { PUSH_COOKIE } from '@/lib/push'
@@ -63,10 +65,13 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   // One video, named by its upload, with its description in `videoDescription`.
   const videoId = String(formData.get('video') ?? '')
   const video = videoId ? { id: videoId, description: String(formData.get('videoDescription') ?? '') } : undefined
+  // One GIF picked from a provider: `gifProvider` and `gif` (its id there), with its description in `gifDescription`.
+  const gifId = String(formData.get('gif') ?? '')
+  const gif = gifId ? { provider: String(formData.get('gifProvider') ?? ''), id: gifId, description: String(formData.get('gifDescription') ?? '') } : undefined
   const res = await api('/v1/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo, community, images, video, quote, poll, replyAudience, sensitive, storyOf, announce }),
+    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce }),
   }).catch(() => null)
 
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
@@ -100,6 +105,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
     if (body.code === 'video_not_ready') return { error: 'Your video is no longer available. Remove it and add it again.' }
     if (video && body.code === 'too_many_videos') return { error: VIDEO_REFUSALS.too_many_videos! }
     if (video && !text.trim()) return { error: 'Could not post that video. Try again.' }
+    if (gif && !text.trim()) return { error: 'Could not post that GIF. Try again.' }
     if (poll) return { error: `Check the poll question and its choices. Use 2 to ${POLL_OPTIONS_MAX} different options.` }
     if (text.trim()) return { error: `That post is too long, or an image description is. The post limit is ${POST_MAX.toLocaleString('en-NG')} characters.` }
     return { error: images.length ? 'Could not post those images. Try again.' : 'Write something first.' }
@@ -131,6 +137,7 @@ export async function deletePost(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   const res = await api(`/v1/posts/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (res.status === 401) redirect('/login')
+  await flash(deleteFlash(res.status))
   refresh()
 }
 
@@ -201,6 +208,7 @@ export async function setProfilePin(formData: FormData): Promise<void> {
   const method = formData.get('on') === '1' ? 'PUT' : 'DELETE'
   const res = await api(`/v1/posts/${encodeURIComponent(id)}/pin`, { method })
   if (res.status === 401) redirect('/login')
+  await flash(pinFlash('profile', method === 'PUT', res.status))
   refresh()
 }
 
@@ -210,6 +218,7 @@ export async function setCommunityPin(formData: FormData): Promise<void> {
   const method = formData.get('on') === '1' ? 'PUT' : 'DELETE'
   const res = await api(`/v1/posts/${encodeURIComponent(id)}/community-pin`, { method })
   if (res.status === 401) redirect('/login')
+  await flash(pinFlash('community', method === 'PUT', res.status))
   refresh()
 }
 
@@ -313,6 +322,8 @@ async function setRelation(formData: FormData, relation: 'block' | 'mute'): Prom
   const method = formData.get('on') === '1' ? 'PUT' : 'DELETE'
   const res = await api(`/v1/members/${encodeURIComponent(handle)}/${relation}`, { method })
   if (res.status === 401) redirect('/login')
+  const said = blockFlash(relation, method === 'PUT', res.status)
+  if (said) await flash(said)
   refresh()
 }
 
@@ -1026,6 +1037,7 @@ export async function requestAccountDeletion(_prev: DeletionFormState, formData:
   await forgetEndedSession()
   const jar = await cookies()
   jar.delete(PUSH_COOKIE)
+  jar.delete(FLASH_COOKIE)
   jar.set(DELETION_COOKIE, answer.scheduledFor, {
     httpOnly: true,
     sameSite: 'lax',

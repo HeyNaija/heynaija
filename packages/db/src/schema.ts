@@ -34,6 +34,15 @@ export const ADULT_LABELS = ['author', 'moderator'] as const
 // takes off, so a post there is never unmarked (ADR 0020, question 8).
 export const POST_ADULT_LABELS = [...ADULT_LABELS, 'community'] as const
 
+/**
+ * The shapes every GIF provider's name and id must fit (posts_gif_check). Each provider's own
+ * id rule (apps/api/src/gifs/registry.ts) is no wider. The id goes into a media URL or a lookup,
+ * so nothing that could change a URL's path, query or host fits. 200 leaves room above KLIPY's
+ * longest slugs (85 characters seen in 500, with the tag its search adds; migration 0058).
+ */
+export const GIF_PROVIDER_PATTERN = '^[a-z][a-z0-9]{0,19}$'
+export const GIF_ID_PATTERN = '^[A-Za-z0-9_-]{1,200}$'
+
 // A member of the network. `id` is the Ory Kratos identity ID: Kratos owns the
 // email, password and sessions; this table holds only what the app itself needs.
 export const members = pgTable(
@@ -318,6 +327,13 @@ export const posts = pgTable(
     // The first web address in the text, without its #fragment: the one that gets a
     // preview card. Matches link_previews.url; null when the text has no address.
     linkUrl: text('link_url'),
+    // A GIF the member picked in their browser from a GIF provider (GIPHY, KLIPY): only
+    // the provider's name and its id for the GIF are kept, and readers' browsers load it
+    // from that provider. All three null when the post has none; gif_alt is the author's
+    // description.
+    gifProvider: text('gif_provider'),
+    gifId: text('gif_id'),
+    gifAlt: text('gif_alt'),
     // At most one community per post. Replies inherit their parent's.
     communityId: uuid('community_id').references(() => communities.id),
     // A reply in a Gist's comment section, inherited by the replies under it. Read only through the Gist's routes.
@@ -362,6 +378,12 @@ export const posts = pgTable(
     check('posts_gist_reply_check', sql`${t.gistId} is null or ${t.quotePostId} is null`),
     check('posts_reply_audience_check', sql.raw(`reply_audience in (${REPLY_AUDIENCES.map((value) => `'${value}'`).join(', ')})`)),
     check('posts_adult_label_check', sql.raw(`adult_label in (${POST_ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
+    check(
+      'posts_gif_check',
+      sql.raw(
+        `(gif_provider is null) = (gif_id is null) and (gif_alt is null or gif_id is not null) and (gif_provider is null or (gif_provider ~ '${GIF_PROVIDER_PATTERN}' and gif_id ~ '${GIF_ID_PATTERN}'))`,
+      ),
+    ),
     // Full-text search. 'simple' (no stemming) suits mixed English, Pidgin and names.
     index('posts_text_search_idx').using('gin', sql`to_tsvector('simple', ${t.text})`),
   ],
@@ -1396,14 +1418,17 @@ export const KEKE_OUTCOMES = [
   'refused',
   // The daily news: the day's headlines grouped into stories.
   'drafted',
+  // A question about the law (docs/adr/0032): the first step named the sections to read, and a second call answers.
+  'routed',
 ] as const
 
 export const kekeUsage = pgTable(
   'keke_usage',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // What the call was for: answering a mention (later also drafting the daily news).
-    job: text('job', { enum: ['answer', 'news'] }).notNull(),
+    // What the call was for: answering a mention, drafting the daily news, or the first
+    // step of an answer from a source, which only finds the sections to read.
+    job: text('job', { enum: ['answer', 'news', 'find'] }).notNull(),
     // The model as named to whoever ran it: claude-haiku-5-5, deepseek/deepseek-v4.1-flash-1017.
     model: text('model').notNull(),
     // Who it was sent to: Anthropic directly, or OpenRouter.

@@ -1116,7 +1116,7 @@ summary.menu::-webkit-details-marker {
   .governance-actions .btn { width: 100%; }
 }
 @media print {
-  .square-sidebar, .square-rail, .square-topbar, .square-bottom-nav, .thread-editor-host, .governance-tabs, .policy-contents, .policy-footer, .no-print { display: none !important; }
+  .square-sidebar, .square-rail, .square-topbar, .square-bottom-nav, .thread-editor-host, .governance-tabs, .policy-contents, .policy-footer, .toast-stack, .no-print { display: none !important; }
   .square-feed { padding: 0 !important; }
   .policy-section, .governance-section { break-inside: avoid-page; border: 0; padding: 12px 0; }
 }
@@ -1172,6 +1172,40 @@ summary.menu::-webkit-details-marker {
 .mention-option { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 10px; cursor: pointer; font-size: 14px; line-height: 1.3; }
 .mention-option[aria-selected="true"] { background: var(--panel); }
 .mention-loading { padding: 8px 10px; color: var(--muted); font-size: 13px; text-align: center; }
+/* The emoji popover: fixed to the window and placed by useFixedPlacement, like the mention list. */
+.emoji-picker { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 16px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); padding: 8px; box-shadow: var(--shadow-pop); animation: menu-in 0.12s ease-out; }
+.emoji-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.emoji-heading { margin: 8px 4px 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--touch-target), 1fr)); }
+.emoji-btn { display: flex; min-height: var(--touch-target); align-items: center; justify-content: center; border-radius: var(--r-chip); font-size: 24px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.emoji-btn:hover { background: var(--panel); }
+.emoji-empty { padding: 12px 4px; color: var(--muted); font-size: 14px; }
+.composer-emoji-note { color: var(--muted); font-size: 11px; }
+.gif-tabs { display: flex; gap: 2px; border-radius: var(--r-control); background: var(--panel); padding: 2px; }
+.gif-tab { flex: 1; min-height: 32px; border-radius: var(--r-control); color: var(--muted); font-size: 13px; font-weight: 600; }
+.gif-tab[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.gif-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.gif-status { padding: 4px; color: var(--muted); font-size: 12px; }
+.gif-status:empty { display: none; }
+.gif-error { padding: 8px 4px; color: var(--danger); font-size: 13px; }
+.gif-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.gif-btn { display: block; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-chip); background: var(--panel); }
+.gif-btn img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gif-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.gif-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.gif-more { display: block; margin: 8px auto 4px; }
+.gif-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px; }
+.gif-attrib { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+/* A GIF from a provider: a fixed box, so the page does not move when it arrives (its size is not stored with the post). */
+.post-gif { margin: 0; }
+.post-gif-frame { position: relative; width: min(100%, 320px); }
+.post-gif-frame picture, .post-gif-held, .post-gif-unavailable { display: block; aspect-ratio: 4 / 3; width: min(100%, 320px); overflow: hidden; border-radius: var(--r-panel); background: var(--panel); }
+.post-gif img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.post-gif-held { cursor: pointer; }
+.post-gif-unavailable { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; color: var(--muted); font-size: 13.5px; text-align: center; }
+.post-gif-frame .gif-toggle { min-height: 44px; }
+.post-card.is-clickable .post-gif-frame > .gif-toggle { position: absolute; }
+.post-gif-credit { margin-top: 4px; color: var(--muted); font-size: 11px; }
 .composer-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .composer-toolbar .icon-btn { min-height: 36px; font-size: 11px; }
 .composer-audience { display: inline-flex; min-width: 0; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
@@ -1221,6 +1255,8 @@ summary.menu::-webkit-details-marker {
 .reply-composer .composer-input:focus { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--field-ring); }
 .reply-composer .composer-toolbar { margin: 6px 0 0 44px; border-top: 0; padding-top: 0; }
 .reply-composer .composer-toolbar .icon-btn, .reply-composer .composer-submit { min-height: 40px; }
+/* After the toolbar's button heights above, which it must beat: a full touch target on touch screens. */
+@media (pointer: coarse) { .composer-toolbar .icon-btn.composer-emoji { min-height: var(--touch-target); min-width: var(--touch-target); } }
 .reply-composer .composer-privacy, .reply-composer > [role="alert"], .reply-composer .composer-posted { margin-left: 44px; }
 .reply-composer .composer-privacy { margin-top: 2px; }
 /* "Post your reply": at rest the field and the Reply button share one line under the
@@ -1392,6 +1428,35 @@ html:has(.share-dialog[open]) { overflow: hidden; }
 @media (max-width: 639px) {
   .share-dialog { width: 100%; max-height: calc(100dvh - 24px); margin: auto 0 0; border-bottom: 0; border-radius: 20px 20px 0 0; }
   .share-dialog-content { padding: 24px max(20px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+}
+/* A confirmation (app/ui/confirm-dialog.tsx), shaped like the Gist sheets: a bottom
+   sheet on phones and a centred card from 640px, with the Pop shadow and the scrim. */
+html:has(.confirm-dialog[open]) { overflow: hidden; }
+.confirm-dialog { width: 100%; max-width: none; max-height: 88dvh; margin: auto 0 0; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--surface); padding: 0; color: var(--ink); box-shadow: var(--shadow-pop); overflow-y: auto; overscroll-behavior: contain; }
+.confirm-dialog::backdrop { background: var(--modal-scrim); }
+.confirm-dialog-body { padding: 22px max(18px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left)); }
+.confirm-dialog-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.4; overflow-wrap: anywhere; }
+.confirm-dialog-message { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+/* A long handle in the label gives that button a row of its own instead of clipping. */
+.confirm-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.confirm-dialog-actions .btn { flex: 1 1 auto; min-width: min(100%, 120px); max-width: 100%; min-height: var(--touch-target); overflow-wrap: anywhere; white-space: normal; }
+@media (min-width: 640px) {
+  .confirm-dialog { max-width: 420px; margin: auto; border-bottom: 1px solid var(--line); border-radius: var(--r-panel); }
+  .confirm-dialog-body { padding: 22px; }
+}
+/* Toasts (app/ui/toasts.tsx). On phones they sit under the 64px top bar, which keeps
+   them clear of the bottom tabs, the reply bar and the Gist dock; on desktop, bottom
+   right. Above every bar and menu, and below dialogs, which are in the top layer.
+   The stack itself lets presses through to the page between and beside the toasts. */
+.toast-stack { position: fixed; z-index: 60; top: calc(64px + env(safe-area-inset-top, 0px) + 8px); right: max(12px, env(safe-area-inset-right)); left: max(12px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { display: flex; width: 100%; max-width: 420px; align-items: center; gap: 10px; margin-inline: auto; border: 1px solid var(--line-strong); border-radius: var(--r-panel); background: var(--surface); padding: 4px 4px 4px 14px; color: var(--ink); font-size: 14px; line-height: 1.5; box-shadow: var(--shadow-pop); pointer-events: auto; animation: menu-in 0.12s ease-out; }
+.toast > svg { color: var(--accent-strong); }
+.toast > p { min-width: 0; flex: 1; padding-block: 8px; overflow-wrap: anywhere; }
+.toast-error { border-color: color-mix(in srgb, var(--danger) 35%, var(--line-strong)); }
+.toast-error > svg { color: var(--danger); }
+.toast-close { min-width: var(--touch-target); min-height: var(--touch-target); }
+@media (min-width: 1024px) {
+  .toast-stack { top: auto; right: 24px; bottom: 24px; left: auto; width: 360px; }
 }
 /* Repost sits near the card's left edge, so its menu opens rightwards, inside the card. */
 .repost-menu .menu-panel { left: -8px; right: auto; }
@@ -1680,7 +1745,12 @@ a.notification-row:hover {
 }
 
 /* Images on a post: one keeps its shape, two to four tile a 16:9 frame. The
-   frame is sized before the images load, so nothing jumps. */
+   frame is sized before the images load, so nothing jumps. As on Threads and X,
+   media never takes more than --media-max-h of the screen's height: a tall
+   picture or video is narrower instead of taller, and the viewer shows it large. */
+:root { --media-max-h: 320px; }
+/* A computer's screen has room for more: still under half its height. */
+@media (min-width: 720px) and (min-height: 760px) { :root { --media-max-h: 420px; } }
 .post-images {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1688,16 +1758,17 @@ a.notification-row:hover {
   overflow: hidden;
   gap: 2px;
   width: 100%;
-  max-height: 520px;
+  max-width: calc(var(--media-max-h) * 16 / 9);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   background: var(--line);
 }
-.post-images.is-compact {
-  max-width: 360px;
+.post-images[data-count="1"] {
+  width: min(100%, calc(var(--media-max-h) * var(--ratio)));
+  max-width: none;
 }
-.post-list .post-images {
-  max-height: 360px;
+.post-images.is-compact {
+  --media-max-h: 200px;
 }
 .post-card .post-images {
   border-radius: var(--r-control);
@@ -1828,6 +1899,19 @@ a.notification-row:hover {
 .gif-toggle.is-viewer {
   position: static;
   pointer-events: auto;
+}
+.gif-toggle.composer-gif-toggle {
+  position: static;
+  min-height: 44px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gif-toggle.composer-gif-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 /* In a clickable post card every link and button is lifted above the card's own link with
    position: relative; a GIF's tile needs these two to stay laid over the picture. */
@@ -1970,11 +2054,11 @@ html:has(.image-viewer[open]) {
   color: var(--accent-strong);
 }
 .composer-sensitive:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-/* A post's video: a poster to tap, then our own player (below). */
+/* A post's video: a poster to tap, then our own player (below). Like a picture,
+   it keeps its shape and is never taller than --media-max-h. */
 .post-video {
   position: relative;
-  width: 100%;
-  max-height: 520px;
+  width: min(100%, calc(var(--media-max-h) * var(--ratio)));
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-control);
@@ -2140,10 +2224,14 @@ html:has(.video-player:fullscreen) { scrollbar-gutter: auto; }
   text-align: center;
 }
 @container (max-width: 419px) {
+  /* The buttons keep their size; the time takes what is left and is cut short
+     rather than pushing the full-screen button out of the frame. */
   .video-player-bar {
+    grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto auto;
     grid-template-areas: "seek seek seek seek seek" "play time . mute full";
     padding-top: 20px;
   }
+  .video-player-time { overflow: hidden; text-overflow: ellipsis; }
   .video-player-middle { bottom: 76px; }
 }
 /* A small player, such as the composer's preview on a phone, keeps its big button clear of the bar. */
@@ -2441,6 +2529,51 @@ a.result-row:hover { color: var(--accent-strong); }
 .constitution-status p { max-width: 70ch; }
 .constitution-promise { border-left: 2px solid var(--accent); padding-left: 14px; color: var(--brand-deep); font-weight: 500; }
 .policy-body .constitution-versions { list-style: none; padding-left: 0; }
+
+/* Keke's sources (/sources): the policy pages' cards, with the law's own words set
+   for long reading. One paragraph a line; "(a)" lines set in one step and "(i)"
+   lines two; a schedule's paragraph titles small and muted, apart from the words. */
+.source-notice p + p { margin-top: 8px; }
+.source-notice a { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.source-trail { display: flex; flex-wrap: wrap; gap: 2px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.source-trail li { display: inline; }
+.source-trail a { color: var(--accent-strong); font-weight: 600; }
+.source-trail a:hover { text-decoration: underline; }
+.source-trail-mark { padding-inline: 7px; color: var(--muted); }
+.page-intro .source-unit-title { margin-top: 10px; overflow-wrap: break-word; }
+.source-text-note { max-width: 68ch; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.source-text { max-width: 68ch; margin-top: 14px; font-size: 15px; line-height: 1.75; overflow-wrap: break-word; }
+.source-text > * + * { margin-top: 12px; }
+.source-text > .is-sub, .source-text > .is-sub-sub { margin-top: 6px; }
+.source-text > .is-sub { padding-left: 22px; }
+.source-text > .is-sub-sub { padding-left: 44px; }
+.source-text > .source-paragraph-title { margin-top: 22px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.source-text > .source-paragraph-title:first-child { margin-top: 0; }
+.source-text > .source-paragraph-title + p { margin-top: 2px; }
+.policy-body .source-list { list-style: none; padding-left: 0; }
+.policy-body .source-list li + li { margin-top: 0; }
+.policy-body .source-list a { display: block; padding-block: 5px; font-weight: 500; line-height: 1.5; text-decoration: none; }
+.policy-body .source-list a:hover { text-decoration: underline; }
+.source-group { scroll-margin-top: 88px; }
+.policy-body .source-group-title { margin-top: 0; font-size: 14px; font-weight: 700; line-height: 1.5; }
+.policy-body .source-group .source-group .source-group-title { color: var(--muted); font-size: 13px; font-weight: 600; }
+.source-group-body { margin-top: 4px; border-left: 2px solid var(--line-strong); padding-left: 12px; }
+.source-group-body > * + * { margin-top: 10px; }
+.source-pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.source-pager-link { display: flex; min-height: 64px; flex-direction: column; justify-content: center; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); padding: 12px 16px; transition: border-color 0.15s; }
+.source-pager-link:hover { border-color: var(--line-strong); }
+.source-pager-link.is-next { grid-column: 2; text-align: right; }
+.source-pager-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.source-pager-title { color: var(--accent-strong); font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: break-word; }
+@media (max-width: 639px) {
+  .source-pager { grid-template-columns: 1fr; }
+  .source-pager-link.is-next { grid-column: auto; text-align: left; }
+}
+@media (max-width: 419px) {
+  .source-text > .is-sub { padding-left: 16px; }
+  .source-text > .is-sub-sub { padding-left: 32px; }
+  .source-group-body { padding-left: 10px; }
+}
 .square-bottom-nav { background: var(--surface); }
 .bottom-tab { display: flex; min-width: 0; min-height: 62px; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .bottom-tab[aria-current="page"] { color: var(--accent-strong); font-weight: 700; }
@@ -2780,9 +2913,12 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .trivia-file-example { margin-top: 8px; overflow-x: auto; border-radius: var(--r-control); padding: 12px; background: var(--panel); color: var(--ink); font-size: 12px; line-height: 1.6; }
 /* As wide as the panel, up to most of the screen's height: players answer from it. Small uploads are scaled up. */
 .trivia-picture {
-  display: block; width: 100%; height: auto; max-height: min(36rem, 60vh);
+  /* Under half the screen, so the question and its choices fit beside it on a phone. */
+  display: block; width: 100%; height: auto; max-height: min(36rem, 40vh); max-height: min(36rem, 40svh);
   border-radius: var(--r-control); background: var(--panel); object-fit: contain;
 }
+/* Clear of the top bar when a new question scrolls into view. */
+.trivia-stage { scroll-margin-top: 88px; }
 .trivia-picture-thumb { width: 96px; height: 96px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }
 .trivia-picture-edit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .trivia-picture-edit > img { flex: none; width: 112px; height: 112px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }

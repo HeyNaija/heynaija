@@ -55,6 +55,28 @@ and the other locked-off settings in `apps/api/src/env.ts`) are deliberately not
 they cannot be turned on from the database, only by building the feature and changing
 the code in review.
 
+## `giphyGifs`
+
+Off in production, on in staging and development. Gates creating a post with a GIF from
+any provider (the API refuses `gif` with `feature_unavailable`; the web hides the search from
+`me.features.giphyGifs`). The name is from when GIPHY was the only provider; it was kept
+because flag overrides are stored by name. It is the master switch: which provider's search a
+member gets is up to `gifSearchGiphy` and `gifSearchKlipy` (below). Posts with a GIF keep
+showing while it is off. These GIFs are not scanned by us and members' browsers contact the
+provider: [safety/gifs.md](safety/gifs.md), [deployment/gifs.md](deployment/gifs.md).
+
+## `gifSearchGiphy` and `gifSearchKlipy`
+
+Off in production, on in staging and development. With `giphyGifs` on, each offers its
+provider's search in the post box, and lets a new post name that provider (the API refuses a
+GIF from a provider whose flag is off for the member, with `feature_unavailable`). With both
+on, the search has a tab for each, GIPHY's first; turn one off to offer only the other. An
+allow-list tries a provider with some members first. The web server also needs the provider's
+key (`GIPHY_API_KEY`, `KLIPY_API_KEY`): on without a key means no search for it. GIFs already
+posted keep showing whatever these say (a KLIPY GIF as long as the web server has KLIPY's
+key). Each provider's flag is named in `apps/api/src/gifs/registry.ts` and
+`apps/web/lib/gif/settings.ts`, which a test keeps equal.
+
 ## Flags with a code rule on top: `videoPosts`
 
 `videoPosts` (off in production, on in staging and development) is also gated in code,
@@ -209,6 +231,26 @@ outlets' feeds, the 05:30 draft and the 08:00 post in Naija Today. It is read fo
 everyone, not per member, as the news is one public post. Off, nothing is read or
 drafted, and an approved draft is not posted. The daily notice also needs
 `communityAnnouncements`; without it the news is posted with no notice.
+
+`electionGuide` (the same defaults) turns on the 2027 election guide. It is read for
+everyone, not per member. On: the public page `/election` is shown, Keke reads it with
+its other pages and answers election questions from it, and the 08:00 post in Naija
+Today ends with one fixed line linking to it, until 13 February 2027. Off: the page
+answers "not found", Keke neither reads nor lists it, and the line is left out. The
+website asks `GET /v1/keke/guides`. Keke rereads its pages once an hour, so it follows
+a change within the hour. Read the page against INEC's own pages before turning this
+on in production.
+
+`kekeSources` (the same defaults) lets Keke answer a question about the law by quoting
+a source (ADR 0032): today the Constitution, section by section. It needs `keke` too. It
+is read per member for answers: on for a member, their question first goes to a small
+step that says where its answer would be found, and one about the law is answered with a
+passage the code has checked is in the section named, the section's name and a link to
+its page. Off for a member, Keke answers from HeyNaija's pages alone, in one call, as
+before. The public pages `/sources`, `/sources/constitution` and one for each section are
+there while the flag is on for anyone at all (a list of handles counts); otherwise they
+answer "not found". Turn it on in production only once a person has checked the copy of
+the Constitution and `checked` is set in `apps/api/src/keke/sources/constitution.json`.
 
 ## `trivia`
 

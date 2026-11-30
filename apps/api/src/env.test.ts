@@ -231,3 +231,7 @@ test('the Apple key is its .p8 file in base64, with its team and key IDs, all th
   assert.throws(() => loadEnv({ ...base, ...apple, APPLE_PRIVATE_KEY: p8 }), /\.p8/)
   assert.throws(() => loadEnv({ ...base, ...apple, APPLE_KEY_ID: 'key' }), /APPLE_KEY_ID/)
 })
+
+test('GIF_PROVIDERS is no longer read: the gifSearchGiphy and gifSearchKlipy flags decide, and a leftover value is ignored', () => {
+  for (const value of ['giphy,klipy', 'none', 'tenor']) assert.equal('GIF_PROVIDERS' in loadEnv({ ...base, GIF_PROVIDERS: value }), false, value)
+})

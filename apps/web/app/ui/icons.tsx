@@ -14,6 +14,7 @@ import {
   ChevronRight,
   ChevronUp,
   ChessKnight,
+  CircleAlert,
   CircleCheck,
   CircleDashed,
   CircleDot,
@@ -57,6 +58,7 @@ import {
   Settings,
   Share,
   Share2,
+  Smile,
   Shield,
   ShieldCheck,
   Signal,
@@ -107,6 +109,7 @@ export const RepostIcon = icon(Repeat2)
 export const QuoteIcon = icon(Quote)
 export const MentionIcon = icon(AtSign)
 export const CheckIcon = icon(Check)
+export const AlertIcon = icon(CircleAlert)
 export const PlusIcon = icon(Plus)
 export const UserIcon = icon(User)
 export const DotsIcon = icon(Ellipsis)
@@ -119,6 +122,7 @@ export const ShieldIcon = icon(Shield)
 /** HeyNaija's own (automated) accounts: a shield, so it is never read as the green identity tick. */
 export const OfficialIcon = icon(ShieldCheck)
 export const VoteIcon = icon(Vote)
+export const SmileIcon = icon(Smile)
 export const ImageIcon = icon(ImagePlus)
 export const VideoIcon = icon(Video)
 export const CloseIcon = icon(X)

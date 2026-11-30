@@ -4,7 +4,7 @@ import { newMember, post } from '../lib/members.ts'
 
 const documents = [
   { path: '/terms', heading: 'Terms of use', draft: false },
-  { path: '/rules', heading: 'HeyNaija rules', draft: true },
+  { path: '/rules', heading: 'HeyNaija rules', draft: false },
   { path: '/privacy', heading: 'Privacy policy', draft: false },
   { path: '/child-safety', heading: 'Child safety standards', draft: false },
   { path: '/charter', heading: 'HeyNaija Community Governance Charter', draft: true },
@@ -206,7 +206,7 @@ test('a member downloads their data as JSON', async ({ browser }) => {
   ])
   expect(download.suggestedFilename()).toMatch(new RegExp(`^heynaija-${handle}-\\d{4}-\\d{2}-\\d{2}\\.json$`))
   const data = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(data.format).toBe('heynaija-export/22')
+  expect(data.format).toBe('heynaija-export/23')
   expect(data.account).toMatchObject({ handle, email })
   // They skipped the welcome flow on joining (newMember does), and the export says when.
   expect(Date.parse(data.account.onboardedAt)).not.toBeNaN()

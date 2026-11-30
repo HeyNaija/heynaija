@@ -61,7 +61,7 @@ const count = (n: number, one: string, many: string) => (
 const TABS: Record<ProfileFilter, { label: string; listLabel: string; none: string; older: string }> = {
   posts: { label: 'Posts', listLabel: 'Posts and reposts', none: 'has not posted yet', older: 'No older posts' },
   replies: { label: 'Replies', listLabel: 'Replies', none: 'has not replied to anyone yet', older: 'No older replies' },
-  media: { label: 'Media', listLabel: 'Posts with images or videos', none: 'has not posted any images or videos yet', older: 'No older posts' },
+  media: { label: 'Media', listLabel: 'Posts with images, videos or GIFs', none: 'has not posted any images, videos or GIFs yet', older: 'No older posts' },
 }
 
 const tabHref = (handle: string, tab: ProfileFilter) =>
@@ -139,6 +139,7 @@ async function ProfileView({ params, searchParams }: Props) {
                     <SubmitButton
                       className="menu-item menu-item-danger"
                       confirmMessage={`Block @${profile.handle}? You will stop seeing each other's posts.`}
+                      confirmLabel={`Block @${profile.handle}`}
                     >
                       Block
                     </SubmitButton>

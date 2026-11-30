@@ -12,6 +12,7 @@ import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { type ChessTeam, getChessTeam, getCommunity, getCommunityPosts, getViewer } from '@/lib/api'
 import { canMarkSensitive, composerOffersMark } from '@/lib/sensitive'
+import { gifSearchNames } from '@/lib/gif/settings'
 
 type Props = PageProps<'/c/[slug]'>
 
@@ -154,6 +155,7 @@ async function CommunityView({ params, searchParams }: Props) {
           community={community.slug}
           announcements={community.viewerCanAnnounce ? { nextAt: community.nextAnnouncementAt ?? null } : null}
           polls={viewer.me.features?.polls ?? false}
+          gifs={gifSearchNames(viewer.me.features)}
           replyControls={viewer.me.features?.replyControls ?? false}
           replyAudiences={viewer.me.replyAudiences}
           videoLimits={viewer.me.videoLimits ?? null}

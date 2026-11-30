@@ -16,6 +16,7 @@ import { composerOffersMark } from '@/lib/sensitive'
 import { StoryBar, StoryNew, StoryStart } from '@/app/ui/story'
 import { StorySpine } from '@/app/ui/story-spine'
 import { Composer } from '@/app/ui/composer'
+import { gifSearchNames } from '@/lib/gif/settings'
 
 type Props = PageProps<'/p/[id]'>
 
@@ -114,6 +115,7 @@ async function ThreadView({ params, searchParams }: Props) {
       handle={me.handle}
       avatar={me.avatar}
       polls={me.features?.polls ?? false}
+      gifs={gifSearchNames(me.features)}
       // An update starts with the first post's reply setting; it is changed from the post's menu.
       replyControls={false}
       videoLimits={me.videoLimits ?? null}
@@ -197,7 +199,7 @@ async function ThreadView({ params, searchParams }: Props) {
       <ThreadConversation
         key={`${viewerId ?? 'visitor'}:${id}:${order}`}
         focus={{ id, parentId: thread.post.replyParentId, handle: thread.post.authorHandle, depth: 0 }}
-        member={viewer.state === 'member' && thread.post.viewerCanReply ? { handle: viewer.me.handle, avatar: viewer.me.avatar, sensitiveLabels: composerOffersMark(viewer.me) } : null}
+        member={viewer.state === 'member' && thread.post.viewerCanReply ? { handle: viewer.me.handle, avatar: viewer.me.avatar, sensitiveLabels: composerOffersMark(viewer.me), gifs: gifSearchNames(viewer.me.features) } : null}
         limited={viewer.state === 'member' && !thread.post.viewerCanReply}
         initialRows={replies.map((post) => renderThreadRow(post, viewerId, now, 1, thread.post.authorHandle))}
         cursor={cursor}

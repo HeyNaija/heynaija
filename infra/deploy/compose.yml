@@ -118,6 +118,12 @@ services:
       KRATOS_INTERNAL_URL: http://kratos:4433
       # Absolute links in link previews (apps/web/lib/previews.ts).
       WEB_PUBLIC_URL: ${SITE_URL:?}
+      # GIF providers' client keys (docs/deployment/gifs.md). Read per request and handed to
+      # members' browsers, so each server has its own and a change needs only a restart. Which
+      # searches are offered is the gifSearchGiphy and gifSearchKlipy flags' call. Without
+      # KLIPY's key, KLIPY GIFs show "GIF unavailable"; without a provider's key, no search for it.
+      GIPHY_API_KEY: ${GIPHY_API_KEY:-}
+      KLIPY_API_KEY: ${KLIPY_API_KEY:-}
       # Copies of the web server sharing its port, each rendering on its own core
       # (apps/web/workers.mjs). Production's .env sets 4 for its 8 cores, leaving
       # the rest to Postgres, the API and Kratos. The default stays 1 so a server

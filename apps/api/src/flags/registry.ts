@@ -73,6 +73,24 @@ export const FLAGS = {
     owner: 'games',
     defaults: { development: true, staging: true, production: false }, // not in main yet
   },
+  giphyGifs: {
+    description:
+      'Picking a GIF from a GIF provider (GIPHY or KLIPY) for a new post. Members\' browsers contact the provider to search and to show it; we store only its name and id and do not scan it (docs/safety/gifs.md). Gating creation only: GIFs already posted keep showing.',
+    owner: 'media',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  gifSearchGiphy: {
+    description:
+      'Searching GIPHY for a GIF from the post box, with giphyGifs on. The web server also needs GIPHY_API_KEY. Off: no GIPHY search, and a new post naming a GIPHY GIF is refused; GIPHY GIFs already posted keep showing. With gifSearchKlipy on too, the search has a tab for each.',
+    owner: 'media',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  gifSearchKlipy: {
+    description:
+      'Searching KLIPY for a GIF from the post box, with giphyGifs on. The web server also needs KLIPY_API_KEY. Off: no KLIPY search, and a new post naming a KLIPY GIF is refused; KLIPY GIFs already posted keep showing (with KLIPY\'s key). With gifSearchGiphy on too, the search has a tab for each.',
+    owner: 'media',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   videoPosts: {
     description:
       'Attaching one short video to a post (ADR 0019). Gating creation only: videos already published keep playing. Also needs an upload scanner in production: with none bound, video stays closed even if this is on.',
@@ -124,6 +142,18 @@ export const FLAGS = {
   kekeNews: {
     description:
       'Keke’s daily news (ADR 0030): at 05:30 a draft of the day’s Nigerian headlines carried by 3 or more outlets, which a site moderator approves, edits or skips on /mod, then at 08:00 one announcement in Naija Today with a reply per headline. Read for everyone, not per member. Also needs a model key. Turning it off stops the next draft; posts already made stay.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  electionGuide: {
+    description:
+      'The 2027 election guide: the public page /election (dates, PVCs, voting, how results reach INEC’s portal), Keke answering from it, and one line linking to it in the 08:00 headlines until a week after the governorship vote. Read for everyone, not per member. Off: the page is not found, Keke does not read it and the line is left out. Keke takes up to an hour to follow a change.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  kekeSources: {
+    description:
+      'Keke answering from sources (docs/adr/0032): a question about what Nigerian law says is answered by quoting a section of the Constitution, with the section named and a link to its page, and the public pages /sources that show each section. Needs `keke` too. Per member for answers; the pages are there while it is on for anyone. Off: Keke answers from HeyNaija’s own pages only, as before, and the pages are not found.',
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },

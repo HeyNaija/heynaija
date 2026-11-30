@@ -456,10 +456,10 @@ test('the erase removes what is personal and keeps what is evidence', async () =
   await moderation.setCommunityModerator('xena', 'lagos', true)
   const { id: zPost } = await postsService.create(zara, 'jollof or fried rice?')
   const { id: yPost } = await postsService.create(yemi, 'thanks @xena for the recipe')
-  const { id: ordinary } = await postsService.create(xena, 'hello @yemi #jollof see https://example.com/page', { communitySlug: 'lagos' })
+  const { id: ordinary } = await postsService.create(xena, 'hello @yemi #jollof see https://example.com/page', { communitySlug: 'lagos', gif: { provider: 'giphy', id: 'danceHall1', description: 'a man dancing' } })
   const { id: quoted } = await postsService.create(xena, 'this one', { quote: zPost })
   const { id: reply } = await postsService.create(xena, 'jollof, obviously', { replyTo: zPost })
-  const { id: reported } = await postsService.create(xena, 'you are all wrong')
+  const { id: reported } = await postsService.create(xena, 'you are all wrong', { gif: { provider: 'giphy', id: 'evidenceGif', description: 'rude gif' } })
   const { id: removed } = await postsService.create(xena, 'something awful')
   const { id: idea } = await postsService.create(xena, 'Dark mode\n\nplease')
   await db.insert(ideas).values([{ postId: idea, kind: 'problem', title: 'Dark mode' }, { postId: yPost, kind: 'idea', title: 'thanks' }])
@@ -488,9 +488,11 @@ test('the erase removes what is personal and keeps what is evidence', async () =
   await db.insert(pushSubscriptions).values({ memberId: xena, endpoint: 'https://push.example/x', p256dh: 'k', auth: 'a' })
   await db.insert(pushDevices).values({ memberId: xena, service: 'fcm', token: 'xena-android:APA91b', key: 'k' })
   await membersService.setFounder('xena', true)
+  // The erase below runs at days(14). A hold is judged by that time, not the real clock:
+  // one released 29 days before it is still running, one released 31 days before has run out.
   await db.insert(releasedHandles).values([
-    { handle: 'xena_old', memberId: xena, releasedAt: days(-5) },
-    { handle: 'xena_older', memberId: xena, releasedAt: days(-60) },
+    { handle: 'xena_old', memberId: xena, releasedAt: days(14 - 29) },
+    { handle: 'xena_older', memberId: xena, releasedAt: days(14 - 31) },
   ])
   await db.insert(invites).values({ codeHash: 'hash', note: 'for xena' })
   await db.insert(inviteRedemptions).values({ identityId: xena, codeHash: 'hash' })
@@ -521,6 +523,8 @@ test('the erase removes what is personal and keeps what is evidence', async () =
     const p = await post(id)
     assert.deepEqual([p.text, p.linkUrl, p.quotePostId, p.deletedAt !== null], ['', null, null, true], id)
   }
+  assert.deepEqual([(await post(ordinary)).gifProvider, (await post(ordinary)).gifId, (await post(ordinary)).gifAlt], [null, null, null], 'a GIF and its description go with the text')
+  assert.deepEqual([(await post(reported)).gifProvider, (await post(reported)).gifId, (await post(reported)).gifAlt], ['giphy', 'evidenceGif', 'rude gif'], 'evidence keeps its GIF until the sweep, like its text')
   assert.equal((await post(reported)).text, 'you are all wrong')
   assert.equal((await post(removed)).text, 'something awful')
   assert.ok((await post(reported)).deletedAt && (await post(removed)).deletedAt)
@@ -1030,6 +1034,7 @@ test('Trivia: their answers and results go; a round they host is called off and 
   assert.equal(await count(triviaResults, eq(triviaResults.memberId, yemi)), 1, 'other players keep their places and points')
   const [theirs] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, hosted!.id))
   assert.equal(theirs!.status, 'cancelled')
+  assert.deepEqual(theirs!.endedAt, days(14), 'it ended when the erase ran')
   assert.equal(theirs!.title, '')
   const [blank] = await db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, hosted!.id))
   assert.deepEqual([blank!.prompt, blank!.accepted, blank!.explanation], ['', null, null])

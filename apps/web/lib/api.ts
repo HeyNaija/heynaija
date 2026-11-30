@@ -2,10 +2,12 @@ import 'server-only'
 import { headers } from 'next/headers'
 import { cache } from 'react'
 import { getApiAuthHeaders, hasSessionCredentials } from './auth/server'
+import type { GifTag } from './gif/types.ts'
 import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
 import type { ReplyAudience } from './reply-audience'
 import type { ReplyContext } from './reply-context'
+import { isSourceContents, isSourceParam, isSourceSummary, isUnitPage, type SourceContents, type SourceSummary, type UnitPage } from './sources'
 import type { VideoLimits, VideoRendition } from './video'
 import type { ReplyOrder } from './thread-state'
 
@@ -101,7 +103,11 @@ export type QuotedPost =
       authorFounder: boolean
       text: string
       images: PostImage[]
-      /** Its images wait behind a cover (see `Post.coverMedia`). */
+      /** Its GIF, if any: the card shows its first frame. */
+      gif: GifTag | null
+      /** It has a ready video: the card says so. */
+      hasVideo: boolean
+      /** Its images, GIF and video wait behind a cover (see `Post.coverMedia`). */
       coverMedia: boolean
       createdAt: string
       replyParentId: string | null
@@ -160,6 +166,11 @@ export type Post = {
   images: PostImage[]
   /** The post's video once it is ready; a held or unfinished one is never sent. */
   video: PostVideo | null
+  /**
+   * A GIF by its provider's name and id there, with the author's description. The reader's browser
+   * loads it from that provider; a provider this app does not know shows "GIF unavailable".
+   */
+  gif: GifTag | null
   /**
    * Marked sensitive (ADR 0020), by its author, a moderator or its community (one
    * marked sensitive as a whole). Only adults and its author are sent such a post,
@@ -474,6 +485,8 @@ export type KekeAbout = {
   firstChoice: 'haiku' | 'deepseek' | null
   trial: boolean
   pages: string[]
+  /** The documents Keke quotes from, section by section (/sources). Empty or absent while that is off. */
+  sources?: SourceSummary[]
   answerMax: number
   perHour: number
   perDay: number
@@ -498,6 +511,54 @@ export async function getKekeAbout(): Promise<KekeAbout> {
   if (!res.ok) throw new Error(`API /v1/keke/about responded ${res.status}`)
   return res.json()
 }
+
+/** Which guide pages are open (their flags). Nothing open if the API cannot say: a guide is never shown unchecked. */
+export async function getGuides(): Promise<{ election: boolean }> {
+  try {
+    const res = await api('/v1/keke/guides')
+    return res.ok ? await res.json() : { election: false }
+  } catch {
+    return { election: false }
+  }
+}
+
+/**
+ * Keke's sources (/sources): the documents Keke quotes, a page for each section.
+ * Public, and there only while their flag is on. Each of these fails closed: the
+ * flag off, an unknown id, an answer that is not what lib/sources.ts expects, or
+ * the API down all read as "not found", so the law's words are never shown from
+ * a guess. `cache` lets a page and its metadata share one request.
+ */
+async function getSourceJson<T>(path: string, valid: (body: unknown) => body is T): Promise<T | null> {
+  try {
+    const res = await api(path)
+    if (!res.ok) return null
+    const body: unknown = await res.json()
+    return valid(body) ? body : null
+  } catch {
+    return null
+  }
+}
+
+/** Every source, while the flag is on; none when it is off or the API cannot say. */
+export const getSources = cache(async (): Promise<SourceSummary[]> => {
+  const body = await getSourceJson('/v1/keke/sources', (b): b is { sources: unknown[] } =>
+    typeof b === 'object' && b !== null && Array.isArray((b as { sources?: unknown }).sources),
+  )
+  return body ? body.sources.filter(isSourceSummary) : []
+})
+
+/** A source and its contents, or null. */
+export const getSource = cache(async (id: string): Promise<SourceContents | null> =>
+  isSourceParam(id) ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}`, isSourceContents) : null,
+)
+
+/** One unit (a section, a part of a schedule) with its source and the units either side, or null. */
+export const getSourceUnit = cache(async (id: string, slug: string): Promise<UnitPage | null> =>
+  isSourceParam(id) && isSourceParam(slug)
+    ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}/units/${encodeURIComponent(slug)}`, isUnitPage)
+    : null,
+)
 
 export type KekeOutcome = 'answered' | 'not_covered' | 'off_topic' | 'unsourced' | 'failed' | 'refused'
 
@@ -1164,7 +1225,7 @@ export type QueueItem = {
   concern: boolean
   reportCount: number
   /** `markable`: its author counts as an adult; a minor's post that needs a mark is removed instead. */
-  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; authorHandle: string; communityName: string | null; markable: boolean } | null
+  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean } | null
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** A reported community photo; `photo` is null if the community no longer has one. */
   communityPhoto: { slug: string; name: string; photo: string | null } | null

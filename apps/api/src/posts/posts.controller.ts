@@ -57,6 +57,7 @@ import { LabelNotAllowedError } from '../governance/adult-content.js'
 import { ReplyAudienceNotAllowedError } from '../governance/minors.js'
 import { DISCOVER_RULES, discoverPageQuery } from './discover.js'
 import { parseHashtag } from './hashtags.js'
+import { GIF_PROVIDERS, isGifProviderName } from '../gifs/registry.js'
 import { replyOrderQuery, replyPageQuery } from './reply-cursor.js'
 
 const createPostBody = newPost(slugParam)
@@ -188,11 +189,20 @@ export class PostsController {
   @Post('posts')
   @UseGuards(SessionGuard)
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
-    const { text, replyTo, community, images, video, quote, poll, replyAudience, sensitive, storyOf, announce } = parse(createPostBody, body)
+    const { text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce } = parse(createPostBody, body)
     if (video && !(await this.videoGate?.isOpen(req.member.id))) {
       throw new BadRequestException({ code: 'feature_unavailable', message: 'Videos are not available yet' })
     }
     if (poll) await this.requireFeature(req, 'polls', 'Polls')
+    if (gif) {
+      await this.requireFeature(req, 'giphyGifs', 'GIFs')
+      // Each provider's own flag (gifSearchGiphy, gifSearchKlipy) offers its search and lets new
+      // posts name it; GIFs already posted keep showing whatever it says.
+      const provider = isGifProviderName(gif.provider) ? GIF_PROVIDERS[gif.provider] : null
+      if (!provider || !(await this.flags.isEnabled(provider.flag, req.member.id))) {
+        throw new BadRequestException({ code: 'feature_unavailable', message: `GIFs from ${provider?.label ?? gif.provider} are not available` })
+      }
+    }
     if (replyAudience && replyAudience !== 'everyone') await this.requireFeature(req, 'replyControls', 'Reply controls')
     if (quote) await this.requireFeature(req, 'quotePosts', 'Quote posts')
     if (sensitive) await this.requireFeature(req, 'adultLabels', 'Content warnings')
@@ -204,6 +214,7 @@ export class PostsController {
         communitySlug: community,
         images,
         video,
+        gif,
         quote,
         poll,
         replyAudience,

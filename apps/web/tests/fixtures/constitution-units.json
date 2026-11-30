@@ -1,0 +1,211 @@
+{
+  "note": "Units copied unchanged from apps/api/src/keke/sources/constitution.json on 29 November 2026, for tests/sources.test.mjs.",
+  "source": {
+    "id": "constitution",
+    "title": "Constitution of the Federal Republic of Nigeria 1999",
+    "edition": "Updated with the 1st, 2nd, 3rd Alterations (2010), 4th Alteration (2017) and 5th Alteration (2023). Printed by the Policy and Legal Advocacy Centre (PLAC). Original print 2019, revised April 2023.",
+    "from": "https://faolex.fao.org/docs/pdf/nig164561.pdf",
+    "retrieved": "2026-11-29",
+    "checked": null,
+    "omitted": [
+      "First Schedule"
+    ],
+    "units": 368
+  },
+  "units": [
+    {
+      "ref": "Preamble",
+      "slug": "preamble",
+      "cite": "the Preamble",
+      "title": "Preamble",
+      "group": [],
+      "text": "WE the people of the Federal Republic of Nigeria: HAVING firmly and solemnly resolved: TO LIVE in unity and harmony as one indivisible and indissoluble Sovereign Nation under God dedicated to the promotion of inter-African solidarity, world peace, international co-operation and understanding: AND TO PROVIDE for a Constitution for the purpose of promoting the good government and welfare of all persons in our country on the principles of Freedom, Equality and Justice, and for the purpose of consolidating the Unity of our people: DO HEREBY MAKE, ENACT AND GIVE TO OURSELVES the following Constitution:",
+      "notes": [],
+      "corrected": 0
+    },
+    {
+      "ref": "1",
+      "slug": "1",
+      "cite": "section 1",
+      "title": "Supremacy of the Constitution",
+      "group": [
+        "Chapter I: General Provisions",
+        "Part I: Federal Republic of Nigeria"
+      ],
+      "text": "(1) This Constitution is supreme and its provisions shall have binding force on all authorities and persons throughout the Federal Republic of Nigeria.\n(2) The Federal Republic of Nigeria shall not be governed, nor shall any person or group of persons take control of the Government of Nigeria or any part thereof, except in accordance with the provisions of this Constitution.\n(3) If any other law is inconsistent with the provisions of this Constitution, this Constitution shall prevail, and that other law shall to the extent of the inconsistency be void.",
+      "notes": [],
+      "corrected": 1
+    },
+    {
+      "ref": "132",
+      "slug": "132",
+      "cite": "section 132",
+      "title": "Election of President: general",
+      "group": [
+        "Chapter VI: The Executive",
+        "Part I: Federal Executive",
+        "A - The President of the Federation"
+      ],
+      "text": "(1) An election to the office of President shall be held on a date to be appointed by the Independent National Electoral Commission in accordance with the Electoral Act.\n(2) An election to the said office shall be held on a date not earlier than one hundred and fifty days and not later than thirty days before the expiration of the term of office of the last holder of that office.\n(3) Where in an election to the office of President one of the two or more candidates nominated for the election is the only candidate after the close of nomination, by reason of the disqualification, withdrawal, incapacitation, disappearance or death of the other candidates, the Independent National Electoral Commission shall extend the time for nomination.\n(4) For the purpose of an election to the office of President, the whole of the Federation shall be regarded as one constituency.\n(5) Every person who is registered to vote at an election of a member of a legislative House shall be entitled to vote at an election to the office of President.",
+      "notes": [
+        "[Section 132 (1) and (2) are altered by Constitution of the Federal Republic of Nigeria, 1999 (First Alteration Act) 2010];",
+        "[Section 132(2) is altered by Constitution of the Federal Republic of Nigeria, 1999 (Second Alteration Act) 2010]"
+      ],
+      "corrected": 0
+    },
+    {
+      "ref": "133",
+      "slug": "133",
+      "cite": "section 133",
+      "title": "Election: single Presidential candidate",
+      "group": [
+        "Chapter VI: The Executive",
+        "Part I: Federal Executive",
+        "A - The President of the Federation"
+      ],
+      "text": "A candidate for an election to the office of President shall be deemed to have been duly elected to such office where, being the only candidate nominated for the election -\n(a) he has a majority of YES votes over NO votes cast at the election; and\n(b) he has not less than one-quarter of the votes cast at the election in each of at least two-thirds of all the States in the Federation and the Federal Capital Territory, Abuja, but where the only candidate fails to be elected in accordance with this section, then there shall be fresh nominations.",
+      "notes": [],
+      "corrected": 0
+    },
+    {
+      "ref": "134",
+      "slug": "134",
+      "cite": "section 134",
+      "title": "Election: two or more Presidential candidates",
+      "group": [
+        "Chapter VI: The Executive",
+        "Part I: Federal Executive",
+        "A - The President of the Federation"
+      ],
+      "text": "(1) A candidate for an election to the office of President shall be deemed to have been duly elected, where, there being only two candidates for the election -\n(a) he has the majority of votes cast at the election; and\n(b) he has not less than one-quarter of the votes cast at the election in each of at least two-thirds of all the States in the Federation and the Federal Capital Territory, Abuja.\n(2) A candidate for an election to the office of President shall be deemed to have been duly elected where, there being more than two candidates for the election-\n(a) he has the highest number of votes cast at the election; and\n(b) he has not less than one-quarter of the votes cast at the election in each of at least two-thirds of all the States in the Federation and the Federal Capital Territory, Abuja.\n(3) In default of a candidate duly elected in accordance with subsection (2) of this section, there shall be a second election in accordance with subsection (4) of this section at which the only candidate shall be -\n(a) the candidate who scored the highest number of votes at any election held in accordance with the said subsection (2) of this section; and\n(b) one among the remaining candidates who has a majority of votes in the highest number of States, so however that where there are more than one candidate with a majority of votes in the highest number of States, the candidate among them with the highest total of votes cast at the election shall be the second candidate for the election.\n(4) In default of a candidate duly elected under the foregoing subsections, the Independent National Electoral Commission shall within twenty-one days of the result of the election held under the said subsections, arrange for an election between the two candidates and a candidate at such election shall be deemed to have been duly elected to the office of President if -\n(a) he has a majority of votes cast at the election; and\n(b) he has not less than one-quarter of the votes cast at the election in each of at least two-thirds of all the States in the Federation and the Federal Capital Territory, Abuja.\n(5) In default of a candidate duly elected under subsection (4) of this section, the Independent National Electoral Commission shall, within twenty-one days of the result of the election held under the aforesaid subsection (4), arrange for another election between the two candidates to which the subsection relates and a candidate at such election shall be deemed to have been duly elected to the office of President if he has a majority of the votes cast at the election.",
+      "notes": [
+        "[Section 134 (4) is altered by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.9) Act 2017]",
+        "[Section 134 (5) is altered by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.9) Act 2017]"
+      ],
+      "corrected": 3
+    },
+    {
+      "ref": "254C",
+      "slug": "254C",
+      "cite": "section 254C",
+      "title": "Jurisdiction",
+      "group": [
+        "Chapter VII: The Judicature",
+        "Part I: Federal Courts",
+        "CC- The National Industrial Court"
+      ],
+      "text": "(1) Notwithstanding the provisions of sections 251, 257, 272 and anything contained in this Constitution and in addition to such other jurisdiction as may be conferred upon it by an Act of the National Assembly, the National Industrial Court shall have and exercise jurisdiction to the exclusion of any other court in civil causes and matters-\n(a) relating to or connected with any labour, employment, trade unions, industrial relations and matters arising from workplace, the conditions of service, including health, safety, welfare of labour, employee, worker and matters incidental thereto or connected therewith;\n(b) relating to, connected with or arising from Factories Act, Trade Disputes Act, Trade Unions Act, Labour Act, Employees’ Compensation Act or any other Act or Law relating to labour, employment, industrial relations, workplace or any other enactment replacing the Acts or Laws;\n(c) relating to or connected with the grant of any order restraining any person or body from taking part in any strike, lock-out or any industrial action, or any conduct in contemplation or in furtherance of a strike, lock-out or any industrial action and matters Connected therewith or related thereto;\n(d) relating to or connected with any dispute over the interpretation and application of the provisions of Chapter IV of this Constitution as it relates to any employment, labour, industrial relations, trade unionism, employer’s association or any other matter which the Court has jurisdiction to hear and determine;\n(e) relating to or connected with any dispute arising from national minimum wage for the Federation or any part thereof and matters connected therewith or arising therefrom;\n(f) relating to or connected with unfair labour practice or international best practices in labour, employment and industrial relation matters;\n(g) relating to or connected with any dispute arising from discrimination or sexual harassment at workplace;\n(h) relating to, connected with or pertaining to the application or interpretation of international labour standards;\n(i) connected with or related to child labour, child abuse, human trafficking or any matter connected therewith or related thereto;\n(j) relating to the determination of any question as to the interpretation and application of any-\n(i) collective agreement,\n(ii) award or order made by an arbitral tribunal in respect of a trade dispute or a trade union dispute,\n(iii) award or judgment of the Court,\n(iv) term of settlement of any trade dispute,\n(v) trade union dispute or employment dispute as may be recorded in a memorandum of settlement,\n(vi) trade union constitution, the constitution of an association of employers or any association relating to employment, labour, industrial relations or work place,\n(vii) dispute relating to or connected with any personnel matter arising from any free trade zone in the Federation or any part thereof;\n(k) relating to or connected with disputes arising from payment or nonpayment of salaries, wages, pensions, gratuities, allowances, benefits and any other entitlement of any employee, worker, political or public office holder, judicial officer or any civil or public servant in any part of the Federation and matters incidental thereto;\n(l) relating to-\n(i) appeals from the decisions of the Registrar of Trade Unions, or matters relating thereto or connected therewith,\n(ii) appeals from the decisions or recommendations of any administrative body or commission of enquiry, arising from or connected with employment, labour, trade unions or industrial relations, and\n(iii) such other jurisdiction, civil or criminal and whether to the exclusion of any other court or not, as may be conferred upon it by an Act of the National Assembly;\n(m) relating to or connected with the registration of collective agreements.\n(2) Notwithstanding anything to the contrary in this Constitution, the National Industrial Court shall have the jurisdiction and power to deal with any matter connected with or pertaining to the application of any international convention, treaty or protocol of which Nigeria has ratified relating to labour, employment, workplace, industrial relations or matters connected therewith.\n(3) The National Industrial Court may establish an Alternative Dispute Resolutions Centre within the Court premises on matters which jurisdiction is conferred on the court by this Constitution or any Act or Law:\nProvided that nothing in this subsection shall preclude the National Industrial Court from entertaining and exercising appellate and supervisory jurisdiction over an arbitral tribunal or commission, administrative body, or board of inquiry in respect of any matter that the National Industrial Court has jurisdiction to entertain or any other matter as may be prescribed by an Act of the National Assembly or any Law in force in any part of the Federation.\n(4) The National Industrial Court shall have and exercise jurisdiction and powers to entertain any application for the enforcement of the award, decision, ruling or order made by any arbitral tribunal or commission, administrative body, or board of inquiry relating to, connected with, arising from or pertaining to any matter of which the National Industrial Court has the jurisdiction to entertain.\n(5) The National Industrial Court shall have and exercise jurisdiction and powers in criminal causes and matters arising from any cause or matter of which jurisdiction is conferred on the National Industrial Court by this section or any other Act of the National Assembly or by any other law.\n(6) Notwithstanding anything to the contrary in this Constitution, appeal shall lie from the decision of the National Industrial Court from matters in sub-section 5 of this section to the Court of Appeal as of right.",
+      "notes": [],
+      "corrected": 1
+    },
+    {
+      "ref": "291",
+      "slug": "291",
+      "cite": "section 291",
+      "title": "Tenure of office and pension rights of judicial officers",
+      "group": [
+        "Chapter VII: The Judicature",
+        "Part IV: Supplemental"
+      ],
+      "text": "(1) A judicial officer appointed to any of the superior courts of record specified in section 6 (5) of this Constitution may retire when he attains the age of sixty-five years and he shall cease to hold office when he attains the age of seventy years.\n(2) Any person who has held office as a judicial officer of a superior court of record —\n(a) for a period of not less than ten years shall, if he retires at or after the age of sixty-five years, be entitled to pension for life at a rate equivalent to his last annual salary and all allowances in addition to any other retirement benefit to which he may be entitled;\n(b) for a period of less than ten years shall, if he retires at or after the age of sixty-five years, be entitled for pension for life at a rate as in paragraph (a) of this subsection pro-rata the number of years he served as a judicial officer in relation to the period of ten years, and all allowances in addition to other retirement benefits to which he may be entitled under his terms and conditions of service; and\n(c) in any other case, shall be entitled to such pension and other retirement benefits as may be regulated by an Act of the National Assembly.\n(3) All pensions, allowances and other retirement benefits to which a judicial officer may be entitled, shall be a charge upon the Consolidated Revenue Fund of the Federation and shall be paid directly by the National Judicial Council.\n(4) Subject to the provisions of this section of the Constitution, the provisions of any other law that provides for pensions, gratuities and other retirement benefits for persons in the Public Service of the Federation or of a State shall apply.",
+      "notes": [],
+      "corrected": 0,
+      "replacedBy": {
+        "act": "Constitution of the Federal Republic of Nigeria, 1999 (Fifth Alteration) (No. 37) Act, 2023",
+        "assented": "2023-06-08"
+      }
+    },
+    {
+      "ref": "Schedule 2, Part I",
+      "slug": "schedule-2-part-i",
+      "cite": "the Second Schedule, Part I",
+      "title": "Exclusive Legislative List",
+      "group": [
+        "Second Schedule: Legislative Powers"
+      ],
+      "text": "PART I Exclusive Legislative List Item\n1. Accounts of the Government of the Federation, and of offices, courts, and authorities thereof, including audit of those accounts.\n2. Arms, ammunition and explosives.\n3. Aviation, including airports, safety of aircraft and carriage of passengers and goods by air.\n4. Awards of national titles of honour, decorations and other dignities.\n5. Bankruptcy and insolvency.\n6. Banks, banking, bills of exchange and promissory notes.\n7. Borrowing of moneys within or outside Nigeria for the purposes of the Federation or of any State.\n8. Census, including the establishment and maintenance of machinery for continuous and universal registration of births and deaths throughout Nigeria.\n9. Citizenship, naturalisation and aliens.\n10. Commercial and industrial monopolies, combines and trusts.\n11. Construction, alteration and maintenance of such roads as may be declared by the National Assembly to be Federal trunk roads.\n12. Control of capital issues.\n13. Copyright.\n14. Creation of States.\n15. Currency, coinage and legal tender.\n16. Customs and excise duties .\n17. Defence.\n18. Deportation of persons who are not citizens of Nigeria.\n19. Designation of securities in which trust funds may be invested.\n20. Diplomatic, consular and trade representation.\n21. Drugs and poisons.\n22. Election to the offices of President and Vice-President or Governor and Deputy Governor and any other office to which a person may be elected under this Constitution, excluding election to a local government council or any office in such council.\n23. Evidence.\n24. Exchange control.\n25. Export duties.\n26. External affairs.\n27. Extradition\n28. Fingerprints, identification and criminal records.\n29. Fishing and fisheries other than fishing and fisheries in rivers, lakes, waterways, ponds and other inland waters within Nigeria.\n30. Immigration into and emigration from Nigeria.\n31. Implementation of treaties relating to matters on this list.\n32. Incorporation, regulation and winding up of bodies corporate, other than co-operative societies, local government councils and bodies corporate established directly by any law enacted by a House of Assembly of a State.\n33. Insurance.\n34. Labour, including trade unions, industrial relations; conditions, safety and welfare of labour; industrial disputes; prescribing a national minimum wage for the Federation or any part thereof; and industrial arbitrations.\n35. Legal proceedings between Governments of States or between the Government of the Federation and Government of any State or any other authority or person.\n36. Maritime shipping and navigation, including –\n(a) shipping and navigation on tidal waters;\n(b) shipping and navigation on the River Niger and its affluents and on any such other inland waterway as may be designated by the National Assembly to be an international waterway or to be an inter-State waterway;\n(c) lighthouses, lightships, beacons and other provisions for the safety of shipping and navigation;\n(d) such ports as may be declared by the National Assembly to be Federal ports (including the constitution and powers of port authorities for Federal ports).\n37. Meteorology\n38. Military (Army, Navy and Air Force) including any other branch of the armed forces of the Federation.\n39. Mines and minerals, including oilfields, oil mining, geological surveys and natural gas.\n40. National parks being such areas in a State as may, with the consent of the Government of that State, be designated by the National Assembly as national parks.\n41. Nuclear energy.\n42. Passports and visas.\n43. Patents, trade marks, trade or business names, industrial designs and merchandise marks.\n44. Pensions, gratuities and other like benefits payable out of the Consolidated Revenue Fund or any other public funds of the Federation.\n45. Police and other government security services established by law.\n46. Posts, telegraphs and telephones.\n47. Powers of the National Assembly, and the privileges and immunities of its members.\n49. Professional occupations as may be designated by the National Assembly.\n50. Public debt of the Federation.\n51. Public holidays.\n52. Public relations of the Federation.\n53. Public service of the Federation including the settlement of disputes between the Federation and officers of such service.\n54. Quarantine.\n56. Formation and Regulation of political parties.\n57. Service and execution in a State of the civil and criminal processes, judgments, decrees, orders and other decisions of any court of law outside Nigeria or any court of law in Nigeria other than a court of law established by the House of Assembly of that State.\n58. Stamp duties.\n59. Taxation of incomes, profits and capital gains, except as otherwise prescribed by this Constitution.\n60. The establishment and regulation of authorities for the Federation or any part thereof -\n(a) to promote and enforce the observance of the Fundamental Objectives and Directive Principles contained in this Constitution;\n(b) to identify, collect, preserve or generally look after ancient and historical monuments and records and archaeological sites and remains declared by the National Assembly to be of national significance or national importance;\n(c) to administer museums and libraries other than museums and libraries established by the Government of a State;\n(d) to regulate tourist traffic; and\n(e) to prescribe minimum standards of education at all levels.\n61.The formation, annulment and dissolution of marriages other than marriages under Islamic law and customary law including matrimonial causes relating thereto.\n62.Trade and commerce, and in particular –\n(a) trade and commerce between Nigeria and other countries including import of commodities into and export of commodities from Nigeria, and trade and commerce between the States;\n(b) establishment of a purchasing authority with power to acquire for export or sale in world markets such agricultural produce as may be designated by the National Assembly;\n(c) inspection of produce to be exported from Nigeria and the enforcement of grades and standards of quality in respect of produce so inspected;\n(d) establishment of a body to prescribe and enforce standards of goods and commodities offered for sale;\n(e) control of the prices of goods and commodities designated by the National Assembly as essential goods or commodities; and\n(f) registration of business names.\n63. Traffic on Federal trunk roads.\n64. Water from such sources as may be declared by the National Assembly to be sources affecting more than one State.\n65. Weights and measures.\n66. Wireless, broadcasting and television other than broadcasting and television provided by the Government of a State; allocation of wave-lengths for wireless, broadcasting and television transmission.\n67. Any other matter with respect to which the National Assembly has power to make laws in accordance with the provisions of this Constitution.\n68. Any matter incidental or supplementary to any matter mentioned elsewhere in this list.",
+      "notes": [
+        "[Items 48 and 55 are deleted by the Constitution of the Federal Republic of Nigeria, 1999 (Fifth Alteration) (No. 15 & 16) Acts, 2023]",
+        "[Item 56 is altered by the Constitution of the Federal Republic of Nigeria (First Alteration Act) 2010]"
+      ],
+      "corrected": 1
+    },
+    {
+      "ref": "Schedule 2, Part II, A",
+      "slug": "schedule-2-part-ii-a",
+      "cite": "the Second Schedule, Part II, A",
+      "title": "Allocation of revenue, etc.",
+      "group": [
+        "Second Schedule: Legislative Powers",
+        "Part II: Concurrent Legislative List"
+      ],
+      "text": "A- Allocation of revenue, etc.\n1. Subject to the provisions of this Constitution, the National Assembly may by an Act make provisions for –\n(a) the division of public revenue –\n(i) between the Federation and the States,\n(ii) among the States of the Federation,\n(iii) between the States and local government councils,\n(iv) among the local government councils in the States; and\n(b) grants or loans from and the imposition of charges upon the Consolidated Revenue Fund or any other public funds of the Federation or for the imposition of charges upon the revenue and assets of the Federation for any purpose notwithstanding that it relates to a matter with respect to which the National Assembly is not empowered to make laws.\n2. Subject to the provisions of this Constitution, any House of Assembly may make provisions for grants or loans from and the imposition of charges upon any of the public funds of that State or the imposition of charges upon the revenue and assets of that State for any purpose notwithstanding that it relates to a matter with respect to which the National Assembly is empowered to make laws.",
+      "notes": [],
+      "corrected": 0
+    },
+    {
+      "ref": "Schedule 2, Part III",
+      "slug": "schedule-2-part-iii",
+      "cite": "the Second Schedule, Part III",
+      "title": "Supplemental and Interpretation",
+      "group": [
+        "Second Schedule: Legislative Powers"
+      ],
+      "text": "PART III Supplemental and Interpretation\n1. Where by this Schedule the National Assembly is required to designate any matter or thing or to make any declaration, it may do so either by an Act of the National Assembly or by a resolution passed by both Houses of the National Assembly.\n2. In this Schedule, references to incidental and supplementary matters include, without prejudice to their generality, references to -\n(a) offences;\n(b) the jurisdiction, powers, practice and procedure of courts of law; and\n(c) the acquisition and tenure of land.",
+      "notes": [],
+      "corrected": 0
+    },
+    {
+      "ref": "Schedule 3, Part I, C",
+      "slug": "schedule-3-part-i-c",
+      "cite": "the Third Schedule, Part I, C",
+      "title": "Federal Character Commission",
+      "group": [
+        "Third Schedule: Federal and State executive bodies",
+        "Part I: Federal Executive Bodies"
+      ],
+      "text": "C - Federal Character Commission\n7. (1) The Federal Character Commission shall comprise the following members-\n(a) a Chairman; and\n(b) one person to represent each of the states of the Federation and the Federal Capital Territory, Abuja.\n(2) The Chairman and members shall be appointed by the President, subject to confirmation by the Senate.\n8. (1) In giving effect to the provisions of section 14(3) and (4) of this Constitution, the Commission shall have the power to-\n(a) work out an equitable formula subject to the approval of the National Assembly for the distribution of all cadres of posts in the public service of the Federation and of the States, the armed forces of the Federation, the Nigeria Police Force and other government security agencies, government owned companies and parastatals of the States;\n(b) promote, monitor and enforce compliance with the principles of proportional sharing of all bureaucratic, economic, media and political posts at all levels of government;\n(c) take such legal measures, including the prosecution of the head or staff of any Ministry or government body or agency which fails to comply with any federal character principle or formula prescribed or adopted by the Commission; and\n(d) carry out such other functions as may be conferred upon it by an Act of the National Assembly.\n(2) The posts mentioned in sub-paragraph (1)(a) and (b) of this paragraph shall include those of the Permanent Secretaries, Directors-General in Extra-Ministerial Departments and parastatals, Directors in Ministries and Extra-Ministerial Departments, senior military officers, senior diplomatic posts and managerial cadres in the Federal and State parastatals, bodies, agencies and institutions.\n(3) Notwithstanding any provision in any other law or enactment, the Commission shall ensure that every public company or corporation reflects the federal character in the appointments of its directors and senior management staff.\n9. It shall be the duty of the Board of Directors of every State-owned enterprise to recognise and promote the principle of federal character in the ownership and management structure of the company.",
+      "notes": [],
+      "corrected": 0,
+      "paragraphTitles": {
+        "7": "Federal Character Commission",
+        "9": "Duty of Board of Directors"
+      },
+      "topics": [
+        "Duty of Board of Directors"
+      ]
+    },
+    {
+      "ref": "Schedule 3, Part I, E",
+      "slug": "schedule-3-part-i-e",
+      "cite": "the Third Schedule, Part I, E",
+      "title": "Federal Judicial Service Commission",
+      "group": [
+        "Third Schedule: Federal and State executive bodies",
+        "Part I: Federal Executive Bodies"
+      ],
+      "text": "E - Federal Judicial Service Commission\n12. The Federal Judicial Service Commission shall comprise the following members –\n(a) the Chief Justice of Nigeria, who shall be the Chairman;\n(b) the President of the Court of Appeal;\n(c) the Attorney-General of the Federation;\n(d) the Chief Judge of the Federal High Court;\n(dd) the President of the National Industrial Court;\n(e) two persons, each of whom has been qualified to practice as a legal practitioner in Nigeria for a period of not less than fifteen years, from a list of not less than four persons so qualified, recommended by the Nigerian Bar Association; and\n(f) two other persons, not being legal practitioners, who in the opinion of the President are of unquestionable integrity.\n13. The Commission shall have power to –\n(a) advise the National Judicial Council in nominating persons for appointment, as respects appointments to the office of –\n(i) the Chief Justice of Nigeria,\n(ii) a Justice of the Supreme Court,\n(iii) the President of the Court of Appeal,\n(iv) a Justice of the Court of Appeal,\n(v) the Chief Judge of the Federal High Court,\n(vi) a Judge of the Federal High Court,\n(via) the President of the National Industrial Court,\n(vib) a Judge of the National Industrial Court, and\n(vii) the Chairman and members of the Code of Conduct Tribunal;\n(b) recommend to the National Judicial Council, the removal from office of the judicial officers specified in sub-paragraph (a) of this paragraph; and\n(c) appoint, dismiss and exercise disciplinary control over the Chief Registrars and Deputy Chief Registrars of the Supreme Court, the Court of Appeal, the Federal High Court, the National Industrial Court and all other members of the staff of the judicial service of the Federation not otherwise specified in this Constitution and of the Federal Judicial Service Commission.",
+      "notes": [
+        "[Third Schedule, Item E, paragraph 12(dd) is inserted by the Constitution of Federal Republic of Nigeria (Third Alteration Act) 2010]",
+        "[Third Schedule, Item E, paragraph 13(via) and (vib) are inserted by the Constitution of Federal Republic of Nigeria (Third Alteration Act) 2010]",
+        "[Third Schedule, Item E, paragraph 13(c) is altered by the Constitution of Federal Republic of Nigeria (Third Alteration Act) 2010]"
+      ],
+      "corrected": 0,
+      "paragraphTitles": {
+        "12": "Federal Judicial Service Commission"
+      }
+    },
+    {
+      "ref": "Schedule 4",
+      "slug": "schedule-4",
+      "cite": "the Fourth Schedule",
+      "title": "Functions of a Local Government Council",
+      "group": [
+        "Fourth Schedule: Functions of a Local Government Council"
+      ],
+      "text": "FOURTH SCHEDULE Functions of a Local Government Council\n1. The main functions of a local government council are as follows-\n(a) the consideration and the making of recommendations to a State commission on economic planning or any similar body on –\n(i) the economic development of the State, particularly in so far as the areas of authority of the council and of the State are affected, and\n(ii) proposals made by the said commission or body;\n(b) collection of rates, radio and television licences;\n(c) establishment and maintenance of cemeteries, burial grounds and homes for the destitute or infirm;\n(d) licensing of bicycles, trucks (other than mechanically propelled trucks), canoes, wheel barrows and carts;\n(e) establishment, maintenance and regulation of slaughter houses, slaughter slabs, markets, motor parks and public conveniences;\n(f) construction and maintenance of roads, streets, street lightings, drains and other public highways, parks, gardens, open spaces, or such public facilities as may be prescribed from time to time by the House of Assembly of a State;\n(g) naming of roads and streets and numbering of houses;\n(h) provision and maintenance of public conveniences, sewage and refuse disposal;\n(i) registration of all births, deaths and marriages;\n(j) assessment of privately owned houses or tenements for the purpose of levying such rates as may be prescribed by the House of Assembly of a State; and\n(k) control and regulation of -\n(i) out-door advertising and hoarding;\n(ii) movement and keeping of pets of all description;\n(iii) shops and kiosks;\n(iv) restaurants, bakeries and other places for sale of food to the public;\n(v) laundries; and\n(vi) licensing, regulation and control of the sale of liquor.\n2. The functions of a local government council shall include participation of such council in the Government of a State as respects the following matters –\n(a) the provision and maintenance of primary, adult and vocational education;\n(b) the development of agriculture and natural resources, other than the exploitation of minerals;\n(c) the provision and maintenance of health services; and\n(d) such other functions as may be conferred on a local government council by the House of Assembly of the State.",
+      "notes": [],
+      "corrected": 2
+    }
+  ]
+}
