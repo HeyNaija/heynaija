@@ -49,6 +49,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const storyOf = String(formData.get('storyOf') ?? '') || undefined
   // Notify every member of the community (docs/adr/0029); only its moderators are offered it.
   const announce = formData.get('announce') === '1'
+  // Links behind words (the Link button), as the composer wrote them; the API checks them against the text.
+  const textLinks = parseTextLinks(formData.get('textLinks'))
   const poll = formData.get('poll') === '1'
     ? {
         multiple: formData.get('pollMultiple') === '1',
@@ -71,7 +73,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const res = await api('/v1/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce }),
+    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks }),
   }).catch(() => null)
 
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
@@ -96,6 +98,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
     if (body.code === 'parent_gone') return { error: 'The post you are replying to has been deleted.' }
     if (body.code === 'feature_unavailable') return { error: 'That is not available right now.' }
     if (body.code === 'quote_gone') return { error: 'The post you are quoting is no longer available.' }
+    if (body.code === 'text_links_invalid') return { error: 'One of your links cannot be posted. Its words cannot be a web address, and it must be over words on one line.' }
     if (body.code === 'story_gone') return { error: 'That story is no longer available.' }
     if (body.code === 'not_a_member') return { error: 'Join that community to post in it.' }
     if (body.code === 'community_gone') return { error: 'That community is no longer available.' }
@@ -1072,4 +1075,18 @@ export async function setDataMode(formData: FormData) {
     maxAge: DATA_COOKIE_MAX_AGE,
   })
   redirect('/settings')
+}
+
+/** The composer's links behind words, from its hidden field: whatever does not read as a list of them is left out. */
+function parseTextLinks(value: FormDataEntryValue | null): { start: number; length: number; url: string }[] {
+  try {
+    const list: unknown = JSON.parse(String(value ?? '[]'))
+    if (!Array.isArray(list)) return []
+    return list.filter(
+      (l): l is { start: number; length: number; url: string } =>
+        typeof l === 'object' && l !== null && typeof l.start === 'number' && typeof l.length === 'number' && typeof l.url === 'string',
+    ).map(({ start, length, url }) => ({ start, length, url }))
+  } catch {
+    return []
+  }
 }

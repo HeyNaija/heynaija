@@ -26,6 +26,7 @@ import {
   Flag,
   Flame,
   Hash,
+  MapPin,
   Pin,
   Headphones,
   Heart,
@@ -118,6 +119,7 @@ export const UpvoteIcon = icon(ChevronUp)
 export const FlameIcon = icon(Flame)
 export const HashIcon = icon(Hash)
 export const PinIcon = icon(Pin)
+export const MapPinIcon = icon(MapPin)
 export const ShieldIcon = icon(Shield)
 /** HeyNaija's own (automated) accounts: a shield, so it is never read as the green identity tick. */
 export const OfficialIcon = icon(ShieldCheck)

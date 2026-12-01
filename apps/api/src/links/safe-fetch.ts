@@ -6,6 +6,19 @@ import net from 'node:net'
 /** The address is not one we will fetch, or the page misbehaved. Nothing here is the member's fault. */
 export class FetchRefused extends Error {}
 
+/**
+ * The answer was not a kind asked for: `contentType` says what it was, so a caller can
+ * ask again for that, and `size` how big the site said it was (null if it did not say).
+ */
+export class WrongKind extends FetchRefused {
+  constructor(
+    readonly contentType: string,
+    readonly size: number | null = null,
+  ) {
+    super(`not a kind of page we read (${contentType || 'unknown'})`)
+  }
+}
+
 // Anything on the machine or the networks around it. A link in a post is written
 // by a stranger, so fetching it must never reach our database, our storage, the
 // cloud provider's metadata service (169.254.169.254) or a neighbour on the LAN.
@@ -81,6 +94,9 @@ export interface PageFetcher {
 }
 
 export const USER_AGENT = 'HeyNaijaBot/1.0 (link previews; +https://heynaija.ng)'
+// Who is asking, as the user agent says. Some image hosts (Fandom's, for one) turn
+// away a request with no referrer at all as hotlinking, though any referrer will do.
+export const REFERER = 'https://heynaija.ng/'
 
 type Policy = {
   /** Whether an address may be connected to. Always `isPublicAddress` outside tests. */
@@ -137,7 +153,8 @@ export class SafeFetcher implements PageFetcher {
       const contentType = String(response.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase()
       if (!accept.some((type) => contentType.startsWith(type))) {
         response.destroy()
-        throw new FetchRefused(`not a kind of page we read (${contentType || 'unknown'})`)
+        const size = Number(response.headers['content-length'])
+        throw new WrongKind(contentType, Number.isSafeInteger(size) && size > 0 ? size : null)
       }
       // Asked for without compression, so a small download cannot unpack into a large one.
       const encoding = String(response.headers['content-encoding'] ?? 'identity').toLowerCase()
@@ -194,6 +211,7 @@ export class SafeFetcher implements PageFetcher {
           agent: false, // a fresh connection each time, so nothing is reused across checks
           headers: {
             'user-agent': USER_AGENT,
+            referer: REFERER,
             accept: accept.map((type) => (type.includes('/') && !type.endsWith('/') ? type : `${type}*`)).join(', '),
             'accept-encoding': 'identity',
             'accept-language': 'en',

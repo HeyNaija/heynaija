@@ -61,13 +61,52 @@ export function findLinks(text: string): FoundLink[] {
 }
 
 /**
- * The address a post's preview card is for: the first one in the text, without
- * its #fragment (the page is the same, and one preview is shared by all of them).
+ * The address a post's preview card is for: the first one in the text, written out
+ * or behind words, without its #fragment (the page is the same, and one preview is
+ * shared by all of them).
  */
-export function previewUrlOf(text: string): string | null {
-  const first = findLinks(text)[0]
+export function previewUrlOf(text: string, textLinks: readonly TextLink[] = []): string | null {
+  const first = [...findLinks(text), ...textLinks].sort((a, b) => a.start - b.start)[0]
   if (!first) return null
   const url = new URL(first.url)
   url.hash = ''
   return url.href
+}
+
+/** A link behind words, put there with the Link button: where the words are, and the address. */
+export type TextLink = { start: number; length: number; url: string }
+
+export const TEXT_LINKS_MAX = 10
+const WORDS_MAX = 200
+
+// Words that read as a site ("paypal.com", "www.gtbank.ng/login") could name one
+// place and open another, so the words of a link must not look like an address.
+const LOOKS_LIKE_A_SITE = /(?:^|[^\p{L}\p{N}_@-])(?:[\p{L}\p{N}-]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?![\p{L}\p{N}_-])/iu
+
+export class TextLinksError extends Error {}
+
+/**
+ * The links behind words in `text`, checked against it: each over words that are
+ * in the text, on one line, not starting or ending in a space, not an address
+ * themselves and not overlapping an address written out or another link; each
+ * opening an address a post would link. In order. Throws TextLinksError otherwise.
+ */
+export function checkTextLinks(text: string, links: readonly TextLink[]): TextLink[] {
+  if (links.length > TEXT_LINKS_MAX) throw new TextLinksError(`a post can have at most ${TEXT_LINKS_MAX} links behind words`)
+  const written = findLinks(text)
+  const sorted = [...links].sort((a, b) => a.start - b.start)
+  let end = 0
+  return sorted.map(({ start, length, url }) => {
+    if (!Number.isInteger(start) || !Number.isInteger(length) || start < end || length < 1 || length > WORDS_MAX || start + length > text.length) {
+      throw new TextLinksError('a link is not over words in the post')
+    }
+    const words = text.slice(start, start + length)
+    if (words.trim() !== words || /[\r\n]/.test(words)) throw new TextLinksError('a link must be over words on one line')
+    if (LOOKS_LIKE_A_SITE.test(words) || findLinks(words).length) throw new TextLinksError('the words of a link cannot be a web address')
+    if (written.some((w) => w.start < start + length && start < w.start + w.length)) throw new TextLinksError('a link cannot be over a web address')
+    const address = parse(url)
+    if (!address || !/^https?:\/\//i.test(url)) throw new TextLinksError('that is not a web address a post can link to')
+    end = start + length
+    return { start, length, url: address }
+  })
 }

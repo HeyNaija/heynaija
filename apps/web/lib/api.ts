@@ -128,7 +128,8 @@ export type PostMention = { start: number; length: number; handle: string }
 export type PostHashtag = { start: number; length: number; tag: string }
 
 /** A web address in the text: where it is (UTF-16 code units) and where it leads. Always http or https. */
-export type PostLink = { start: number; length: number; url: string }
+/** An address in a post. `words`: put behind the author's own words with the Link button, rather than written out. */
+export type PostLink = { start: number; length: number; url: string; words?: true }
 export type { ReplyAudience }
 
 export type Poll = {
@@ -140,15 +141,28 @@ export type Poll = {
   options: { id: string; text: string; position: number; voteCount: number; viewerVoted: boolean }[]
 }
 
+export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place'
+
 /** What the first web address in a post leads to, read by the server. */
 export type LinkPreview = {
   url: string
   title: string
   description: string | null
   siteName: string | null
+  /**
+   * How the card is drawn: what the link leads to by the page's own account (an article,
+   * a video, music, a podcast, a product, an event, a book, a profile or a place), a
+   * picture shown whole, or a file (a PDF) by name.
+   */
+  kind: LinkKind
+  /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
+  highlight: string | null
   /** A copy kept on our servers: append `/640.webp`. */
   image: { src: string; width: number; height: number } | null
 }
+
+/** The card a post being written will show (GET /v1/link-preview). `pending` while the page is read. */
+export type DraftLinkPreview = { url: string | null; preview: LinkPreview | null; pending: boolean }
 
 export type Post = {
   unavailable?: false

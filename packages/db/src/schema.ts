@@ -242,6 +242,12 @@ export const videoRenditions = pgTable(
 // ourselves (readers' browsers never contact the linked site). A card is shown
 // only when 'ready'. A page that could not be read is 'failed' and tried again
 // after an hour, and a 'ready' one is refreshed after a week.
+/** A link behind words in a post's text (posts.text_links). */
+export type TextLink = { start: number; length: number; url: string }
+
+export const LINK_PREVIEW_KINDS = ['article', 'video', 'image', 'document', 'music', 'podcast', 'product', 'event', 'book', 'profile', 'place'] as const
+export type LinkPreviewKind = (typeof LINK_PREVIEW_KINDS)[number]
+
 export const linkPreviews = pgTable(
   'link_previews',
   {
@@ -252,6 +258,15 @@ export const linkPreviews = pgTable(
     title: text('title'),
     description: text('description'),
     siteName: text('site_name'),
+    // How the card is drawn: an article (text beside a small picture), a video (its
+    // frame above the title), an image (a link straight to a picture, shown whole) or a
+    // document (a link straight to a file such as a PDF: its name, kind and size), or
+    // what the page says it is: music, a podcast, a product, an event, a book, a
+    // profile or a place, each with its own card.
+    kind: text('kind', { enum: LINK_PREVIEW_KINDS }).notNull().default('article'),
+    // The one fact the card puts forward, as text: a price ("₦330,000"), a date ("Fri 18
+    // Dec 2026, 9:00"), an @handle, a running time. Null when there is none.
+    highlight: text('highlight'),
     // The thumbnail's file name in the media bucket (links/<imageId>/640.webp) and
     // its size, so the card can reserve its space. Null when the page had no usable image.
     imageId: uuid('image_id'),
@@ -327,6 +342,11 @@ export const posts = pgTable(
     // The first web address in the text, without its #fragment: the one that gets a
     // preview card. Matches link_previews.url; null when the text has no address.
     linkUrl: text('link_url'),
+    // Links the author put behind their own words with the Link button ("read this
+    // article"): where each sits in the text (UTF-16 offsets, as for mentions) and the
+    // address it opens. Readers see the words with the site after them, never the
+    // words alone. Null when there are none; addresses written out are found in the text.
+    textLinks: jsonb('text_links').$type<TextLink[]>(),
     // A GIF the member picked in their browser from a GIF provider (GIPHY, KLIPY): only
     // the provider's name and its id for the GIF are kept, and readers' browsers load it
     // from that provider. All three null when the post has none; gif_alt is the author's
