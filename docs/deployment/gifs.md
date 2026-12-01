@@ -15,6 +15,10 @@ The two providers differ in one way that matters here:
   loads the GIF from the address KLIPY gives. Showing KLIPY GIFs therefore needs KLIPY's
   key on the web server, even when the post box searches GIPHY.
 
+The Android and iOS apps (HeyNaija/heynaija-mobile) do the same from the member's phone, and
+"browser" below means the apps too, unless it says otherwise. They get their keys from the
+API instead of the page ([The apps' keys](#the-apps-keys)).
+
 ## Which searches: the flags
 
 Which provider's search the post box offers is up to feature flags, changed at runtime from
@@ -43,14 +47,14 @@ restart.
 
 | Setting | Where | Empty or unset | What it does |
 |---|---|---|---|
-| `GIPHY_API_KEY` | web | no GIPHY search, whatever its flag says | GIPHY's **client** key. Not needed to show GIPHY GIFs. |
-| `KLIPY_API_KEY` | web | no KLIPY search, and KLIPY GIFs show "GIF unavailable" | KLIPY's key. Used for the search and, in every reader's browser, to look up posted KLIPY GIFs. |
+| `GIPHY_API_KEY` | web, API | no GIPHY search, whatever its flag says | GIPHY's **client** key. Not needed to show GIPHY GIFs. |
+| `KLIPY_API_KEY` | web, API | no KLIPY search, and KLIPY GIFs show "GIF unavailable" | KLIPY's key. Used for the search and, in every reader's browser, to look up posted KLIPY GIFs. |
 
 ## Switching to KLIPY
 
 1. In each server's `.env` (next to `infra/deploy/compose.yml`), add `KLIPY_API_KEY`. Then
-   deploy the release the server already runs, which restarts the web with it (the next
-   deploy does it too):
+   deploy the release the server already runs, which restarts the web and the API with it
+   (the next deploy does it too):
 
    ```bash
    cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)"
@@ -72,7 +76,7 @@ and its settings, like every other server setting. The path:
 
 1. The server's `.env` (next to `infra/deploy/compose.yml`).
 2. `infra/deploy/compose.yml` passes `GIPHY_API_KEY` and `KLIPY_API_KEY` to the web
-   container.
+   container, and to the API's for the apps.
 3. On each request the main layout (`apps/web/app/(main)/layout.tsx`) reads them with
    `gifSettingsFrom` (`apps/web/lib/gif/settings.ts`) and hands them to the browser.
 4. In the browser, `useGifSettings` (`apps/web/app/ui/gif-settings.tsx`) gives them to the
@@ -80,13 +84,22 @@ and its settings, like every other server setting. The path:
    key is there, and to posted GIFs. They arrive a moment after the page is drawn: until then
    the GIF button adds a GIF file and KLIPY GIFs wait.
 
-For `pnpm dev:web`, put them in `apps/web/.env.local`. CI's e2e job sets stand-ins for both
-keys (`.github/workflows/ci.yml`).
+For `pnpm dev:web`, put them in `apps/web/.env.local`; for `pnpm dev:api`, in `.env`. CI's e2e
+job sets stand-ins for both keys (`.github/workflows/ci.yml`).
 
 **With no key for any provider whose flag is on, there is no GIF search** (no request to a
 provider), and the "Add a GIF" button keeps adding a GIF file. A wrong key shows "Could not
 load GIFs from GIPHY" (or KLIPY) in the picker, and for KLIPY, "Could not load this GIF from
 KLIPY" on posted GIFs.
+
+### The apps' keys
+
+The apps ask `GET /v1/gifs/settings`, which answers `{ "keys": { "giphy": …, "klipy": … } }`
+with each key this server has, and an empty `keys` when it has none. It needs no sign-in,
+since posts show to readers who have not signed in, and gives nothing the web's pages do not
+already give every reader. Nothing about GIFs is built into the apps, so both stores' versions
+use the server's current keys, and a key is changed in `.env` with a restart, not a new
+release. An app asks again each time it is opened.
 
 ## GIPHY: limits and launch
 

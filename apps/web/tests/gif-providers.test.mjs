@@ -107,6 +107,12 @@ test("each provider's search flag is the one the API checks", async () => {
   }
 })
 
+test("each provider's key is read from the same setting the API gives the mobile apps", async () => {
+  const api = await readFile(new URL('../../api/src/gifs/registry.ts', import.meta.url), 'utf8')
+  const settings = Object.entries(GIF_KEY_SETTINGS).map(([name, setting]) => `${name}: '${setting}'`).join(', ')
+  assert.ok(api.includes(`GIF_KEY_SETTINGS = { ${settings} }`), 'apps/api/src/gifs/registry.ts reads different key settings')
+})
+
 test('a second provider renders through the same lookup, by its own tag and id rule', () => {
   assert.deepEqual(gifMedia({ provider: 'testgif', id: 'tg-42' }, both), {
     provider: testgif,

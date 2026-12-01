@@ -98,6 +98,13 @@ which KLIPY's rules allow (its results in a tab of their own, never mixed with a
 provider's). Flags are on or off, so there is one per provider rather than one naming a
 provider.
 
+**The apps get the keys from the API** (1 December 2026). The mobile apps do what browsers do,
+from the member's phone, but have no page to be handed the keys with. Building the keys in
+would keep them in two places (GitHub's secrets for Android, a file on whichever Mac archives
+the iOS app, which GitHub cannot reach), give staging and production builds the same keys, and
+need a release in both stores to change one. So the API reads the same two settings from the
+server's `.env` and answers them at `GET /v1/gifs/settings`, to anyone, like the pages do.
+
 ## Not done
 
 - **KLIPY's written answers** to the questions raised on #173 (whether storing only a slug
