@@ -23,6 +23,7 @@ import { ExportController } from './export/export.controller.js'
 import { ExportService } from './export/export.service.js'
 import { ChessService } from './games/chess/chess.service.js'
 import { GamesModule } from './games/games.module.js'
+import { GifsController } from './gifs/gifs.controller.js'
 import { GistReconciler } from './gists/gist-queue.js'
 import { GistRepliesController } from './gists/gist-replies.controller.js'
 import { GistRepliesService } from './gists/gist-replies.service.js'
@@ -95,7 +96,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule],
-  controllers: [HealthController, AuthController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
+  controllers: [HealthController, AuthController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
   providers: [
     ModerationService,
     { provide: OBJECT_STORE, useFactory: (env: Env) => new S3ObjectStore(s3Config(env)), inject: [ENV] },

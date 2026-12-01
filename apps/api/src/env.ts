@@ -80,6 +80,12 @@ export type AppEnv = (typeof APP_ENVS)[number]
 const days = (fallback: number, min: number, max: number) =>
   z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(min).max(max).default(fallback))
 
+/** A GIF provider's client key. Blank means unset, as the web app reads it (apps/web/lib/gif/settings.ts). */
+const gifKey = z
+  .string()
+  .transform((value) => value.trim() || undefined)
+  .optional()
+
 const schema = z.object({
   // Which deployment this is; it picks each feature flag's default (docs/feature-flags.md).
   // Unset or empty is production, so a server that forgets it can never switch on a
@@ -275,6 +281,11 @@ const schema = z.object({
   // Who is emailed when Keke reaches its cap. Without it, SAFETY_ALERT_EMAIL; without
   // either it is only logged. Needs the SMTP settings above.
   KEKE_ALERT_EMAIL: optional(z.email()),
+  // GIF providers' client keys (docs/deployment/gifs.md), handed to the mobile apps at
+  // GET /v1/gifs/settings. The web app reads the same two settings for browsers. The API
+  // never calls a provider itself.
+  GIPHY_API_KEY: gifKey,
+  KLIPY_API_KEY: gifKey,
   // Lets browsers subscribe with an http://127.0.0.1 address, for the end-to-end
   // tests' stand-in push service. Only allowed while WEB_PUBLIC_URL is on this machine.
   PUSH_ALLOW_LOOPBACK: z

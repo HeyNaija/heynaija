@@ -1,3 +1,4 @@
+import type { Env } from '../env.js'
 import type { FlagKey } from '../flags/registry.js'
 
 /**
@@ -12,6 +13,19 @@ export type GifProvider = {
   idRule: string
   /** The feature flag that offers its search and lets new posts name it (docs/feature-flags.md). */
   flag: FlagKey
+}
+
+/** The server setting that holds each provider's client key, the same names the web app reads (apps/web/lib/gif/settings.ts). */
+export const GIF_KEY_SETTINGS = { giphy: 'GIPHY_API_KEY', klipy: 'KLIPY_API_KEY' } as const satisfies Record<GifProviderName, keyof Env>
+
+/** The keys this server has, by provider name: what the mobile apps are told (docs/deployment/gifs.md). */
+export function gifKeysFrom(env: Pick<Env, (typeof GIF_KEY_SETTINGS)[GifProviderName]>): Partial<Record<GifProviderName, string>> {
+  const keys: Partial<Record<GifProviderName, string>> = {}
+  for (const [name, setting] of Object.entries(GIF_KEY_SETTINGS) as [GifProviderName, (typeof GIF_KEY_SETTINGS)[GifProviderName]][]) {
+    const key = env[setting]
+    if (key) keys[name] = key
+  }
+  return keys
 }
 
 /** Every provider a new post may name, while its flag is on. Posts already made keep whatever name they were made with. */
