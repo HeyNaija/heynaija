@@ -597,6 +597,36 @@ test('on a touch screen the Emoji button is a full touch target, in the feed and
   await context.close()
 })
 
+// The Emoji button used to arrive with the scripts. On a touch screen it is taller than the
+// buttons beside it, so the toolbar grew and every post below moved down 8px: a tap meant for
+// a post could land beside it (seen on the staging deploy of #210, post-cards.spec.ts).
+test('the composer is its full size before its scripts run, so nothing below it moves @mobile', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'emojifirst')
+  try {
+    // Holding the page's scripts keeps it as the server sent it.
+    const held: import('@playwright/test').Route[] = []
+    let holding = true
+    await page.route((url) => url.pathname.startsWith('/_next/static/') && url.pathname.endsWith('.js'), (route) => {
+      if (holding) held.push(route)
+      else return route.continue()
+    })
+    await page.goto('/', { waitUntil: 'commit' })
+    const composer = page.locator('form.square-composer')
+    const send = composer.getByRole('button', { name: 'Post', exact: true })
+    // Not yet awake: an empty box's Post button is turned off only by the scripts (composer.tsx).
+    await expect(send).toBeEnabled()
+    const before = await composer.boundingBox()
+
+    holding = false
+    await Promise.all(held.map((route) => route.continue()))
+    await expect(send).toBeDisabled()
+    await expect(composer.getByRole('button', { name: 'Emoji', exact: true })).toBeVisible()
+    expect(await composer.boundingBox()).toEqual(before)
+  } finally {
+    await context.close()
+  }
+})
+
 test('at phone width, where the toolbar shows only icons, the Poll button is still named Poll', async ({ browser }) => {
   const { page, context } = await newMember(browser, 'pollname', { viewport: PHONE, hasTouch: true, isMobile: true })
   await page.goto('/')

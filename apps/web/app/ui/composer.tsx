@@ -783,40 +783,39 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             <span className="composer-photo-label">Poll</span>
           </button>
         ) : null}
-        {live ? (
-          <>
-            <button
-              ref={emojiButton}
-              type="button"
-              className="icon-btn composer-photo composer-emoji"
-              aria-label="Emoji"
-              aria-haspopup="dialog"
-              aria-expanded={emojiOpen}
-              title="Add an emoji"
-              disabled={pending}
-              // The press does not move focus off the box.
-              onMouseDown={(e) => e.preventDefault()}
-              onPointerDown={emojiPressedBy.onPointerDown}
-              onKeyDown={emojiPressedBy.onKeyDown}
-              onClick={() => {
-                const focus = focusOnOpen(emojiPressedBy.take())
-                if (emojiOpen) return closeEmoji()
-                setPickerFailed(null)
-                setEmojiByKeyboard(focus === 'picker')
-                if (focus === 'box') input.current?.focus({ preventScroll: true })
-                // The list of members to mention gives way to the picker.
-                if (typing) setDismissed(typing.start)
-                setGifOpen(false)
-                setEmojiOpen(true)
-                setExpanded(true)
-              }}
-            >
-              <SmileIcon size={20} />
-              <span className="composer-photo-label">Emoji</span>
-            </button>
-            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
-          </>
-        ) : null}
+        {/* In the page from its first paint, so the toolbar does not grow under the reader's
+            finger when the scripts arrive (on a touch screen it is taller than the buttons
+            beside it). It works once they have; without JavaScript it is hidden (globals.css). */}
+        <button
+          ref={emojiButton}
+          type="button"
+          className="icon-btn composer-photo composer-emoji"
+          aria-label="Emoji"
+          aria-haspopup="dialog"
+          aria-expanded={emojiOpen}
+          title="Add an emoji"
+          disabled={pending}
+          // The press does not move focus off the box.
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={emojiPressedBy.onPointerDown}
+          onKeyDown={emojiPressedBy.onKeyDown}
+          onClick={() => {
+            const focus = focusOnOpen(emojiPressedBy.take())
+            if (emojiOpen) return closeEmoji()
+            setPickerFailed(null)
+            setEmojiByKeyboard(focus === 'picker')
+            if (focus === 'box') input.current?.focus({ preventScroll: true })
+            // The list of members to mention gives way to the picker.
+            if (typing) setDismissed(typing.start)
+            setGifOpen(false)
+            setEmojiOpen(true)
+            setExpanded(true)
+          }}
+        >
+          <SmileIcon size={20} />
+          <span className="composer-photo-label">Emoji</span>
+        </button>
+        {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
         {choices?.length ? (
           <label className="composer-audience">
             <PeopleIcon size={18} />
