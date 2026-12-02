@@ -235,3 +235,9 @@ test('the Apple key is its .p8 file in base64, with its team and key IDs, all th
 test('GIF_PROVIDERS is no longer read: the gifSearchGiphy and gifSearchKlipy flags decide, and a leftover value is ignored', () => {
   for (const value of ['giphy,klipy', 'none', 'tenor']) assert.equal('GIF_PROVIDERS' in loadEnv({ ...base, GIF_PROVIDERS: value }), false, value)
 })
+
+test('GIF keys are trimmed, and a blank one is unset, as the web app reads them', () => {
+  const env = loadEnv({ ...base, GIPHY_API_KEY: ' g1 ', KLIPY_API_KEY: 'k1' })
+  assert.deepEqual([env.GIPHY_API_KEY, env.KLIPY_API_KEY], ['g1', 'k1'])
+  for (const value of [undefined, '', '  ']) assert.equal(loadEnv({ ...base, KLIPY_API_KEY: value }).KLIPY_API_KEY, undefined, JSON.stringify(value))
+})

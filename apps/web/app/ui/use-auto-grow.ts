@@ -17,6 +17,8 @@ export function useAutoGrow(box: RefObject<HTMLTextAreaElement | null>, value: s
       // the border, which the box (border-box) has to include.
       textarea.style.height = 'auto'
       textarea.style.height = `${textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight}px`
+      // Chrome scrolls a box past its max-height only as far as the caret, leaving the last row's bottom padding hidden.
+      if (document.activeElement === textarea && textarea.selectionEnd === textarea.value.length) textarea.scrollTop = textarea.scrollHeight
     }
     fit()
     let width = textarea.offsetWidth
