@@ -11,7 +11,7 @@ import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
 import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
-import { isYouTubeVideo } from './youtube.js'
+import { isYouTubeVideo, youTubeMusicCover } from './youtube.js'
 
 class MemoryStore implements ObjectStore {
   readonly objects = new Map<string, Buffer>()
@@ -253,25 +253,65 @@ test('a shop that will not answer is named by its address; Amazon finds a book b
   assert.deepEqual([(await rowOf(UNKNOWN))!.kind, (await rowOf(UNKNOWN))!.title], ['book', 'How Test Negative Stupid Washington'])
 })
 
-test('a YouTube Music link is a song card by its artist, with its album art', async () => {
+test("a song is drawn as an article is, with its page's own line and its cover large on the right", async () => {
+  const SONG = 'https://open.spotify.com/track/1qdrJx1UHVA9kf2yV1OPWa?si=_hCU1A_uS3ueRHmevBN-UA&utm_source=copy-link'
+  web.html(SONG, `<head><meta property="og:type" content="music.song"><meta property="og:title" content="Nowhere To Be">
+    <meta property="og:description" content="Sia · Reasonable Woman · Song · 2024"><meta property="og:site_name" content="Spotify">
+    <meta property="music:duration" content="221"><meta property="og:image" content="https://i.scdn.co/image/cover"></head>`)
+  web.image('https://i.scdn.co/image/cover', await picture(640, 640), 'image/jpeg')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+
+  const row = (await rowOf(SONG))!
+  assert.deepEqual(
+    [row.status, row.kind, row.title, row.description, row.highlight, row.siteName, row.imageWidth, row.imageHeight],
+    ['ready', 'article', 'Nowhere To Be', 'Sia · Reasonable Woman · Song · 2024', null, 'Spotify', 640, 640],
+  )
+})
+
+test("a song on YouTube Music is pictured by its video's frame, the plain cover, not the page's advert for the app", async () => {
   const SONG = 'https://music.youtube.com/watch?v=cgbojK035yE&si=eWFFe01sb4aXm0rA&drli=1'
+  const ADVERT = 'https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA=='
   // The tags YouTube Music sends a link-preview bot it knows (USER_AGENT).
-  web.html(SONG, `<head><title>Already Falling</title>
+  const page = `<head><title>Already Falling</title>
     <meta property="og:site_name" content="YouTube Music">
     <meta property="og:title" content="Already Falling">
     <meta property="og:description" content="Davido">
-    <meta property="og:image" content="https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA==">
-    <meta property="og:type" content="video.other"></head>`)
-  web.image('https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA==', await picture(410, 512), 'image/jpeg')
+    <meta property="og:image" content="${ADVERT}">
+    <meta property="og:type" content="video.other"></head>`
+  web.html(SONG, page)
+  web.image('https://i.ytimg.com/vi/cgbojK035yE/maxresdefault.jpg', await picture(1280, 720), 'image/jpeg')
+  web.image(ADVERT, await picture(410, 512), 'image/jpeg')
   await service.request(SONG)
   await service.buildPreview(SONG)
 
   const row = (await rowOf(SONG))!
   assert.deepEqual(
     [row.status, row.kind, row.title, row.description, row.highlight, row.siteName],
-    ['ready', 'music', 'Already Falling', 'Davido', null, 'YouTube Music'],
+    ['ready', 'article', 'Already Falling', 'Davido', null, 'YouTube Music'],
   )
-  assert.deepEqual([row.imageWidth, row.imageHeight], [410, 512])
+  assert.deepEqual([row.imageWidth, row.imageHeight], [640, 360], 'the frame')
+  assert.ok(!web.asked.includes(ADVERT), 'the advert was not fetched')
+
+  // A video with no full-size frame is pictured by the page's own picture.
+  const OTHER = 'https://music.youtube.com/watch?v=lP-FU1vsJHI'
+  web.html(OTHER, page)
+  await service.request(OTHER)
+  await service.buildPreview(OTHER)
+  assert.deepEqual([(await rowOf(OTHER))!.imageWidth, (await rowOf(OTHER))!.imageHeight], [410, 512])
+})
+
+test("only a song on YouTube Music has its video's frame tried", () => {
+  assert.equal(youTubeMusicCover('https://music.youtube.com/watch?v=cgbojK035yE&si=x'), 'https://i.ytimg.com/vi/cgbojK035yE/maxresdefault.jpg')
+  for (const url of [
+    'https://www.youtube.com/watch?v=cgbojK035yE',
+    'https://music.youtube.com/playlist?list=OLAK5uy_k',
+    'https://music.youtube.com/watch?v=../../x',
+    'https://music.youtube.com/watch',
+    'https://open.spotify.com/track/1qdrJx1UHVA9kf2yV1OPWa',
+  ]) {
+    assert.equal(youTubeMusicCover(url), null, url)
+  }
 })
 
 test('YouTube turning our reader away gives no card, where a real watch page gives one', async () => {
