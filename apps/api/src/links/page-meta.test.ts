@@ -158,13 +158,13 @@ test('video lengths read as a clock', () => {
 const ld = (thing: object) => `<script type="application/ld+json">${JSON.stringify(thing)}</script>`
 const og = (tags: Record<string, string>) => Object.entries(tags).map(([k, v]) => `<meta property="${k}" content="${v}">`).join('')
 
-test('music: the artist, and how long it plays, whichever way the page says so', () => {
-  // As Spotify writes it.
+test("music: the title without the site's name, described by the page's own line or else its artist", () => {
+  // As Spotify writes it: its own line, which its card shows.
   const spotify = readPageMeta(`<head>${og({ 'og:type': 'music.song', 'og:title': 'Can&#x27;t Tell Me Nothing', 'og:description': 'Kanye West · Graduation · Song · 2007', 'music:duration': '272', 'music:musician_description': 'Kanye West' })}</head>`, new URL('https://open.spotify.com/track/1'))
-  assert.deepEqual([spotify.kind, spotify.title, spotify.description, spotify.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', '4:32'])
-  // As Apple Music writes it: the artist only in an address, and in the title.
+  assert.deepEqual([spotify.kind, spotify.title, spotify.description, spotify.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West · Graduation · Song · 2007', null])
+  // As Apple Music writes it: no line, the artist only in an address and in the title.
   const apple = readPageMeta(`<head>${og({ 'og:type': 'music.song', 'og:title': "Can't Tell Me Nothing by Kanye West on Apple Music", 'music:song:duration': 'PT4M31S', 'music:musician': 'https://music.apple.com/ng/artist/kanye-west/2715720' })}</head>`, new URL('https://music.apple.com/ng/song/1'))
-  assert.deepEqual([apple.kind, apple.title, apple.description, apple.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', '4:31'])
+  assert.deepEqual([apple.kind, apple.title, apple.description, apple.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', null])
 })
 
 test('a podcast episode: its show, and how long it is or when it came out', () => {
