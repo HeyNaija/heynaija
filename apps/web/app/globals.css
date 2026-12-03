@@ -1219,6 +1219,14 @@ summary.menu::-webkit-details-marker {
 .composer-poll-option { display: flex; align-items: center; gap: 6px; }
 .composer-poll-option input { min-width: 0; flex: 1; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); padding: 9px 10px; color: var(--ink); font-size: 14px; }
 .composer-poll-option input:focus { border-color: var(--focus-ring); outline: none; box-shadow: 0 0 0 3px var(--field-ring); }
+/* The Link button's panel: the poll panel's frame and field, one address and an Add button. */
+.composer-add-link > label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 650; }
+.composer-add-link > label ~ label { margin-top: 10px; }
+.composer-add-link > input { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); padding: 9px 10px; color: var(--ink); font-size: 14px; }
+.composer-add-link > input:focus { border-color: var(--focus-ring); outline: none; box-shadow: 0 0 0 3px var(--field-ring); }
+.composer-add-link-hint { margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.composer-add-link .btn { flex-shrink: 0; }
+.composer-add-link > p[role='alert'] { margin-top: 8px; color: var(--danger); font-size: 12px; line-height: 1.5; }
 .composer-poll-add { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; color: var(--accent-strong); font-size: 12px; font-weight: 650; }
 .composer-poll-settings { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .composer-poll-settings label { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
@@ -1242,6 +1250,13 @@ summary.menu::-webkit-details-marker {
 .composer-input { max-height: min(50vh, 20rem); overflow-y: auto; }
 /* "GIF" in a small frame: the composer's GIF button, which must not look like the photo one. */
 .gif-glyph { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; border: 1.9px solid currentColor; border-radius: 5px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+/* A link drawn short once its card shows (lib/short-link.ts): the same words in a copy of the box,
+   laid over it, with only the link's background tinted. It never takes a click or a key. */
+.composer-input-wrap { position: relative; display: flex; min-width: 0; flex: 1; }
+.composer-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; }
+/* Above the reply box's own frame (.reply-composer .composer-input), which the copy must not paint. */
+.composer-input-wrap > .composer-input.composer-backdrop { border-color: transparent; background: transparent; box-shadow: none; transition: none; }
+.composer-backdrop mark { border-radius: 4px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: transparent; }
 .composer-input::placeholder { color: var(--muted); }
 .composer-input:focus { outline: none; }
 /* Replies are an inline writing field connected to the conversation, rather
@@ -1257,6 +1272,8 @@ summary.menu::-webkit-details-marker {
 .reply-composer .composer-toolbar .icon-btn, .reply-composer .composer-submit { min-height: 40px; }
 /* After the toolbar's button heights above, which it must beat: a full touch target on touch screens. */
 @media (pointer: coarse) { .composer-toolbar .icon-btn.composer-emoji { min-height: var(--touch-target); min-width: var(--touch-target); } }
+/* The Emoji button is in the page from its first paint (composer.tsx); it needs JavaScript. */
+@media (scripting: none) { .composer-toolbar .composer-emoji { display: none; } }
 .reply-composer .composer-privacy, .reply-composer > [role="alert"], .reply-composer .composer-posted { margin-left: 44px; }
 .reply-composer .composer-privacy { margin-top: 2px; }
 /* "Post your reply": at rest the field and the Reply button share one line under the
@@ -1328,6 +1345,8 @@ summary.menu::-webkit-details-marker {
 .post-hashtag { color: var(--accent-strong); font-weight: 500; }
 .post-hashtag:hover { text-decoration: underline; }
 .post-link { color: var(--accent-strong); overflow-wrap: anywhere; }
+/* After the words of a link behind words: the site it opens, quieter than the words. */
+.post-link-site { color: var(--muted); font-weight: 400; }
 /* Under a long post shortened in a list: the rest is on its own page. Above the card-wide link, like a mention. */
 .post-more { position: relative; z-index: 2; display: inline-flex; min-height: var(--touch-target); align-items: center; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
 .post-more:hover { text-decoration: underline; }
@@ -1336,7 +1355,34 @@ summary.menu::-webkit-details-marker {
    calls itself), and the title and start of its text. One link, so one tab stop. */
 .link-card { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--panel); transition: border-color 0.15s; }
 .link-card:hover { border-color: var(--accent-strong); }
-.link-card-image { display: block; width: 100%; max-height: 240px; border-bottom: 1px solid var(--line); background: var(--line); object-fit: cover; }
+/* A video's frame (and the default): cropped from the top, where a face or a headline usually is. */
+.link-card-image { display: block; width: 100%; max-height: 240px; border-bottom: 1px solid var(--line); background: var(--line); object-fit: cover; object-position: center top; }
+/* Beside a picture (an article, a product, a place, a document; and music, a podcast, a book or a
+   profile with theirs small on the left): the words, then the site, centred against it. */
+.link-card:is(.is-media-right, .is-media-left) { flex-direction: row; }
+.link-card:is(.is-media-right, .is-media-left) .link-card-body { flex: 1; justify-content: center; gap: 4px; padding: 14px 16px; }
+.link-card:is(.is-media-right, .is-media-left) .link-card-title { font-size: 14px; font-weight: 700; }
+.link-card:is(.is-media-right, .is-media-left) .link-card-text { font-size: 13px; }
+.link-card:is(.is-media-right, .is-media-left) .link-card-host { margin-top: 4px; }
+/* On the right: a square as tall as the words, cropped to its middle. */
+.link-card.is-media-right .link-card-image { order: 2; width: clamp(88px, 28%, 168px); max-height: none; flex-shrink: 0; align-self: stretch; aspect-ratio: 1; border-bottom: 0; border-left: 1px solid var(--line); object-position: center; }
+/* A product photo is shown whole on white, as shops show it. */
+.link-card.is-product .link-card-image { background: #fff; object-fit: contain; }
+/* A tile for what has no picture: a file's kind, a place's pin. */
+.link-card-tile { display: flex; order: 2; width: clamp(88px, 28%, 168px); flex-shrink: 0; align-self: stretch; aspect-ratio: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-left: 1px solid var(--line); background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; }
+/* On the left, small: square cover art, a book's cover, a round avatar. */
+.link-card.is-media-left .link-card-image { width: 96px; max-height: none; flex-shrink: 0; align-self: center; aspect-ratio: 1; margin: 12px 0 12px 12px; border: 1px solid var(--line); border-radius: 8px; object-position: center; }
+.link-card.is-book .link-card-image { width: 72px; aspect-ratio: 2 / 3; border-radius: 4px; }
+.link-card.is-profile .link-card-image { width: 64px; border-radius: 50%; }
+/* The one fact the card puts forward: a price, a date, an @handle, a running time. */
+.link-card-highlight { color: var(--accent-strong); font-size: 13px; font-weight: 700; line-height: 1.4; }
+.link-card.is-profile .link-card-highlight { color: var(--muted); font-weight: 500; }
+/* A picture: the whole of it, never cropped, at most the page's width and a height that leaves
+   the post readable. The card is as wide as the picture, so a tall one has no empty bands
+   beside it; its name and site sit under it, no wider than it. */
+.link-card.is-image { width: fit-content; max-width: 100%; }
+.link-card.is-image .link-card-image { align-self: center; width: auto; max-width: 100%; height: auto; max-height: min(480px, 70vh); object-fit: contain; }
+.link-card.is-image .link-card-body { width: 0; min-width: 100%; }
 .link-card-body { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 10px 12px; }
 .link-card-host { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-title, .link-card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -1475,7 +1521,7 @@ a.quoted-post:hover { border-color: var(--accent-strong); }
 .quoted-post-images[data-count="1"], .quoted-post-images[data-count="2"] { grid-template-rows: minmax(0, 1fr); }
 .quoted-post-images[data-count="3"] > img:first-child { grid-row: span 2; }
 .quoted-post-images img { min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: cover; }
-.composer-quote { margin-top: 12px; }
+.composer-quote, .composer-link { margin-top: 12px; }
 .post-body { font-size: var(--post-text-size); line-height: var(--post-text-leading); }
 ol.post-list { margin-inline: 0; }
 ol.post-list .post-card { padding-inline: 18px; }
@@ -1886,7 +1932,8 @@ a.notification-row:hover {
   gap: 5px;
   padding: 0 9px;
   border-radius: var(--r-chip);
-  background: var(--scrim-control);
+  /* Dark, as a video's own button is: it must show on a light picture too. */
+  background: color-mix(in srgb, var(--scrim) 70%, transparent);
   color: var(--on-scrim);
   font-size: 11px;
   font-weight: 700;
@@ -1894,11 +1941,16 @@ a.notification-row:hover {
   transition: background-color 0.15s;
 }
 .gif-toggle:hover {
-  background: var(--scrim-control-hover);
+  background: var(--scrim);
 }
+/* In the viewer it is in the bar, on the scrim itself. */
 .gif-toggle.is-viewer {
   position: static;
   pointer-events: auto;
+  background: var(--scrim-control);
+}
+.gif-toggle.is-viewer:hover {
+  background: var(--scrim-control-hover);
 }
 .gif-toggle.composer-gif-toggle {
   position: static;
@@ -2917,6 +2969,11 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
   display: block; width: 100%; height: auto; max-height: min(36rem, 40vh); max-height: min(36rem, 40svh);
   border-radius: var(--r-control); background: var(--panel); object-fit: contain;
 }
+/* A GIF and its pause button. The button is small, since players answer from what is under it;
+   the room around it takes the press too. */
+.trivia-gif { position: relative; }
+.trivia-gif picture { display: block; }
+.trivia-gif .gif-toggle::before { position: absolute; inset: -8px; content: ""; }
 /* Clear of the top bar when a new question scrolls into view. */
 .trivia-stage { scroll-margin-top: 88px; }
 .trivia-picture-thumb { width: 96px; height: 96px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }

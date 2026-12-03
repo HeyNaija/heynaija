@@ -7,9 +7,10 @@ import sharp from 'sharp'
 import type { ContentScanner } from '../media/media.service.js'
 import type { Bucket, ObjectStore } from '../media/object-store.js'
 import { PostsService } from '../posts/posts.service.js'
+import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
-import { type LinkJobs, LinksService } from './links.service.js'
-import { FetchRefused, type Fetched, type GetOptions, type PageFetcher } from './safe-fetch.js'
+import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
+import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
 
 class MemoryStore implements ObjectStore {
   readonly objects = new Map<string, Buffer>()
@@ -45,11 +46,12 @@ class RecordingJobs implements LinkJobs {
 class FakeWeb implements PageFetcher {
   readonly pages = new Map<string, { type: string; body: Buffer | string } | Error>()
   readonly asked: string[] = []
-  async get(url: string, _options: GetOptions): Promise<Fetched> {
+  async get(url: string, options: GetOptions): Promise<Fetched> {
     this.asked.push(url)
     const answer = this.pages.get(url)
     if (!answer) throw new FetchRefused('no such site')
     if (answer instanceof Error) throw answer
+    if (!options.accept.some((type) => answer.type.startsWith(type))) throw new WrongKind(answer.type, Buffer.byteLength(answer.body))
     return { url: new URL(url), contentType: answer.type, body: Buffer.from(answer.body) }
   }
   html(url: string, html: string) {
@@ -152,6 +154,115 @@ test('a picture that cannot be used leaves a card without one', async () => {
   assert.deepEqual(store.keys(), [], 'nothing was stored')
 })
 
+test('a link straight to a picture is a card of that picture, named by its file', async () => {
+  const PICTURE = 'https://static.example.com/images/2/27/Thanos%20Infobox.png'
+  web.image(PICTURE, await picture())
+  await service.request(PICTURE)
+  await service.buildPreview(PICTURE)
+  const row = (await rowOf(PICTURE))!
+  assert.equal(row.status, 'ready')
+  assert.deepEqual([row.title, row.description, row.siteName, row.kind], ['Thanos Infobox', null, null, 'image'])
+  assert.deepEqual([row.imageWidth, row.imageHeight], [640, 336])
+  assert.deepEqual(store.keys(), [`media/links/${row.imageId}/640.webp`])
+
+  // A picture too small to show, or not a picture we redraw, has no card.
+  for (const [url, body, type] of [
+    ['https://static.example.com/icon.png', await picture(64, 64), 'image/png'],
+    ['https://static.example.com/logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"/>'), 'image/svg+xml'],
+  ] as const) {
+    web.image(url, body, type)
+    await service.request(url)
+    await service.buildPreview(url)
+    assert.equal((await rowOf(url))!.status, 'failed', url)
+  }
+  assert.equal(store.keys().length, 1)
+})
+
+test('a link straight to a document is a card naming it, its kind and size, without reading it', async () => {
+  const PDF = 'https://google.github.io/comprehensive-rust/comprehensive-rust.pdf'
+  web.pages.set(PDF, { type: 'application/pdf', body: Buffer.alloc(1980819) })
+  await service.request(PDF)
+  await service.buildPreview(PDF)
+  const row = (await rowOf(PDF))!
+  assert.deepEqual([row.status, row.kind, row.title, row.description, row.imageId], ['ready', 'document', 'Comprehensive rust', 'PDF · 1.9 MB', null])
+  assert.deepEqual(web.asked, [PDF], 'asked for once, as a page, and never downloaded as a file')
+
+  // A site that will not answer still gets a card for a file its address names, without a size.
+  const REFUSED = 'https://files.example.com/reports/Annual%20Report.PDF?download=1'
+  web.pages.set(REFUSED, new FetchRefused('the site answered 403'))
+  await service.request(REFUSED)
+  await service.buildPreview(REFUSED)
+  const refused = (await rowOf(REFUSED))!
+  assert.deepEqual([refused.status, refused.kind, refused.title, refused.description], ['ready', 'document', 'Annual Report', 'PDF'])
+
+  // A kind of file with no card of its own has none.
+  const SONG = 'https://example.com/song.mp3'
+  web.pages.set(SONG, { type: 'audio/mpeg', body: Buffer.alloc(10) })
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+  assert.equal((await rowOf(SONG))!.status, 'failed')
+})
+
+test('an address names a document by its ending', () => {
+  // Names every object has are not kinds of file.
+  for (const name of ['constructor', '__proto__', 'tostring']) assert.equal(documentKind(name), null, name)
+  assert.equal(documentKind('application/pdf'), 'PDF')
+  assert.equal(documentKindOfAddress('https://a.com/x/report.pdf'), 'PDF')
+  assert.equal(documentKindOfAddress('https://a.com/budget.XLSX?v=2#top'), 'Spreadsheet')
+  assert.equal(documentKindOfAddress('https://a.com/pdf'), null)
+  assert.equal(documentKindOfAddress('https://a.com/page.html'), null)
+  assert.equal(documentKindOfAddress('https://a.com/'), null)
+})
+
+test('a file is titled by its name, as a person would write it', () => {
+  assert.equal(fileNameOf('https://a.com/images/2/27/Thanos_Infobox.png'), 'Thanos Infobox')
+  assert.equal(fileNameOf('https://a.com/comprehensive-rust.pdf'), 'Comprehensive rust')
+  assert.equal(fileNameOf('https://a.com/My%20Report__final--v2.docx'), 'My Report final v2')
+  assert.equal(fileNameOf('https://a.com/No.Starch.Press.The.Rust.Book.pdf'), 'No Starch Press The Rust Book')
+  assert.equal(fileNameOf('https://a.com/v1.2%20notes.txt'), 'V1.2 notes')
+  assert.equal(fileNameOf('https://www.a.com/'), 'a.com')
+})
+
+test('a shop that will not answer is named by its address; Amazon finds a book by its ISBN', async () => {
+  // Konga turns us away; its address names the product.
+  const KONGA = 'https://www.konga.com/product/amani-32-hd-led-tv-6120373'
+  web.pages.set(KONGA, new FetchRefused('the site answered 403'))
+  await service.request(KONGA)
+  await service.buildPreview(KONGA)
+  const konga = (await rowOf(KONGA))!
+  assert.deepEqual([konga.status, konga.kind, konga.title, konga.siteName], ['ready', 'product', 'Amani 32 HD LED TV', 'konga.com'])
+
+  // Amazon answers with a page about nothing; the book is found by its ISBN in Open Library.
+  const AMAZON = 'https://www.amazon.com/Things-Fall-Apart-Chinua-Achebe/dp/0385474547/ref=sr_1_1'
+  web.html(AMAZON, '<head><meta property="og:title" content="Amazon"><meta property="og:description" content="Amazon"></head>')
+  web.pages.set('https://openlibrary.org/search.json?isbn=0385474547&fields=title,subtitle,author_name,first_publish_year,cover_i&limit=1', {
+    type: 'application/json',
+    body: JSON.stringify({ docs: [{ title: 'Things Fall Apart', author_name: ['Chinua Achebe'], first_publish_year: 1958 }] }),
+  })
+  await service.request(AMAZON)
+  await service.buildPreview(AMAZON)
+  const book = (await rowOf(AMAZON))!
+  assert.deepEqual([book.kind, book.title, book.description, book.highlight], ['book', 'Things Fall Apart', 'Chinua Achebe', '1958'])
+
+  // A book Open Library does not know is named by its address.
+  const UNKNOWN = 'https://www.amazon.com/How-Test-Negative-Stupid-Washington/dp/0063428164'
+  web.html(UNKNOWN, '<head><meta property="og:title" content="Amazon"></head>')
+  await service.request(UNKNOWN)
+  await service.buildPreview(UNKNOWN)
+  assert.deepEqual([(await rowOf(UNKNOWN))!.kind, (await rowOf(UNKNOWN))!.title], ['book', 'How Test Negative Stupid Washington'])
+})
+
+test('an address names a product only where a shop puts one', () => {
+  assert.equal(guessFromAddress('https://shop.example.com/products/ankara-maxi-dress-red')?.title, 'Ankara Maxi Dress Red')
+  assert.equal(guessFromAddress('https://www.amazon.co.uk/Echo-Dot-5th-generation/dp/B09B8V1LZ3')?.kind, 'product')
+  assert.equal(guessFromAddress('https://news.example.com/2026/12/a-story'), null)
+  assert.equal(guessFromAddress('https://shop.example.com/product/12345678'), null)
+})
+
+test('file sizes read as people say them', () => {
+  assert.deepEqual([fileSize(900), fileSize(820_000), fileSize(1_980_819), fileSize(5 * 1024 ** 2), fileSize(3.2 * 1024 ** 3)], ['900 bytes', '801 KB', '1.9 MB', '5 MB', '3.2 GB'])
+})
+
 test('a page that cannot be read, or has nothing to show, leaves no card, and is retried after an hour', async () => {
   for (const setUp of [
     () => {}, // no such site
@@ -208,6 +319,25 @@ test('a good preview is looked at again after a week, and keeps showing meanwhil
   assert.equal(third.imageId, second.imageId)
 })
 
+test('a refresh the site does not answer keeps the card, rather than one guessed from the address', async () => {
+  const SHOP = 'https://shop.example.com/products/ankara-maxi-dress-red'
+  web.html(SHOP, `<head>${'<meta property="og:type" content="product">'}<meta property="og:title" content="Ankara maxi dress"><meta property="og:image" content="https://shop.example.com/dress.png"><meta property="product:price:amount" content="45000"><meta property="product:price:currency" content="NGN"></head>`)
+  web.image('https://shop.example.com/dress.png', await picture())
+  await service.request(SHOP)
+  await service.buildPreview(SHOP)
+  const first = (await rowOf(SHOP))!
+  assert.deepEqual([first.kind, first.title, first.highlight], ['product', 'Ankara maxi dress', '₦45,000'])
+
+  // A week on, the shop times out: the card with its photo and price stays.
+  await age(SHOP, 'fetched_at', '8 days')
+  web.pages.set(SHOP, new FetchRefused('timed out'))
+  await service.request(SHOP)
+  await service.buildPreview(SHOP)
+  const after = (await rowOf(SHOP))!
+  assert.deepEqual([after.status, after.title, after.highlight, after.imageId], ['ready', 'Ankara maxi dress', '₦45,000', first.imageId])
+  assert.deepEqual(store.keys(), [`media/links/${first.imageId}/640.webp`])
+})
+
 test('a request that was queued and never finished is made again after ten minutes', async () => {
   await service.request(STORY)
   await age(STORY, 'requested_at', '5 minutes')
@@ -236,6 +366,25 @@ test('previews nobody links to or asked for in a week are swept, with their pict
   assert.equal(store.keys().length, 1)
 })
 
+test('a post being written asks for its card, waits while the page is read, and then shows it', async () => {
+  assert.deepEqual(await service.draft(STORY), { preview: null, pending: true })
+  assert.deepEqual(jobs.queued, [STORY])
+
+  web.html(STORY, story())
+  await service.buildPreview(STORY)
+  assert.deepEqual(await service.draft(STORY), {
+    preview: { url: STORY, title: 'The story', description: 'What happened & why.', siteName: 'Example News', kind: 'article', highlight: null, image: null },
+    pending: false,
+  })
+  assert.deepEqual(jobs.queued, [STORY], 'a fresh card is not read again')
+
+  // A page that cannot be read is not waited on.
+  const gone = 'https://gone.example.com/'
+  await service.draft(gone)
+  await service.buildPreview(gone)
+  assert.deepEqual(await service.draft(gone), { preview: null, pending: false })
+})
+
 test('a post with a web address shows it as a link, and its card once the page has been read', async () => {
   const { id, linkUrl } = await posts.create(ada, `big news ${STORY}#top, read it`)
   assert.equal(linkUrl, STORY)
@@ -256,6 +405,8 @@ test('a post with a web address shows it as a link, and its card once the page h
     title: 'The story',
     description: 'What happened & why.',
     siteName: 'Example News',
+    kind: 'article',
+    highlight: null,
     image: { src: `/media/links/${row.imageId}`, width: 640, height: 336 },
   })
 
@@ -270,6 +421,32 @@ test('a post with a web address shows it as a link, and its card once the page h
   // A post that has been deleted shows neither a link nor a card.
   await posts.remove(bayo, reply.id)
   assert.equal(await posts.post(null, reply.id), null)
+})
+
+test('a link behind words is the words, opens its address, and gets the card', async () => {
+  const text = 'Read this article, then https://bbc.com/x'
+  const { id, linkUrl } = await posts.create(ada, text, { textLinks: [{ start: 5, length: 12, url: `${STORY}#top` }] })
+  assert.equal(linkUrl, STORY, 'the first link, behind words, gets the card')
+
+  const [shown] = (await posts.feed(null, 10)).posts
+  assert.ok(shown && !shown.unavailable && shown.id === id)
+  assert.deepEqual(shown.links, [
+    { start: 5, length: 12, url: `${STORY}#top`, words: true },
+    { start: 24, length: 17, url: 'https://bbc.com/x' },
+  ])
+  // Replies carry theirs too.
+  await posts.create(bayo, 'see my notes', { replyTo: id, textLinks: [{ start: 4, length: 8, url: 'https://notes.example.com/' }] })
+  const [answer] = (await posts.replies(null, id, 10))!.replies
+  assert.ok(answer && !answer.unavailable)
+  assert.deepEqual(answer.links, [{ start: 4, length: 8, url: 'https://notes.example.com/', words: true }])
+
+  // Words that are not in the text, that read as a site, or that take in a mention or a
+  // hashtag (each a link of its own) are refused, and nothing is posted.
+  await assert.rejects(posts.create(ada, 'short', { textLinks: [{ start: 2, length: 10, url: STORY }] }), TextLinksError)
+  await assert.rejects(posts.create(ada, 'go to paypal.com', { textLinks: [{ start: 6, length: 10, url: STORY }] }), TextLinksError)
+  await assert.rejects(posts.create(ada, 'thanks @bayo_writes for this', { textLinks: [{ start: 8, length: 20, url: STORY }] }), TextLinksError)
+  await assert.rejects(posts.create(ada, 'read #EndSARS stories', { textLinks: [{ start: 5, length: 16, url: STORY }] }), TextLinksError)
+  assert.equal((await posts.feed(null, 10)).posts.filter((p) => !p.unavailable && p.authorId === ada).length, 1)
 })
 
 test('a post without an address has none, and an @handle inside one is not a mention', async () => {

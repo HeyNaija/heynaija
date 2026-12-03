@@ -21,7 +21,7 @@ import {
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { findLinks, type FoundLink, previewUrlOf } from '../links/link-text.js'
+import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
 import { type LinkPreview, type LinkPreviewRow, linkPreviewOf, toLinkPreview } from '../links/links.service.js'
 import { ALT_MAX, avatarPath, MEDIA_JOBS, type PlacementJobs, POST_IMAGES_MAX } from '../media/media.service.js'
 import { type GifInput, gifInput } from '../gifs/gif-providers.js'
@@ -52,8 +52,8 @@ import {
   discoverMoment,
   encodeDiscoverCursor,
 } from './discover.js'
-import { hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
-import { MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
+import { findHashtags, hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
+import { findMentions, MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
 import { decodeReplyCursor, encodeReplyCursor, type ReplyOrder } from './reply-cursor.js'
 
 // Lists show only the start of a post past 400 characters (apps/web/lib/post-length.ts).
@@ -105,6 +105,12 @@ export const pollInput = z
 
 export type PollInput = z.infer<typeof pollInput>
 
+/** Links behind words (the Link button), as a post or a Gist reply sends them; checked against the text by `checkTextLinks`. */
+export const textLinksInput = z
+  .array(z.object({ start: z.number().int(), length: z.number().int(), url: z.string().max(LINK_MAX_LENGTH) }))
+  .max(TEXT_LINKS_MAX)
+  .default([])
+
 /** A new post or reply as the API receives it: text, images, or both. */
 export const newPost = (slug: z.ZodType<string>) =>
   z
@@ -126,6 +132,8 @@ export const newPost = (slug: z.ZodType<string>) =>
       storyOf: z.uuid().optional(),
       /** Notify every member of `community` (docs/adr/0029). Only its moderators, once a day, while the communityAnnouncements flag is on. */
       announce: z.boolean().default(false),
+      /** Links behind words (the Link button): offsets into `text` as sent, which must already be trimmed. */
+      textLinks: textLinksInput,
     })
     .refine((p) => p.text.length > 0 || p.images.length > 0 || p.video || p.gif, { message: 'post is empty', path: ['text'] })
     .refine((p) => !p.gif || (p.images.length === 0 && !p.video && !p.poll), {
@@ -141,7 +149,12 @@ export const newPost = (slug: z.ZodType<string>) =>
     .refine((p) => !p.storyOf || !p.replyTo, { message: 'an update to a story is not a reply', path: ['storyOf'] })
     .refine((p) => !p.announce || (!!p.community && !p.replyTo && !p.storyOf), { message: 'only a new post in a community can notify its members', path: ['announce'] })
 
-export type PostLink = FoundLink
+/** An address in a post: written out, or behind words (`words`: the reader sees the words, then the site). */
+export type PostLink = FoundLink & { words?: true }
+
+/** Every link in a post, in order: the addresses written out, and those behind words. */
+export const linksOf = (text: string, textLinks: readonly TextLink[] | null): PostLink[] =>
+  [...findLinks(text), ...(textLinks ?? []).map((link) => ({ ...link, words: true as const }))].sort((a, b) => a.start - b.start)
 
 /** A post's GIF: the provider's name, its id for the GIF, and the author's description. */
 export type PostGif = { provider: string; id: string; alt: string }
@@ -805,6 +818,7 @@ export class PostsService {
         authorFounder: isFounder(sql`${posts.authorId}`),
         authorAutomated: isAutomated(sql`${posts.authorId}`),
         text: sql<string>`case when ${shownTo} then ${posts.text} else '' end`,
+        textLinks: sql<TextLink[] | null>`case when ${shownTo} then ${posts.textLinks} end`,
         images: sql<
           ImageRow[]
         >`case when ${shownTo} then ${imagesOf(outerId)} else '[]'::json end`,
@@ -869,12 +883,12 @@ export class PostsService {
       .orderBy(...(opts.order ?? []))
       .limit(opts.limit ?? 1000)
 
-    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, ...row }) => ({
+    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, textLinks, ...row }) => ({
       ...row,
       replyTo: toReplyContext(replyContext),
       images: toPostImages(images, this.urls),
       video: toPostVideo(video, this.urls),
-      links: findLinks(row.text),
+      links: linksOf(row.text, textLinks),
       linkPreview: toLinkPreview(linkPreview),
       authorAvatar: avatarPath(authorAvatarId),
       community: communitySlug && communityName ? { slug: communitySlug, name: communityName } : null,
@@ -1665,6 +1679,7 @@ export class PostsService {
       hidden: boolean
       cursor_timestamp: string
       view: (Omit<PostView, 'images' | 'video' | 'createdAt' | 'authorAvatar' | 'quote' | 'poll' | 'links' | 'linkPreview'> & {
+        textLinks: TextLink[] | null
         images: ImageRow[]
         video: VideoRow | null
         createdAt: string
@@ -1711,7 +1726,7 @@ export class PostsService {
         case when page.unavailable then null else json_build_object(
           'id', p.id, 'authorId', p.author_id, 'authorHandle', a.handle,
           'authorName', a.display_name, 'authorAvatarId', a.avatar_media_id, 'authorFounder', ${isFounder(sql`p.author_id`)}, 'authorAutomated', ${isAutomated(sql`p.author_id`)},
-          'text', p.text, 'images', ${imagesOf(sql`p.id`)}, 'video', ${videoOf(sql`p.id`)}, 'mentions', ${mentionsOf(viewerId, sql`p.id`)},
+          'text', p.text, 'textLinks', p.text_links, 'images', ${imagesOf(sql`p.id`)}, 'video', ${videoOf(sql`p.id`)}, 'mentions', ${mentionsOf(viewerId, sql`p.id`)},
           'sensitive', p.adult_label, 'coverMedia', ${coverMediaFor(viewerId, sql`p.adult_label`, sql`p.author_id`)},
           'hashtags', ${hashtagsOf(sql`p.id`)},
           'linkPreview', ${linkPreviewOf(sql`p.link_url`)},
@@ -1750,12 +1765,12 @@ export class PostsService {
             ...(row.hidden ? { hiddenByHost: true as const } : {}),
           }
         }
-        const { images, video, createdAt, authorAvatarId, quote, poll, linkPreview, ...post } = row.view
+        const { images, video, createdAt, authorAvatarId, quote, poll, linkPreview, textLinks, ...post } = row.view
         return {
           ...post,
           images: toPostImages(images, this.urls),
           video: toPostVideo(video, this.urls),
-          links: findLinks(post.text),
+          links: linksOf(post.text, textLinks),
           linkPreview: toLinkPreview(linkPreview),
           createdAt: new Date(createdAt),
           authorAvatar: avatarPath(authorAvatarId),
@@ -1797,6 +1812,7 @@ export class PostsService {
       replyAudience,
       sensitive = false,
       announce = false,
+      textLinks: askedLinks = [],
       anyMember = false,
       alongside,
       gist,
@@ -1814,6 +1830,8 @@ export class PostsService {
       sensitive?: boolean
       /** Notify every member of the community it is posted in (docs/adr/0029). */
       announce?: boolean
+      /** Links behind words, checked against `text` (checkTextLinks). */
+      textLinks?: TextLink[]
       /** Any member may post in the community, joined or not (the ideas board). */
       anyMember?: boolean
       /** More to write in the same transaction, once the post has its ID. */
@@ -1911,7 +1929,13 @@ export class PostsService {
     const audience = replyAudience ?? story?.replyAudience ?? 'everyone'
     // The first web address gets a preview card; asking for it is up to the caller,
     // once the post exists (see `LinksService.request`).
-    const linkUrl = previewUrlOf(text)
+    const textLinks = checkTextLinks(text, askedLinks)
+    // A mention or a hashtag is a link of its own, drawn and told as one, so it cannot also be the words of a link.
+    const tagged = [...findMentions(text), ...findHashtags(text)]
+    if (textLinks.some((link) => tagged.some((tag) => tag.start < link.start + link.length && link.start < tag.start + tag.length))) {
+      throw new TextLinksError('the words of a link cannot include a mention or a hashtag')
+    }
+    const linkUrl = previewUrlOf(text, textLinks)
     let gistHost: string | null = null
     let askKeke = false
     const created = await this.db.transaction(async (tx) => {
@@ -1972,6 +1996,7 @@ export class PostsService {
           authorId,
           text,
           linkUrl,
+          textLinks: textLinks.length ? textLinks : null,
           gifProvider: gif?.provider ?? null,
           gifId: gif?.id ?? null,
           gifAlt: gif ? gif.description : null,

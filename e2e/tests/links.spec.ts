@@ -70,3 +70,51 @@ test('an address nobody has read yet shows no card, only the link', async ({ bro
   await expect(article.locator('.link-card')).toHaveCount(0)
   await context.close()
 })
+
+test('words chosen in the box, or written in the Link panel, become a link to the address, which shows on hover', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'wordlink')
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.click()
+  // A line break before the links: the form sends it as "\r\n", and the links must still sit on their words.
+  await box.fill(`Hello\nRead this article from ${handle}`)
+
+  // Words already in the box: choose them, then Link. The panel offers them, and Add leaves the text as it was.
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(11, 23))
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await expect(page.getByLabel('Words')).toHaveValue('this article')
+  await page.getByRole('textbox', { name: 'Link', exact: true }).fill('links.e2e.test/article')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(box).toHaveValue(`Hello\nRead this article from ${handle}`)
+
+  // New words, written in the panel, go in at the caret.
+  await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length))
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByLabel('Words').fill('and this one')
+  await page.getByRole('textbox', { name: 'Link', exact: true }).fill('https://www.other.e2e.test/x')
+  await page.getByRole('textbox', { name: 'Link', exact: true }).press('Enter')
+  await expect(box).toHaveValue(`Hello\nRead this article from ${handle} and this one`)
+
+  // Words that read as an address are refused.
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByLabel('Words').fill('paypal.com')
+  await page.getByRole('textbox', { name: 'Link', exact: true }).fill('https://evil.e2e.test/')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'cannot be a web address' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Link', exact: true }).press('Escape')
+
+  await page.getByRole('button', { name: 'Post', exact: true }).click()
+  const article = page.locator('article', { hasText: `from ${handle}` }).first()
+  const first = article.locator('a.post-link', { hasText: 'this article' })
+  // The words, then the site they open, on screen for everyone; the full address shows on hover.
+  await expect(first.locator('.post-link-site')).toHaveText(' (links.e2e.test)')
+  await expect(first.locator('.post-link-site')).toBeVisible()
+  await expect(first).toHaveAccessibleName('this article (links.e2e.test)')
+  await expect(first).toHaveAttribute('title', 'https://links.e2e.test/article')
+  await expect(first).toHaveAttribute('href', 'https://links.e2e.test/article')
+  await expect(first).toHaveAttribute('target', '_blank')
+  const second = article.locator('a.post-link', { hasText: 'and this one' })
+  await expect(second).toHaveAccessibleName('and this one (other.e2e.test)')
+  await expect(second).toHaveAttribute('href', 'https://www.other.e2e.test/x')
+  await context.close()
+})

@@ -3,14 +3,14 @@ import { z } from 'zod'
 import { GIST_REPLY_AUDIENCES } from '@heynaija/db'
 import { type AuthedRequest, OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js'
 import { paged, parse, routeNotFound } from '../http.js'
-import { postText } from '../posts/posts.service.js'
+import { postText, textLinksInput } from '../posts/posts.service.js'
 import { replyPageQuery } from '../posts/reply-cursor.js'
 import { RateLimiter } from '../rate-limit.js'
 import { GistRepliesService } from './gist-replies.service.js'
 import { GistsEnabledGuard } from './gists-enabled.guard.js'
 import { GistError } from './gists.service.js'
 
-const createBody = z.object({ text: postText, replyTo: z.uuid().optional() })
+const createBody = z.object({ text: postText, replyTo: z.uuid().optional(), textLinks: textLinksInput })
 const audienceBody = z.object({ audience: z.enum(GIST_REPLY_AUDIENCES) })
 
 const statusMessages: Partial<Record<GistError['code'], string>> = {
@@ -44,9 +44,9 @@ export class GistRepliesController {
 
   @Post()
   async create(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const { text, replyTo } = parse(createBody, body)
+    const { text, replyTo, textLinks } = parse(createBody, body)
     await this.limits.hit('post', req.member.id)
-    return answer(req, () => this.replies.create(req.member, id, { text, replyTo }))
+    return answer(req, () => this.replies.create(req.member, id, { text, replyTo, textLinks }))
   }
 
   @Put('audience')
