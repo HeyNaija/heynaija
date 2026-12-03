@@ -9,6 +9,7 @@ import { DB } from '../tokens.js'
 import { cleanLine } from '../text.js'
 import { decodePage, type PageMeta, readPageMeta, TITLE_MAX } from './page-meta.js'
 import { type PageFetcher, SafeFetcher, WrongKind } from './safe-fetch.js'
+import { isYouTubeVideo } from './youtube.js'
 
 export const LINK_JOBS = Symbol('LINK_JOBS')
 export const PAGE_FETCHER = Symbol('PAGE_FETCHER')
@@ -131,6 +132,9 @@ export class LinksService {
       meta = (isbn ? await this.bookByIsbn(isbn, guess) : null) ?? guess ?? meta
     }
     if (!meta.title && !meta.description) return this.giveUp(url, 'nothing to show')
+    // A YouTube video whose page does not say it is one is YouTube turning our reader
+    // away ("Your browser is deprecated. Please upgrade."): no card rather than that one.
+    if (isYouTubeVideo(url) && meta.kind !== 'video' && meta.kind !== 'music') return this.giveUp(url, 'YouTube did not describe the video')
 
     // A picture that cannot be used leaves a card without one rather than no card.
     const image = meta.image ? await this.thumbnail(meta.image).catch(() => null) : null

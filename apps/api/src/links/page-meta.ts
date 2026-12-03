@@ -280,6 +280,10 @@ export function readPageMeta(html: string, page: URL): PageMeta {
   })
   const ogType = pick('og:type')?.trim().toLowerCase() ?? ''
 
+  // A song on YouTube Music, whose page calls it a video ("video.other") and
+  // describes it by its artist alone ("Davido").
+  if (host(page) === 'music.youtube.com' && ogType.startsWith('video')) return as('music')
+
   // A video: its channel and length in place of its description (videoLine).
   const video = videoLine(things, top, pick)
   if (video !== undefined) return { ...as('video'), description: video ?? base.description }

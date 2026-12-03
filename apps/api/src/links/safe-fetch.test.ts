@@ -49,6 +49,8 @@ before(async () => {
     switch (req.url) {
       case '/page':
         return send(200, 'text/html; charset=utf-8', '<title>Hello</title>')
+      case '/who':
+        return send(200, 'text/html', req.headers['user-agent'] ?? '')
       case '/moved':
         return send(302, 'text/plain', '', { location: '/page' })
       case '/loop':
@@ -89,6 +91,11 @@ test('reads a page', async () => {
   const page = await open().get(`${origin}/page`, html)
   assert.equal(page.body.toString(), '<title>Hello</title>')
   assert.equal(page.contentType, 'text/html')
+})
+
+test('says who is asking: our name and site, like a link-preview bot sites know', async () => {
+  const who = (await open().get(`${origin}/who`, html)).body.toString()
+  assert.equal(who, 'HeyNaijaBot/1.0 (link previews; +https://heynaija.ng; like Twitterbot)')
 })
 
 test('follows a redirect and reports where it ended', async () => {
