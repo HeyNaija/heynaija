@@ -9,7 +9,7 @@ import { DB } from '../tokens.js'
 import { cleanLine } from '../text.js'
 import { decodePage, type PageMeta, readPageMeta, TITLE_MAX } from './page-meta.js'
 import { type PageFetcher, SafeFetcher, WrongKind } from './safe-fetch.js'
-import { isYouTubeVideo } from './youtube.js'
+import { isYouTubeVideo, youTubeMusicCover } from './youtube.js'
 
 export const LINK_JOBS = Symbol('LINK_JOBS')
 export const PAGE_FETCHER = Symbol('PAGE_FETCHER')
@@ -39,6 +39,14 @@ const THUMBNAIL_EDGE = 640
 // Smaller than this is a logo or an icon, not a picture worth a card of its own.
 const THUMBNAIL_MIN = { width: 200, height: 100 }
 const THUMBNAIL_FORMATS = ['jpeg', 'png', 'webp', 'gif', 'avif']
+
+/**
+ * The card a kind of page is drawn as. A song is drawn as an article is, its cover
+ * large on the right, as Spotify's cards were before cards had kinds, and not as a
+ * `music` card's small cover on the left. The web and the apps choose a card's
+ * layout from this, so changing it needs no app release.
+ */
+const drawnAs = (kind: PageMeta['kind']): LinkPreviewKind => (kind === 'music' ? 'article' : kind)
 
 /**
  * Link previews: what a web address in a post leads to, fetched once for everyone.
@@ -137,14 +145,18 @@ export class LinksService {
     if (isYouTubeVideo(url) && meta.kind !== 'video' && meta.kind !== 'music') return this.giveUp(url, 'YouTube did not describe the video')
 
     // A picture that cannot be used leaves a card without one rather than no card.
-    const image = meta.image ? await this.thumbnail(meta.image).catch(() => null) : null
+    // A song on YouTube Music tries its video's frame, the plain cover, first (youtube.ts).
+    let image: { id: string; width: number; height: number } | null = null
+    for (const picture of [youTubeMusicCover(url), meta.image]) {
+      if (picture && !image) image = await this.thumbnail(picture).catch(() => null)
+    }
     await this.db
       .update(linkPreviews)
       .set({
         status: 'ready',
         title: meta.title ?? meta.siteName,
         description: meta.description,
-        kind: meta.kind,
+        kind: drawnAs(meta.kind),
         highlight: meta.highlight,
         siteName: meta.siteName,
         imageId: image?.id ?? null,
