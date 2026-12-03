@@ -99,10 +99,13 @@ jobs:
     # empty input and false both count as 0 in the comparison. So the event is named.
     if: (github.event_name == 'pull_request' || inputs.e2e) && !(github.event_name == 'pull_request' && github.head_ref == 'staging' && github.base_ref == 'main')
     runs-on: ubuntu-latest
-    # Setting up the stack and the build take 3 to 4 minutes, and the suite (about 180
-    # tests, every one signing up its own members) 9 to 10 on three workers; on one it
-    # took 15 to 17. This is there to stop a hang, not to hold the suite to a budget.
-    timeout-minutes: 30
+    # A normal run takes 25 to 27 minutes: 4 to 5 to set up, and 15 to 21 for the suite
+    # (368 tests on three workers, every one signing up its own members). A runner with
+    # slow downloads takes longer: on 2026-12-03 Kratos's Go modules took 3 minutes, not
+    # 17 seconds, and Chromium's system packages 9 minutes, not 2 seconds, and a 30-minute
+    # limit stopped the suite after 218 of its 368 tests. This is there to stop a hang,
+    # not to hold the suite to a budget.
+    timeout-minutes: 45
     env:
       # Kratos runs in a container and calls the API's invite webhooks through
       # host.docker.internal, which on Linux only reaches ports bound beyond loopback.
@@ -120,6 +123,20 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      # `--with-deps` fetches fonts and library updates from Ubuntu's mirror, which is
+      # sometimes very slow (9 minutes for 35 MB). So the install runs in the background
+      # while the stack starts and the app builds, and "Wait for Chromium" collects it.
+      - name: Start installing Chromium for Playwright
+        run: |
+          # All of its output goes to the file: a background process holding the step's
+          # output open would keep the step from ending.
+          (
+            status=0
+            pnpm --filter @heynaija/e2e exec playwright install --with-deps chromium || status=$?
+            echo "$status" > playwright-install.status
+          ) > playwright-install.log 2>&1 < /dev/null &
+          echo $! > playwright-install.pid
 
       - name: Start the stack (Postgres, Redis, Kratos, MinIO, Mailpit)
         run: |
@@ -161,8 +178,11 @@ jobs:
           cat api.log web.log
           exit 1
 
-      - name: Install Chromium for Playwright
-        run: pnpm --filter @heynaija/e2e exec playwright install --with-deps chromium
+      - name: Wait for Chromium
+        run: |
+          # Prints the install's output as it comes, and returns once the install has ended.
+          tail -n +1 -f --pid="$(cat playwright-install.pid)" playwright-install.log
+          exit "$(cat playwright-install.status)"
 
       - run: pnpm e2e
         env:
@@ -185,6 +205,7 @@ jobs:
             api.log
             web.log
             compose.log
+            playwright-install.log
           retention-days: 7
 
   # The deploy images, so a change that breaks the Docker build is caught here
