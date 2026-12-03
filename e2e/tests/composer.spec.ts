@@ -1349,6 +1349,45 @@ test('on a 375x667 touch screen, a finger dragged 30px from the box with only to
   await context.close()
 })
 
+/**
+ * Zooms the page in, as a pinch does: what is on screen (the visual viewport) is then a part of the layout viewport and pans
+ * inside it, and the page itself does not scroll. The returned session holds the zoom; detach it to end the test's use of it.
+ */
+async function pinchZoom(page: import('@playwright/test').Page, scale: number) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: scale })
+  await settle(page)
+  return cdp
+}
+/** The part of the layout viewport that is on screen. */
+const onScreen = (page: import('@playwright/test').Page) => page.evaluate(() => ({ top: visualViewport!.offsetTop, bottom: visualViewport!.offsetTop + visualViewport!.height, scale: visualViewport!.scale }))
+
+test('on a 375x667 touch screen zoomed in, a slow finger drag from the box that pans what is on screen closes the emoji picker', async ({ browser }) => {
+  const { page, context, box } = await phoneDraft(browser, 'emojizoomdrag')
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await scrollComposerToTop(page)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+  await expect(picker).toBeVisible()
+  const cdp = await pinchZoom(page, 2)
+  await expect(picker, 'zooming in leaves the picker open').toBeVisible()
+  const before = await onScreen(page)
+  const scroll = await scrollY(page)
+  // The finger goes down near the bottom of the box (the feed's tabs cover its top) and moves a pixel at a time: the
+  // layout viewport's clientY barely moves while the visual viewport pans under the finger. Touch points are measured
+  // from what is on screen, in CSS px.
+  const r = await rect(box)
+  const at = { x: Math.round(r.left + r.width / 2), y: Math.round(Math.min(r.bottom, before.bottom) - 15 - before.top) }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+  for (let moved = 1; moved <= 120; moved++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - moved }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await settle(page)
+  expect((await onScreen(page)).top, 'what is on screen panned down').toBeGreaterThan(before.top + 20)
+  expect(await scrollY(page), 'the page itself did not scroll').toBe(scroll)
+  await expect(picker).toBeHidden()
+  await cdp.detach()
+  await context.close()
+})
+
 // Playwright hides scrollbars; a Windows or Linux desktop draws a classic one, which can be dragged with no wheel or key.
 test('at 1280x800, pressing and dragging the page scrollbar closes the emoji picker, and the box keeps its height until then', async ({ playwright }) => {
   const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
@@ -1597,6 +1636,45 @@ test('the list of members to mention moves with the page as it scrolls, by the b
     await expect(list).toBeVisible()
     expect(Math.abs((await gap()) - 4), `the list by the box after ${by}px of scroll`).toBeLessThanOrEqual(2)
   }
+  await context.close()
+  await named.close()
+})
+
+test('on a 375x667 touch screen zoomed in, the list of members to mention stays on screen by the box as what is on screen pans', async ({ browser }) => {
+  const { handle, context: named } = await newMember(browser, 'mentionzoomed')
+  const { page, context } = await newMember(browser, 'mentionpan', { viewport: PHONE, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  await page.addStyleTag({ content: 'body { padding-top: 800px; padding-bottom: 1500px }' })
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.tap()
+  // The composer halfway down the window, so that zoomed in it is on screen once what is on screen has panned down.
+  await scrollComposerToTop(page)
+  await page.evaluate(() => window.scrollBy(0, -240))
+  await box.pressSequentially(`Ask @${handle}`)
+  const list = page.getByRole('listbox', { name: 'Members to mention' })
+  await expect(list.getByRole('option', { name: `@${handle}` })).toBeVisible()
+  const cdp = await pinchZoom(page, 2)
+  const row = page.locator('#compose .composer-writing-row')
+  const scroll = await scrollY(page)
+  const before = await onScreen(page)
+  const opened = await rect(list)
+  expect(opened.bottom, 'the list opens above the box').toBeLessThanOrEqual((await rect(row)).top)
+  // Panned until the top of where the list opened is off screen, with the box still on it: a wheel's pixels are the
+  // screen's, two to a CSS px at this zoom.
+  await page.mouse.move(100, 200)
+  await page.mouse.wheel(0, Math.round((opened.top + 20 - before.top) * before.scale))
+  await settle(page)
+  const view = await onScreen(page)
+  expect(view.top, 'what is on screen panned past the top of where the list opened').toBeGreaterThan(opened.top)
+  expect(view.top, 'the box still on screen').toBeLessThan((await rect(row)).top)
+  expect(await scrollY(page), 'the page itself did not scroll').toBe(scroll)
+  await expect(list).toBeVisible()
+  const [l, r] = [await rect(list), await rect(row)]
+  expect(l.top, 'the list\'s top on screen').toBeGreaterThanOrEqual(view.top)
+  expect(l.bottom, 'the list\'s bottom on screen').toBeLessThanOrEqual(view.bottom)
+  const gap = l.top >= r.bottom ? l.top - r.bottom : r.top - l.bottom
+  expect(Math.abs(gap - 4), 'the list by the box').toBeLessThanOrEqual(2)
+  await cdp.detach()
   await context.close()
   await named.close()
 })
