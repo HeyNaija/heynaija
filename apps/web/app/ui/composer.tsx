@@ -8,14 +8,19 @@ import { Globe } from 'lucide-react'
 import { type ComposeState, createPost } from '@/app/actions'
 import { announcementWait } from '@/lib/announcements'
 import { insertAtSelection } from '@/lib/emoji-insert'
+import { linkLabel } from '@/lib/mentions'
 import { insertMention, mentionBeforeCaret } from '@/lib/mention-suggest'
+import { expand, linkRanges, linkToAdd, marked, moveLinks, shorten, type ShortLink, spaced, toPost, type WordsLink, wordsRefusal } from '@/lib/short-link'
 import { POLL_OPTION_INPUT_MAX, POLL_OPTIONS_MAX } from '@/lib/polls'
 import { REPLY_AUDIENCES, type ReplyAudience } from '@/lib/reply-audience'
 import { retryOnce } from '@/lib/retry-once'
 import { limitSize, type VideoLimits } from '@/lib/video'
 import { Avatar } from './avatar'
 import { FounderBadge } from './founder-badge'
-import { BubbleIcon, CloseIcon, GifIcon, ImageIcon, MegaphoneIcon, PeopleIcon, PlusIcon, SensitiveIcon, SmileIcon, VideoIcon, VoteIcon } from './icons'
+import { LinkCard } from './link-card'
+import { addressAt, useLinkPreview } from './use-link-preview'
+import { browserDataSaver } from '@/lib/low-data'
+import { BubbleIcon, CloseIcon, GifIcon, ImageIcon, LinkIcon, MegaphoneIcon, PeopleIcon, PlusIcon, SensitiveIcon, SmileIcon, VideoIcon, VoteIcon } from './icons'
 import { IMAGE_TYPES } from './shrink-image'
 import { useAutoGrow } from './use-auto-grow'
 import { type VideoDraft, useVideoDraft } from './use-video-draft'
@@ -142,10 +147,33 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const recipientId = `${inputId}-recipient`
   const [state, action, pending] = useActionState<ComposeState, FormData>(submitAction ?? createPost, {})
   const [text, setText] = useState('')
+  // Links drawn short in the box once their card shows, each by its place in the text;
+  // `posted` is the text with them put back in full.
+  const [shorts, setShorts] = useState<ShortLink[]>([])
+  const posted = expand(text, shorts)
+  // Links behind words (the Link button), placed in the box's text and kept there as it is
+  // edited: every change to the text, however it is made, moves them with it (moveLinks).
+  const [wordLinks, setWordLinks] = useState<WordsLink[]>([])
+  const lastText = useRef('')
+  useLayoutEffect(() => {
+    const before = lastText.current
+    lastText.current = text
+    if (before === text) return
+    setWordLinks((links) => moveLinks(before, text, links))
+    setShorts((links) => moveLinks(before, text, links))
+  }, [text])
+  const sent = toPost(text, shorts, wordLinks)
+  // What the highlight behind the box marks: the short labels and the links behind words.
+  const highlighted = linkRanges(shorts, wordLinks)
   // The prompt follows the audience picker; the toolbar keeps visibility and posting explicit.
   const [audience, setAudience] = useState('')
   const [replyAudience, setReplyAudience] = useState<ReplyAudience>(replyAudiences[0] ?? 'everyone')
   const [pollOpen, setPollOpen] = useState(false)
+  // The Link button's panel: an address to put in the post at the caret.
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkDraft, setLinkDraft] = useState('')
+  const [linkWords, setLinkWords] = useState('')
+  const [linkError, setLinkError] = useState<string | null>(null)
   const [pollOptions, setPollOptions] = useState(['', ''])
   const [pollMultiple, setPollMultiple] = useState(false)
   const [pollExpiry, setPollExpiry] = useState('7_days')
@@ -214,6 +242,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const suggestions = mentions.list
   const suggesting = !!typing && suggestions.length > 0 && dismissed !== typing.start && !pending
   const choice = Math.max(0, suggestions.findIndex((m) => m.handle === picked))
+  const backdrop = useRef<HTMLDivElement>(null)
   const writingRow = useRef<HTMLDivElement>(null)
   const mentionList = useRef<HTMLUListElement>(null)
   useFixedPlacement(writingRow, mentionList, suggesting)
@@ -273,6 +302,67 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     const inside = gifPanel.current?.contains(document.activeElement)
     setGifOpen(false)
     if (inside) gifButton.current?.focus()
+  }
+
+  const closeLink = () => {
+    setLinkOpen(false)
+    setLinkDraft('')
+    setLinkWords('')
+    setLinkError(null)
+  }
+
+  // The Link panel opens with the words chosen in the box, if any, ready to carry the link.
+  const openLink = () => {
+    const box = input.current
+    const chosen = box ? text.slice(Math.min(box.selectionStart, box.selectionEnd), Math.max(box.selectionStart, box.selectionEnd)).trim() : ''
+    setLinkWords(/[\r\n]/.test(chosen) ? '' : chosen)
+    setLinkOpen(true)
+    setExpanded(true)
+  }
+
+  // Enter adds the link rather than sending the post; Escape closes the panel.
+  const linkPanelKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      addLink()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      closeLink()
+      input.current?.focus({ preventScroll: true })
+    }
+  }
+
+  // Puts the words (or, with none, the address itself) over the box's selection, which the
+  // box keeps while the panel has focus, then goes back to the box after them. Words carry
+  // the link behind them; an address gets its card and short form as a pasted one does.
+  const addLink = () => {
+    const link = linkToAdd(linkDraft)
+    if (!link) return setLinkError('That is not a web address. Try one like example.com/page.')
+    const words = linkWords.trim()
+    const refusal = words ? wordsRefusal(words) : null
+    if (refusal) return setLinkError(refusal)
+    const box = input.current
+    const start = box?.selectionStart ?? text.length
+    const end = box?.selectionEnd ?? text.length
+    const from = Math.min(start, end)
+    // Spaced against what is left once the selection is replaced.
+    const padded = spaced(text.slice(0, from) + text.slice(Math.max(start, end)), from, words || link)
+    const next = insertAtSelection(text, start, end, padded)
+    if (words) {
+      // Attached here, not when the text changes: words written over the same words (the
+      // selection was already "this article") leave the text as it was.
+      const added = { start: next.caret - padded.length + (padded.startsWith(' ') ? 1 : 0), length: words.length, url: link }
+      lastText.current = next.value
+      setShorts((links) => moveLinks(text, next.value, links))
+      setWordLinks((links) =>
+        [...moveLinks(text, next.value, links).filter((l) => l.start + l.length <= added.start || l.start >= added.start + added.length), added].sort((a, b) => a.start - b.start),
+      )
+    }
+    nextCaret.current = next.caret
+    setText(next.value)
+    setCaret(next.caret)
+    closeLink()
+    box?.focus({ preventScroll: true })
   }
 
   // Puts the emoji over the selection and the caret after it. A mouse pick keeps the box
@@ -380,6 +470,12 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     if (state.postedAt && lastPosted.current !== state.postedAt) {
       lastPosted.current = state.postedAt
       setText('')
+      setShorts([])
+      setWordLinks([])
+      setLinkOpen(false)
+      setLinkDraft('')
+      setLinkWords('')
+      setLinkError(null)
       setAudience('')
       setReplyAudience(replyAudiences[0] ?? 'everyone')
       setPollOpen(false)
@@ -415,12 +511,37 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
         : null
   const announceWait = announceOffer ? announcementWait(announceOffer.nextAt, openedAt) : null
   const announcing = announce && announceOffer !== null && announceWait === null
-  const left = LIMIT - graphemes(text.trim())
-  // The mark goes with pictures and video; with none attached there is nothing to offer.
-  const markable = sensitiveLabels && (images.drafts.length > 0 || video.draft !== null || gif !== null)
+  const left = LIMIT - graphemes(posted.trim())
   // A video that is held, rejected or failed blocks the post until it is removed: only a ready one can go.
   const waiting = images.drafts.some((d) => d.status !== 'ready') || (video.draft !== null && video.draft.status !== 'ready')
-  const { empty, textRequired } = composerContent({ text, images: images.drafts.length, video: video.draft !== null, gif: gif !== null, pollOpen })
+  // The card the post will have, shown as a post shows it: only when nothing else is attached.
+  // The card is the post's first link's: an address written out, or one behind words when that comes first.
+  const firstWritten = addressAt(sent.text)
+  const firstWords = sent.links[0]
+  const previewFrom = firstWords && (firstWritten < 0 || firstWords.start < firstWritten) ? firstWords.url : posted
+  const link = useLinkPreview(previewFrom, images.drafts.length === 0 && !video.draft && !gif && !quote)
+  const linkPreview = link?.preview ?? null
+  // Once the card shows, its address is drawn short in the box, as it will be in the post.
+  useEffect(() => {
+    if (!link || !text.includes(link.written)) return
+    const label = linkLabel(link.written)
+    if (label === link.written) return
+    const box = input.current
+    const done = shorten(text, link.written, label, box?.selectionStart ?? text.length)
+    if (!done) return
+    if (box && document.activeElement === box) nextCaret.current = done.caret
+    // Moved here rather than when the text changes, so the new short link is not moved again.
+    // The same address written twice is shortened once more on the next run, and kept apart.
+    lastText.current = done.text
+    setWordLinks((links) => moveLinks(text, done.text, links))
+    setShorts((links) => [...moveLinks(text, done.text, links), done.short].sort((a, b) => a.start - b.start))
+    setText(done.text)
+  }, [link, text])
+  // The mark goes with pictures, video and a link card with a picture; with none there is nothing to offer.
+  const markable = sensitiveLabels && (images.drafts.length > 0 || video.draft !== null || gif !== null || !!linkPreview?.image)
+  const [saver, setSaver] = useState(false)
+  useEffect(() => setSaver(browserDataSaver()), [])
+  const { empty, textRequired } = composerContent({ text: posted, images: images.drafts.length, video: video.draft !== null, gif: gif !== null, pollOpen })
   const pollReady = !pollOpen || (text.trim().length > 0 && pollOptions.length >= 2 && pollOptions.every((option) => option.trim().length > 0))
 
   const content = (
@@ -447,6 +568,10 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       {replyDepth ? <input type="hidden" name="threadDepth" value={replyDepth} /> : null}
       {replyHandle ? <input type="hidden" name="replyHandle" value={replyHandle} /> : null}
       {community ? <input type="hidden" name="community" value={community} /> : null}
+      {/* The text as posted (short links in full, trimmed) and its links behind words. Only once the page is
+          alive: before that, or without JavaScript, the box itself sends the text (createPost reads either). */}
+      {live ? <input type="hidden" name="postText" value={sent.text} /> : null}
+      {live ? <input type="hidden" name="textLinks" value={JSON.stringify(sent.links)} /> : null}
       {quote ? <input type="hidden" name="quote" value={quote.id} /> : null}
       {story ? <input type="hidden" name="storyOf" value={story.id} /> : null}
       {!replyTo && replyControls ? <input type="hidden" name="replyAudience" value={replyAudience} /> : null}
@@ -473,11 +598,15 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             {replyTo ? 'Your reply' : story ? 'Your update' : 'New post'}
           </label>
           <div ref={writingRow} className="composer-writing-row">
+            <div className="composer-input-wrap">
             <textarea
               ref={input}
               id={inputId}
               name="text"
               rows={rows}
+              onScroll={(e) => {
+                if (backdrop.current) backdrop.current.scrollTop = e.currentTarget.scrollTop
+              }}
               onFocus={() => setExpanded(true)}
               onBlur={(e) => {
                 // Tabbing away from the form shrinks it; clicks are handled above.
@@ -502,6 +631,14 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
               aria-controls={suggesting ? mentionsId : undefined}
               aria-activedescendant={suggesting ? `${mentionsId}-${choice}` : undefined}
             />
+            {/* The short link's highlight, drawn behind the same words in a copy of the box. */}
+            {highlighted.length ? (
+              <div ref={backdrop} aria-hidden="true" className="composer-input composer-backdrop">
+                {marked(text, highlighted).map((piece, i) => (piece.link ? <mark key={i}>{piece.text}</mark> : piece.text))}
+                {'\n'}
+              </div>
+            ) : null}
+            </div>
             {/* In the page's body, fixed to the window (useFixedPlacement), so no scrolling bar around the box clips it. */}
             {suggesting ? createPortal(
               <ul
@@ -602,8 +739,65 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             </button>
           ) : null}
           {quote ? <div className="composer-quote">{quote.preview}</div> : null}
+          {linkPreview ? (
+            <div className="composer-link" aria-label="Link preview">
+              <LinkCard preview={linkPreview} saver={saver} />
+            </div>
+          ) : null}
         </div>
       </div>
+      {linkOpen ? (
+        <div id={`${inputId}-link-panel`} className="composer-poll composer-add-link">
+          {/* Neither field has a name: they are not sent with the post. Add puts the words, or the address, in the text. */}
+          <label htmlFor={`${inputId}-link-words`}>Words</label>
+          <input
+            id={`${inputId}-link-words`}
+            type="text"
+            autoFocus={!linkWords}
+            placeholder="this article (optional)"
+            maxLength={200}
+            value={linkWords}
+            aria-describedby={`${inputId}-link-hint${linkError ? ` ${inputId}-link-error` : ''}`}
+            onChange={(e) => {
+              setLinkWords(e.target.value)
+              setLinkError(null)
+            }}
+            onKeyDown={linkPanelKey}
+          />
+          <label htmlFor={`${inputId}-link`}>Link</label>
+          <div className="composer-poll-option">
+            <input
+              id={`${inputId}-link`}
+              type="text"
+              inputMode="url"
+              autoComplete="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              autoFocus={!!linkWords}
+              placeholder="https://"
+              value={linkDraft}
+              aria-invalid={linkError ? true : undefined}
+              aria-describedby={linkError ? `${inputId}-link-error` : undefined}
+              onChange={(e) => {
+                setLinkDraft(e.target.value)
+                setLinkError(null)
+              }}
+              onKeyDown={linkPanelKey}
+            />
+            <button type="button" className="btn btn-primary btn-sm" disabled={!linkDraft.trim()} onClick={addLink}>
+              Add
+            </button>
+          </div>
+          <p id={`${inputId}-link-hint`} className="composer-add-link-hint">
+            With words, they become the link. Without, the address goes in as written.
+          </p>
+          {linkError ? (
+            <p id={`${inputId}-link-error`} role="alert">
+              {linkError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {pollOpen ? (
         <fieldset className="composer-poll">
           <legend>Poll choices</legend>
@@ -783,6 +977,21 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             <span className="composer-photo-label">Poll</span>
           </button>
         ) : null}
+        <button
+          type="button"
+          className="icon-btn composer-photo"
+          aria-expanded={linkOpen}
+          aria-controls={`${inputId}-link-panel`}
+          title="Add a link"
+          disabled={pending}
+          onClick={() => {
+            if (linkOpen) return closeLink()
+            openLink()
+          }}
+        >
+          <LinkIcon size={20} />
+          <span className="composer-photo-label">Link</span>
+        </button>
         {/* In the page from its first paint, so the toolbar does not grow under the reader's
             finger when the scripts arrive (on a touch screen it is taller than the buttons
             beside it). It works once they have; without JavaScript it is hidden (globals.css). */}

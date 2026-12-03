@@ -438,10 +438,13 @@ export function PostItem({
           <SaverQuote quote={post.quote} now={now} />
         </div>
       ) : null}
-      {/* A card for the first address, unless the post already has pictures or a quote to show. */}
+      {/* A card for the first address, unless the post already has pictures or a quote to show.
+          On a post marked sensitive, a card with a picture is covered as the post's own pictures are. */}
       {post.linkPreview && !post.images.length && !post.video && !post.gif && !post.quote ? (
         <div className="mt-3">
-          <SaverLinkCard preview={post.linkPreview} />
+          <MediaCover covered={post.coverMedia && post.linkPreview.image !== null}>
+            <SaverLinkCard preview={post.linkPreview} />
+          </MediaCover>
         </div>
       ) : null}
       {!post.replyParentId && post.replyAudience !== 'everyone' ? (

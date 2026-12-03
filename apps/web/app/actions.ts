@@ -26,6 +26,7 @@ import { choicesFromForm, welcomePath } from '@/lib/onboarding'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
+import { postTextOf, TEXT_LINKS_REFUSED, textLinksOf } from '@/lib/post-form'
 import { isGistReplyAudience, isReplyAudience } from '@/lib/reply-audience'
 
 // The API is the authority on who is signed in and what they may do; these
@@ -39,7 +40,7 @@ export type ComposeState = {
 }
 
 export async function createPost(_prev: ComposeState, formData: FormData, refreshPage = true): Promise<ComposeState> {
-  const text = String(formData.get('text') ?? '')
+  const text = postTextOf(formData)
   const replyTo = String(formData.get('replyTo') ?? '') || undefined
   const community = String(formData.get('community') ?? '') || undefined
   const quote = String(formData.get('quote') ?? '') || undefined
@@ -49,6 +50,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const storyOf = String(formData.get('storyOf') ?? '') || undefined
   // Notify every member of the community (docs/adr/0029); only its moderators are offered it.
   const announce = formData.get('announce') === '1'
+  // Links behind words (the Link button), as the composer wrote them; the API checks them against the text.
+  const textLinks = textLinksOf(formData)
   const poll = formData.get('poll') === '1'
     ? {
         multiple: formData.get('pollMultiple') === '1',
@@ -71,7 +74,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const res = await api('/v1/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce }),
+    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks }),
   }).catch(() => null)
 
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
@@ -96,6 +99,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
     if (body.code === 'parent_gone') return { error: 'The post you are replying to has been deleted.' }
     if (body.code === 'feature_unavailable') return { error: 'That is not available right now.' }
     if (body.code === 'quote_gone') return { error: 'The post you are quoting is no longer available.' }
+    if (body.code === 'text_links_invalid') return { error: TEXT_LINKS_REFUSED }
     if (body.code === 'story_gone') return { error: 'That story is no longer available.' }
     if (body.code === 'not_a_member') return { error: 'Join that community to post in it.' }
     if (body.code === 'community_gone') return { error: 'That community is no longer available.' }

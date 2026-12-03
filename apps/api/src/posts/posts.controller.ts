@@ -27,6 +27,7 @@ import {
 import { paged, pageQuery, parse, slugParam } from '../http.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { Feature, FeatureGuard } from '../flags/feature.guard.js'
+import { LINK_MAX_LENGTH, previewUrlOf, TextLinksError } from '../links/link-text.js'
 import { LinksService } from '../links/links.service.js'
 import { MediaService } from '../media/media.service.js'
 import type { FlagKey } from '../flags/registry.js'
@@ -63,6 +64,7 @@ import { replyOrderQuery, replyPageQuery } from './reply-cursor.js'
 const createPostBody = newPost(slugParam)
 const replyAudienceBody = z.object({ audience: z.enum(REPLY_AUDIENCES) })
 const pollVoteBody = z.object({ optionIds: z.array(z.uuid()).min(1).max(10) })
+const linkPreviewQuery = z.object({ url: z.string().min(1).max(LINK_MAX_LENGTH) })
 
 // Same answer for "not yours", "deleted" and "never existed": nothing to learn by probing.
 const postId = (id: string): string => {
@@ -189,7 +191,7 @@ export class PostsController {
   @Post('posts')
   @UseGuards(SessionGuard)
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
-    const { text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce } = parse(createPostBody, body)
+    const { text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks } = parse(createPostBody, body)
     if (video && !(await this.videoGate?.isOpen(req.member.id))) {
       throw new BadRequestException({ code: 'feature_unavailable', message: 'Videos are not available yet' })
     }
@@ -221,6 +223,7 @@ export class PostsController {
         sensitive,
         storyOf,
         announce,
+        textLinks,
       })
       // The card appears once the page has been read, a few seconds on; the post does not wait for it.
       if (linkUrl && (await this.flags.isEnabled('linkPreviews', req.member.id))) await this.links.request(linkUrl)
@@ -256,10 +259,28 @@ export class PostsController {
                   ? 'video_not_ready'
                 : err instanceof PollOptionsError
                   ? 'poll_options_invalid'
+                : err instanceof TextLinksError
+                  ? 'text_links_invalid'
                   : null
       if (code) throw new BadRequestException({ code, message: (err as Error).message })
       throw err
     }
+  }
+
+  /**
+   * The card a post being written will show for the address in `url`, as the
+   * composer found it. Read as a post would read it: `url` is null when it is not
+   * an address we would link, `pending` while the page is still being read.
+   */
+  @Get('link-preview')
+  @UseGuards(SessionGuard, FeatureGuard)
+  @Feature('linkPreviews')
+  async linkPreview(@Req() req: AuthedRequest, @Query() query: unknown) {
+    const { url: written } = parse(linkPreviewQuery, query)
+    await this.limits.hit('linkPreview', req.member.id)
+    const url = previewUrlOf(written)
+    if (!url) return { url: null, preview: null, pending: false }
+    return { url, ...(await this.links.draft(url)) }
   }
 
   @Put('posts/:id/reply-audience')
