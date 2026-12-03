@@ -189,34 +189,42 @@ export function useFixedPlacement(
       }
       return false
     }
+    // Where a finger or pen is on the screen: `clientX`/`clientY` are measured from the layout viewport, which on a zoomed
+    // page stands still while the visual viewport pans under the finger, so a slow drag there barely moves them. Measured
+    // from the visual viewport and scaled by its zoom, the point moves as the finger does, whatever the page does under it.
+    const onScreen = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+      const view = window.visualViewport
+      return view ? { x: (clientX - view.offsetLeft) * view.scale, y: (clientY - view.offsetTop) * view.scale } : { x: clientX, y: clientY }
+    }
     // Where the finger or pen went down; none when it went down in a part of the list that scrolls itself.
     let down: { x: number; y: number } | null = null
-    const press = (x: number, y: number, target: EventTarget | null) => {
-      down = inListScroller(target) ? null : { x, y }
+    const press = (at: { x: number; y: number }, target: EventTarget | null) => {
+      down = inListScroller(target) ? null : at
     }
-    const drag = (x: number, y: number) => {
+    const drag = ({ x, y }: { x: number; y: number }) => {
       if (down && Math.hypot(x - down.x, y - down.y) > SLOP) gesture()
     }
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') press(e.clientX, e.clientY, e.target)
+      if (e.pointerType !== 'mouse') press(onScreen(e), e.target)
     }
     const onPointer = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' && e.buttons) drag(e.clientX, e.clientY)
+      if (e.pointerType !== 'mouse' && e.buttons) drag(onScreen(e))
     }
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 1) press(e.touches[0].clientX, e.touches[0].clientY, e.target)
+      if (e.touches.length === 1) press(onScreen(e.touches[0]), e.target)
     }
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length) drag(e.touches[0].clientX, e.touches[0].clientY)
+      if (e.touches.length) drag(onScreen(e.touches[0]))
     }
     const onKey = (e: KeyboardEvent) => {
       const at = e.target instanceof Element ? e.target : null
       if (SCROLL_KEYS.has(e.key) && !at?.closest('input, textarea, select, [contenteditable]') && !inList(at)) gesture()
     }
-    // The list's own scroll and the box's are not the page's.
+    // The list's own scroll and the box's are not the page's. The visual viewport's scroll has no Node for a target, and
+    // a list with no box has no textarea: both are null, and that scroll is the page's.
     const onScroll = (e: Event) => {
       const target = e.target instanceof Node ? e.target : null
-      if ((target && list.current?.contains(target)) || target === textarea) return
+      if (target && (list.current?.contains(target) || target === textarea)) return
       if (!closes) return place(true)
       if (performance.now() - gestureAt < GESTURE_MS) scrolled.current?.()
       else refit()
