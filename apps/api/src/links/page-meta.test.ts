@@ -111,6 +111,15 @@ test('a YouTube video is described by its channel and length, not its run-togeth
   assert.equal(readPageMeta(video('<meta property="og:type" content="article">'), page).description, 'Executive Producer - Christian TylerExecutive Producer - Cam')
 })
 
+test('a song on YouTube Music is a song by its artist, though its page calls it a video', () => {
+  const song = `<head><meta property="og:site_name" content="YouTube Music"><meta property="og:title" content="Already Falling">
+    <meta property="og:description" content="Davido"><meta property="og:type" content="video.other"></head>`
+  const meta = readPageMeta(song, new URL('https://music.youtube.com/watch?v=cgbojK035yE&cbrd=1&ucbcb=1'))
+  assert.deepEqual([meta.kind, meta.title, meta.description, meta.highlight, meta.siteName], ['music', 'Already Falling', 'Davido', null, 'YouTube Music'])
+  // The same tags on YouTube itself are a video.
+  assert.equal(readPageMeta(song, new URL('https://www.youtube.com/watch?v=cgbojK035yE')).kind, 'video')
+})
+
 test('any video is described by its creator and length, however the page says so', () => {
   const talk = (tags: string, body = '') => `<head><meta property="og:description" content="A talk about schools.">${tags}</head><body>${body}</body>`
 

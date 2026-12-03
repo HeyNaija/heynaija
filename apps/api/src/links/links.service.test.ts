@@ -11,6 +11,7 @@ import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
 import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
+import { isYouTubeVideo } from './youtube.js'
 
 class MemoryStore implements ObjectStore {
   readonly objects = new Map<string, Buffer>()
@@ -250,6 +251,76 @@ test('a shop that will not answer is named by its address; Amazon finds a book b
   await service.request(UNKNOWN)
   await service.buildPreview(UNKNOWN)
   assert.deepEqual([(await rowOf(UNKNOWN))!.kind, (await rowOf(UNKNOWN))!.title], ['book', 'How Test Negative Stupid Washington'])
+})
+
+test('a YouTube Music link is a song card by its artist, with its album art', async () => {
+  const SONG = 'https://music.youtube.com/watch?v=cgbojK035yE&si=eWFFe01sb4aXm0rA&drli=1'
+  // The tags YouTube Music sends a link-preview bot it knows (USER_AGENT).
+  web.html(SONG, `<head><title>Already Falling</title>
+    <meta property="og:site_name" content="YouTube Music">
+    <meta property="og:title" content="Already Falling">
+    <meta property="og:description" content="Davido">
+    <meta property="og:image" content="https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA==">
+    <meta property="og:type" content="video.other"></head>`)
+  web.image('https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA==', await picture(410, 512), 'image/jpeg')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+
+  const row = (await rowOf(SONG))!
+  assert.deepEqual(
+    [row.status, row.kind, row.title, row.description, row.highlight, row.siteName],
+    ['ready', 'music', 'Already Falling', 'Davido', null, 'YouTube Music'],
+  )
+  assert.deepEqual([row.imageWidth, row.imageHeight], [410, 512])
+})
+
+test('YouTube turning our reader away gives no card, where a real watch page gives one', async () => {
+  // What production's reader was sent under its old name: a title and nothing else.
+  const SONG = 'https://music.youtube.com/watch?v=lP-FU1vsJHI'
+  web.html(SONG, '<head><title>Your browser is deprecated. Please upgrade.</title></head>')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+  assert.equal((await rowOf(SONG))!.status, 'failed')
+
+  const WATCH = 'https://www.youtube.com/watch?v=bpD-JVy2zV4'
+  web.html(WATCH, `<head><meta property="og:title" content="Drake - Hotline Bling"><meta property="og:type" content="video.other">
+    <meta itemprop="duration" content="PT4M55S"><span itemprop="author"><link itemprop="name" content="DrakeVEVO"></span></head>`)
+  await service.request(WATCH)
+  await service.buildPreview(WATCH)
+  const watch = (await rowOf(WATCH))!
+  assert.deepEqual([watch.status, watch.kind, watch.title, watch.description], ['ready', 'video', 'Drake - Hotline Bling', 'DrakeVEVO · 4:55'])
+
+  // A YouTube page that is not a video keeps its card.
+  const CHANNEL = 'https://www.youtube.com/@DrakeVEVO'
+  web.html(CHANNEL, '<head><meta property="og:title" content="DrakeVEVO"><meta property="og:type" content="profile"></head>')
+  await service.request(CHANNEL)
+  await service.buildPreview(CHANNEL)
+  assert.equal((await rowOf(CHANNEL))!.status, 'ready')
+})
+
+test('only a YouTube video, short or live stream must say it is a video', () => {
+  for (const url of [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=42',
+    'https://music.youtube.com/watch?v=cgbojK035yE&si=x&drli=1',
+    'https://youtube.com/shorts/dQw4w9WgXcQ',
+    'https://www.youtube.com/live/dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ?si=abc',
+  ]) {
+    assert.ok(isYouTubeVideo(url), url)
+  }
+  for (const url of [
+    'https://www.youtube.com/',
+    'https://www.youtube.com/@DrakeVEVO',
+    'https://www.youtube.com/watch',
+    'https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    'https://youtu.be/',
+    'https://notyoutube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtube.com.example.com/watch?v=dQw4w9WgXcQ',
+  ]) {
+    assert.ok(!isYouTubeVideo(url), url)
+  }
 })
 
 test('an address names a product only where a shop puts one', () => {

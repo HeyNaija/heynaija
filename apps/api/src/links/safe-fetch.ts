@@ -93,7 +93,13 @@ export interface PageFetcher {
   get(url: string, options: GetOptions): Promise<Fetched>
 }
 
-export const USER_AGENT = 'HeyNaijaBot/1.0 (link previews; +https://heynaija.ng)'
+// Our own name and where to read about it, "like Twitterbot" as Telegram's is
+// ("TelegramBot (like TwitterBot)"): some sites describe a page only to link-preview
+// bots they know. From production's address, YouTube Music sent our plain name a
+// page titled "Your browser is deprecated. Please upgrade." and nothing else, and
+// sends this one the song; Amazon names its book, and TikTok gives its tags, where
+// they gave neither before.
+export const USER_AGENT = 'HeyNaijaBot/1.0 (link previews; +https://heynaija.ng; like Twitterbot)'
 // Who is asking, as the user agent says. Some image hosts (Fandom's, for one) turn
 // away a request with no referrer at all as hotlinking, though any referrer will do.
 export const REFERER = 'https://heynaija.ng/'
