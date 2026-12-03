@@ -61,7 +61,7 @@ export function PolicyPage({
 
       {notice ?? (draft ? (
         <p className="notice policy-draft" role="note">
-          <strong>Draft.</strong> Published for the invite-only pilot so you can see how HeyNaija works. It
+          <strong>Draft.</strong> Published during the beta so you can see how HeyNaija works. It
           has not been reviewed by a lawyer yet and may change; changes will be announced on the{' '}
           <Link href="/governance" className="font-semibold underline">governance page</Link>. Text in{' '}
           <Placeholder>brackets</Placeholder> is still to be filled in.

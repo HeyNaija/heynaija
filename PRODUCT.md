@@ -49,7 +49,8 @@ review exist, the product must not claim ownership that members do not yet have.
 
 ## Operating Context
 
-- Invite-only: people join through a shared invite link (`/join?code=…`). There are
+- Invite-only: people join through a shared invite link (`/join?code=…`). An admin
+  can open joining to anyone by turning the `inviteOnly` flag off (ADR 0033). There are
   no passwords; sign-in uses an emailed code or Google.
 - Every post is public. Communities are public groupings, not private groups, and the
   composer says so.

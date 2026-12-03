@@ -11,13 +11,15 @@ is [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), generated from
 availability limits and outstanding confirmations.
 
 **Status:** staging is live at https://staging.heynaija.ng and production is
-deployed at https://heynaija.ng. Signup stays invite-only: production is not
-publicly launched until the conditions in
+deployed at https://heynaija.ng. Signup stays invite-only (the `inviteOnly`
+flag, which an admin can turn off: [ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)):
+production is not publicly launched until the conditions in
 [PLAN.md §11](PLAN.md#11-definition-of-done-for-the-first-public-beta) are met.
 Everything needed to deploy is in `infra/deploy/` and `.github/workflows/`, with
 step-by-step guides in [docs/deployment/](docs/deployment/staging.md). What works:
 
-- **Accounts:** join with an invite code (18 and over during the beta, a
+- **Accounts:** join with an invite code, or without one while the `inviteOnly`
+  flag is off (18 and over during the beta, a
   temporary rule; the API refuses a signup without the age confirmation), sign
   up, confirm email, sign in and out, and regain access with an emailed code
   (handled by Ory Kratos). There is no password-recovery flow; losing access to
@@ -69,7 +71,8 @@ Browser ──> Next.js web app (127.0.0.1:3000)
 - **Ory Kratos** owns accounts: email, handle, sign-in by emailed code or Google,
   and sessions. There are no passwords (ADR 0003). We write none of that ourselves.
 - **The API** owns everything else. It asks Kratos who a session cookie belongs
-  to on every request, and only accepts identities that joined with an invite.
+  to on every request, and only accepts identities that joined with an invite
+  (or any that joined while the `inviteOnly` flag was off).
 - **The web app** is the only thing the browser talks to; it proxies the other two.
 
 | Path | What |

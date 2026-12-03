@@ -83,6 +83,25 @@ test('a Kratos account that never redeemed an invite is not a member', async () 
   assert.equal((await db.select().from(members)).length, 0)
 })
 
+// The inviteOnly flag as an admin may set it; the guard reads only `onForAnyone`.
+const guardWith = (identity: Identity, inviteOnly: boolean) =>
+  new SessionGuard(authFor(identity), { WEB_PUBLIC_URL: WEB }, db, invites, {
+    isEnabled: async () => true,
+    onForAnyone: async (key) => key !== 'inviteOnly' || inviteOnly,
+  })
+
+test('with the inviteOnly flag off, an account that joined without an invite becomes a member; with it on, it does not', async () => {
+  const identity = { id: randomUUID(), handle: 'newcomer' }
+  await assert.rejects(guardWith(identity, true).canActivate(request({ cookie: 'good' }).context), ForbiddenException)
+  assert.equal((await db.select().from(members)).length, 0)
+
+  const { req, context } = request({ cookie: 'good' })
+  assert.equal(await guardWith(identity, false).canActivate(context), true)
+  assert.deepEqual(req.member, identity)
+  // Turning invite-only back on does not shut out someone who joined while it was off.
+  assert.equal(await guardWith(identity, true).canActivate(request({ cookie: 'good' }).context), true)
+})
+
 test('a changed handle is picked up on the next request', async () => {
   const identity = await invited('ada')
   await guardFor(identity).canActivate(request({ cookie: 'good' }).context)

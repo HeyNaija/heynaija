@@ -6,9 +6,11 @@ import { BirthDateFields } from '@/app/ui/birth-date-fields'
 
 /**
  * The invite code and the person's age: the "I am 18 or older" box, or, while
- * the API asks for one (`asksBirthDate`), their date of birth.
+ * the API asks for one (`asksBirthDate`), their date of birth. While joining needs
+ * no invite (`needsInvite` false) there is no code field; a code from an invite
+ * link still goes along, unchecked, so the API can record where someone came from.
  */
-export function JoinForm({ initialCode, asksBirthDate }: { initialCode: string; asksBirthDate: boolean }) {
+export function JoinForm({ initialCode, asksBirthDate, needsInvite }: { initialCode: string; asksBirthDate: boolean; needsInvite: boolean }) {
   const [state, action, pending] = useActionState<JoinState, FormData>(acceptInvite, {})
 
   // A full page load, so the browser itself follows Kratos's redirects and keeps its cookies.
@@ -19,31 +21,35 @@ export function JoinForm({ initialCode, asksBirthDate }: { initialCode: string; 
 
   return (
     <form action={action} aria-busy={busy} className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
-        <label htmlFor="invite-code" className="field-label">
-          Invite code
-        </label>
-        <input
-          id="invite-code"
-          name="code"
-          type="text"
-          required
-          defaultValue={state.code ?? initialCode}
-          autoCapitalize="characters"
-          autoCorrect="off"
-          spellCheck={false}
-          autoComplete="off"
-          placeholder="HN-XXXX-XXXX-XXXX"
-          aria-invalid={Boolean(state.error) || undefined}
-          aria-describedby={state.error ? 'invite-code-error' : 'invite-code-hint'}
-          className={`field min-h-12 font-mono uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal ${state.error ? 'border-danger' : ''}`}
-        />
-        {state.error ? (
-          <p id="invite-code-error" role="alert" className="text-sm leading-relaxed text-danger">{state.error}</p>
-        ) : (
-          <p id="invite-code-hint" className="field-hint">You'll find this in the invite shared with you.</p>
-        )}
-      </div>
+      {needsInvite ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="invite-code" className="field-label">
+            Invite code
+          </label>
+          <input
+            id="invite-code"
+            name="code"
+            type="text"
+            required
+            defaultValue={state.code ?? initialCode}
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="HN-XXXX-XXXX-XXXX"
+            aria-invalid={Boolean(state.error) || undefined}
+            aria-describedby={state.error ? 'invite-code-error' : 'invite-code-hint'}
+            className={`field min-h-12 font-mono uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal ${state.error ? 'border-danger' : ''}`}
+          />
+          {state.error ? (
+            <p id="invite-code-error" role="alert" className="text-sm leading-relaxed text-danger">{state.error}</p>
+          ) : (
+            <p id="invite-code-hint" className="field-hint">You'll find this in the invite shared with you.</p>
+          )}
+        </div>
+      ) : (
+        <input type="hidden" name="code" value={initialCode} />
+      )}
       {asksBirthDate ? (
         <BirthDateFields birth={state.birth} confirmed={state.confirmed} dateError={state.dateError} confirmError={state.confirmError} />
       ) : (
@@ -77,7 +83,7 @@ export function JoinForm({ initialCode, asksBirthDate }: { initialCode: string; 
         disabled={busy}
         className="btn btn-primary btn-lg btn-block"
       >
-        {busy ? 'Checking…' : 'Check invite code'}
+        {busy ? 'Checking…' : needsInvite ? 'Check invite code' : 'Continue'}
       </button>
     </form>
   )

@@ -895,15 +895,16 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
   }
 
   // Whether to ask for a date of birth or the "I am 18 or older" box is the API's
-  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as is who may join; its
-  // registration webhook decides again.
-  const { asksBirthDate } = await getSignupAge()
+  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as are who may join and
+  // whether they need an invite (the inviteOnly flag); its registration webhook
+  // decides again.
+  const { asksBirthDate, needsInvite } = await getSignupAge()
   if (!asksBirthDate) {
     const adult = formData.get('adult') === 'yes'
     if (!adult) {
       return { code: typed, adult, confirmError: 'During the beta, HeyNaija is open to people aged 18 or older. Confirm your age to continue.' }
     }
-    return checkInviteAndSignUp(code, typed, AGE_COOKIE_VALUE, { adult })
+    return checkInviteAndSignUp(code, typed, needsInvite, AGE_COOKIE_VALUE, { adult })
   }
 
   const birth = { day: digits(formData, 'day', 2), month: digits(formData, 'month', 2), year: digits(formData, 'year', 4) }
@@ -929,7 +930,7 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
     // Nothing is kept, and the date is not sent back into the form.
     return { code: typed, ageError: `Sorry, you cannot join HeyNaija yet: it is open to people aged ${age.joinAge} and over.` }
   }
-  return checkInviteAndSignUp(code, typed, birthDate, { birth, confirmed })
+  return checkInviteAndSignUp(code, typed, needsInvite, birthDate, { birth, confirmed })
 }
 
 /**
@@ -937,20 +938,25 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
  * code and the stated age (`age`: the 18+ box's value, or a date of birth) in
  * cookies. Kratos hands both to the API, which keeps the age record; the welcome
  * flow forgets the age. `kept` is what the form shows again if the code fails.
+ * While joining needs no invite (`needsInvite` false) the code is not checked:
+ * one from an invite link goes along for the API to record, and without one no
+ * invite cookie is set.
  */
-async function checkInviteAndSignUp(code: string, typed: string, age: string, kept: JoinState): Promise<JoinState> {
-  const res = await api('/v1/invites/check', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code }),
-  })
-  if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
-  if (!((await res.json()) as { usable: boolean }).usable) {
-    return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+async function checkInviteAndSignUp(code: string, typed: string, needsInvite: boolean, age: string, kept: JoinState): Promise<JoinState> {
+  if (needsInvite) {
+    const res = await api('/v1/invites/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
+    if (!((await res.json()) as { usable: boolean }).usable) {
+      return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+    }
   }
 
   const jar = await cookies()
-  jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
+  if (code) jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
   jar.set(AGE_COOKIE, age, AUTH_COOKIE_OPTIONS)
   // Not redirect(): for a server action Next renders the redirect target on the
   // server, so Kratos's anti-CSRF cookie never reaches the browser and /signup is

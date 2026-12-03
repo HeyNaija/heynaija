@@ -7,7 +7,7 @@
 // (playwright.config.ts), and a run that names one runs it alone (run-cli.ts).
 // site-wide.test.ts fails when a spec that switches flags is missing here.
 
-export const SITE_WIDE_FLAG_SPECS = ['games-dark.spec.ts'] as const
+export const SITE_WIDE_FLAG_SPECS = ['games-dark.spec.ts', 'open-signup.spec.ts'] as const
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

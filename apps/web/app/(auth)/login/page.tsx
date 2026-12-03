@@ -13,9 +13,9 @@ export default function LoginPage({ searchParams }: PageProps<'/login'>) {
       intro="Pick up the conversation. Sign in with an emailed code or your Google account. No password to remember."
       footer={
         <p>
-          New here? HeyNaija is invite-only during the beta.{' '}
+          New here?{' '}
           <Link href="/join" className={linkClass}>
-            I have an invite code
+            Join HeyNaija
           </Link>
         </p>
       }

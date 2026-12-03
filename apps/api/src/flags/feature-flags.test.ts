@@ -36,6 +36,7 @@ after(() => pool.end())
  *   reposts        posts.controller.ts  PUT posts/:id/repost
  *   quotePosts     posts.service.ts     newPost `quote`
  *   linkPreviews   posts.controller.ts  links.request(linkUrl) on create
+ *   inviteOnly     auth.controller.ts   the registration webhook refuses a signup without a usable invite
  * A flag for a feature that is NOT in main yet is added here as false. Changing a
  * value is a deliberate, visible diff. `gists` is false too: its code is in main,
  * but production never switched it on (it was off unless env switches were set).
@@ -50,6 +51,7 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   reposts: true,
   quotePosts: true,
   linkPreviews: true,
+  inviteOnly: true,
   games: false,
   videoPosts: false,
   gists: false,

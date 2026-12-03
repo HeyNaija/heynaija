@@ -23,8 +23,13 @@ const env = {
   BIRTH_DATE_ENABLED: false,
 } as Env
 
+// The inviteOnly flag as an admin may set it: on (as in every environment by
+// default), or off to let people join without a code. Only `onForAnyone` is read.
+const flagsWith = (inviteOnly: boolean) => ({ onForAnyone: async (key: string) => key !== 'inviteOnly' || inviteOnly }) as never
+const inviteOnly = flagsWith(true)
+
 // Only the registration webhooks are exercised, so the services they do not use are left out.
-const controllerFor = (settings: Env) =>
+const controllerFor = (settings: Env, flags = inviteOnly) =>
   new AuthController(
     invites,
     {} as never,
@@ -35,7 +40,7 @@ const controllerFor = (settings: Env) =>
     {} as never,
     new MembersService(db),
     new GovernanceService(db, settings),
-    {} as never,
+    flags,
     {} as never,
     {} as never,
   )
@@ -47,6 +52,8 @@ const controller = controllerFor(env)
 // either set; this is how the API behaves the day a lock is lifted in review.
 const datedController = controllerFor({ ...env, BIRTH_DATE_ENABLED: true } as Env)
 const openController = controllerFor({ ...env, BIRTH_DATE_ENABLED: true, UNDER_18_ACCOUNTS_ENABLED: true } as Env)
+// Today's settings with joining open to anyone: the inviteOnly flag off.
+const noInviteController = controllerFor(env, flagsWith(false))
 
 /** The message Kratos would show on the signup form, or null if the signup may go ahead. */
 const refusal = async (body: object, by = controller): Promise<string | null> => {
@@ -146,10 +153,58 @@ test('/join can ask whether a date of birth may join, without anything being kep
   assert.equal((await db.select().from(ageAssurances)).length, 0)
 })
 
-test('what /join asks follows the switches: the 18+ box now, a date of birth if they come back, 13 once under-18 accounts open', () => {
-  assert.deepEqual(controller.joinAgeNow(), { joinAge: 18, asksBirthDate: false })
-  assert.deepEqual(datedController.joinAgeNow(), { joinAge: 18, asksBirthDate: true })
-  assert.deepEqual(openController.joinAgeNow(), { joinAge: 13, asksBirthDate: true })
+test('what /join asks follows the switches: the 18+ box now, a date of birth if they come back, 13 once under-18 accounts open', async () => {
+  assert.deepEqual(await controller.joinAgeNow(), { joinAge: 18, asksBirthDate: false, needsInvite: true })
+  assert.deepEqual(await datedController.joinAgeNow(), { joinAge: 18, asksBirthDate: true, needsInvite: true })
+  assert.deepEqual(await openController.joinAgeNow(), { joinAge: 13, asksBirthDate: true, needsInvite: true })
+})
+
+test('with the inviteOnly flag off, /join and the apps are told no invite code is needed', async () => {
+  assert.deepEqual(await noInviteController.joinAgeNow(), { joinAge: 18, asksBirthDate: false, needsInvite: false })
+})
+
+test('with the inviteOnly flag off, a signup needs no invite code; the age and handle are still checked', async () => {
+  const body = { identity_id: unsaved, handle: 'newcomer', adult_declared: true }
+  assert.equal(await refusal({ ...body, invite_code: '' }, noInviteController), null)
+  // What an app already on a phone sends: whatever was typed in its code box.
+  assert.equal(await refusal({ ...body, invite_code: 'HN-NOPE-NOPE-NOPE' }, noInviteController), null)
+  assert.match((await refusal({ ...body, invite_code: '', adult_declared: false }, noInviteController))!, /confirm you are 18 or older/)
+  assert.match((await refusal({ ...body, invite_code: '', adult_declared: false, birth_date: bornYearsAgo(16) }, noInviteController))!, /aged 18 and over/)
+  // The same signup while joining needs an invite.
+  assert.match((await refusal({ ...body, invite_code: '' }))!, /invite code is not valid/)
+})
+
+test('with the inviteOnly flag off, the account joins without a code, its age is recorded, and a code that came along is spent', async () => {
+  const plain = randomUUID()
+  assert.deepEqual(await noInviteController.registered(secret, { identity_id: plain, invite_code: '', handle: 'plain', adult_declared: true }), { redeemed: false })
+  const [row] = await db.select().from(ageAssurances).where(eq(ageAssurances.memberId, plain))
+  assert.equal(row!.band, '18_plus')
+  assert.equal(await invites.hasRedeemed(plain), false)
+
+  // An invite link still says where someone came from.
+  const code = await invites.create()
+  const linked = randomUUID()
+  assert.deepEqual(await noInviteController.registered(secret, { identity_id: linked, invite_code: code, handle: 'linked', adult_declared: true }), { redeemed: true })
+  assert.equal(await invites.hasRedeemed(linked), true)
+  // Used up, or never a code: joined all the same.
+  const late = randomUUID()
+  assert.deepEqual(await noInviteController.registered(secret, { identity_id: late, invite_code: code, handle: 'late', adult_declared: true }), { redeemed: false })
+  assert.equal((await db.select().from(ageAssurances).where(eq(ageAssurances.memberId, late))).length, 1)
+})
+
+test('while joining needs an invite, an account that could not spend one has no age recorded', async () => {
+  const id = randomUUID()
+  assert.deepEqual(await controller.registered(secret, { identity_id: id, invite_code: 'HN-NOPE-NOPE-NOPE', handle: 'nope', adult_declared: true }), { redeemed: false })
+  assert.equal((await db.select().from(ageAssurances).where(eq(ageAssurances.memberId, id))).length, 0)
+})
+
+test('checking a code: a wrong one is refused while joining needs an invite; with the flag off, any code will do', async () => {
+  const check = (by: AuthController, code: unknown) => by.checkInvite({ ip: '203.0.113.9', headers: {} } as never, { code })
+  const code = await invites.create()
+  assert.deepEqual(await check(controller, code), { usable: true })
+  assert.deepEqual(await check(controller, 'HN-NOPE-NOPE-NOPE'), { usable: false })
+  assert.deepEqual(await check(noInviteController, 'HN-NOPE-NOPE-NOPE'), { usable: true })
+  assert.deepEqual(await check(noInviteController, 'anything'), { usable: true })
 })
 
 test('once under-18 accounts are open, 13 to 17 year olds join and are recorded as under 18; nobody under 13 ever', async () => {

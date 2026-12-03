@@ -58,6 +58,12 @@ export const FLAGS = {
     owner: 'posts',
     defaults: onEverywhere, // code in main: see LIVE_IN_MAIN in feature-flags.test.ts
   },
+  inviteOnly: {
+    description:
+      'Joining needs an invite code. Turn it off to let anyone aged 18 or older join without one; the age and handle checks stay. Read for everyone, not per member: a list of members counts as on. Turning it back on stops new joins without a code; members who joined while it was off keep their accounts.',
+    owner: 'accounts',
+    defaults: onEverywhere, // invite-only is how production runs today; LIVE_IN_MAIN is true
+  },
   quotePosts: {
     description: 'Writing a new quote post. A kill switch: quote posts already made stay visible.',
     owner: 'posts',
