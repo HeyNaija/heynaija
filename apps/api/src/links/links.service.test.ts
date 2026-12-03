@@ -9,7 +9,7 @@ import type { Bucket, ObjectStore } from '../media/object-store.js'
 import { PostsService } from '../posts/posts.service.js'
 import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
-import { documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
+import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
 import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
 
 class MemoryStore implements ObjectStore {
@@ -204,6 +204,9 @@ test('a link straight to a document is a card naming it, its kind and size, with
 })
 
 test('an address names a document by its ending', () => {
+  // Names every object has are not kinds of file.
+  for (const name of ['constructor', '__proto__', 'tostring']) assert.equal(documentKind(name), null, name)
+  assert.equal(documentKind('application/pdf'), 'PDF')
   assert.equal(documentKindOfAddress('https://a.com/x/report.pdf'), 'PDF')
   assert.equal(documentKindOfAddress('https://a.com/budget.XLSX?v=2#top'), 'Spreadsheet')
   assert.equal(documentKindOfAddress('https://a.com/pdf'), null)
@@ -316,6 +319,25 @@ test('a good preview is looked at again after a week, and keeps showing meanwhil
   assert.equal(third.imageId, second.imageId)
 })
 
+test('a refresh the site does not answer keeps the card, rather than one guessed from the address', async () => {
+  const SHOP = 'https://shop.example.com/products/ankara-maxi-dress-red'
+  web.html(SHOP, `<head>${'<meta property="og:type" content="product">'}<meta property="og:title" content="Ankara maxi dress"><meta property="og:image" content="https://shop.example.com/dress.png"><meta property="product:price:amount" content="45000"><meta property="product:price:currency" content="NGN"></head>`)
+  web.image('https://shop.example.com/dress.png', await picture())
+  await service.request(SHOP)
+  await service.buildPreview(SHOP)
+  const first = (await rowOf(SHOP))!
+  assert.deepEqual([first.kind, first.title, first.highlight], ['product', 'Ankara maxi dress', '₦45,000'])
+
+  // A week on, the shop times out: the card with its photo and price stays.
+  await age(SHOP, 'fetched_at', '8 days')
+  web.pages.set(SHOP, new FetchRefused('timed out'))
+  await service.request(SHOP)
+  await service.buildPreview(SHOP)
+  const after = (await rowOf(SHOP))!
+  assert.deepEqual([after.status, after.title, after.highlight, after.imageId], ['ready', 'Ankara maxi dress', '₦45,000', first.imageId])
+  assert.deepEqual(store.keys(), [`media/links/${first.imageId}/640.webp`])
+})
+
 test('a request that was queued and never finished is made again after ten minutes', async () => {
   await service.request(STORY)
   await age(STORY, 'requested_at', '5 minutes')
@@ -418,9 +440,12 @@ test('a link behind words is the words, opens its address, and gets the card', a
   assert.ok(answer && !answer.unavailable)
   assert.deepEqual(answer.links, [{ start: 4, length: 8, url: 'https://notes.example.com/', words: true }])
 
-  // Words that are not in the text, or that read as a site, are refused, and nothing is posted.
+  // Words that are not in the text, that read as a site, or that take in a mention or a
+  // hashtag (each a link of its own) are refused, and nothing is posted.
   await assert.rejects(posts.create(ada, 'short', { textLinks: [{ start: 2, length: 10, url: STORY }] }), TextLinksError)
   await assert.rejects(posts.create(ada, 'go to paypal.com', { textLinks: [{ start: 6, length: 10, url: STORY }] }), TextLinksError)
+  await assert.rejects(posts.create(ada, 'thanks @bayo_writes for this', { textLinks: [{ start: 8, length: 20, url: STORY }] }), TextLinksError)
+  await assert.rejects(posts.create(ada, 'read #EndSARS stories', { textLinks: [{ start: 5, length: 16, url: STORY }] }), TextLinksError)
   assert.equal((await posts.feed(null, 10)).posts.filter((p) => !p.unavailable && p.authorId === ada).length, 1)
 })
 

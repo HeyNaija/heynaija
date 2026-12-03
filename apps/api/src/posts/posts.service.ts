@@ -21,7 +21,7 @@ import {
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink } from '../links/link-text.js'
+import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
 import { type LinkPreview, type LinkPreviewRow, linkPreviewOf, toLinkPreview } from '../links/links.service.js'
 import { ALT_MAX, avatarPath, MEDIA_JOBS, type PlacementJobs, POST_IMAGES_MAX } from '../media/media.service.js'
 import { type GifInput, gifInput } from '../gifs/gif-providers.js'
@@ -52,8 +52,8 @@ import {
   discoverMoment,
   encodeDiscoverCursor,
 } from './discover.js'
-import { hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
-import { MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
+import { findHashtags, hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
+import { findMentions, MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
 import { decodeReplyCursor, encodeReplyCursor, type ReplyOrder } from './reply-cursor.js'
 
 // Lists show only the start of a post past 400 characters (apps/web/lib/post-length.ts).
@@ -105,6 +105,12 @@ export const pollInput = z
 
 export type PollInput = z.infer<typeof pollInput>
 
+/** Links behind words (the Link button), as a post or a Gist reply sends them; checked against the text by `checkTextLinks`. */
+export const textLinksInput = z
+  .array(z.object({ start: z.number().int(), length: z.number().int(), url: z.string().max(LINK_MAX_LENGTH) }))
+  .max(TEXT_LINKS_MAX)
+  .default([])
+
 /** A new post or reply as the API receives it: text, images, or both. */
 export const newPost = (slug: z.ZodType<string>) =>
   z
@@ -127,10 +133,7 @@ export const newPost = (slug: z.ZodType<string>) =>
       /** Notify every member of `community` (docs/adr/0029). Only its moderators, once a day, while the communityAnnouncements flag is on. */
       announce: z.boolean().default(false),
       /** Links behind words (the Link button): offsets into `text` as sent, which must already be trimmed. */
-      textLinks: z
-        .array(z.object({ start: z.number().int(), length: z.number().int(), url: z.string().max(LINK_MAX_LENGTH) }))
-        .max(TEXT_LINKS_MAX)
-        .default([]),
+      textLinks: textLinksInput,
     })
     .refine((p) => p.text.length > 0 || p.images.length > 0 || p.video || p.gif, { message: 'post is empty', path: ['text'] })
     .refine((p) => !p.gif || (p.images.length === 0 && !p.video && !p.poll), {
@@ -1927,6 +1930,11 @@ export class PostsService {
     // The first web address gets a preview card; asking for it is up to the caller,
     // once the post exists (see `LinksService.request`).
     const textLinks = checkTextLinks(text, askedLinks)
+    // A mention or a hashtag is a link of its own, drawn and told as one, so it cannot also be the words of a link.
+    const tagged = [...findMentions(text), ...findHashtags(text)]
+    if (textLinks.some((link) => tagged.some((tag) => tag.start < link.start + link.length && link.start < tag.start + tag.length))) {
+      throw new TextLinksError('the words of a link cannot include a mention or a hashtag')
+    }
     const linkUrl = previewUrlOf(text, textLinks)
     let gistHost: string | null = null
     let askKeke = false

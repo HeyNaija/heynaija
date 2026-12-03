@@ -46,6 +46,7 @@ test('tags inside scripts, comments and the body are not the page\'s own', () =>
   const meta = readPageMeta(
     `<head><!-- <meta property="og:title" content="commented"> -->
      <script>var s = '<meta property="og:title" content="scripted">'</script>
+     <scr<script></script>ipt>var t = '<meta property="og:title" content="joined">'</script>
      <title>Real</title></head>
      <body><meta property="og:title" content="in the body"></body>`,
     page,
@@ -169,6 +170,10 @@ test('a product: its price and brand, and whether it is out of stock', () => {
   assert.deepEqual([tv.kind, tv.title, tv.description, tv.highlight], ['product', 'Hisense 43 INCHES TV', 'Hisense', '₦330,000'])
   assert.equal(product([{ '@type': 'AggregateOffer', lowPrice: '19.99', priceCurrency: 'USD', availability: 'https://schema.org/OutOfStock' }]).highlight, 'US$19.99')
   assert.equal(product({ price: '5000', priceCurrency: 'NGN', availability: 'OutOfStock' }).description, 'Hisense · Out of stock')
+  // An empty price is no price ("price on request"), not a free product.
+  assert.equal(product({ price: '', priceCurrency: 'NGN' }).highlight, null)
+  assert.equal(product({ price: '', lowPrice: '7500', priceCurrency: 'NGN' }).highlight, '₦7,500')
+  assert.equal(product({ price: '0', priceCurrency: 'NGN' }).highlight, 'Free')
   // Open Graph's price tags, for a shop without JSON-LD.
   assert.equal(readPageMeta(`<head>${og({ 'og:type': 'product', 'og:title': 'Ankara', 'product:price:amount': '12500', 'product:price:currency': 'NGN' })}</head>`, page).highlight, '₦12,500')
 })
@@ -177,6 +182,11 @@ test('an event: when it starts, in its own time zone, and where', () => {
   const festival = readPageMeta(`<head>${og({ 'og:type': 'events.event', 'og:title': 'COOK FOR PEACE' })}${ld({ '@type': 'Festival', name: 'COOK FOR PEACE FESTIVAL 3.0', startDate: '2026-12-18T09:00:00+01:00', location: { '@type': 'Place', name: 'The Stable', address: { addressLocality: 'Lagos' } } })}</head>`, page)
   assert.deepEqual([festival.kind, festival.title, festival.description, festival.highlight], ['event', 'COOK FOR PEACE FESTIVAL 3.0', 'The Stable, Lagos', 'Fri 18 Dec 2026, 9:00'])
   assert.equal(readPageMeta(`<head>${ld({ '@type': 'MusicEvent', name: 'Afronation', startDate: '2027-01-02' })}</head>`, page).highlight, 'Sat 2 Jan 2027')
+})
+
+test('a broken escape in an address the page gives is left out, not thrown', () => {
+  const song = readPageMeta(`<head>${og({ 'og:type': 'music.song', 'og:title': 'Ye', 'music:musician': 'https://music.example.com/artist/caf%E9-lagos/1' })}</head>`, page)
+  assert.deepEqual([song.kind, song.title, song.description], ['music', 'Ye', null])
 })
 
 test('a book, a profile and a place', () => {

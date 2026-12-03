@@ -56,11 +56,23 @@ function headOf(html: string): string {
   const body = html.search(/<body[\s>]/i)
   const end = html.search(/<\/head\s*>/i)
   const limit = [body, end].filter((i) => i >= 0)
-  return (limit.length ? html.slice(0, Math.min(...limit)) : html).replace(/<!--[\s\S]*?-->/g, '')
+  return removeAll(limit.length ? html.slice(0, Math.min(...limit)) : html, /<!--[\s\S]*?-->/g)
+}
+
+/**
+ * `text` with `pattern` taken out until none is left, so taking one out cannot join
+ * the pieces around it into another ("<scr<script></script>ipt>").
+ */
+function removeAll(text: string, pattern: RegExp): string {
+  for (let before = ''; before !== text; ) {
+    before = text
+    text = text.replace(pattern, '')
+  }
+  return text
 }
 
 /** The head without scripts, styles and comments, where tags can hide. */
-const withoutScripts = (head: string) => head.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, '')
+const withoutScripts = (head: string) => removeAll(head, /<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi)
 
 const host = (url: URL) => url.hostname.replace(/^www\./, '')
 
@@ -150,7 +162,14 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 function nameInAddress(address: string | undefined, after: string): string | undefined {
   const slug = address ? new RegExp(`/${after}/([^/?#]+)`, 'i').exec(address)?.[1] : undefined
   if (!slug || !/[a-z]/i.test(slug)) return undefined
-  return decodeURIComponent(slug).split(/[-_]+/).map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ')
+  let words: string
+  try {
+    words = decodeURIComponent(slug)
+  } catch {
+    // A broken escape ("caf%E9"): the address spells no name we can read.
+    return undefined
+  }
+  return words.split(/[-_]+/).map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ')
 }
 
 /** "330000.00" in "NGN" as "₦330,000". Undefined if either is missing or not a price. */
@@ -208,8 +227,10 @@ function placeName(location: unknown): string | undefined {
 function offerPrice(offers: unknown): string | undefined {
   const offer = [offers].flat()[0]
   if (!isThing(offer)) return undefined
-  const free = Number(text(offer.price) ?? text(offer.lowPrice)) === 0
-  return free ? 'Free' : price(offer.price ?? offer.lowPrice, offer.priceCurrency)
+  // The first price written: an empty one ("price on request") is no price, not a free one.
+  const amount = [offer.price, offer.lowPrice].map(text).find((value) => value !== undefined && value.trim() !== '')
+  if (amount === undefined) return undefined
+  return Number(amount) === 0 ? 'Free' : price(amount, offer.priceCurrency)
 }
 
 /**

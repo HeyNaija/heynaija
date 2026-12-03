@@ -20,11 +20,12 @@ export function PostText({ parts }: { parts: TextPart[] }) {
         {part.text}
       </Link>
     ) : part.href && part.site ? (
-      // Words with a link behind them. Where it really goes shows on hover (the address) and is
-      // read out (the site); words that read as an address are refused, so they cannot pretend.
+      // Words with a link behind them, and the site it opens after them, for everyone to see
+      // before they tap ("this article (medium.com)"); the full address shows on hover. Words
+      // that read as an address are refused, so they cannot pretend to be another site.
       <a key={i} href={part.href} target="_blank" rel="nofollow noopener noreferrer ugc" className="post-link" title={part.href}>
         {part.text}
-        <span className="sr-only"> ({part.site})</span>
+        <span className="post-link-site"> ({part.site})</span>
       </a>
     ) : part.href ? (
       <a key={i} href={part.href} target="_blank" rel="nofollow noopener noreferrer ugc" className="post-link">

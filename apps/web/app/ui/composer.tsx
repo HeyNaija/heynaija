@@ -147,9 +147,10 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const recipientId = `${inputId}-recipient`
   const [state, action, pending] = useActionState<ComposeState, FormData>(submitAction ?? createPost, {})
   const [text, setText] = useState('')
-  // The link drawn short in the box once its card shows; `posted` is the text with it put back in full.
-  const [short, setShort] = useState<ShortLink | null>(null)
-  const posted = expand(text, short)
+  // Links drawn short in the box once their card shows, each by its place in the text;
+  // `posted` is the text with them put back in full.
+  const [shorts, setShorts] = useState<ShortLink[]>([])
+  const posted = expand(text, shorts)
   // Links behind words (the Link button), placed in the box's text and kept there as it is
   // edited: every change to the text, however it is made, moves them with it (moveLinks).
   const [wordLinks, setWordLinks] = useState<WordsLink[]>([])
@@ -157,11 +158,13 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   useLayoutEffect(() => {
     const before = lastText.current
     lastText.current = text
-    if (before !== text) setWordLinks((links) => moveLinks(before, text, links))
+    if (before === text) return
+    setWordLinks((links) => moveLinks(before, text, links))
+    setShorts((links) => moveLinks(before, text, links))
   }, [text])
-  const sent = toPost(text, short, wordLinks)
-  // What the highlight behind the box marks: the short label and the links behind words.
-  const highlighted = linkRanges(text, short, wordLinks)
+  const sent = toPost(text, shorts, wordLinks)
+  // What the highlight behind the box marks: the short labels and the links behind words.
+  const highlighted = linkRanges(shorts, wordLinks)
   // The prompt follows the audience picker; the toolbar keeps visibility and posting explicit.
   const [audience, setAudience] = useState('')
   const [replyAudience, setReplyAudience] = useState<ReplyAudience>(replyAudiences[0] ?? 'everyone')
@@ -350,6 +353,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       // selection was already "this article") leave the text as it was.
       const added = { start: next.caret - padded.length + (padded.startsWith(' ') ? 1 : 0), length: words.length, url: link }
       lastText.current = next.value
+      setShorts((links) => moveLinks(text, next.value, links))
       setWordLinks((links) =>
         [...moveLinks(text, next.value, links).filter((l) => l.start + l.length <= added.start || l.start >= added.start + added.length), added].sort((a, b) => a.start - b.start),
       )
@@ -466,7 +470,8 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     if (state.postedAt && lastPosted.current !== state.postedAt) {
       lastPosted.current = state.postedAt
       setText('')
-      setShort(null)
+      setShorts([])
+      setWordLinks([])
       setLinkOpen(false)
       setLinkDraft('')
       setLinkWords('')
@@ -507,8 +512,6 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const announceWait = announceOffer ? announcementWait(announceOffer.nextAt, openedAt) : null
   const announcing = announce && announceOffer !== null && announceWait === null
   const left = LIMIT - graphemes(posted.trim())
-  // The mark goes with pictures and video; with none attached there is nothing to offer.
-  const markable = sensitiveLabels && (images.drafts.length > 0 || video.draft !== null || gif !== null)
   // A video that is held, rejected or failed blocks the post until it is removed: only a ready one can go.
   const waiting = images.drafts.some((d) => d.status !== 'ready') || (video.draft !== null && video.draft.status !== 'ready')
   // The card the post will have, shown as a post shows it: only when nothing else is attached.
@@ -527,9 +530,15 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
     const done = shorten(text, link.written, label, box?.selectionStart ?? text.length)
     if (!done) return
     if (box && document.activeElement === box) nextCaret.current = done.caret
+    // Moved here rather than when the text changes, so the new short link is not moved again.
+    // The same address written twice is shortened once more on the next run, and kept apart.
+    lastText.current = done.text
+    setWordLinks((links) => moveLinks(text, done.text, links))
+    setShorts((links) => [...moveLinks(text, done.text, links), done.short].sort((a, b) => a.start - b.start))
     setText(done.text)
-    setShort({ label, url: link.written })
   }, [link, text])
+  // The mark goes with pictures, video and a link card with a picture; with none there is nothing to offer.
+  const markable = sensitiveLabels && (images.drafts.length > 0 || video.draft !== null || gif !== null || !!linkPreview?.image)
   const [saver, setSaver] = useState(false)
   useEffect(() => setSaver(browserDataSaver()), [])
   const { empty, textRequired } = composerContent({ text: posted, images: images.drafts.length, video: video.draft !== null, gif: gif !== null, pollOpen })
@@ -559,8 +568,10 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       {replyDepth ? <input type="hidden" name="threadDepth" value={replyDepth} /> : null}
       {replyHandle ? <input type="hidden" name="replyHandle" value={replyHandle} /> : null}
       {community ? <input type="hidden" name="community" value={community} /> : null}
-      <input type="hidden" name="text" value={sent.text} />
-      <input type="hidden" name="textLinks" value={JSON.stringify(sent.links)} />
+      {/* The text as posted (short links in full, trimmed) and its links behind words. Only once the page is
+          alive: before that, or without JavaScript, the box itself sends the text (createPost reads either). */}
+      {live ? <input type="hidden" name="postText" value={sent.text} /> : null}
+      {live ? <input type="hidden" name="textLinks" value={JSON.stringify(sent.links)} /> : null}
       {quote ? <input type="hidden" name="quote" value={quote.id} /> : null}
       {story ? <input type="hidden" name="storyOf" value={story.id} /> : null}
       {!replyTo && replyControls ? <input type="hidden" name="replyAudience" value={replyAudience} /> : null}
@@ -591,6 +602,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             <textarea
               ref={input}
               id={inputId}
+              name="text"
               rows={rows}
               onScroll={(e) => {
                 if (backdrop.current) backdrop.current.scrollTop = e.currentTarget.scrollTop

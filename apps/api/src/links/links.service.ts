@@ -111,6 +111,9 @@ export class LinksService {
       if (error instanceof WrongKind && documentKind(error.contentType)) {
         return this.buildDocumentPreview(url, documentKind(error.contentType)!, error.size, row.imageId)
       }
+      // A card that is showing keeps showing when its site does not answer this time:
+      // a card made from the address alone would replace a better one (giveUp keeps it).
+      if (row.status === 'ready' && !(error instanceof WrongKind)) return this.giveUp(url, error instanceof Error ? error.message : 'unreadable')
       // A site that will not answer us (or answers as a page) still gets a card for a
       // file its address names: "report.pdf" is a PDF, of a size we cannot say.
       const named = documentKindOfAddress(url)
@@ -288,7 +291,7 @@ const DOCUMENTS: Record<string, string> = {
 }
 
 /** What to call a file of `contentType` on its card ("PDF"), or null if it gets none. */
-export const documentKind = (contentType: string): string | null => DOCUMENTS[contentType] ?? null
+export const documentKind = (contentType: string): string | null => (Object.hasOwn(DOCUMENTS, contentType) ? DOCUMENTS[contentType]! : null)
 
 // The same, by the ending of the file's name in its address.
 const DOCUMENT_ENDINGS: Record<string, string> = {
@@ -308,7 +311,7 @@ const DOCUMENT_ENDINGS: Record<string, string> = {
 /** What to call the file an address names ("…/report.pdf" is a "PDF"), or null if it names none. */
 export function documentKindOfAddress(url: string): string | null {
   const ending = /\.([a-z0-9]{2,5})$/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
-  return ending ? (DOCUMENT_ENDINGS[ending] ?? null) : null
+  return ending && Object.hasOwn(DOCUMENT_ENDINGS, ending) ? DOCUMENT_ENDINGS[ending]! : null
 }
 
 /** 1980819 bytes as "1.9 MB", 820000 as "801 KB". */
