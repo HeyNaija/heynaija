@@ -165,7 +165,7 @@ export default function AboutPage() {
       <section className="content-panel about-welcome" aria-labelledby="about-join">
         <h2 id="about-join" className="about-heading">Start with a conversation.</h2>
         <div className="about-copy">
-          <p>Read the public feed and explore communities without an account. To post and take part in the beta, you’ll need an invite.</p>
+          <p>Read the public feed and explore communities without an account. To post and take part, join HeyNaija.</p>
           <p>
             The beta currently asks new members to declare that they are 18 or older. This is a
             temporary signup restriction, not a permanent adults-only policy or proof of verified
@@ -173,7 +173,7 @@ export default function AboutPage() {
           </p>
         </div>
         <div className="about-actions">
-          <Link href="/join" className="btn btn-primary">Join with an invite <ArrowUpRightIcon size={17} /></Link>
+          <Link href="/join" className="btn btn-primary">Join HeyNaija <ArrowUpRightIcon size={17} /></Link>
           <Link href="/c" className="btn btn-secondary">Find your community</Link>
         </div>
         <p className="about-copy"><Link href="/progress">See what we’re building</Link> · <Link href="/governance">How governance would work</Link></p>

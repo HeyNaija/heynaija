@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="29 November 2026"
+      updated="3 December 2026"
       draft={false}
       sections={[
         {
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
             <dl>
               <dt>Your account</dt>
               <dd>
-                Your email address, handle, and the invite you joined with. If you sign in with Google, Google tells us
+                Your email address, handle, and the invite you joined with, if you used one. If you sign in with Google, Google tells us
                 your email address. If you sign in with Apple in the iPhone app, Apple tells us your email address, or a
                 relay address that forwards to it if you choose to hide yours, and we keep a token from Apple that lets us
                 end HeyNaija’s access to your Apple Account when your account is erased.
@@ -182,7 +182,7 @@ export default function PrivacyPage() {
           body: (
             <ul>
               <li><code>hn_session</code>: keeps you signed in, for up to 14 days.</li>
-              <li><code>hn_invite</code>: holds your invite code while you sign up, for up to an hour.</li>
+              <li><code>hn_invite</code>: holds your invite code while you sign up, if you have one, for up to an hour.</li>
               <li><code>hn_age</code>: holds that you confirmed you are 18 or older while you sign up, until your account exists, and for up to an hour.</li>
               <li><code>hn_age_refused</code>: that you were told you are too young to join, so sending another date of birth straight away is refused too, for a day.</li>
               <li>A security cookie from our sign-in service, which stops other sites submitting forms as you.</li>
@@ -316,7 +316,7 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                During the invite-only beta, accounts are for people aged <strong>18 or older</strong>. When you join,
+                During the beta, accounts are for people aged <strong>18 or older</strong>. When you join,
                 you confirm that you are; accounts for anyone younger are not allowed yet. See the{' '}
                 <Link href="/rules#age">rules</Link> for what happens if an account seems to belong to someone under 18.
               </p>

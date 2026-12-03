@@ -128,7 +128,8 @@ export type PostMention = { start: number; length: number; handle: string }
 export type PostHashtag = { start: number; length: number; tag: string }
 
 /** A web address in the text: where it is (UTF-16 code units) and where it leads. Always http or https. */
-export type PostLink = { start: number; length: number; url: string }
+/** An address in a post. `words`: put behind the author's own words with the Link button, rather than written out. */
+export type PostLink = { start: number; length: number; url: string; words?: true }
 export type { ReplyAudience }
 
 export type Poll = {
@@ -140,15 +141,28 @@ export type Poll = {
   options: { id: string; text: string; position: number; voteCount: number; viewerVoted: boolean }[]
 }
 
+export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place'
+
 /** What the first web address in a post leads to, read by the server. */
 export type LinkPreview = {
   url: string
   title: string
   description: string | null
   siteName: string | null
+  /**
+   * How the card is drawn: what the link leads to by the page's own account (an article,
+   * a video, music, a podcast, a product, an event, a book, a profile or a place), a
+   * picture shown whole, or a file (a PDF) by name.
+   */
+  kind: LinkKind
+  /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
+  highlight: string | null
   /** A copy kept on our servers: append `/640.webp`. */
   image: { src: string; width: number; height: number } | null
 }
+
+/** The card a post being written will show (GET /v1/link-preview). `pending` while the page is read. */
+export type DraftLinkPreview = { url: string | null; preview: LinkPreview | null; pending: boolean }
 
 export type Post = {
   unavailable?: false
@@ -1054,13 +1068,14 @@ export const getGistReply = (gistId: string, postId: string) =>
  * under-18 accounts are open (ADR 0020 section 5): 18 during the 18+ beta, 13
  * after. If the API cannot be asked, 18, the stricter of the two. And whether
  * /join asks for a date of birth instead of the "I am 18 or older" box (off since
- * 8 November 2026; if the API cannot be asked, the box).
+ * 8 November 2026; if the API cannot be asked, the box), and whether it asks for
+ * an invite code (the API's inviteOnly flag; if the API cannot be asked, it does).
  */
-export async function getSignupAge(): Promise<{ joinAge: number; asksBirthDate: boolean }> {
+export async function getSignupAge(): Promise<{ joinAge: number; asksBirthDate: boolean; needsInvite: boolean }> {
   const res = await api('/v1/signup/age').catch(() => null)
-  if (!res?.ok) return { joinAge: 18, asksBirthDate: false }
-  const { joinAge, asksBirthDate } = (await res.json()) as { joinAge: number; asksBirthDate?: boolean }
-  return { joinAge, asksBirthDate: asksBirthDate === true }
+  if (!res?.ok) return { joinAge: 18, asksBirthDate: false, needsInvite: true }
+  const { joinAge, asksBirthDate, needsInvite } = (await res.json()) as { joinAge: number; asksBirthDate?: boolean; needsInvite?: boolean }
+  return { joinAge, asksBirthDate: asksBirthDate === true, needsInvite: needsInvite !== false }
 }
 
 /**

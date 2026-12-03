@@ -5,7 +5,7 @@
     {
       "id": "invite-signup",
       "name": "Invite-only signup",
-      "description": "Create an account using a valid invite, with server-side invite redemption.",
+      "description": "Create an account using a valid invite, with server-side invite redemption. Invite-only is a switch (the inviteOnly flag, ADR 0033): off, anyone aged 18 or older can join without a code.",
       "category": "accounts",
       "priority": "P0",
       "status": "implemented",
@@ -14,9 +14,11 @@
         "apps/api/src/auth/auth.controller.ts",
         "apps/api/src/invites/invites.service.ts",
         "infra/kratos/kratos.yml",
-        "e2e/tests/auth.spec.ts"
+        "e2e/tests/auth.spec.ts",
+        "e2e/tests/open-signup.spec.ts",
+        "apps/api/src/invites/invite-only.ts"
       ],
-      "notes": "Browser invite journeys and atomic-redemption tests exist; production availability is not inferred."
+      "notes": "Browser invite journeys and atomic-redemption tests exist; production availability is not inferred. The inviteOnly flag is on everywhere by default; open sign-up is tested with it turned off (open-signup.spec.ts)."
     },
     {
       "id": "email-signin",

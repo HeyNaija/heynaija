@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { api, getGistReplies, getGistReply, getGistReplyBranch, getPost, getReplies, getViewer } from '@/lib/api'
 import { POST_MAX } from '@/lib/post-length'
+import { postTextOf, TEXT_LINKS_REFUSED, textLinksOf } from '@/lib/post-form'
 import { isUuid } from '@/lib/uuid'
 import { createPost, type ComposeState } from '@/app/actions'
 import { renderThreadRow } from '@/app/ui/thread-row'
@@ -92,7 +93,9 @@ export async function loadGistReplies(
 export async function createGistReply(gistId: string, _previous: ComposeState, formData: FormData): Promise<ComposeState> {
   const target = String(formData.get('replyTo') ?? '')
   const depth = Number(formData.get('threadDepth'))
-  const text = String(formData.get('text') ?? '')
+  const text = postTextOf(formData)
+  // Links behind words (the Link button), as the composer wrote them; the API checks them against the text.
+  const textLinks = textLinksOf(formData)
   if (!isUuid(gistId) || !isUuid(target) || !Number.isInteger(depth) || depth < 1 || depth > THREAD_MAX_DEPTH) {
     return { error: 'Choose the post you want to reply to and try again.' }
   }
@@ -100,7 +103,7 @@ export async function createGistReply(gistId: string, _previous: ComposeState, f
   const res = await api(`/v1/gists/${encodeURIComponent(gistId)}/replies`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo }),
+    body: JSON.stringify({ text, replyTo, textLinks }),
   }).catch(() => null)
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
   if (res.status === 401) redirect('/login')
@@ -108,6 +111,8 @@ export async function createGistReply(gistId: string, _previous: ComposeState, f
   if (res.status === 403) return { error: 'The host has limited who can reply.' }
   if (res.status === 404) return { error: 'This reply or Gist is no longer available.' }
   if (res.status === 400) {
+    const body = (await res.json().catch(() => null)) as { code?: string } | null
+    if (body?.code === 'text_links_invalid') return { error: TEXT_LINKS_REFUSED }
     return { error: text.trim() ? `That reply is too long. The limit is ${POST_MAX.toLocaleString('en-NG')} characters.` : 'Write something first.' }
   }
   if (!res.ok) return { error: 'Could not post. Check your connection and try again.' }

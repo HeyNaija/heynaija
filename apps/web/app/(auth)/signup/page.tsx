@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AuthPage, linkClass } from '@/app/ui/auth-page'
+import { getSignupAge } from '@/lib/api'
 import { AGE_COOKIE, INVITE_COOKIE } from '@/lib/invite'
 import { AuthForm } from '@/lib/auth/server'
 
@@ -37,8 +38,10 @@ export default function SignupPage({ searchParams }: PageProps<'/signup'>) {
 
 async function SignupForm({ searchParams }: Pick<PageProps<'/signup'>, 'searchParams'>) {
   // The invite code and the age confirmation travel in cookies set on /join;
-  // Kratos hands them to our API.
+  // Kratos hands them to our API. The code only while joining needs one (the
+  // API's inviteOnly flag).
   const jar = await cookies()
-  if (!jar.has(INVITE_COOKIE) || !jar.has(AGE_COOKIE)) redirect('/join')
+  if (!jar.has(AGE_COOKIE)) redirect('/join')
+  if (!jar.has(INVITE_COOKIE) && (await getSignupAge()).needsInvite) redirect('/join')
   return <AuthForm kind="registration" flowId={(await searchParams).flow} />
 }

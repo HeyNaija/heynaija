@@ -51,7 +51,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/23'
+export const EXPORT_FORMAT = 'heynaija-export/24'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -123,6 +123,8 @@ export class ExportService {
           markedSensitive: posts.adultLabel,
           gifProvider: posts.gifProvider,
           gifId: posts.gifId,
+          // Links put behind words with the Link button: where the words are, and the address.
+          linksBehindWords: posts.textLinks,
           gifAlt: posts.gifAlt,
         })
         .from(posts)

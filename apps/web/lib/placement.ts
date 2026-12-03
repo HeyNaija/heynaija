@@ -50,13 +50,3 @@ export function placeList({ anchor, span, gap, tallest, content, side, least = 0
   const down = kept ? kept === 'down' : below >= Math.min(tallest, content + 2) || below >= above
   return { down, maxHeight: Math.max(0, Math.min(tallest, down ? below : above)) }
 }
-
-/**
- * The cap a page scroll leaves the box with: `cap`, worked out for where the composer is now, but never more than
- * `capped`, the one it has (null is no cap). A scroll that would free the box, because the list is better off on the
- * other side, keeps it as it is and the list moves instead.
- */
-export function scrolledCap(cap: number | null, capped: number | null): number | null {
-  if (capped === null) return cap
-  return cap === null ? capped : Math.min(cap, capped)
-}

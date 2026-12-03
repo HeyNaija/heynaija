@@ -182,7 +182,7 @@ async function HomeHeader({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>
           <Link href="/login" className="btn btn-secondary">Sign in</Link>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
-          Growing together. Invite-only for now.{' '}
+          Growing together.{' '}
           <Link href="/about" className="font-semibold text-accent-strong hover:underline">About HeyNaija</Link>
         </p>
       </header>

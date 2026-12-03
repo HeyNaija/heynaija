@@ -26,6 +26,7 @@ import { choicesFromForm, welcomePath } from '@/lib/onboarding'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
+import { postTextOf, TEXT_LINKS_REFUSED, textLinksOf } from '@/lib/post-form'
 import { isGistReplyAudience, isReplyAudience } from '@/lib/reply-audience'
 
 // The API is the authority on who is signed in and what they may do; these
@@ -39,7 +40,7 @@ export type ComposeState = {
 }
 
 export async function createPost(_prev: ComposeState, formData: FormData, refreshPage = true): Promise<ComposeState> {
-  const text = String(formData.get('text') ?? '')
+  const text = postTextOf(formData)
   const replyTo = String(formData.get('replyTo') ?? '') || undefined
   const community = String(formData.get('community') ?? '') || undefined
   const quote = String(formData.get('quote') ?? '') || undefined
@@ -49,6 +50,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const storyOf = String(formData.get('storyOf') ?? '') || undefined
   // Notify every member of the community (docs/adr/0029); only its moderators are offered it.
   const announce = formData.get('announce') === '1'
+  // Links behind words (the Link button), as the composer wrote them; the API checks them against the text.
+  const textLinks = textLinksOf(formData)
   const poll = formData.get('poll') === '1'
     ? {
         multiple: formData.get('pollMultiple') === '1',
@@ -71,7 +74,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const res = await api('/v1/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce }),
+    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks }),
   }).catch(() => null)
 
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
@@ -96,6 +99,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
     if (body.code === 'parent_gone') return { error: 'The post you are replying to has been deleted.' }
     if (body.code === 'feature_unavailable') return { error: 'That is not available right now.' }
     if (body.code === 'quote_gone') return { error: 'The post you are quoting is no longer available.' }
+    if (body.code === 'text_links_invalid') return { error: TEXT_LINKS_REFUSED }
     if (body.code === 'story_gone') return { error: 'That story is no longer available.' }
     if (body.code === 'not_a_member') return { error: 'Join that community to post in it.' }
     if (body.code === 'community_gone') return { error: 'That community is no longer available.' }
@@ -891,15 +895,16 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
   }
 
   // Whether to ask for a date of birth or the "I am 18 or older" box is the API's
-  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as is who may join; its
-  // registration webhook decides again.
-  const { asksBirthDate } = await getSignupAge()
+  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as are who may join and
+  // whether they need an invite (the inviteOnly flag); its registration webhook
+  // decides again.
+  const { asksBirthDate, needsInvite } = await getSignupAge()
   if (!asksBirthDate) {
     const adult = formData.get('adult') === 'yes'
     if (!adult) {
       return { code: typed, adult, confirmError: 'During the beta, HeyNaija is open to people aged 18 or older. Confirm your age to continue.' }
     }
-    return checkInviteAndSignUp(code, typed, AGE_COOKIE_VALUE, { adult })
+    return checkInviteAndSignUp(code, typed, needsInvite, AGE_COOKIE_VALUE, { adult })
   }
 
   const birth = { day: digits(formData, 'day', 2), month: digits(formData, 'month', 2), year: digits(formData, 'year', 4) }
@@ -925,7 +930,7 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
     // Nothing is kept, and the date is not sent back into the form.
     return { code: typed, ageError: `Sorry, you cannot join HeyNaija yet: it is open to people aged ${age.joinAge} and over.` }
   }
-  return checkInviteAndSignUp(code, typed, birthDate, { birth, confirmed })
+  return checkInviteAndSignUp(code, typed, needsInvite, birthDate, { birth, confirmed })
 }
 
 /**
@@ -933,20 +938,25 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
  * code and the stated age (`age`: the 18+ box's value, or a date of birth) in
  * cookies. Kratos hands both to the API, which keeps the age record; the welcome
  * flow forgets the age. `kept` is what the form shows again if the code fails.
+ * While joining needs no invite (`needsInvite` false) the code is not checked:
+ * one from an invite link goes along for the API to record, and without one no
+ * invite cookie is set.
  */
-async function checkInviteAndSignUp(code: string, typed: string, age: string, kept: JoinState): Promise<JoinState> {
-  const res = await api('/v1/invites/check', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code }),
-  })
-  if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
-  if (!((await res.json()) as { usable: boolean }).usable) {
-    return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+async function checkInviteAndSignUp(code: string, typed: string, needsInvite: boolean, age: string, kept: JoinState): Promise<JoinState> {
+  if (needsInvite) {
+    const res = await api('/v1/invites/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
+    if (!((await res.json()) as { usable: boolean }).usable) {
+      return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+    }
   }
 
   const jar = await cookies()
-  jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
+  if (code) jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
   jar.set(AGE_COOKIE, age, AUTH_COOKIE_OPTIONS)
   // Not redirect(): for a server action Next renders the redirect target on the
   // server, so Kratos's anti-CSRF cookie never reaches the browser and /signup is

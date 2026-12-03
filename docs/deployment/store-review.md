@@ -34,7 +34,8 @@ code works once per sign-in and runs out after 15 minutes.
 
    Deploy again (or `./deploy.sh <current commit>`) so Kratos starts with them.
 
-3. Make the account, in the app or on the web: **Join with an invite**, tick
+3. Make the account, in the app or on the web: **Join HeyNaija** (with an invite code
+   while the `inviteOnly` flag is on), tick
    **I am 18 or older** (or, while signup asks for one, a date of birth that makes
    it an adult), the handle `heynaija_review` (or similar), and the review address.
    No email comes: type the fixed code. Finish the welcome steps and follow a few
