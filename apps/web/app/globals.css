@@ -1272,6 +1272,8 @@ summary.menu::-webkit-details-marker {
 .reply-composer .composer-toolbar .icon-btn, .reply-composer .composer-submit { min-height: 40px; }
 /* After the toolbar's button heights above, which it must beat: a full touch target on touch screens. */
 @media (pointer: coarse) { .composer-toolbar .icon-btn.composer-emoji { min-height: var(--touch-target); min-width: var(--touch-target); } }
+/* The Emoji button is in the page from its first paint (composer.tsx); it needs JavaScript. */
+@media (scripting: none) { .composer-toolbar .composer-emoji { display: none; } }
 .reply-composer .composer-privacy, .reply-composer > [role="alert"], .reply-composer .composer-posted { margin-left: 44px; }
 .reply-composer .composer-privacy { margin-top: 2px; }
 /* "Post your reply": at rest the field and the Reply button share one line under the
