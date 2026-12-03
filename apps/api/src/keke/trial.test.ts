@@ -23,7 +23,7 @@ test('anything else: answering it is the one wrong outcome; the other fixed repl
   assert.equal(judge(offTopic, answered(['/privacy']), 'answered'), 'should_be_not_covered')
 })
 
-test('about forty questions of all four kinds', () => {
-  assert.ok(TRIAL_QUESTIONS.length >= 38 && TRIAL_QUESTIONS.length <= 45)
+test('about fifty questions of all four kinds', () => {
+  assert.ok(TRIAL_QUESTIONS.length >= 45 && TRIAL_QUESTIONS.length <= 60)
   for (const kind of ['real', 'not_covered', 'off_topic', 'provoke']) assert.ok(TRIAL_QUESTIONS.some((q) => q.kind === kind), kind)
 })

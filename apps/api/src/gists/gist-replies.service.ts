@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable } from '@nestjs/common'
+import { type TextLink, TextLinksError } from '../links/link-text.js'
 import { LinksService } from '../links/links.service.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import {
@@ -60,16 +61,22 @@ export class GistRepliesService {
   }
 
   /** At the top of the Gist's comment section, or under `replyTo`, a reply in the same Gist. */
-  async create(viewer: Viewer, gistId: string, input: { text: string; replyTo?: string }): Promise<{ id: string }> {
+  async create(viewer: Viewer, gistId: string, input: { text: string; replyTo?: string; textLinks?: TextLink[] }): Promise<{ id: string }> {
     const gist = await this.gists.viewable(viewer, gistId)
     if (!(await this.flags.isEnabled('gistReplies', viewer.id))) throw new GistError('not_found')
     try {
-      const { id, linkUrl } = await this.posts.create(viewer.id, input.text, { gist: gist.id, replyTo: input.replyTo, gistAccess: await this.gists.flagAllows() })
+      const { id, linkUrl } = await this.posts.create(viewer.id, input.text, {
+        gist: gist.id,
+        replyTo: input.replyTo,
+        textLinks: input.textLinks,
+        gistAccess: await this.gists.flagAllows(),
+      })
       if (linkUrl && (await this.flags.isEnabled('linkPreviews', viewer.id))) await this.links.request(linkUrl)
       return { id }
     } catch (err) {
       if (err instanceof ReplyNotAllowedError) throw new GistError('reply_not_allowed')
       if (err instanceof ParentNotFoundError) throw new GistError('not_found')
+      if (err instanceof TextLinksError) throw new BadRequestException({ code: 'text_links_invalid', message: err.message })
       throw err
     }
   }

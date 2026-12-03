@@ -17,11 +17,13 @@ import { EMAIL_JOBS, EMAIL_SETTINGS, EmailNotificationsService } from './email/e
 import { MAILER, type Mailer, smtpMailer } from './email/mailer.js'
 import { unsubscribeKey } from './email/unsubscribe-token.js'
 import { appleKey, type Env } from './env.js'
+import { FeatureFlags } from './flags/feature-flags.js'
 import { FlagsController } from './flags/flags.controller.js'
 import { ExportController } from './export/export.controller.js'
 import { ExportService } from './export/export.service.js'
 import { ChessService } from './games/chess/chess.service.js'
 import { GamesModule } from './games/games.module.js'
+import { GifsController } from './gifs/gifs.controller.js'
 import { GistReconciler } from './gists/gist-queue.js'
 import { GistRepliesController } from './gists/gist-replies.controller.js'
 import { GistRepliesService } from './gists/gist-replies.service.js'
@@ -41,7 +43,7 @@ import { KEKE_MODELS } from './keke/keke-model.js'
 import { KekeWorker } from './keke/keke-queue.js'
 import { KekeController } from './keke/keke.controller.js'
 import { KEKE_ALERTS, KEKE_SETTINGS, KekeService } from './keke/keke.service.js'
-import { Knowledge } from './keke/knowledge.js'
+import { GUIDE_PAGES, Knowledge } from './keke/knowledge.js'
 import { kekeModels } from './keke/models.js'
 import { NEWS_SOURCES } from './keke/news-sources.js'
 import { KekeNews, NEWS_FETCHER, NEWS_SOURCE_LIST } from './keke/news.service.js'
@@ -94,7 +96,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule],
-  controllers: [HealthController, AuthController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
+  controllers: [HealthController, AuthController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
   providers: [
     ModerationService,
     { provide: OBJECT_STORE, useFactory: (env: Env) => new S3ObjectStore(s3Config(env)), inject: [ENV] },
@@ -220,7 +222,16 @@ class HealthController {
     // Keke, the help bot (docs/adr/0030): dark unless the keke flag is on and a model key is set.
     // PostsService queues the posts that mention it (KEKE_JOBS, in PlatformModule).
     { provide: KEKE_MODELS, useFactory: (env: Env) => kekeModels(env), inject: [ENV] },
-    { provide: Knowledge, useFactory: (env: Env) => new Knowledge(env.WEB_PUBLIC_URL), inject: [ENV] },
+    {
+      provide: Knowledge,
+      // A guide page is read only while its flag is on for everyone (GUIDE_PAGES).
+      useFactory: (env: Env, flags: FeatureFlags) =>
+        new Knowledge(env.WEB_PUBLIC_URL, undefined, undefined, async (path) => {
+          const flag = GUIDE_PAGES[path]
+          return flag ? flags.isEnabled(flag, null) : true
+        }),
+      inject: [ENV, FeatureFlags],
+    },
     {
       provide: KEKE_SETTINGS,
       useFactory: (env: Env) => ({ siteUrl: env.WEB_PUBLIC_URL, monthlyBudgetUsd: env.KEKE_MONTHLY_BUDGET_USD }),

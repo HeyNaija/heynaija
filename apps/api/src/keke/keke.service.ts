@@ -6,10 +6,24 @@ import { LinksService } from '../links/links.service.js'
 import { ParentNotFoundError, PostsService, ReplyNotAllowedError } from '../posts/posts.service.js'
 import { LIMITS, RateLimiter } from '../rate-limit.js'
 import { DB } from '../tokens.js'
-import { ANSWER_MAX, ANSWER_SCHEMA, composeReply, type ModelAnswer, modelAnswer, questionPrompt, systemPrompt } from './answer.js'
+import type { z } from 'zod'
+import { ANSWER_MAX, ANSWER_SCHEMA, composeReply, modelAnswer, questionPrompt, type ReplyOutcome, systemPrompt } from './answer.js'
 import { KEKE_ID } from './keke-ids.js'
 import { chooseModels, KEKE_MODELS, type KekeModel, type KekeModels, MODEL_NAMES, ModelCallError, type ModelUsage } from './keke-model.js'
-import { KNOWLEDGE_PAGES, Knowledge } from './knowledge.js'
+import { Knowledge, type KnowledgePage } from './knowledge.js'
+import {
+  chosenUnits,
+  composeSourceReply,
+  declinedText,
+  FIND_SCHEMA,
+  findPrompt,
+  modelFind,
+  modelSourceAnswer,
+  offTopicWithSourcesText,
+  SOURCE_ANSWER_SCHEMA,
+  sourcePrompt,
+} from './source-answer.js'
+import { SOURCES, type Source, type SourceSummary, sourceById, summary, unitLink, unitWithNeighbours } from './sources.js'
 
 /** Most replies Keke writes in one conversation, whoever asks. */
 export const PER_CONVERSATION = 3
@@ -30,7 +44,7 @@ export type Outcome = (typeof KEKE_OUTCOMES)[number]
 
 /** What became of a mention. Every one but the first four is silence; `posted` says what was posted. */
 export type AnswerResult =
-  | { done: 'posted'; outcome: Exclude<Outcome, 'failed' | 'refused'>; replyId: string; model: string }
+  | { done: 'posted'; outcome: ReplyOutcome; replyId: string; model: string }
   | { done: 'gone' | 'already' | 'off' | 'not_allowed' | 'conversation_limit' | 'member_limit' | 'over_budget' | 'no_pages' | 'failed' }
 
 /** This calendar month, UTC: where Keke's spending is counted from. */
@@ -53,7 +67,7 @@ export class KekeService {
     @Inject(RateLimiter) private readonly limits: RateLimiter,
     @Inject(LinksService) private readonly links: Pick<LinksService, 'request'>,
     @Inject(KEKE_MODELS) private readonly models: KekeModels,
-    @Inject(Knowledge) private readonly knowledge: Pick<Knowledge, 'pages'>,
+    @Inject(Knowledge) private readonly knowledge: Pick<Knowledge, 'pages' | 'paths'>,
     @Inject(KEKE_SETTINGS) private readonly settings: KekeSettings,
     @Inject(KEKE_ALERTS) private readonly alerts: KekeAlerts,
   ) {}
@@ -100,47 +114,103 @@ export class KekeService {
       return { done: 'no_pages' }
     }
     const parent = post.parentId ? await this.posts.post(KEKE_ID, post.parentId) : null
-    const request = {
-      system: systemPrompt(pages),
-      user: questionPrompt(post.text, parent && !parent.deleted ? parent.text : null),
-      schemaName: 'keke_answer',
-      schema: ANSWER_SCHEMA as unknown as Record<string, unknown>,
-      maxTokens: MAX_TOKENS,
+    const question = questionPrompt(post.text, parent && !parent.deleted ? parent.text : null)
+
+    // With sources on, a first step says where the answer would be found. A question
+    // about the law is then answered from the sections it named, and never from the pages.
+    const sourcesOn = await this.flags.isEnabled('kekeSources', post.authorId)
+    if (sourcesOn) {
+      const fromSources = await this.answerFromSources(order, question, pages, postId)
+      if (fromSources) return fromSources
     }
 
+    const reply = await this.ask(order, { system: systemPrompt(pages), user: question, schemaName: 'keke_answer', schema: ANSWER_SCHEMA }, modelAnswer, postId, 'answer')
+    if (reply === 'over_budget') return { done: 'over_budget' }
+    if (!reply) return { done: 'failed' }
+    const composed = composeReply(reply.data, pages, this.settings.siteUrl, sourcesOn ? offTopicWithSourcesText(this.settings.siteUrl, SOURCES) : undefined)
+    await this.record(reply.model, reply.usage, composed.outcome, reply.started)
+    return this.post(postId, composed, reply.model)
+  }
+
+  /**
+   * The two steps of an answer from a source (source-answer.ts). Null when the
+   * question is one for HeyNaija's own pages, or the first step gave nothing
+   * usable: the pages then answer, as they did before sources.
+   */
+  private async answerFromSources(order: KekeModel[], question: string, pages: KnowledgePage[], postId: string): Promise<AnswerResult | null> {
+    const siteUrl = this.settings.siteUrl
+    const found = await this.ask(order, { system: findPrompt(pages, SOURCES), user: question, schemaName: 'keke_find', schema: FIND_SCHEMA }, modelFind, postId, 'find')
+    if (found === 'over_budget') return { done: 'over_budget' }
+    if (!found || found.data.route === 'heynaija') {
+      if (found) await this.record(found.model, found.usage, 'routed', found.started, 'find')
+      return null
+    }
+    if (found.data.route !== 'source') {
+      // The question ends here, with our own words: this call is the answer's record.
+      await this.record(found.model, found.usage, 'off_topic', found.started)
+      const text = found.data.route === 'declined' ? declinedText(siteUrl) : offTopicWithSourcesText(siteUrl, SOURCES)
+      return this.post(postId, { text, outcome: 'off_topic' }, found.model)
+    }
+    await this.record(found.model, found.usage, 'routed', found.started, 'find')
+    // One source today. With more, the first step's ids will say which.
+    const source: Source = SOURCES[0]!
+    const units = chosenUnits(found.data, source)
+    const answer = units.length
+      ? await this.ask(order, { system: sourcePrompt(source, units), user: question, schemaName: 'keke_source_answer', schema: SOURCE_ANSWER_SCHEMA }, modelSourceAnswer, postId, 'answer')
+      : null
+    if (answer === 'over_budget') return { done: 'over_budget' }
+    if (!answer && units.length) return { done: 'failed' }
+    // No section it named exists: nothing to read, so the sources do not answer.
+    const composed = composeSourceReply(answer?.data ?? { kind: 'not_covered', answer: '', unit: '', quote: '' }, source, units, siteUrl)
+    if (answer) await this.record(answer.model, answer.usage, composed.outcome, answer.started)
+    return this.post(postId, composed, answer?.model ?? found.model)
+  }
+
+  /**
+   * Asks each model in turn until one gives JSON that fits. A call that fails is
+   * recorded here; the one that answers is the caller's to record, with what
+   * became of it. The cap is checked before every call but the first, which the
+   * caller has checked.
+   */
+  private async ask<T>(
+    order: KekeModel[],
+    request: { system: string; user: string; schemaName: string; schema: object },
+    shape: z.ZodType<T>,
+    postId: string,
+    job: 'answer' | 'find',
+  ): Promise<{ data: T; model: KekeModel; usage: ModelUsage; started: number } | 'over_budget' | null> {
     for (const [i, model] of order.entries()) {
-      // The cap is checked before every call, the second model's too.
-      if (i > 0 && (await this.overBudget())) return { done: 'over_budget' }
+      if (i > 0 && (await this.overBudget())) return 'over_budget'
       const started = Date.now()
-      let answer: ModelAnswer & { usage: ModelUsage }
       try {
-        const { json, usage } = await model.ask(request)
-        const parsed = modelAnswer.safeParse(json)
+        const { json, usage } = await model.ask({ ...request, schema: request.schema as Record<string, unknown>, maxTokens: MAX_TOKENS })
+        const parsed = shape.safeParse(json)
         if (!parsed.success) throw new ModelCallError('failed', 'the JSON did not fit the schema', usage)
-        answer = { ...parsed.data, usage }
+        return { data: parsed.data, model, usage, started }
       } catch (err) {
         const failure = err instanceof ModelCallError ? err : new ModelCallError('failed', (err as Error).message)
-        await this.record(model, failure.usage, failure.reason, started)
-        this.log.warn(`${model.id} via ${model.via} gave no answer for ${postId}: ${failure.message}`)
-        continue
-      }
-      const reply = composeReply(answer, pages, this.settings.siteUrl)
-      await this.record(model, answer.usage, reply.outcome, started)
-      try {
-        const { id, linkUrl } = await this.posts.create(KEKE_ID, reply.text, { replyTo: postId })
-        if (linkUrl && (await this.flags.isEnabled('linkPreviews', KEKE_ID))) await this.links.request(linkUrl)
-        return { done: 'posted', outcome: reply.outcome, replyId: id, model: model.id }
-      } catch (err) {
-        // The post went, or its conversation closed to Keke, while the model was thinking.
-        if (err instanceof ParentNotFoundError || err instanceof ReplyNotAllowedError) return { done: 'not_allowed' }
-        throw err
+        await this.record(model, failure.usage, failure.reason, started, job)
+        this.log.warn(`${model.id} via ${model.via} gave no answer for ${postId} (${request.schemaName}): ${failure.message}`)
       }
     }
-    return { done: 'failed' }
+    return null
+  }
+
+  /** Posts Keke's reply under the post that asked. */
+  private async post(postId: string, reply: { text: string; outcome: ReplyOutcome }, model: KekeModel): Promise<AnswerResult> {
+    try {
+      const { id, linkUrl } = await this.posts.create(KEKE_ID, reply.text, { replyTo: postId })
+      if (linkUrl && (await this.flags.isEnabled('linkPreviews', KEKE_ID))) await this.links.request(linkUrl)
+      return { done: 'posted', outcome: reply.outcome, replyId: id, model: model.id }
+    } catch (err) {
+      // The post went, or its conversation closed to Keke, while the model was thinking.
+      if (err instanceof ParentNotFoundError || err instanceof ReplyNotAllowedError) return { done: 'not_allowed' }
+      throw err
+    }
   }
 
   /** One call to a model, for the cap and /mod: no member, post or text. */
-  async record(model: KekeModel, usage: ModelUsage, outcome: Outcome, started: number, job: 'answer' | 'news' = 'answer'): Promise<void> {
+  async record(model: KekeModel, usage: ModelUsage, outcome: Outcome, started: number, job: 'answer' | 'news' | 'find' = 'answer'): Promise<void> {
     await this.db.insert(kekeUsage).values({
       job,
       model: model.id,
@@ -175,6 +245,28 @@ export class KekeService {
     return true
   }
 
+  /** Which guide pages are open just now: the website shows a guide only while its flag is on. */
+  async guides(): Promise<{ election: boolean }> {
+    return { election: (await this.knowledge.paths()).includes('/election') }
+  }
+
+  /** The sources Keke quotes from, while that is on for anyone: the public pages under /sources show these. */
+  async sources(): Promise<SourceSummary[]> {
+    return (await this.flags.onForAnyone('kekeSources')) ? SOURCES.map(summary) : []
+  }
+
+  /** One source's contents, or one of its sections with the ones either side. Null while sources are off, or for one that is not there. */
+  async source(id: string) {
+    const source = (await this.flags.onForAnyone('kekeSources')) ? sourceById(id) : null
+    return source ? { ...summary(source), contents: source.units.map(unitLink) } : null
+  }
+
+  async sourceUnit(id: string, slug: string) {
+    const source = (await this.flags.onForAnyone('kekeSources')) ? sourceById(id) : null
+    const found = source ? unitWithNeighbours(source, slug) : null
+    return source && found ? { source: summary(source), ...found } : null
+  }
+
   /** Whether Keke can answer at all on this server, and who handles a question: for /about/keke and /privacy. */
   async about(): Promise<KekeAbout> {
     const configured = Boolean(this.models.haiku || this.models.deepseek)
@@ -194,7 +286,8 @@ export class KekeService {
       models,
       firstChoice: chooseModels(this.models, deepSeekForAll)[0]?.family ?? null,
       trial: Boolean(this.models.haiku && this.models.deepseek) && deepSeekForAny && !deepSeekForAll,
-      pages: KNOWLEDGE_PAGES,
+      pages: await this.knowledge.paths(),
+      sources: await this.sources(),
       answerMax: ANSWER_MAX,
       perHour: LIMITS.kekeAsk[0]!.max,
       perDay: LIMITS.kekeAsk[1]!.max,
@@ -247,6 +340,8 @@ export type KekeAbout = {
   /** Some members' questions go to DeepSeek and everyone else's to Haiku, to compare them. */
   trial: boolean
   pages: readonly string[]
+  /** The documents Keke quotes from, section by section. Empty while that is off. */
+  sources: SourceSummary[]
   answerMax: number
   perHour: number
   perDay: number

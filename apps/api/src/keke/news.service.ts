@@ -21,6 +21,7 @@ import {
   lagosTime,
   NEWS_RULE,
   type NewsStory,
+  electionGuideLine,
   newsPostText,
   SENTENCE_MAX,
   storyReplyText,
@@ -379,7 +380,8 @@ export class KekeNews {
 
   /** The day's post, as Naija Today's announcement; waits for its daily slot if it is only minutes away. */
   private async postAnnouncement(day: string, stories: NewsStory[]): Promise<string> {
-    const text = newsPostText(day, stories)
+    const guide = (await this.flags.isEnabled('electionGuide', null)) ? electionGuideLine(day, this.settings.siteUrl) : null
+    const text = newsPostText(day, stories, guide ? [guide] : [])
     const record = async (tx: Pick<Db, 'update'>, id: string) => {
       await tx.update(kekeNewsDrafts).set({ status: 'published', postId: id, publishedAt: sql`now()` }).where(eq(kekeNewsDrafts.day, day))
     }

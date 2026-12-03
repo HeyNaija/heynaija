@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import { env, root } from './lib/env.ts'
+import { SITE_WIDE_FLAGS } from './lib/site-wide.ts'
 
 const GOOGLE = /google-auth\.spec\.ts/
 
@@ -29,10 +30,15 @@ export default defineConfig({
   // which would cut off other tests' sign-ins, so they run once the rest are done.
   // Depending on desktop and mobile means `pnpm e2e google-auth` runs those in
   // full first; `pnpm e2e:google` runs only the Google tests.
+  // A test that switches a feature flag for the whole site (lib/site-wide.ts) would
+  // switch it off for any test running beside it, so those run in `flags`, once the
+  // desktop and mobile suites are done and before the Google ones. Naming one in
+  // `pnpm e2e` runs it alone instead (lib/cli-args.ts, projectArgs).
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: GOOGLE },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/, testIgnore: GOOGLE },
-    { name: 'google', use: { ...devices['Desktop Chrome'] }, testMatch: GOOGLE, dependencies: ['desktop', 'mobile'] },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: [GOOGLE, SITE_WIDE_FLAGS] },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/, testIgnore: [GOOGLE, SITE_WIDE_FLAGS] },
+    { name: 'flags', use: { ...devices['Desktop Chrome'] }, testMatch: SITE_WIDE_FLAGS, dependencies: ['desktop', 'mobile'] },
+    { name: 'google', use: { ...devices['Desktop Chrome'] }, testMatch: GOOGLE, dependencies: ['desktop', 'mobile', 'flags'] },
     { name: 'google-mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/, testMatch: GOOGLE, dependencies: ['google'] },
   ],
   webServer: [

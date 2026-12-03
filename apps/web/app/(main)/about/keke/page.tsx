@@ -23,8 +23,8 @@ export default function KekePage() {
         <p className="page-eyebrow">How HeyNaija works</p>
         <h1 className="page-title">Keke, the help bot</h1>
         <p className="page-description">
-          Keke answers questions about HeyNaija. Write @keke in a post or a reply with your question, and it answers in the
-          thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
+          Keke answers questions about HeyNaija, and questions its guides cover. Write @keke in a post or a reply with your
+          question, and it answers in the thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
           Nigerian news, which a person checks first. It is an automated account, and it can be wrong.
         </p>
       </header>
@@ -35,8 +35,12 @@ export default function KekePage() {
           <li>Write @keke and your question in a post or a reply. Keke replies under it, usually within a minute. Its reply is public, like every post.</li>
           <li>It answers questions about HeyNaija itself: how it works, its rules, your privacy and what is being built.</li>
           <li>
-            When the pages do not answer your question, it says so rather than guess. When the question is not about HeyNaija, it
-            says that too. Both of those replies are words we wrote, not the model&rsquo;s.
+            It also answers what a guide covers. A guide is a page of facts about something else, each fact from a named
+            source. Keke gives no opinion and no prediction, and it never says who anyone should vote for.
+          </li>
+          <li>
+            When the pages do not answer your question, it says so rather than guess. When the question is about neither
+            HeyNaija nor a guide&rsquo;s subject, it says that too. Both of those replies are words we wrote, not the model&rsquo;s.
           </li>
           <li>
             Every answer ends with a link to the page it came from. The page is what counts: where Keke and the page disagree, the
@@ -92,12 +96,49 @@ async function Details() {
         </ul>
       </section>
 
+      {keke.sources?.length ? (
+        <section id="sources" className="content-panel" aria-labelledby="keke-sources">
+          <h2 id="keke-sources" className="section-title">The law, quoted</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Keke also answers a question about what the law says. It does that only by quoting a document we keep
+            section by section:
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
+            {keke.sources.map((source) => (
+              <li key={source.id}>
+                <Link href={`/sources/${source.id}`} className={link}>{source.title}</Link>
+                {source.checked ? null : '. This copy is still being checked.'}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+            <li>
+              Such an answer has four parts: a plain answer, the document&rsquo;s own words in quotation marks, the name of
+              the section, and a link to the section&rsquo;s page.
+            </li>
+            <li>
+              Our code checks the quoted words. They must be in the section Keke names, word for word. If they are not,
+              nothing the model wrote is posted.
+            </li>
+            <li>The plain answer can still be wrong. The quoted words are what count, so read the section.</li>
+            <li>
+              Keke gives no opinion and no legal advice, and it does not say who is right in a dispute. Courts decide what a
+              law means. For those questions it replies with words we wrote.
+            </li>
+            <li>
+              A question about the law goes to the model twice: first with a list of section titles, then with the few
+              sections it picked.
+            </li>
+          </ul>
+        </section>
+      ) : null}
+
       <section id="sent" className="content-panel" aria-labelledby="keke-sent">
         <h2 id="keke-sent" className="section-title">What is sent, and to whom</h2>
         <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted">
           <p>
             Keke&rsquo;s answers are written by a language model run by another company. When you mention Keke, the text of
-            your post is sent to it with the pages above, and, if your post is a reply, the text of the post it answers, so
+            your post is sent to it with the pages above{keke.sources?.length ? ' or the sections it quotes' : ''}, and, if your post is a reply, the text of the post it answers, so
             the question makes sense. Other members&rsquo; @handles in them are replaced with @someone. Your name, your
             handle, your email, your pictures and anything private are not sent.
           </p>
@@ -141,7 +182,10 @@ async function Details() {
             It does not reply where it may not: in a conversation whose author limited who may reply, or to someone who blocked
             it.
           </li>
-          <li>An answer is at most {keke.answerMax} characters, plus the link to its page.</li>
+          <li>
+            An answer is at most {keke.answerMax} characters, plus the link to its page
+            {keke.sources?.length ? '. An answer that quotes the law is shorter, with a passage of at most 300 characters' : ''}.
+          </li>
           <li>We spend at most a fixed amount on Keke each month. If it is reached, Keke stops answering until the next month.</li>
         </ul>
       </section>
@@ -180,6 +224,13 @@ async function Details() {
               you want to talk about.
             </li>
           </ol>
+          {keke.pages.includes('/election') ? (
+            <p>
+              Until a week after the governorship vote of 6 February 2027, the day&rsquo;s post ends with one fixed line that
+              links to the <Link href="/election" className={link}>election guide</Link>. We wrote the line; the model
+              does not.
+            </p>
+          ) : null}
           <p>
             The outlets, named in this order:{' '}
             {keke.news.sources.map((s, i) => (

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
+import { gif } from '../lib/gif.ts'
 import { newMember } from '../lib/members.ts'
 
 // Trivia (docs/adr/0028, phase 7): a site moderator writes a round and runs it from
@@ -82,6 +83,68 @@ test('a moderator hosts a live Trivia round; a member answers, sees each answer 
   await expect(q.getByRole('listitem').filter({ hasText: '(you)' })).toContainText('30 points')
   await q.goto('/games/trivia')
   await expect(q.getByRole('region', { name: 'Recent results' }).getByText('You came 1st')).toBeVisible()
+
+  await host.context.close()
+  await player.context.close()
+})
+
+test('a question’s GIF can be paused and played, and starts paused for a player who asks for less motion', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const host = await newMember(browser, 'trivia_gif_host')
+  grantModerator(host.handle)
+  const player = await newMember(browser, 'trivia_gif')
+
+  const p = host.page
+  await p.goto('/games/trivia/host')
+  await p.getByLabel('Title').fill(`E2E GIF round ${Date.now().toString(36)}`)
+  // The least, so the test does not wait long for the first question to close.
+  await p.getByLabel('Seconds a question').fill('10')
+  await p.getByRole('button', { name: 'Add a typed question' }).click()
+  for (const n of [1, 2]) {
+    await p.getByRole('textbox', { name: `Question ${n}`, exact: true }).fill(`Which colour is on the left in ${n}?`)
+    await p.getByLabel(`Picture for question ${n}`).setInputFiles({ name: `swap${n}.gif`, mimeType: 'image/gif', buffer: gif(96, 64, [n * 60, 129, 83]) })
+    await p.getByRole('textbox', { name: `Question ${n}: describe the picture` }).fill(`Two colours swapping sides, ${n}`)
+  }
+  await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Green')
+  await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('White')
+  await p.getByRole('textbox', { name: /Accepted answers/ }).fill('Green')
+  await expect(p.getByText(/^Ready\. Players see it/)).toHaveCount(2, { timeout: 45_000 })
+  await p.getByRole('button', { name: 'Save draft' }).click()
+  await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+  // The host's own list keeps still.
+  await expect(p.getByRole('img', { name: 'Two colours swapping sides, 1' })).toHaveAttribute('src', /\/still\.webp$/)
+  await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+  await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+
+  const q = player.page
+  await q.goto(p.url().replace(/\/host$/, ''))
+  await expect(q.getByText(/^Starts /)).toBeVisible()
+  await p.getByRole('button', { name: 'Start: open question 1' }).click()
+  const first = q.getByRole('img', { name: 'Two colours swapping sides, 1' })
+  await expect(first).toHaveAttribute('src', /\/640\.webp$/, { timeout: 20_000 })
+  // While it is open only the small file is offered.
+  expect(await first.getAttribute('srcset')).toBeNull()
+  await q.getByRole('button', { name: 'Pause GIF' }).click()
+  await expect(first).toHaveAttribute('src', /\/still\.webp$/)
+  await q.getByRole('button', { name: 'Play GIF' }).click()
+  await expect(first).toHaveAttribute('src', /\/640\.webp$/)
+  // Left paused, it does not pause the next question's.
+  await q.getByRole('button', { name: 'Pause GIF' }).click()
+  await p.getByRole('button', { name: 'Open question 2' }).click({ timeout: 25_000 })
+  const second = q.getByRole('img', { name: 'Two colours swapping sides, 2' })
+  await expect(second).toHaveAttribute('src', /\/640\.webp$/, { timeout: 20_000 })
+
+  // Less motion asked for: it stops on its first frame, and Play still plays it.
+  await q.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(second).toHaveAttribute('src', /\/still\.webp$/)
+  await q.getByRole('button', { name: 'Play GIF' }).click()
+  await expect(second).toHaveAttribute('src', /\/640\.webp$/)
+  expect(await second.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(/\/640\.webp$/)
+
+  // Beside the answer it starts on its first frame.
+  await expect(q.getByText(/^That was the last question/)).toBeVisible({ timeout: 25_000 })
+  await expect(second).toHaveAttribute('src', /\/still\.webp$/)
+  await expect(q.getByRole('button', { name: 'Play GIF' })).toBeVisible()
 
   await host.context.close()
   await player.context.close()

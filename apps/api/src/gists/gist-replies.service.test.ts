@@ -213,6 +213,17 @@ test('a reply with a link asks for a preview, behind the linkPreviews flag', asy
   assert.equal(requested.length, 1)
 })
 
+test('a reply can put a link behind words, which gets the card; a bad one is refused', async () => {
+  const { id: replyId } = await service.create(as('bayo'), gist, { text: 'watch this clip', textLinks: [{ start: 6, length: 9, url: 'https://example.com/clip#t=3' }] })
+  assert.deepEqual(requested, ['https://example.com/clip'])
+  const reply = await service.get(as('dayo'), gist, replyId)
+  assert.deepEqual(reply.links, [{ start: 6, length: 9, url: 'https://example.com/clip#t=3', words: true }])
+  await assert.rejects(
+    service.create(as('bayo'), gist, { text: 'go to paypal.com', textLinks: [{ start: 6, length: 10, url: 'https://evil.example/' }] }),
+    (err: { getStatus?: () => number; getResponse?: () => unknown }) => err.getStatus?.() === 400 && (err.getResponse?.() as { code?: string }).code === 'text_links_invalid',
+  )
+})
+
 test('liking a reply tells its author, once, and not one who can no longer open the Gist', async () => {
   const first = await say('bayo', 'like me')
   await service.like(as('chi'), gist, first.id)

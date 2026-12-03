@@ -232,6 +232,26 @@ everyone, not per member, as the news is one public post. Off, nothing is read o
 drafted, and an approved draft is not posted. The daily notice also needs
 `communityAnnouncements`; without it the news is posted with no notice.
 
+`electionGuide` (the same defaults) turns on the 2027 election guide. It is read for
+everyone, not per member. On: the public page `/election` is shown, Keke reads it with
+its other pages and answers election questions from it, and the 08:00 post in Naija
+Today ends with one fixed line linking to it, until 13 February 2027. Off: the page
+answers "not found", Keke neither reads nor lists it, and the line is left out. The
+website asks `GET /v1/keke/guides`. Keke rereads its pages once an hour, so it follows
+a change within the hour. Read the page against INEC's own pages before turning this
+on in production.
+
+`kekeSources` (the same defaults) lets Keke answer a question about the law by quoting
+a source (ADR 0032): today the Constitution, section by section. It needs `keke` too. It
+is read per member for answers: on for a member, their question first goes to a small
+step that says where its answer would be found, and one about the law is answered with a
+passage the code has checked is in the section named, the section's name and a link to
+its page. Off for a member, Keke answers from HeyNaija's pages alone, in one call, as
+before. The public pages `/sources`, `/sources/constitution` and one for each section are
+there while the flag is on for anyone at all (a list of handles counts); otherwise they
+answer "not found". Turn it on in production only once a person has checked the copy of
+the Constitution and `checked` is set in `apps/api/src/keke/sources/constitution.json`.
+
 ## `trivia`
 
 Trivia, the Games section's live quiz rounds (ADR 0028, phase 7). `trivia` (off in

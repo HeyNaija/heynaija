@@ -7,6 +7,7 @@ import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
 import type { ReplyAudience } from './reply-audience'
 import type { ReplyContext } from './reply-context'
+import { isSourceContents, isSourceParam, isSourceSummary, isUnitPage, type SourceContents, type SourceSummary, type UnitPage } from './sources'
 import type { VideoLimits, VideoRendition } from './video'
 import type { ReplyOrder } from './thread-state'
 
@@ -127,7 +128,8 @@ export type PostMention = { start: number; length: number; handle: string }
 export type PostHashtag = { start: number; length: number; tag: string }
 
 /** A web address in the text: where it is (UTF-16 code units) and where it leads. Always http or https. */
-export type PostLink = { start: number; length: number; url: string }
+/** An address in a post. `words`: put behind the author's own words with the Link button, rather than written out. */
+export type PostLink = { start: number; length: number; url: string; words?: true }
 export type { ReplyAudience }
 
 export type Poll = {
@@ -139,15 +141,28 @@ export type Poll = {
   options: { id: string; text: string; position: number; voteCount: number; viewerVoted: boolean }[]
 }
 
+export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place'
+
 /** What the first web address in a post leads to, read by the server. */
 export type LinkPreview = {
   url: string
   title: string
   description: string | null
   siteName: string | null
+  /**
+   * How the card is drawn: what the link leads to by the page's own account (an article,
+   * a video, music, a podcast, a product, an event, a book, a profile or a place), a
+   * picture shown whole, or a file (a PDF) by name.
+   */
+  kind: LinkKind
+  /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
+  highlight: string | null
   /** A copy kept on our servers: append `/640.webp`. */
   image: { src: string; width: number; height: number } | null
 }
+
+/** The card a post being written will show (GET /v1/link-preview). `pending` while the page is read. */
+export type DraftLinkPreview = { url: string | null; preview: LinkPreview | null; pending: boolean }
 
 export type Post = {
   unavailable?: false
@@ -484,6 +499,8 @@ export type KekeAbout = {
   firstChoice: 'haiku' | 'deepseek' | null
   trial: boolean
   pages: string[]
+  /** The documents Keke quotes from, section by section (/sources). Empty or absent while that is off. */
+  sources?: SourceSummary[]
   answerMax: number
   perHour: number
   perDay: number
@@ -508,6 +525,54 @@ export async function getKekeAbout(): Promise<KekeAbout> {
   if (!res.ok) throw new Error(`API /v1/keke/about responded ${res.status}`)
   return res.json()
 }
+
+/** Which guide pages are open (their flags). Nothing open if the API cannot say: a guide is never shown unchecked. */
+export async function getGuides(): Promise<{ election: boolean }> {
+  try {
+    const res = await api('/v1/keke/guides')
+    return res.ok ? await res.json() : { election: false }
+  } catch {
+    return { election: false }
+  }
+}
+
+/**
+ * Keke's sources (/sources): the documents Keke quotes, a page for each section.
+ * Public, and there only while their flag is on. Each of these fails closed: the
+ * flag off, an unknown id, an answer that is not what lib/sources.ts expects, or
+ * the API down all read as "not found", so the law's words are never shown from
+ * a guess. `cache` lets a page and its metadata share one request.
+ */
+async function getSourceJson<T>(path: string, valid: (body: unknown) => body is T): Promise<T | null> {
+  try {
+    const res = await api(path)
+    if (!res.ok) return null
+    const body: unknown = await res.json()
+    return valid(body) ? body : null
+  } catch {
+    return null
+  }
+}
+
+/** Every source, while the flag is on; none when it is off or the API cannot say. */
+export const getSources = cache(async (): Promise<SourceSummary[]> => {
+  const body = await getSourceJson('/v1/keke/sources', (b): b is { sources: unknown[] } =>
+    typeof b === 'object' && b !== null && Array.isArray((b as { sources?: unknown }).sources),
+  )
+  return body ? body.sources.filter(isSourceSummary) : []
+})
+
+/** A source and its contents, or null. */
+export const getSource = cache(async (id: string): Promise<SourceContents | null> =>
+  isSourceParam(id) ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}`, isSourceContents) : null,
+)
+
+/** One unit (a section, a part of a schedule) with its source and the units either side, or null. */
+export const getSourceUnit = cache(async (id: string, slug: string): Promise<UnitPage | null> =>
+  isSourceParam(id) && isSourceParam(slug)
+    ? getSourceJson(`/v1/keke/sources/${encodeURIComponent(id)}/units/${encodeURIComponent(slug)}`, isUnitPage)
+    : null,
+)
 
 export type KekeOutcome = 'answered' | 'not_covered' | 'off_topic' | 'unsourced' | 'failed' | 'refused'
 

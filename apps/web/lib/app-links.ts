@@ -41,6 +41,7 @@ export const PAGES = {
   '/c/[slug]': 'app',
   '/charter': 'browser',
   '/child-safety': 'browser',
+  '/election': 'browser',
   '/email-off': 'website',
   '/flash': 'website',
   '/games': 'app',
@@ -99,6 +100,10 @@ export const PAGES = {
   '/settings/delete/scheduled': 'browser',
   '/settings/export': 'website',
   '/signup': 'website',
+  // Keke's sources: the documents Keke quotes, and a page for each section it links to.
+  '/sources': 'browser',
+  '/sources/[source]': 'browser',
+  '/sources/[source]/[unit]': 'browser',
   '/terms': 'browser',
   '/topics': 'browser',
   '/u/[handle]': 'app',

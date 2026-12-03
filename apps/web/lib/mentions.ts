@@ -7,7 +7,7 @@ import type { PostHashtag, PostLink, PostMention } from './api'
  * to show for an address: the text without its scheme, `www.` and trailing
  * slash, cut if long.
  */
-export type TextPart = { text: string; handle?: string; tag?: string; href?: string; label?: string }
+export type TextPart = { text: string; handle?: string; tag?: string; href?: string; label?: string; site?: string }
 
 const LABEL_MAX = 32
 
@@ -18,10 +18,19 @@ export function linkLabel(written: string): string {
   return chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join('')}…` : short
 }
 
+/** The site a link behind words opens, shown after the words: "medium.com". */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+
 // What an address in the text begins with, and what it leads to: only the web.
 const WEB_ADDRESS = /^(?:https?:\/\/|www\.)/i
 
-type Span = { start: number; length: number } & ({ handle: string } | { tag: true } | { href: string })
+type Span = { start: number; length: number } & ({ handle: string } | { tag: true } | { href: string; words?: true })
 
 /** The first character of a mention or a hashtag, which must be where the span says. */
 const sigil = (span: Span) => ('handle' in span ? '@' : '#')
@@ -39,7 +48,7 @@ export function textParts(
   hashtags: PostHashtag[] = [],
 ): TextPart[] {
   const spans: Span[] = [
-    ...links.map(({ start, length, url }) => ({ start, length, href: url })),
+    ...links.map(({ start, length, url, words }) => ({ start, length, href: url, ...(words ? { words } : {}) })),
     ...mentions.map(({ start, length, handle }) => ({ start, length, handle })),
     ...hashtags.map(({ start, length }) => ({ start, length, tag: true as const })),
   ].sort((a, b) => a.start - b.start || b.length - a.length)
@@ -50,14 +59,17 @@ export function textParts(
     const { start, length } = span
     if (start < at || length < 1 || start + length > text.length) continue
     const written = text.slice(start, start + length)
-    if ('href' in span ? !WEB_ADDRESS.test(written) || !WEB_ADDRESS.test(span.href) : length < 2 || text[start] !== sigil(span)) continue
+    // An address written out must read as one; words with a link behind them need only lead to the web.
+    if ('href' in span ? (!span.words && !WEB_ADDRESS.test(written)) || !WEB_ADDRESS.test(span.href) : length < 2 || text[start] !== sigil(span)) continue
     if (start > at) parts.push({ text: text.slice(at, start) })
     parts.push(
       'handle' in span
         ? { text: written, handle: span.handle }
         : 'tag' in span
           ? { text: written, tag: written.slice(1) }
-          : { text: written, href: span.href, label: linkLabel(written) },
+          : span.words
+            ? { text: written, href: span.href, site: siteOf(span.href) }
+            : { text: written, href: span.href, label: linkLabel(written) },
     )
     at = start + length
   }

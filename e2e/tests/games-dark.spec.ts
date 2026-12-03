@@ -5,7 +5,8 @@ import { newMember } from '../lib/members.ts'
 // Games for anyone the `games` flag is off for (docs/adr/0028, docs/feature-flags.md),
 // and for anyone signed out. The flag is on in development, as in CI, so a site
 // moderator keeps it to one member for the length of this file, and puts it back
-// after. As for every link (docs/deployment/app-links.md), nobody is shown "page not
+// after. That takes Games from every other member meanwhile, so this file runs in
+// the `flags` project, after the other tests (lib/site-wide.ts). As for every link (docs/deployment/app-links.md), nobody is shown "page not
 // found": someone signed out is asked to sign in and comes back to the same address,
 // and a member Games is not open to is told so. There is still no link to it for them.
 test.describe.configure({ mode: 'serial' })

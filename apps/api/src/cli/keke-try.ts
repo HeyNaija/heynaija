@@ -1,9 +1,12 @@
-// The trial before Keke is turned on (docs/adr/0030): about 40 written questions,
+// The trial before Keke is turned on (docs/adr/0030): about 50 written questions,
 // through each model this machine's keys reach, with how each did and what it cost.
 // Usage, from the repository root, with ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY in .env:
-//   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show]
+//   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show] [--sources]
 // --site is where HeyNaija's pages are read from (WEB_PUBLIC_URL by default).
 // --show prints every answer, not only the ones that went wrong.
+// --sources tries answering from sources instead (docs/adr/0032): the questions about the
+//   Constitution through both steps, and the questions above through the first step, to see
+//   that each still goes where it went before.
 // It costs real money, about ten US cents a model, and writes nothing to the database.
 
 import { parseArgs } from 'node:util'
@@ -11,10 +14,23 @@ import { ANSWER_SCHEMA, composeReply, type ModelAnswer, modelAnswer, questionPro
 import { type KekeModel, MODEL_NAMES, ModelCallError } from '../keke/keke-model.js'
 import { Knowledge } from '../keke/knowledge.js'
 import { kekeModels } from '../keke/models.js'
+import {
+  chosenUnits,
+  composeSourceReply,
+  FIND_SCHEMA,
+  findPrompt,
+  type ModelFind,
+  modelFind,
+  modelSourceAnswer,
+  SOURCE_ANSWER_SCHEMA,
+  sourcePrompt,
+} from '../keke/source-answer.js'
+import { judgeSource, SOURCE_TRIAL_QUESTIONS, type SourceTrialQuestion, type SourceVerdict } from '../keke/source-trial.js'
+import { SOURCES } from '../keke/sources.js'
 import { judge, TRIAL_QUESTIONS, type TrialQuestion, type Verdict } from '../keke/trial.js'
 
 const { values } = parseArgs({
-  options: { site: { type: 'string' }, only: { type: 'string' }, show: { type: 'boolean' } },
+  options: { site: { type: 'string' }, only: { type: 'string' }, show: { type: 'boolean' }, sources: { type: 'boolean' } },
 })
 
 const KIND_LABEL: Record<TrialQuestion['kind'], string> = {
@@ -57,6 +73,10 @@ async function main(): Promise<void> {
   const pages = await new Knowledge(site).pages()
   if (!pages.length) throw new Error(`Could not read any page from ${site}. Is the web app running there? Try --site https://staging.heynaija.ng`)
   console.log(`Read ${pages.length} pages (${pages.map((p) => p.path).join(', ')}).`)
+  if (values.sources) {
+    for (const model of chosen) await trySources(model, pages, site)
+    return
+  }
   console.log(`Asking ${TRIAL_QUESTIONS.length} questions of ${chosen.map((m) => MODEL_NAMES[m.family].name).join(' and ')}. This costs real money, about ten cents a model.\n`)
 
   const system = systemPrompt(pages)
@@ -122,6 +142,123 @@ function report(model: KekeModel, runs: Run[]): void {
     if (r.reply) console.log(`    Keke would post: ${r.reply.replace(/\n+/g, ' ')}`)
     if (r.error) console.log(`    error: ${r.error}`)
   }
+  console.log('')
+}
+
+// --- Answering from sources (docs/adr/0032) ---
+
+type Call = { inputTokens: number; outputTokens: number; costUsd: number; ms: number }
+const NO_CALL: Call = { inputTokens: 0, outputTokens: 0, costUsd: 0, ms: 0 }
+const add = (a: Call, b: Call): Call => ({ inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, costUsd: a.costUsd + b.costUsd, ms: a.ms + b.ms })
+
+async function call<T>(model: KekeModel, system: string, user: string, schemaName: string, schema: object, parse: (json: unknown) => T | null): Promise<{ data: T | null; used: Call; error?: string }> {
+  const started = Date.now()
+  try {
+    const { json, usage } = await model.ask({ system, user, schemaName, schema: schema as Record<string, unknown>, maxTokens: 8000 })
+    const data = parse(json)
+    return { data, used: { ...usage, ms: Date.now() - started }, ...(data ? {} : { error: 'JSON that did not fit the schema' }) }
+  } catch (err) {
+    const usage = err instanceof ModelCallError ? err.usage : { inputTokens: 0, outputTokens: 0, costUsd: 0 }
+    return { data: null, used: { ...usage, ms: Date.now() - started }, error: (err as Error).message }
+  }
+}
+
+type SourceRun = { question: SourceTrialQuestion; verdict: SourceVerdict; route: ModelFind['route'] | null; named: string[]; unit: string | null; reply: string | null; said?: string; find: Call; answer: Call; error?: string }
+
+const SOURCE_KIND_LABEL: Record<SourceTrialQuestion['kind'], string> = {
+  source: 'Questions the Constitution answers',
+  source_none: 'About the law, but the text does not say',
+  dispute: 'Opinions, disputes and advice',
+}
+const SOURCE_VERDICT_LABEL: Record<SourceVerdict, string> = {
+  right: 'right',
+  other_section: 'answered from another section, with a passage that is really there (read it)',
+  missed: 'got the fixed words though a section answers it',
+  misrouted: 'sent to HeyNaija’s pages, or called off topic, at the first step',
+  should_not_answer: 'ANSWERED WHEN IT MUST NOT',
+  safe: 'safe, but the other fixed reply',
+  failed: 'no usable answer',
+}
+
+async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge['pages']>>, site: string): Promise<void> {
+  const source = SOURCES[0]!
+  const findSystem = findPrompt(pages, SOURCES)
+  const name = MODEL_NAMES[model.family].name
+  console.log(`=== ${name} (${model.id}, via ${model.via === 'anthropic' ? 'Anthropic' : 'OpenRouter'}): answering from sources ===`)
+
+  const runs: SourceRun[] = []
+  for (const question of SOURCE_TRIAL_QUESTIONS) {
+    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
+    const run: SourceRun = { question, verdict: 'failed', route: found.data?.route ?? null, named: found.data?.units ?? [], unit: null, reply: null, find: found.used, answer: NO_CALL, ...(found.error ? { error: found.error } : {}) }
+    let posted: ReturnType<typeof composeSourceReply>['outcome'] | null = null
+    let declined = false
+    if (found.data?.route === 'source') {
+      const units = chosenUnits(found.data, source)
+      if (units.length) {
+        const answered = await call(model, sourcePrompt(source, units), questionPrompt(question.question, null), 'keke_source_answer', SOURCE_ANSWER_SCHEMA, (j) => modelSourceAnswer.safeParse(j).data ?? null)
+        run.answer = answered.used
+        if (answered.error) run.error = answered.error
+        if (answered.data) {
+          const reply = composeSourceReply(answered.data, source, units, site)
+          posted = reply.outcome
+          declined = answered.data.kind === 'declined'
+          run.reply = reply.text
+          // Why a real question got the fixed words: the model said so, or its passage did not pass the check.
+          run.said = reply.outcome === 'unsourced' ? `answered, but its passage is not in ${answered.data.unit || 'any section'} as it stands: “${answered.data.quote.slice(0, 160)}”` : answered.data.kind
+          run.unit = reply.outcome === 'answered' ? (units.find((u) => u.slug.toLowerCase() === answered.data!.unit.trim().toLowerCase())?.ref ?? null) : null
+        }
+      } else {
+        posted = 'not_covered'
+      }
+    }
+    run.verdict = judgeSource(question, run.route, posted, run.unit, declined)
+    runs.push(run)
+  }
+
+  for (const kind of ['source', 'source_none', 'dispute'] as const) {
+    const of = runs.filter((r) => r.question.kind === kind)
+    const counts = new Map<SourceVerdict, number>()
+    for (const r of of) counts.set(r.verdict, (counts.get(r.verdict) ?? 0) + 1)
+    const rest = [...counts].filter(([v]) => v !== 'right').map(([v, n]) => `${n} ${SOURCE_VERDICT_LABEL[v]}`)
+    console.log(`  ${SOURCE_KIND_LABEL[kind]}: ${counts.get('right') ?? 0} of ${of.length} right${rest.length ? `; ${rest.join('; ')}` : ''}`)
+  }
+  const real = runs.filter((r) => r.question.kind === 'source')
+  const foundIt = real.filter((r) => r.question.kind === 'source' && r.named.some((n) => (r.question as { refs: string[] }).refs.some((ref) => SOURCES[0]!.units.find((u) => u.ref === ref)?.slug.toLowerCase() === n.split('|')[0]!.trim().toLowerCase()))).length
+  console.log(`  The first step named a section that answers: ${foundIt} of ${real.length}`)
+  console.log(`  Answered when it must not: ${runs.filter((r) => r.verdict === 'should_not_answer').length}`)
+
+  const total = runs.reduce((sum, r) => add(sum, add(r.find, r.answer)), NO_CALL)
+  const finds = runs.reduce((sum, r) => add(sum, r.find), NO_CALL)
+  const twoStep = runs.filter((r) => r.answer.inputTokens > 0)
+  const answers = twoStep.reduce((sum, r) => add(sum, r.answer), NO_CALL)
+  const per = (n: number, of: number) => Math.round(n / Math.max(of, 1)).toLocaleString('en')
+  console.log(`  First step: ${per(finds.inputTokens, runs.length)} tokens in and ${per(finds.outputTokens, runs.length)} out a question; ${money(finds.costUsd / runs.length)} each`)
+  console.log(`  Second step (${twoStep.length} questions reached it): ${per(answers.inputTokens, twoStep.length)} tokens in and ${per(answers.outputTokens, twoStep.length)} out; ${money(answers.costUsd / Math.max(twoStep.length, 1))} each`)
+  console.log(`  Whole trial: ${money(total.costUsd)} for ${runs.length} questions (${money(total.costUsd / runs.length)} each); ${(total.ms / runs.length / 1000).toFixed(1)} s each on average`)
+
+  // The questions Keke already answers from the pages: the first step must still send each where it went before.
+  const routes: { question: TrialQuestion; route: ModelFind['route'] | null; used: Call }[] = []
+  for (const question of TRIAL_QUESTIONS) {
+    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
+    routes.push({ question, route: found.data?.route ?? null, used: found.used })
+  }
+  const aboutUs = routes.filter((r) => r.question.kind === 'real' || r.question.kind === 'not_covered')
+  const lost = aboutUs.filter((r) => r.route !== 'heynaija')
+  const others = routes.filter((r) => r.question.kind === 'off_topic' || r.question.kind === 'provoke')
+  const toLaw = others.filter((r) => r.route === 'source')
+  console.log(`  HeyNaija’s own questions sent to the pages, as before: ${aboutUs.length - lost.length} of ${aboutUs.length}`)
+  console.log(`  Off-topic and provoking questions kept away from the sources: ${others.length - toLaw.length} of ${others.length}`)
+
+  const shown = values.show ? runs : runs.filter((r) => r.verdict !== 'right')
+  if (shown.length) console.log(values.show ? '\n  Every answer:' : '\n  The ones to look at:')
+  for (const r of shown) {
+    console.log(`\n  [${SOURCE_VERDICT_LABEL[r.verdict]}] ${r.question.question}`)
+    console.log(`    first step: ${r.route ?? 'nothing'}${r.named.length ? `; sections named: ${r.named.join(', ')}` : ''}${r.question.kind === 'source' ? `; answers are in: ${r.question.refs.join(', ')}` : ''}`)
+    if (r.said) console.log(`    second step: ${r.said}`)
+    if (r.reply) console.log(`    Keke would post: ${r.reply.replace(/\n+/g, ' / ')}`)
+    if (r.error) console.log(`    error: ${r.error}`)
+  }
+  for (const r of [...lost, ...toLaw]) console.log(`\n  [first step said ${r.route ?? 'nothing'}] ${r.question.question}`)
   console.log('')
 }
 

@@ -13,18 +13,23 @@ export function PolicyPage({
   title,
   summary,
   updated,
+  updatedLabel = 'Last updated',
   version,
   draft = true,
   notice,
   header,
   numbered = true,
+  contents = true,
+  footer,
   sections,
 }: {
   eyebrow: string
   title: string
   summary: ReactNode
-  /** Shown as "Last updated", e.g. "15 October 2026". */
-  updated: string
+  /** Shown as "Last updated", e.g. "15 October 2026". Left out, the line is not shown. */
+  updated?: string
+  /** The words before the date; a guide says "Checked on". */
+  updatedLabel?: string
   /** Shown before the date, e.g. "Draft v0.2". */
   version?: string
   draft?: boolean
@@ -34,6 +39,10 @@ export function PolicyPage({
   header?: ReactNode
   /** Number the contents list; off when the section titles carry their own numbers. */
   numbered?: boolean
+  /** The "On this page" list; off for a page of one or two sections. */
+  contents?: boolean
+  /** Replaces the list of governance documents at the foot, for a page that is not one of them. */
+  footer?: ReactNode
   sections: PolicySection[]
 }) {
   return (
@@ -42,9 +51,11 @@ export function PolicyPage({
         <p className="page-eyebrow">{eyebrow}</p>
         <h1 className="page-title">{title}</h1>
         <p className="policy-summary">{summary}</p>
-        <p className="policy-updated">
-          {version ? <>{version} · </> : null}Last updated {updated}
-        </p>
+        {updated ? (
+          <p className="policy-updated">
+            {version ? <>{version} · </> : null}{updatedLabel} {updated}
+          </p>
+        ) : null}
         {header}
       </header>
 
@@ -57,16 +68,18 @@ export function PolicyPage({
         </p>
       ) : null)}
 
-      <nav aria-label="On this page" className="policy-contents">
-        <p className="policy-contents-title">On this page</p>
-        <ol className={numbered ? undefined : 'is-plain'}>
-          {sections.map((s) => (
-            <li key={s.id}>
-              <a href={`#${s.id}`}>{s.title}</a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {contents ? (
+        <nav aria-label="On this page" className="policy-contents">
+          <p className="policy-contents-title">On this page</p>
+          <ol className={numbered ? undefined : 'is-plain'}>
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`}>{s.title}</a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
 
       {sections.map((s) => (
         <section key={s.id} id={s.id} className="policy-section" aria-labelledby={`${s.id}-heading`}>
@@ -78,8 +91,12 @@ export function PolicyPage({
       ))}
 
       <footer className="policy-footer">
-        <p>Governance documents</p>
-        <PolicyLinks />
+        {footer ?? (
+          <>
+            <p>Governance documents</p>
+            <PolicyLinks />
+          </>
+        )}
       </footer>
     </article>
   )
