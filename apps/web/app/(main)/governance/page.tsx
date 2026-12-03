@@ -155,10 +155,10 @@ export default function GovernancePage() {
               <span className="participation-icon"><PeopleIcon size={18} /></span>
               <h3 className="participation-name">Platform user</h3>
             </div>
-            <p className="participation-status">Available now, by invite</p>
+            <p className="participation-status">Available now</p>
             <dl className="participation-facts">
               <div><dt>What you can do</dt><dd>Post, reply, follow, join communities, report and appeal.</dd></div>
-              <div><dt>What it needs</dt><dd>An invite and, during the beta only, being 18 or older. No NIN.</dd></div>
+              <div><dt>What it needs</dt><dd>An account and, during the beta only, being 18 or older. No NIN.</dd></div>
               <div><dt>Votes</dt><dd>No governance vote.</dd></div>
             </dl>
           </li>

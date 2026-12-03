@@ -37,9 +37,9 @@ export default function GamesSignInPage({ searchParams }: Props) {
       intro="Games are for HeyNaija members. Sign in and you’ll come straight back here."
       footer={
         <p>
-          New here? HeyNaija is invite-only during the beta.{' '}
+          New here?{' '}
           <Link href="/join" className={linkClass}>
-            I have an invite code
+            Join HeyNaija
           </Link>
         </p>
       }

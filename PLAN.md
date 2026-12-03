@@ -47,7 +47,7 @@ moderation outcomes), in the app and by email; rate limits; light, dark and syst
 | Question | Decision | Why |
 |---|---|---|
 | Accounts and sign-in | **Ory Kratos**, self-hosted | Passwords, sessions, verification and recovery are security-critical and already solved |
-| Signup | **Invite-only.** Kratos asks our API to check the code before saving an account and to spend it after | Controlled growth; a failed signup never burns an invite |
+| Signup | **Invite-only.** Kratos asks our API to check the code before saving an account and to spend it after. The `inviteOnly` flag can open it to anyone ([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)) | Controlled growth; a failed signup never burns an invite |
 | Where posts live | **PostgreSQL**, as the source of truth | Simple, private communities possible later, full moderation control |
 | Frontend | **Next.js 16** (App Router, Cache Components), server-rendered, meant to work without JavaScript for core reading and posting. **Not true at present:** streamed pages stay on their loading skeleton without JavaScript (found by the e2e tests, 15 October 2026; [docs/e2e.md](docs/e2e.md)) | Fast on low-end Android and slow networks |
 | Backend | **NestJS + Fastify** | A separate API with its own tests and deploys |

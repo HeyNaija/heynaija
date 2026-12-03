@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
 import type { Env } from '../env.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
+import { invitesRequired } from '../invites/invite-only.js'
 import { InvitesService } from '../invites/invites.service.js'
 import { DB, ENV } from '../tokens.js'
 import { AuthService, authRequest, type MemberIdentity } from './auth.service.js'
@@ -35,7 +36,7 @@ export class SessionGuard implements CanActivate {
     @Inject(ENV) private readonly env: Pick<Env, 'WEB_PUBLIC_URL'>,
     @Inject(DB) private readonly db: Db,
     @Inject(InvitesService) private readonly invites: Pick<InvitesService, 'hasRedeemed'>,
-    @Inject(FeatureFlags) @Optional() private readonly flags?: Pick<FeatureFlags, 'isEnabled'>,
+    @Inject(FeatureFlags) @Optional() private readonly flags?: Pick<FeatureFlags, 'isEnabled' | 'onForAnyone'>,
   ) {}
 
   private async skipsWelcome(memberId: string): Promise<Date | undefined> {
@@ -69,8 +70,10 @@ export class SessionGuard implements CanActivate {
 
     if (!member) {
       // First sight of this identity. A Kratos account alone is not membership:
-      // it must have come in through an invite.
-      if (!(await this.invites.hasRedeemed(identity.id))) {
+      // while joining needs an invite (the inviteOnly flag), it must have come in
+      // through one. With joining open, every account Kratos saved has passed the
+      // signup webhooks' handle and age checks.
+      if (!(await this.invites.hasRedeemed(identity.id)) && (await invitesRequired(this.flags))) {
         throw new ForbiddenException('invite_required')
       }
       ;[member] = await this.db

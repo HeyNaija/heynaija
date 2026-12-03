@@ -40,9 +40,9 @@ This tracks product development, not formal governance decisions. Priority means
 
 - **ID:** `invite-signup`
 - **Priority:** P0 · **Status:** Implemented · **Availability:** Availability not verified
-- **Description:** Create an account using a valid invite, with server-side invite redemption.
-- **Inspected evidence:** `apps/api/src/auth/auth.controller.ts`, `apps/api/src/invites/invites.service.ts`, `infra/kratos/kratos.yml`, `e2e/tests/auth.spec.ts`
-- **Audit notes:** Browser invite journeys and atomic-redemption tests exist; production availability is not inferred.
+- **Description:** Create an account using a valid invite, with server-side invite redemption. Invite-only is a switch (the inviteOnly flag, ADR 0033): off, anyone aged 18 or older can join without a code.
+- **Inspected evidence:** `apps/api/src/auth/auth.controller.ts`, `apps/api/src/invites/invites.service.ts`, `infra/kratos/kratos.yml`, `e2e/tests/auth.spec.ts`, `e2e/tests/open-signup.spec.ts`, `apps/api/src/invites/invite-only.ts`
+- **Audit notes:** Browser invite journeys and atomic-redemption tests exist; production availability is not inferred. The inviteOnly flag is on everywhere by default; open sign-up is tested with it turned off (open-signup.spec.ts).
 
 #### Email-code sign-in
 

@@ -16,7 +16,7 @@ export default function JoinPage({ searchParams }: PageProps<'/join'>) {
     <AuthPage
       eyebrow="You're invited"
       title="Your conversation starts here"
-      intro="During the beta, HeyNaija is invite-only. Enter your invite code and confirm your age to create an account."
+      intro="Confirm your age, then create your account."
       footer={
         <>
           <p>
@@ -39,15 +39,18 @@ export default function JoinPage({ searchParams }: PageProps<'/join'>) {
   )
 }
 
-// Invite links look like /join?code=HN-XXXX-XXXX-XXXX. Who may join, and whether
-// to ask for a date of birth or the 18+ box, is the API's to say, so both stream
-// in with the form.
+// Invite links look like /join?code=HN-XXXX-XXXX-XXXX. Who may join, whether to
+// ask for a date of birth or the 18+ box, and whether to ask for an invite code
+// (the inviteOnly flag) are the API's to say, so they stream in with the form.
 async function Prefilled({ searchParams }: Pick<PageProps<'/join'>, 'searchParams'>) {
-  const [{ code }, { joinAge, asksBirthDate }] = await Promise.all([searchParams, getSignupAge()])
+  const [{ code }, { joinAge, asksBirthDate, needsInvite }] = await Promise.all([searchParams, getSignupAge()])
   return (
     <>
-      <p className="mb-5 text-sm leading-6 text-muted">HeyNaija is open to people aged {joinAge} and over.</p>
-      <JoinForm initialCode={typeof code === 'string' ? code.slice(0, 40) : ''} asksBirthDate={asksBirthDate} />
+      <p className="mb-5 text-sm leading-6 text-muted">
+        HeyNaija is open to people aged {joinAge} and over.
+        {needsInvite ? ' During the beta, joining needs an invite code.' : null}
+      </p>
+      <JoinForm initialCode={typeof code === 'string' ? code.slice(0, 40) : ''} asksBirthDate={asksBirthDate} needsInvite={needsInvite} />
     </>
   )
 }
