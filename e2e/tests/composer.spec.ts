@@ -597,6 +597,50 @@ test('on a touch screen the Emoji button is a full touch target, in the feed and
   await context.close()
 })
 
+// The Emoji button used to arrive with the scripts. On a touch screen it is taller than the
+// buttons beside it, so the toolbar grew and every post below moved down 8px: a tap meant for
+// a post could land beside it (seen on the staging deploy of #210, post-cards.spec.ts).
+test('the composer is its full size before its scripts run, so nothing below it moves @mobile', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'emojifirst')
+  try {
+    // Holding the page's scripts keeps it as the server sent it.
+    const held: import('@playwright/test').Route[] = []
+    let holding = true
+    await page.route((url) => url.pathname.startsWith('/_next/static/') && url.pathname.endsWith('.js'), (route) => {
+      if (holding) held.push(route)
+      else return route.continue()
+    })
+    await page.goto('/', { waitUntil: 'commit' })
+    const composer = page.locator('form.square-composer')
+    const send = composer.getByRole('button', { name: 'Post', exact: true })
+    // Not yet awake: an empty box's Post button is turned off only by the scripts (composer.tsx).
+    await expect(send).toBeEnabled()
+    const before = await composer.boundingBox()
+
+    holding = false
+    await Promise.all(held.map((route) => route.continue()))
+    await expect(send).toBeDisabled()
+    await expect(composer.getByRole('button', { name: 'Emoji', exact: true })).toBeVisible()
+    expect(await composer.boundingBox()).toEqual(before)
+  } finally {
+    await context.close()
+  }
+})
+
+test('at phone width, where the toolbar shows only icons, the Poll button is still named Poll', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'pollname', { viewport: PHONE, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'New post' }).click()
+  await expect(page.locator('#compose .composer-toolbar .composer-photo-label').first()).toBeHidden()
+  // Found by place, not name, so a missing name fails on the name check below rather than as "not found".
+  const poll = page.locator('#compose .composer-toolbar button[aria-pressed]')
+  await expect(poll).toHaveAccessibleName('Poll')
+  await poll.tap()
+  await expect(poll).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByPlaceholder('Choice 2')).toBeVisible()
+  await context.close()
+})
+
 test('tapping Emoji and an emoji leaves the box unfocused, so no on-screen keyboard opens, and Escape still closes it @mobile', async ({ browser }) => {
   test.skip(!test.info().project.use.hasTouch, 'touch screens only')
   const { page, handle, context } = await newMember(browser, 'emojitap')
@@ -883,6 +927,119 @@ test('the GIF search says it is loading while it downloads', async ({ browser })
   await expect(page.getByText('Loading GIFs…')).toBeHidden()
   await page.unroute(chunks)
   await context.close()
+})
+
+for (const size of [{ width: 375, height: 667 }, { width: 375, height: 400 }]) {
+  test(`on a ${size.width}x${size.height} touch screen, Enter at the end of a draft taller than the box shows the new row whole, with the emoji picker open and closed`, async ({ browser }) => {
+    const { page, handle, context } = await newMember(browser, 'emojienter', { viewport: size, hasTouch: true, isMobile: true })
+    await page.goto('/')
+    const box = page.getByRole('textbox', { name: 'New post' })
+    const hiddenBelow = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+    const enterAtEnd = async () => {
+      await box.evaluate((el: HTMLTextAreaElement) => {
+        el.focus({ preventScroll: true })
+        el.setSelectionRange(el.value.length, el.value.length)
+      })
+      await page.keyboard.press('Enter')
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    await box.fill(`${handle}\n${lines(14)}`)
+    await box.evaluate((el: HTMLTextAreaElement) => el.blur())
+    await scrollComposerToTop(page)
+    await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+    const picker = page.getByRole('dialog', { name: 'Emoji' })
+    await expect(picker).toBeVisible()
+    await enterAtEnd()
+    await expect(picker).toBeVisible()
+    expect(await hiddenBelow(), 'the box shortened by the picker').toBeLessThanOrEqual(1)
+
+    await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await box.fill(lines(40))
+    await enterAtEnd()
+    expect(await hiddenBelow(), 'the box at its own cap').toBeLessThanOrEqual(1)
+    await context.close()
+  })
+}
+
+/** Fills the box with 40 rows once the page is live: text typed before hydration is reset to the empty draft. */
+async function fillFortyRows(page: import('@playwright/test').Page) {
+  // The Emoji button is in the page only once the composer's script runs.
+  await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toBeAttached()
+  const box = page.getByRole('textbox', { name: 'New post' })
+  await box.fill(lines(40))
+  return box
+}
+
+/** A 40-row draft, focused, with the caret at the end of row 5 and the box scrolled to its top. */
+async function caretOnRowFive(box: import('@playwright/test').Locator) {
+  await expect(box).toHaveValue(lines(40))
+  await box.evaluate((el: HTMLTextAreaElement) => {
+    el.focus({ preventScroll: true })
+    const at = el.value.indexOf('line 5\n') + 'line 5'.length
+    el.setSelectionRange(at, at)
+    el.scrollTop = 0
+  })
+  const row = await caretRow(box)
+  expect(row.bottom, 'row 5 is in view before the pick').toBeLessThanOrEqual(row.boxBottom + 1)
+}
+
+/** After text goes in at row 5 of 40: the box did not jump to its end and the caret's row is still in view. */
+async function expectCaretRowKept(box: import('@playwright/test').Locator, inserted: string) {
+  await box.page().evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(box).toHaveValue(new RegExp(`line 5${inserted}\nline 6\n`))
+  expect(await box.evaluate((el: HTMLTextAreaElement, text) => el.value.slice(0, el.selectionEnd).endsWith(`line 5${text}`), inserted), 'the caret is after what went in').toBe(true)
+  expect(await box.evaluate((el) => el.scrollTop), 'the box stays at its top instead of jumping to its last row').toBeLessThan(30)
+  const row = await caretRow(box)
+  expect(row.top, 'the caret row is not above the box').toBeGreaterThanOrEqual(row.boxTop - 1)
+  expect(row.bottom, 'the caret row is not below the box').toBeLessThanOrEqual(row.boxBottom + 1)
+}
+
+test('an emoji clicked into the middle of a draft taller than the box keeps the caret\'s row in view', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'midmouse', { viewport: { width: 1280, height: 800 } })
+  await page.goto('/')
+  const box = await fillFortyRows(page)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await expect(picker).toBeVisible()
+  await caretOnRowFive(box)
+  await picker.getByRole('button', { name: 'grinning face', exact: true }).click()
+  await expect(box).toBeFocused()
+  await expectCaretRowKept(box, '😀')
+  await context.close()
+})
+
+test('on a touch screen, an emoji tapped into the middle of a focused draft taller than the box keeps the caret\'s row in view', async ({ browser }) => {
+  const { page, context } = await newMember(browser, 'midtouch', { viewport: PHONE, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  const box = await fillFortyRows(page)
+  await box.evaluate((el: HTMLTextAreaElement) => el.blur())
+  await scrollComposerToTop(page)
+  await page.getByRole('button', { name: 'Emoji', exact: true }).tap()
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  await expect(picker).toBeVisible()
+  await caretOnRowFive(box)
+  await picker.getByRole('button', { name: 'grinning face', exact: true }).tap()
+  await expect(box).toBeFocused()
+  await expectCaretRowKept(box, '😀')
+  await context.close()
+})
+
+test('a member picked with Enter in the middle of a draft taller than the box keeps the caret\'s row in view', async ({ browser }) => {
+  const author = await newMember(browser, 'midmention', { viewport: { width: 1280, height: 800 } })
+  const named = await newMember(browser, 'midnamed')
+  await author.page.goto('/')
+  const box = await fillFortyRows(author.page)
+  await caretOnRowFive(box)
+  // Part of the handle, so the pick changes the text (before a line break it adds no space).
+  await box.pressSequentially(` @${named.handle.slice(0, -2)}`)
+  const list = author.page.getByRole('listbox', { name: 'Members to mention' })
+  await expect(list.getByRole('option', { name: `@${named.handle}` })).toBeVisible()
+  expect(await box.evaluate((el) => el.scrollTop)).toBeLessThan(30)
+  await box.press('Enter')
+  await expectCaretRowKept(box, ` @${named.handle}`)
+  await author.context.close()
+  await named.context.close()
 })
 
 const PICKERS = [

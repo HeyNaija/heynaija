@@ -72,6 +72,10 @@ x-api-env: &api-env
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
   KEKE_MONTHLY_BUDGET_USD: ${KEKE_MONTHLY_BUDGET_USD:-}
   KEKE_ALERT_EMAIL: ${KEKE_ALERT_EMAIL:-}
+  # GIF providers' client keys (docs/deployment/gifs.md), for the mobile apps: the same two
+  # the web container gets for browsers.
+  GIPHY_API_KEY: ${GIPHY_API_KEY:-}
+  KLIPY_API_KEY: ${KLIPY_API_KEY:-}
   # Safety (docs/safety/abuse-material-scanning.md): where alerts are emailed, the
   # upload scanners' logins (Arachnid Shield, PhotoDNA once approved), and what
   # purging Cloudflare's cache needs. Each is optional; without them alerts are

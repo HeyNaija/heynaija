@@ -5,8 +5,9 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { LocalTime } from '@/app/ui/local-time'
 import type { TriviaReveal, TriviaRound as Round } from '@/lib/api'
 import { retryPause, waitLimit } from '@/lib/trivia-wait'
-import { nameOf, ordinal, QuestionPicture, secondsLabel, Standings } from './bits'
+import { nameOf, ordinal, secondsLabel, Standings } from './bits'
 import { triviaCall } from './call'
+import { QuestionPicture } from './question-picture'
 
 /**
  * A round as a player sees it (docs/adr/0028, phase 7). The page asks the API for

@@ -193,6 +193,14 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   // A quote keeps the box open: the post being quoted is shown under it.
   const active = expanded || text.length > 0 || images.drafts.length > 0 || !!video.draft || !!gif || !!quote || pollOpen
   const rows = active ? (inline ? 2 : 3) : 1
+  // Where the caret goes after text put in by a pick: writing the new value moves it to the end.
+  // Put back before useAutoGrow's effect, which scrolls to the end when the caret is there.
+  const nextCaret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (nextCaret.current === null) return
+    input.current?.setSelectionRange(nextCaret.current, nextCaret.current)
+    nextCaret.current = null
+  }, [text])
   useAutoGrow(input, text, rows)
 
   // The @mention being typed at the caret, and members to offer for it.
@@ -206,7 +214,6 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const suggestions = mentions.list
   const suggesting = !!typing && suggestions.length > 0 && dismissed !== typing.start && !pending
   const choice = Math.max(0, suggestions.findIndex((m) => m.handle === picked))
-  const nextCaret = useRef<number | null>(null)
   const writingRow = useRef<HTMLDivElement>(null)
   const mentionList = useRef<HTMLUListElement>(null)
   useFixedPlacement(writingRow, mentionList, suggesting)
@@ -216,11 +223,6 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   }, [typing?.query])
   // Escape closes the list for that one mention; the next one offers members again.
   useEffect(() => setDismissed(null), [typing?.start])
-  useLayoutEffect(() => {
-    if (nextCaret.current === null) return
-    input.current?.setSelectionRange(nextCaret.current, nextCaret.current)
-    nextCaret.current = null
-  }, [text])
 
   // The emoji picker: its button, and whether the keyboard or a screen reader opened it (focus then moves in).
   const [emojiOpen, setEmojiOpen] = useState(false)
@@ -773,6 +775,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
           <button
             type="button"
             className="icon-btn composer-photo"
+            aria-label="Poll"
             aria-pressed={pollOpen}
             onClick={() => { setPollOpen((open) => !open); setExpanded(true) }}
           >
@@ -780,40 +783,39 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             <span className="composer-photo-label">Poll</span>
           </button>
         ) : null}
-        {live ? (
-          <>
-            <button
-              ref={emojiButton}
-              type="button"
-              className="icon-btn composer-photo composer-emoji"
-              aria-label="Emoji"
-              aria-haspopup="dialog"
-              aria-expanded={emojiOpen}
-              title="Add an emoji"
-              disabled={pending}
-              // The press does not move focus off the box.
-              onMouseDown={(e) => e.preventDefault()}
-              onPointerDown={emojiPressedBy.onPointerDown}
-              onKeyDown={emojiPressedBy.onKeyDown}
-              onClick={() => {
-                const focus = focusOnOpen(emojiPressedBy.take())
-                if (emojiOpen) return closeEmoji()
-                setPickerFailed(null)
-                setEmojiByKeyboard(focus === 'picker')
-                if (focus === 'box') input.current?.focus({ preventScroll: true })
-                // The list of members to mention gives way to the picker.
-                if (typing) setDismissed(typing.start)
-                setGifOpen(false)
-                setEmojiOpen(true)
-                setExpanded(true)
-              }}
-            >
-              <SmileIcon size={20} />
-              <span className="composer-photo-label">Emoji</span>
-            </button>
-            {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
-          </>
-        ) : null}
+        {/* In the page from its first paint, so the toolbar does not grow under the reader's
+            finger when the scripts arrive (on a touch screen it is taller than the buttons
+            beside it). It works once they have; without JavaScript it is hidden (globals.css). */}
+        <button
+          ref={emojiButton}
+          type="button"
+          className="icon-btn composer-photo composer-emoji"
+          aria-label="Emoji"
+          aria-haspopup="dialog"
+          aria-expanded={emojiOpen}
+          title="Add an emoji"
+          disabled={pending}
+          // The press does not move focus off the box.
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={emojiPressedBy.onPointerDown}
+          onKeyDown={emojiPressedBy.onKeyDown}
+          onClick={() => {
+            const focus = focusOnOpen(emojiPressedBy.take())
+            if (emojiOpen) return closeEmoji()
+            setPickerFailed(null)
+            setEmojiByKeyboard(focus === 'picker')
+            if (focus === 'box') input.current?.focus({ preventScroll: true })
+            // The list of members to mention gives way to the picker.
+            if (typing) setDismissed(typing.start)
+            setGifOpen(false)
+            setEmojiOpen(true)
+            setExpanded(true)
+          }}
+        >
+          <SmileIcon size={20} />
+          <span className="composer-photo-label">Emoji</span>
+        </button>
+        {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} /></PickerBoundary> : null}
         {choices?.length ? (
           <label className="composer-audience">
             <PeopleIcon size={18} />

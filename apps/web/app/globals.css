@@ -1257,6 +1257,8 @@ summary.menu::-webkit-details-marker {
 .reply-composer .composer-toolbar .icon-btn, .reply-composer .composer-submit { min-height: 40px; }
 /* After the toolbar's button heights above, which it must beat: a full touch target on touch screens. */
 @media (pointer: coarse) { .composer-toolbar .icon-btn.composer-emoji { min-height: var(--touch-target); min-width: var(--touch-target); } }
+/* The Emoji button is in the page from its first paint (composer.tsx); it needs JavaScript. */
+@media (scripting: none) { .composer-toolbar .composer-emoji { display: none; } }
 .reply-composer .composer-privacy, .reply-composer > [role="alert"], .reply-composer .composer-posted { margin-left: 44px; }
 .reply-composer .composer-privacy { margin-top: 2px; }
 /* "Post your reply": at rest the field and the Reply button share one line under the
@@ -1886,7 +1888,8 @@ a.notification-row:hover {
   gap: 5px;
   padding: 0 9px;
   border-radius: var(--r-chip);
-  background: var(--scrim-control);
+  /* Dark, as a video's own button is: it must show on a light picture too. */
+  background: color-mix(in srgb, var(--scrim) 70%, transparent);
   color: var(--on-scrim);
   font-size: 11px;
   font-weight: 700;
@@ -1894,11 +1897,16 @@ a.notification-row:hover {
   transition: background-color 0.15s;
 }
 .gif-toggle:hover {
-  background: var(--scrim-control-hover);
+  background: var(--scrim);
 }
+/* In the viewer it is in the bar, on the scrim itself. */
 .gif-toggle.is-viewer {
   position: static;
   pointer-events: auto;
+  background: var(--scrim-control);
+}
+.gif-toggle.is-viewer:hover {
+  background: var(--scrim-control-hover);
 }
 .gif-toggle.composer-gif-toggle {
   position: static;
@@ -2917,6 +2925,11 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
   display: block; width: 100%; height: auto; max-height: min(36rem, 40vh); max-height: min(36rem, 40svh);
   border-radius: var(--r-control); background: var(--panel); object-fit: contain;
 }
+/* A GIF and its pause button. The button is small, since players answer from what is under it;
+   the room around it takes the press too. */
+.trivia-gif { position: relative; }
+.trivia-gif picture { display: block; }
+.trivia-gif .gif-toggle::before { position: absolute; inset: -8px; content: ""; }
 /* Clear of the top bar when a new question scrolls into view. */
 .trivia-stage { scroll-margin-top: 88px; }
 .trivia-picture-thumb { width: 96px; height: 96px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }
