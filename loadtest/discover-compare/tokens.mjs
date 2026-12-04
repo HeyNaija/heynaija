@@ -5,7 +5,7 @@
 //
 //   node tokens.mjs <count>
 const kratos = process.env.KRATOS_PUBLIC_URL ?? 'http://127.0.0.1:4533'
-const mailpit = 'http://127.0.0.1:8026'
+const mailpit = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8026'
 const count = Number(process.argv[2] ?? 10)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
