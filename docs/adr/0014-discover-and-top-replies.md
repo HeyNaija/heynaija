@@ -356,7 +356,14 @@ visitors. The apps do not read the rules; the web's rules page does.
 ### How the list can differ from today's
 
 For the same moment, the list is the same as before: the same posts, in the same
-order, with the same reasons. ‹COMPARISON›
+order, with the same reasons. This was checked on the load test's copy (see
+[Measured](#measured)) for 20 members, among them one who follows 2,000 people,
+one who follows nobody, one in every community and one who blocked or muted the
+100 busiest authors: before and after this change, each got the same 100
+posts, in the same order, with the same reasons. It held on the seed as it was,
+and again after adding reposts by the people they follow, which named someone
+they follow on 4 to 100 of the posts in every list but that of the member who
+follows nobody.
 
 What differs:
 
@@ -395,17 +402,79 @@ What differs:
 
 This replaces "No new table, queue, cache or service" under "Where it runs". There
 is still no new table, queue or service. There is a cache: each API process
-holds the rankings of the last 10 minutes it used, ‹MEMORY› at the load test's
-size. With more than one API process (scaling plan), each works out its own
-minutes. The moments are whole minutes, so a later page served by another
-process finds, or works out, the same minute, with the same counts.
+holds the rankings of the last 10 minutes it used: about 21 MB each, 213 MB for
+all 10, at the load test's size. With more than one API process (scaling plan),
+each works out its own minutes. The moments are whole minutes, so a later page
+served by another process finds, or works out, the same minute, with the same
+counts.
 
 There is one new index, `likes_created_idx` on `likes (created_at)` (migration
 0062). Every new like adds one entry to it.
 
 ### Measured
 
-‹MEASURED›
+On 4 December 2026, on the load test's copy: 1 million members, with Postgres
+and the API on one Hetzner CCX33 (8 dedicated vCPUs) and the measuring scripts
+on a second. The window held about 74,000 posts, with over 3.1 million likes
+between them. The seed made no reposts, so the comparison ran twice: on the
+seed as it was, and after adding 6,589 reposts, by 2,166 of the people the
+measured members follow, on the 300 busiest posts. The tables are from the
+second run. The first gave the same lists in about the same times; the member
+who follows 2,000 people took 63 ms rather than 101 ms.
+
+**The minute's shared ranking** (`sharedDiscover`):
+
+| | Time | Of it, in Postgres |
+| --- | --- | --- |
+| The first minute, with Postgres just restarted and the server's file cache empty | 3.7 s | 3.6 s |
+| Each later minute | 1.1 to 1.3 s | 1.0 to 1.2 s |
+| Each minute while serving ten members at a time (below) | | 1.9 s |
+| A minute already kept | under 0.1 ms | none |
+
+Of the 1.1 s, about 0.7 s is finding the window's posts, most of it checking
+that each author is active against the 1 million members, and 0.2 s is counting
+the people in each conversation. Nobody liked or reposted during the
+measurement, so reading the likes and reposts since the moment took under
+0.1 ms; each one since adds an index entry to read. On a laptop, before likes
+came from each post's totals, the first minute took 13.8 s.
+
+Each minute kept takes about 21 MB of the API's memory, 213 MB for all 10.
+Building `likes_created_idx` on the copy's 10 million likes took 2.2 s, and the
+index takes 213 MB.
+
+**One member's Discover** (`PostsService.discover`), the median of three, every
+member ranked as of the same minute, before and after this change. "After" uses
+a minute already kept, as every page but the first in a minute does.
+
+| Member | Follows | Communities | Before: 100 posts | After: 100 posts | After: a page of 30 | Same list |
+| --- | --- | --- | --- | --- | --- | --- |
+| Follows 2,000 people | 2,002 | 0 | 4,160 ms | 101 ms | 91 ms | yes |
+| Follows nobody | 0 | 0 | 4,135 ms | 29 ms | 24 ms | yes |
+| Joined every community | 10 | 8 | 4,229 ms | 46 ms | 38 ms | yes |
+| Blocked 50 and muted 50 of the busiest authors | 14 | 1 | 4,315 ms | 32 ms | 26 ms | yes |
+| 16 others | 5 to 20 | 0 to 2 | 4,053 to 4,280 ms | 26 to 44 ms | 21 to 32 ms | yes |
+
+Before, 3.7 s of the 5.8 s that `EXPLAIN (ANALYZE)` took went to counting the
+likes on the window's posts, read from all 10 million likes. After, the
+member's own part is one statement: 6 ms on average for the 20 members in the
+ten-at-a-time run below, and 62 ms under `EXPLAIN` for the member who follows
+2,000 people, most of it reading the 6,396 replies, quotes and reposts those
+people made in the window.
+
+**Over HTTP**: `GET /api/v1/feed/discover?limit=30` through the web app, from the
+second server, signed in as 20 members in turn (the four above among them), for
+one minute one at a time and two minutes ten at a time:
+
+| | Pages a second | Median | 95th percentile | Busiest |
+| --- | --- | --- | --- | --- |
+| Before, one at a time | 0.2 | 4,479 ms | 5,313 ms | Postgres |
+| After, one at a time | 31 | 27 ms | 90 ms | |
+| Before, ten at a time | 1.2 | 8,485 ms | 9,637 ms | Postgres, all 8 cores |
+| After, ten at a time | 104 | 91 ms | 157 ms | the API process, one core full; Postgres about 5.4 cores |
+
+No request failed. In the ten-at-a-time run the API process's memory reached
+730 MB (about 150 MB before this change), while it worked out a new minute
+each minute, and settled at 212 MB once the run stopped.
 
 ### Consequences of this amendment
 
@@ -413,9 +482,14 @@ There is one new index, `likes_created_idx` on `likes (created_at)` (migration
   window. It grows with how many people the reader follows and what they did.
 - The minute's shared ranking still grows with the window: it reads the
   window's posts, their replies and quotes, and the likes and reposts made since
-  the moment. It no longer reads every like in the window. ‹SHARED› at the load
+  the moment. It no longer reads every like in the window. It takes about 1.1 s,
+  1.0 s of it in Postgres (3.7 s just after Postgres restarts), at the load
   test's size, once a minute in each API process that serves Discover in that
   minute.
+- The API process, not Postgres, is now what limits signed-in Discover: one
+  process served about 100 pages a second with its CPU full and Postgres at
+  about two-thirds. It also holds more memory than before (see
+  [Measured](#measured)).
 - A restart loses the kept minutes. A member reading at that moment has their
   minute worked out again on their next page.
 - Tests that write a post and expect it in Discover at once now move Discover's
