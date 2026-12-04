@@ -60,7 +60,8 @@ async function Rules() {
   const period = discoverPeriod(rules.windowHours)
   const example = rules.startingPoints + 3 * rules.conversationPoints + 4 * rules.likePoints
   const ownPosts = rules.ownPostsMinutes === 60 ? 'hour' : `${rules.ownPostsMinutes} minutes`
-  const refresh = rules.visitorRefreshSeconds === 60 ? 'once a minute' : `every ${rules.visitorRefreshSeconds} seconds`
+  const refresh = rules.refreshSeconds === 60 ? 'once a minute' : `every ${rules.refreshSeconds} seconds`
+  const slot = rules.refreshSeconds === 60 ? 'minute' : `${rules.refreshSeconds}-second period`
 
   return (
     <>
@@ -108,12 +109,12 @@ async function Rules() {
             you see what you just posted.
           </li>
           <li>
-            Discover is ranked as of the moment you open it, so nothing moves while you read. Open it again to see it
-            afresh.
+            Discover is ranked as of the start of the {slot} you open it, so nothing moves while you read. A post someone
+            just wrote can take a {slot} or two to appear. Open Discover again to see it afresh.
           </li>
           <li>
-            If you are not signed in, only the points that are the same for everyone count, and the ranking is worked out{' '}
-            {refresh} for every visitor.
+            The points that are the same for everyone are worked out {refresh}. Yours are added when you open Discover. If
+            you are not signed in, only the points that are the same for everyone count.
           </li>
           <li>
             Home opens on Discover. If you choose another tab, Home opens on that one next time; the choice is kept in your

@@ -193,7 +193,10 @@ test('the welcome flow suggests a minor only to people they follow', async () =>
 test('Discover shows a minor’s posts only to the people they follow', async () => {
   const mine = await posts_().create(kid, 'a kid post')
   const adults = await posts_().create(bayo, 'an adult post')
-  const discovered = async (viewer: string | null) => (await posts_().discover(viewer, 50)).posts.map((p) => p.id)
+  // Discover is ranked as of the start of a minute: the next one has these posts.
+  const discovering = posts_()
+  discovering.discoverRankings.now = () => Date.now() + 60_000
+  const discovered = async (viewer: string | null) => (await discovering.discover(viewer, 50)).posts.map((p) => p.id)
   assert.ok((await discovered(pal)).includes(mine.id))
   for (const [who, viewer] of [...STRANGERS, ['signed out', null] as const]) {
     const list = await discovered(viewer)

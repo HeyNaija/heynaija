@@ -4,10 +4,10 @@ import { after, before, beforeEach, test } from 'node:test'
 import { blocks, communities, communityMemberships, follows, members, mutes, posts, reports } from '@heynaija/db'
 import { eq, ne, sql } from 'drizzle-orm'
 import { db, migrate, pool, reset } from '../test-db.js'
-import { DISCOVER_RULES, decodeDiscoverCursor, discoverMoment, encodeDiscoverCursor } from './discover.js'
+import { DISCOVER_RULES, decodeDiscoverCursor, encodeDiscoverCursor, keptMoment } from './discover.js'
 import { type DiscoverPage, InvalidCursorError, PostsService } from './posts.service.js'
 
-const service = new PostsService(db)
+let service: PostsService
 const kemi = randomUUID() // the reader
 const ada = randomUUID()
 const bayo = randomUUID()
@@ -19,6 +19,8 @@ const lagos = randomUUID()
 
 before(migrate)
 beforeEach(async () => {
+  // A service of its own for each test, so no minute's ranking carries over.
+  service = new PostsService(db)
   await reset()
   await db.insert(members).values([
     { id: kemi, handle: 'kemi' },
@@ -62,6 +64,16 @@ async function settle() {
   await db.execute(sql`update reposts set created_at = created_at - interval '1 minute'`)
 }
 
+/**
+ * Moves Discover's clock on two minutes, so the next page is ranked as of a new
+ * minute, with everything done so far. (One minute on, the minute before's
+ * ranking would be served while the new one is worked out.)
+ */
+function later(s = service) {
+  const ahead = s.discoverRankings.now() - Date.now() + 120_000
+  s.discoverRankings.now = () => Date.now() + ahead
+}
+
 /** Each post as text, with why it is there. */
 const entries = (page: DiscoverPage) =>
   page.posts.map((p) =>
@@ -72,6 +84,7 @@ const entries = (page: DiscoverPage) =>
 
 const discover = async (viewer = kemi, limit = 50) => {
   await settle()
+  later()
   return entries(await service.discover(viewer, limit))
 }
 
@@ -148,6 +161,7 @@ test('each post says why it is there, naming only what is public', async () => {
   await post(femi, 'in Lagos', 1, 'lagos')
 
   await settle()
+  later()
   const page = await service.discover(kemi, 50)
   const why = new Map(entries(page).map((e) => [e.replace(/ [(<].*$/, ''), e]))
   assert.equal(why.get('bayo replied'), 'bayo replied <- @bayo replied')
@@ -200,6 +214,7 @@ test("an author's posts are spread out: their second scores half, their third a 
   await liked(chi, 'chi', 3)
 
   await settle()
+  later()
   const authors = (await service.discover(kemi, 50)).posts.map((p) => p.authorHandle)
   // 8, then 5, then 8 / 2, then 3, then 8 / 4.
   assert.deepEqual(authors, ['ada', 'bayo', 'ada', 'chi', 'ada'])
@@ -250,6 +265,7 @@ test('pages are ranked as of the first one, so what happens meanwhile does not m
     for (const m of people.slice(0, 6 - i)) await service.like(m, id)
   }
   await settle()
+  later()
   const first = await service.discover(kemi, 2)
   assert.deepEqual(entries(first), ['post 1 (active)', 'post 2 (active)'])
   assert.equal(decodeDiscoverCursor(first.cursor!).asOf, first.asOf)
@@ -270,8 +286,41 @@ test('pages are ranked as of the first one, so what happens meanwhile does not m
   }
   assert.deepEqual(seen, ['post 1 (active)', 'post 2 (active)', 'post 3 (active)', 'post 4 (active)', 'post 5 (active)'])
 
-  // A fresh visit is ranked as of now.
+  // Within the minute, a fresh visit gets the same ranking; from a later minute, the likes count.
+  assert.deepEqual(entries(await service.discover(kemi, 1)), ['post 1 (active)'])
+  later()
   assert.deepEqual(entries(await service.discover(kemi, 1)), ['post 5 (active)'])
+})
+
+test("the reader's follows, blocks and mutes count at once; everyone's activity from the next minute", async () => {
+  const replied = await post(ada, 'bayo replied', 1)
+  await reply(bayo, replied)
+  const quiet = await post(chi, 'quiet', 2)
+  await post(eze, 'by eze', 3)
+  assert.deepEqual(await discover(), ['bayo replied (active)', 'quiet (recent)', 'by eze (recent)'])
+
+  // Within the same minute: kemi follows bayo and mutes eze, and two people like chi's post.
+  await follow(kemi, bayo)
+  await db.insert(mutes).values({ muterId: kemi, mutedId: eze })
+  for (const m of [dayo, femi]) await service.like(m, quiet)
+  assert.deepEqual(entries(await service.discover(kemi, 50)), ['bayo replied <- @bayo replied', 'quiet (recent)'])
+
+  // The likes count from the next minute's ranking.
+  assert.deepEqual(await discover(), ['bayo replied <- @bayo replied', 'quiet (active)'])
+})
+
+test('a post reported or marked after its minute was ranked is still never shown', async () => {
+  const reported = await post(ada, 'reported', 1)
+  const marked = await post(bayo, 'marked', 1)
+  await post(chi, 'fine', 1)
+  assert.deepEqual(new Set(await discover()), new Set(['reported (recent)', 'marked (recent)', 'fine (recent)']))
+
+  await db.insert(reports).values([
+    { reporterId: dayo, postId: reported, reason: 'spam' },
+    { reporterId: eze, postId: reported, reason: 'spam' },
+  ])
+  await db.update(posts).set({ adultLabel: 'author' }).where(eq(posts.id, marked))
+  assert.deepEqual(entries(await service.discover(kemi, 50)), ['fine (recent)'])
 })
 
 test('Discover ends after 100 posts', async () => {
@@ -314,6 +363,7 @@ test("the reader's own posts from the last hour come first, as soon as they are 
   await post(kemi, 'mine, two hours ago', 2)
   await post(kemi, 'mine, half an hour ago', 0.5)
   await settle()
+  later()
   const first = await service.discover(kemi, 1)
   assert.deepEqual(entries(first), ['mine, half an hour ago (own)', 'by ada (active)'])
 
@@ -326,6 +376,7 @@ test("the reader's own posts from the last hour come first, as soon as they are 
   // Only above the first page.
   await post(bayo, 'by bayo', 1)
   await settle()
+  later()
   const next = await service.discover(kemi, 1, { cursor: (await service.discover(kemi, 1)).cursor! })
   assert.ok(next.posts.every((p) => p.reason !== 'own'))
 })
@@ -366,13 +417,14 @@ test('a page sends the rules it was ranked by', async () => {
   assert.equal(page.cursor, null)
 })
 
-test('the moment a first page is ranked as of is kept for an hour when the page is loaded again', () => {
+test('a page loaded again is ranked as of its minute, for an hour', () => {
   const now = Date.parse('2026-10-28T12:00:00.000Z')
-  assert.equal(discoverMoment(undefined, now), '2026-10-28T12:00:00.000Z')
-  assert.equal(discoverMoment('2026-10-28T11:30:00.123Z', now), '2026-10-28T11:30:00.123Z')
-  assert.equal(discoverMoment('2026-10-28T10:59:59.000Z', now), '2026-10-28T12:00:00.000Z')
-  assert.equal(discoverMoment('2026-10-28T12:00:01.000Z', now), '2026-10-28T12:00:00.000Z')
-  assert.equal(discoverMoment('not a time', now), '2026-10-28T12:00:00.000Z')
+  assert.equal(keptMoment(undefined, now), null)
+  assert.equal(keptMoment('2026-10-28T11:30:00.000Z', now), '2026-10-28T11:30:00.000Z')
+  assert.equal(keptMoment('2026-10-28T11:30:42.123Z', now), '2026-10-28T11:30:00.000Z')
+  assert.equal(keptMoment('2026-10-28T10:59:59.000Z', now), null)
+  assert.equal(keptMoment('2026-10-28T12:00:01.000Z', now), null)
+  assert.equal(keptMoment('not a time', now), null)
 })
 
 test('a tampered Discover cursor is refused, not executed', async () => {

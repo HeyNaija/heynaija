@@ -265,7 +265,9 @@ Three rule changes make it work as the default:
    point, people in the conversation, likes, reposts). That ranking is the same
    for every visitor, so it is worked out once a minute
    (`visitorRefreshSeconds`) and shared; a visitor's later page from a ranking
-   since replaced is ranked again as of its own moment.
+   since replaced is ranked again as of its own moment. (Since the amendment of
+   4 December 2026, members' Discover shares that work too, and the rule is
+   `refreshSeconds`.)
 
 Why: X and Threads open on their ranked feeds. With the rules published and
 every post explained, a ranked default keeps the charter's wording, which says
@@ -283,6 +285,131 @@ Consequences: in Latest every new post was at the top for everyone; in Discover
 a stranger's new post is placed by its score. At the pilot's size, with fewer
 than 100 posts in three days, that is still nearly every post. End-to-end tests
 that look for other members' posts on Home now open Latest by name.
+
+## Amendment, 4 December 2026: the shared part once a minute, the reader's part on top
+
+**Status:** Proposed.
+
+### Why
+
+The load test of 4 December 2026 ([loadtest.md](../loadtest.md)) seeded 1 million
+members and about 87,000 posts in the last 72 hours. One signed-in Discover took
+5.5 s of Postgres time on its own and 15–17 s under load, and the site served
+fewer than 5 signed-in requests a second. Home opens on Discover, so every
+signed-in visit to Home paid for it, the page after signing in too. Visitors'
+Discover, worked out once a minute for everyone, answered in 14 ms.
+
+Each signed-in page read every post in the window with its replies, quotes,
+reposts and likes. Most of that is the same for every reader. This is the
+first fix named under "Performance" above.
+
+### Decision
+
+The rules and their numbers do not change. Neither do the reasons on posts, the
+end after 100 posts, paging by score and ID, or the reader's own posts first.
+What changes is how the work is split.
+
+1. **Once a minute, the shared ranking.** For every post in the window, the API
+   works out the points that are the same for everyone: the starting point,
+   people in the conversation, likes and reposts. It does this as of the start
+   of a minute, the first time that minute's ranking is asked for. With the
+   points, it notes which posts are left out for everyone (deleted, taken down,
+   marked sensitive, held for reports, by a suspended member) and whose authors
+   are under 18. The ranking is kept in the API's memory, not in the database.
+2. **When a member opens Discover, their own part.** The API reads only what is
+   the reader's: whom they follow, which communities they joined, whom they
+   blocked or muted, who blocked them, which authors under 18 follow them, and
+   what the people they follow replied to, quoted or reposted in the window. It
+   reads each of these by the reader or by the people they follow, never post by
+   post. It adds the reader's points to the shared points, leaves out what the
+   reader may not see, spreads authors out and keeps the best 100.
+3. **A bounded set with the same result.** The reader's points can only raise a
+   post. Only posts by people they follow, in communities they joined, or acted
+   on by people they follow get any. So those are ranked together with the best
+   400 posts of the shared ranking. Any other post scores for this reader what it
+   scores for everyone, which is no more than the 401st shared score. If the
+   100th post in the reader's list scores above that, no post left out can enter
+   the list or change how an author's posts are spread, so the list is the one
+   ranking every post would give. If not, for example when the reader blocked or
+   muted many of the busiest authors, the API looks at four times as many and
+   checks again.
+4. **Visitors** get the shared ranking with no reader's part, as before.
+5. **Moments are whole minutes.** A first page is ranked as of the latest
+   minute whose shared ranking is ready. While a new minute's ranking is being
+   worked out, the minute before's is used, so nobody waits for it. Later pages
+   and a reload with `at` use the same minute. Each API process keeps the last
+   10 minutes' rankings it used. A page from a minute no longer kept (a reload
+   after a restart, an old cursor) has that minute worked out again. Only one
+   such older minute is worked out at a time, so old or made-up cursors cannot
+   pile up work.
+
+`refreshSeconds` (60) replaces `visitorRefreshSeconds` in `DISCOVER_RULES`: it is
+now how often the shared part is worked out for everyone, not only for
+visitors. The apps do not read the rules; the web's rules page does.
+
+### How the list can differ from today's
+
+For the same moment, the list is the same as before: the same posts, in the same
+order, with the same reasons. ‹COMPARISON›
+
+What differs:
+
+- **The moment.** Discover is ranked as of the start of a minute, not the
+  instant it was opened. A post another member just wrote can take a minute or
+  two to appear in Discover. The reader's own posts still show at once, at the
+  top. Latest still shows every post at once.
+- **What is left out for everyone** is as of when the minute's ranking was
+  worked out. So are likes, replies, quotes and reposts by members suspended
+  since. These take effect from the next minute's ranking. Some are checked
+  again when the page is put together, so they still never show: a post that
+  was deleted, taken down, marked sensitive or held for reports since, and a
+  post by a member suspended since. Such a post leaves a gap: that page shows
+  one post fewer.
+- **The reader's own part** (follows, communities, blocks, mutes) is read when
+  they open Discover, as before. A follow made within the minute counts at once.
+- **Scores** are worked out in the API rather than in Postgres, by the same
+  formula. The last digit can differ from what Postgres would give. That matters
+  only for a cursor made before this change: its next page may repeat or skip a
+  post at the boundary, once. An `at` or cursor made before this change, which
+  is not the start of a minute, is read as the start of its minute.
+
+### What changes in public
+
+- `/about/discover`: "Discover is ranked as of the moment you open it" becomes
+  "Discover is ranked as of the start of the minute you open it", with "A post
+  someone just wrote can take a minute or two to appear". The line on visitors
+  becomes: "The points that are the same for everyone are worked out once a
+  minute. Yours are added when you open Discover. If you are not signed in, only
+  the points that are the same for everyone count."
+- The charter, privacy policy, About page and draft constitution do not change.
+  Discover uses the same things, and stores nothing about what anyone reads.
+- The roadmap entry says that pages are ranked as of the start of a minute.
+
+### Where it runs, now
+
+This replaces "No new table, queue, cache or service" under "Where it runs". There
+is still no new table, queue or service. There is a cache: each API process
+holds the rankings of the last 10 minutes it used, ‹MEMORY› at the load test's
+size. With more than one API process (scaling plan), each works out its own
+minutes. The moments are whole minutes, so a later page served by another
+process finds, or works out, the same minute.
+
+### Measured
+
+‹MEASURED›
+
+### Consequences of this amendment
+
+- A signed-in page's cost no longer grows with the number of posts in the
+  window. It grows with how many people the reader follows and what they did.
+- The minute's shared ranking still grows with the window: ‹SHARED› at the load
+  test's size, once a minute in each API process, whether or not anyone is
+  signed in.
+- A restart loses the kept minutes. A member reading at that moment has their
+  minute worked out again on their next page.
+- Tests that write a post and expect it in Discover at once now move Discover's
+  clock to the next minute (`discoverRankings.now`). The end-to-end test reloads
+  Discover until the next minute's ranking has the new posts.
 
 ## Consequences
 

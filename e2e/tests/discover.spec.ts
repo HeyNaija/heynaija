@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import { newMember, post } from '../lib/members.ts'
 
 test('Home opens on Discover, which ranks recent posts by its published rules and says why each is there', async ({ browser }) => {
+  // Up to two minutes of it wait for the next minute's ranking.
+  test.setTimeout(300_000)
   const reader = await newMember(browser, 'discoverer')
   const friend = await newMember(browser, 'friend')
   const stranger = await newMember(browser, 'stranger')
@@ -26,13 +28,18 @@ test('Home opens on Discover, which ranks recent posts by its published rules an
   const unnoticed = `Unnoticed post by ${quiet.handle}`
   await post(quiet.page, unnoticed)
 
-  await reader.page.goto('/')
+  // Discover is ranked as of the start of a minute (ADR 0014, amendment of 4 December 2026), so
+  // these posts show from the next minute's ranking: open Home again until they do.
   const feeds = reader.page.getByRole('navigation', { name: 'Feeds' })
-  await expect(feeds.getByRole('link')).toHaveText(['Discover', 'Latest', 'Following', 'Ranked by published rules'])
-  await expect(feeds.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
   const discover = reader.page.getByRole('region', { name: 'Discover: recent posts ranked by published rules' })
   const sharedCard = discover.locator('article', { hasText: shared })
-  await expect(sharedCard).toContainText(`@${friend.handle} reposted`)
+  await expect(async () => {
+    await reader.page.goto('/')
+    await expect(sharedCard).toContainText(`@${friend.handle} reposted`, { timeout: 2_000 })
+    await expect(discover.locator('article', { hasText: unnoticed })).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 150_000, intervals: [5_000] })
+  await expect(feeds.getByRole('link')).toHaveText(['Discover', 'Latest', 'Following', 'Ranked by published rules'])
+  await expect(feeds.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
   await expect(discover.locator('article', { hasText: own })).toContainText(`You follow @${friend.handle}`)
   await expect(discover.locator('article', { hasText: unnoticed })).toContainText('New on HeyNaija')
   // 5 points, then 3, then 1, posted at about the same time.
