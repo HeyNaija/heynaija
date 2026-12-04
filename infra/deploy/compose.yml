@@ -1,6 +1,7 @@
 # HeyNaija on one server: staging (shared with Koinovera) or production.
-# Everything runs on a private Docker network. The only published port is the web
-# app's, on 127.0.0.1, for the server's nginx to proxy to (nginx/heynaija.conf).
+# Everything runs on a private Docker network. The only published ports are the
+# web app's and the API's, on 127.0.0.1, for the server's nginx to proxy to
+# (nginx/heynaija.conf.template).
 # Settings and secrets come from infra/deploy/.env (see .env.example and
 # docs/deployment/). Deploy with ./deploy.sh or the GitHub workflows, not by hand.
 #
@@ -153,6 +154,11 @@ services:
     build:
       context: ../..
       target: api
+    ports:
+      # Loopback only, like the web app's: nginx sends /api/v1/ here directly
+      # (docs/adr/0034). The API trusts X-Real-IP for rate limits because only
+      # nginx and the web app, which nginx fronts, can reach it.
+      - "127.0.0.1:${API_PORT:-3101}:4000"
     environment: *api-env
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
