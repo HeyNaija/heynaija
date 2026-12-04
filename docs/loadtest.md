@@ -307,8 +307,8 @@ Then edit `infra/deploy/.env`:
 
 ```ini
 COMPOSE_PROJECT_NAME=heynaija-loadtest
-# This server's private address. The web app (3100) and Mailpit (8025) are
-# published on it only, for the load generator.
+# This server's private address. nginx (3100) and Mailpit (8025) answer on it
+# only, for the load generator.
 LOADTEST_BIND=<lt-app private IP>
 # The address the load generator uses. Plain http: there is no TLS in this test.
 SITE_URL=http://<lt-app private IP>:3100
@@ -333,9 +333,23 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml -f loadt
 The overlay names the Postgres cluster `heynaija-loadtest`, loads
 `pg_stat_statements`, logs statements slower than 250 ms, and adds Mailpit. It
 publishes Postgres (:5432), the Kratos admin API (:4434) and Mailpit (:8025) on
-loopback for the scripts, and the web app (:3100) and Mailpit (:8025) on
-`LOADTEST_BIND` for the load generator. Docker's published ports skip `ufw`, so
-binding them to the private address is what keeps them off the internet.
+loopback for the scripts, and Mailpit (:8025) on `LOADTEST_BIND` for the load
+generator. Docker's published ports skip `ufw`, so binding them to the private
+address is what keeps them off the internet.
+
+It also runs nginx in front of the stack, as production does
+([ADR 0034](adr/0034-nginx-sends-the-api-its-requests.md)): on `LOADTEST_BIND:3100`
+it sends `/api/v1/` to the API (`127.0.0.1:3101`) and everything else to the web app
+(`127.0.0.1:3100`), with production's proxy settings (`loadtest/nginx/`) and the
+limits of Ubuntu 26.04's default `nginx.conf`: one worker process per core, 768
+connections each. To try other limits, set `NGINX_WORKER_CONNECTIONS` and
+`NGINX_WORKER_RLIMIT_NOFILE` in `.env` and run the `up` command again. nginx runs
+on the host's network, like production's, so `ufw` does apply to it: let the load
+generator in, on the private interface only:
+
+```bash
+sudo ufw allow in on <private interface> from <lt-k6 private IP> to <lt-app private IP> port 3100 proto tcp
+```
 
 ### 3. Seed it (on the server)
 

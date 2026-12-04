@@ -41,6 +41,8 @@ handling, verification and recovery are security-critical and already solved.
 
 - **One origin.** The browser only talks to the web app, which proxies the API
   under `/api/v1` and Kratos under `/kratos`. Cookies are first-party; no CORS.
+  (Since December 2026 nginx sends `/api/v1` to the API itself in a deployment,
+  on the same origin: [ADR 0034](0034-nginx-sends-the-api-its-requests.md).)
 - **Account pages** (`/login`, `/signup`, `/verification`, `/recovery`,
   `/settings`) render Kratos's self-service flows as plain HTML forms that post
   straight to Kratos. They work without JavaScript.
