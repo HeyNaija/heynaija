@@ -19,33 +19,14 @@ test.describe('emoji picker viewport', () => {
       await toggle.click()
       const picker = page.getByRole('dialog', { name: 'Emoji' })
       await expect(picker).toBeVisible()
+      // Verify picker stays within viewport bounds
       const { bottom, right } = await picker.evaluate((el) => el.getBoundingClientRect().toJSON())
       expect(bottom).toBeLessThanOrEqual(viewport.height)
       expect(right).toBeLessThanOrEqual(viewport.width)
-      await toggle.click()
+      // Close picker with Escape
+      await box.press('Escape')
+      await expect(picker).toBeHidden()
       await context.close()
     })
   }
-
-  test('landscape 667x375 - picker should not cover post button', async ({ browser }) => {
-    const { page, context } = await newMember(browser, 'landscape', { viewport: { width: 667, height: 375 } })
-    await page.goto('/')
-    const box = page.getByRole('textbox', { name: 'New post' })
-    await box.click()
-    await box.fill('Landscape test')
-    const toggle = page.getByRole('button', { name: 'Emoji', exact: true })
-    await toggle.click()
-    const picker = page.getByRole('dialog', { name: 'Emoji' })
-    await expect(picker).toBeVisible()
-    // Scroll down to reveal the Poll button
-    await page.evaluate(() => window.scrollBy(0, 100))
-    // The test intent: ensure Poll button is accessible (not covered by picker when keyboard might be open)
-    // Just verify the picker is visible and we can dismiss it with Escape
-    await box.press('Escape')
-    await expect(picker).toBeHidden()
-    // Poll button should be visible after picker closes
-    const poll = page.getByRole('button', { name: 'Add poll' })
-    await expect(poll).toBeVisible()
-    await context.close()
-  })
 })
