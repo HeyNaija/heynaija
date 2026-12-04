@@ -677,6 +677,26 @@ Next.js and the API each stayed near 10%.
    API calls per render are still to do.
 7. **One API process.** The same applies to NestJS. The rate limits are counted
    in Redis (17 October 2026), so more than one API process is now possible.
+8. **The communities list's member counts.** *Done (4 December 2026).* The
+   shell asks for the communities list on every page, and each call counted
+   every community's memberships, joined to `members` to keep active members
+   only: 2.9 s of Postgres time a call at 1M members. Migration `0062` keeps
+   `communities.member_count` by triggers, as `posts.like_count` is (item 2):
+   joining, leaving, suspending and reinstating move it in the same transaction.
+   On a 200,000-member seed (79,000 memberships), with Postgres limited to
+   4 cores with production settings:
+
+   | `GET /v1/communities` | Before | After |
+   | --- | --: | --: |
+   | the query, alone | 200 ms | 0.06 ms |
+   | one call at a time, median | 233 ms | 19 ms |
+   | 10 at once: calls a second | 10 | 534 |
+   | 10 at once: p95 | 1.55 s | 40 ms |
+
+   Every join or leave now writes its community's row, so joins to one
+   community wait for each other: 129 joins a second into one community from
+   10 connections at once on that seed, against about 925 a second spread over
+   six.
 
 ## Cleaning up
 

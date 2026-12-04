@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
 import { communities, communityMemberships, follows, members, posts } from '@heynaija/db'
-import { eq } from 'drizzle-orm'
+import { eq, or, sql } from 'drizzle-orm'
+import { MembersService } from '../members/members.service.js'
+import { ModerationService } from '../moderation/moderation.service.js'
+import { OnboardingService } from '../onboarding/onboarding.service.js'
 import { CommunityNotFoundError, NotACommunityMemberError, PostsService } from '../posts/posts.service.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { CommunitiesService } from './communities.service.js'
@@ -81,6 +84,173 @@ test('a suspended member stops counting', async () => {
   await service.join(chi, 'lagos')
   await db.update(members).set({ active: false }).where(eq(members.id, chi))
   assert.equal((await service.detail(null, 'lagos'))!.memberCount, 0)
+})
+
+// communities.member_count is kept by triggers (migration 0062). These tests
+// check it against counting active members' memberships afresh.
+
+/** Communities whose stored member count differs from counting their active members afresh. */
+const countDrift = async () =>
+  (
+    await db.execute<{ slug: string }>(sql`
+      select c.slug from communities c
+      where c.member_count <> (select count(*) from community_memberships cm join members m on m.id = cm.member_id and m.active
+                               where cm.community_id = c.id)`)
+  ).rows
+
+/** Each community's stored member count, by slug. */
+const storedCounts = async () =>
+  Object.fromEntries((await db.select({ slug: communities.slug, n: communities.memberCount }).from(communities)).map((r) => [r.slug, r.n]))
+
+// Async, so the update starts when called: a Drizzle query on its own runs only once awaited.
+const setActive = async (id: string, active: boolean) => {
+  await db.update(members).set({ active }).where(eq(members.id, id))
+}
+
+const idOf = async (slug: string) => (await db.select({ id: communities.id }).from(communities).where(eq(communities.slug, slug)))[0]!.id
+
+/** Waits until another connection is waiting for a row lock. */
+async function untilSomeoneWaits(): Promise<void> {
+  for (let i = 0; i < 500; i++) {
+    const { rows } = await pool.query<{ n: number }>(
+      `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+    )
+    if (rows[0]!.n > 0) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('no connection waited for a lock')
+}
+
+test('joining and leaving move the stored member count once each', async () => {
+  await service.join(ada, 'lagos')
+  await service.join(ada, 'lagos')
+  await service.join(bayo, 'lagos')
+  await service.join(bayo, 'abuja')
+  assert.deepEqual(await storedCounts(), { lagos: 2, abuja: 1 })
+
+  await service.leave(bayo, 'lagos')
+  await service.leave(bayo, 'lagos')
+  await service.leave(chi, 'lagos')
+  assert.deepEqual(await storedCounts(), { lagos: 1, abuja: 1 })
+  // The list, a community's page and search all read it.
+  assert.deepEqual((await service.list(null)).map((c) => [c.slug, c.memberCount]), [['abuja', 1], ['lagos', 1]])
+  assert.equal((await service.detail(null, 'lagos'))!.memberCount, 1)
+  assert.deepEqual((await service.search(null, 'things', 10)).map((c) => [c.slug, c.memberCount]), [['abuja', 1], ['lagos', 1]])
+  assert.deepEqual(await countDrift(), [])
+})
+
+test('suspending and reinstating a member moves every community they joined, without counting twice', async () => {
+  const moderation = new ModerationService(db)
+  const sam = randomUUID()
+  await db.insert(members).values({ id: sam, handle: 'sam' })
+  await moderation.setSiteModerator('sam', true)
+  await service.join(ada, 'lagos')
+  await service.join(ada, 'abuja')
+  await service.join(bayo, 'lagos')
+
+  await moderation.setSuspended(sam, 'ada', true)
+  assert.deepEqual(await storedCounts(), { lagos: 1, abuja: 0 })
+
+  // Changes made while suspended must not move the counts a second time.
+  await service.leave(ada, 'abuja')
+  await setActive(chi, false)
+  await service.join(chi, 'lagos')
+  assert.deepEqual(await storedCounts(), { lagos: 1, abuja: 0 })
+
+  await moderation.setSuspended(sam, 'ada', false)
+  await setActive(chi, true)
+  assert.deepEqual(await storedCounts(), { lagos: 3, abuja: 0 })
+  assert.equal((await service.detail(null, 'lagos'))!.memberCount, 3)
+  assert.deepEqual(await countDrift(), [])
+})
+
+test('bulk inserts and deletes, the welcome flow and a moderator grant count each active member once', async () => {
+  const abuja = await idOf('abuja')
+  const dee = randomUUID()
+  await db.insert(members).values({ id: dee, handle: 'dee' })
+  await service.join(ada, 'lagos')
+  await setActive(chi, false)
+
+  // One statement for many rows, as the load-test seed writes them: a suspended
+  // member, and a row that is already there.
+  await db
+    .insert(communityMemberships)
+    .values([
+      { communityId: lagos, memberId: ada },
+      { communityId: lagos, memberId: bayo },
+      { communityId: lagos, memberId: chi },
+      { communityId: abuja, memberId: bayo },
+      { communityId: abuja, memberId: chi },
+    ])
+    .onConflictDoNothing()
+  assert.deepEqual(await storedCounts(), { lagos: 2, abuja: 1 })
+
+  // The welcome flow joins several in one transaction, and says so in the order chosen.
+  const onboarding = new OnboardingService(db, service, new MembersService(db))
+  assert.deepEqual((await onboarding.complete(dee, { communities: ['lagos', 'abuja', 'lagos'], follow: [] })).joined, ['lagos', 'abuja'])
+  assert.deepEqual(await storedCounts(), { lagos: 3, abuja: 2 })
+
+  // Making a member a moderator changes their row; making someone new one joins them.
+  const moderation = new ModerationService(db)
+  await moderation.setCommunityModerator('ada', 'lagos', true)
+  await moderation.setCommunityModerator('ada', 'abuja', true)
+  assert.deepEqual(await storedCounts(), { lagos: 3, abuja: 3 })
+
+  // One delete across communities, with a suspended member's rows among them.
+  await db.delete(communityMemberships).where(or(eq(communityMemberships.memberId, bayo), eq(communityMemberships.memberId, chi)))
+  assert.deepEqual(await storedCounts(), { lagos: 2, abuja: 2 })
+  assert.deepEqual(await countDrift(), [])
+})
+
+test('a join racing a suspension is counted according to whichever commits first', async () => {
+  const held = await pool.connect()
+  try {
+    // The suspension first: the join waits for it, then does not count.
+    await held.query('begin')
+    await held.query('update members set active = false where id = $1', [ada])
+    const joining = service.join(ada, 'lagos')
+    await untilSomeoneWaits()
+    await held.query('commit')
+    await joining
+    assert.deepEqual(await storedCounts(), { lagos: 0, abuja: 0 })
+
+    // The join first: the suspension waits for it, then takes it out of the count.
+    await held.query('begin')
+    await held.query('insert into community_memberships (community_id, member_id) values ($1, $2)', [lagos, bayo])
+    const suspending = setActive(bayo, false)
+    await untilSomeoneWaits()
+    await held.query('commit')
+    await suspending
+    assert.deepEqual(await storedCounts(), { lagos: 0, abuja: 0 })
+    assert.deepEqual(await countDrift(), [])
+  } finally {
+    await held.query('rollback').catch(() => {})
+    held.release()
+  }
+})
+
+test('a suspension and a newcomer joining the same communities at once do not deadlock', async () => {
+  const abuja = await idOf('abuja')
+  await service.join(ada, 'lagos')
+  await service.join(ada, 'abuja')
+  const held = await pool.connect()
+  try {
+    // A newcomer joins abuja, then lagos, as the welcome flow does (in slug order).
+    // Between the two, ada is suspended: her count change must wait for abuja
+    // without holding lagos, or the newcomer's second join would wait on her.
+    await held.query('begin')
+    await held.query('insert into community_memberships (community_id, member_id) values ($1, $2)', [abuja, bayo])
+    const suspending = setActive(ada, false)
+    await untilSomeoneWaits()
+    await held.query('insert into community_memberships (community_id, member_id) values ($1, $2)', [lagos, bayo])
+    await held.query('commit')
+    await suspending
+    assert.deepEqual(await storedCounts(), { lagos: 1, abuja: 1 })
+    assert.deepEqual(await countDrift(), [])
+  } finally {
+    await held.query('rollback').catch(() => {})
+    held.release()
+  }
 })
 
 test('only members can post into a community', async () => {
