@@ -299,6 +299,10 @@ export const communities = pgTable('communities', {
   // When a moderator last notified every member of a new post (docs/adr/0029);
   // the next may go once a day has passed. Null until the first.
   announcedAt: ts('announced_at'),
+  // Active members who have joined. Kept by triggers (migration 0062), in the
+  // same transaction as the join, leave, suspension or reinstatement that changes
+  // it, like posts.like_count, so the list on every page never counts memberships.
+  memberCount: integer('member_count').notNull().default(0),
 })
 
 export const communityMemberships = pgTable(

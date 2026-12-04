@@ -1,5 +1,5 @@
 {
-  "id": "a49075b7-fe46-4d65-abbe-cd56aaa957a2",
+  "id": "8856f26a-e25c-41fc-8eab-9ffe0efcccf2",
   "prevId": "eccc5cf3-aa73-493f-9981-d5cb19d4dd48",
   "version": "7",
   "dialect": "postgresql",
@@ -902,6 +902,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "member_count": {
+          "name": "member_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -3995,21 +4002,6 @@
           "columns": [
             {
               "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "likes_created_idx": {
-          "name": "likes_created_idx",
-          "columns": [
-            {
-              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

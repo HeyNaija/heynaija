@@ -25,13 +25,28 @@ export interface RoundChanges {
 
 /** One request's listening for a round's changes, from `RoundChanges.watch`. */
 export interface RoundWatch {
-  /** Resolves at once if the round changed since `watch`, else when it changes or after `ms`, whichever is first. Then stops. */
+  /**
+   * Ends at once if the round changed since `watch`, else when it changes or after `ms`,
+   * whichever is first; then stops listening. When many of a round's requests end at the same
+   * moment, each resolves a little later than the moment, at random, over at most SPREAD_MS.
+   */
   wait(ms: number): Promise<void>
   /** Stops listening; for a request that answers without waiting. Safe to call again. */
   stop(): void
 }
 
 export const ROUND_CHANGES = Symbol('ROUND_CHANGES')
+
+/**
+ * Pages that wake at one moment (a question appears, closes or is judged) are spread over at
+ * most this long, so 2,000 replies do not ask for the database and the process all at once, and
+ * answers being sent still get through. Nobody is always last: each wake-up's order is random.
+ */
+export const SPREAD_MS = 500
+/** How much each page woken in the same moment adds to the spread, up to SPREAD_MS: about what one reply costs. */
+export const SPREAD_PER_PAGE_MS = 0.25
+/** Waits ending this close together count as one moment. */
+const MOMENT_MS = 50
 
 /**
  * One `LISTEN trivia_round` connection per API process, as chess's GameEvents: a
@@ -43,6 +58,8 @@ export const ROUND_CHANGES = Symbol('ROUND_CHANGES')
 export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('TriviaEvents')
   private readonly waiters = new Map<string, Set<() => void>>()
+  /** Per round, the moment its waits last ended together, and how many were waiting then. */
+  private readonly moments = new Map<string, { at: number; waiting: number }>()
   private client?: PoolClient
   private closed = false
 
@@ -63,32 +80,54 @@ export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModu
     let changed = false
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    let release: (() => void) | undefined
-    const stop = () => {
-      if (stopped) return
+    let release: ((afterMs: number) => void) | undefined
+    const leave = () => {
       stopped = true
       clearTimeout(timer)
       set.delete(onChange)
       if (!set.size && this.waiters.get(roundId) === set) this.waiters.delete(roundId)
-      release?.()
+    }
+    const stop = () => {
+      if (stopped) return
+      leave()
+      release?.(0)
+    }
+    // The wait is over: the round changed, or its time is up.
+    const end = () => {
+      if (stopped) return
+      const afterMs = this.spread(roundId, set.size)
+      leave()
+      release?.(afterMs)
     }
     const onChange = () => {
       changed = true
-      if (release) stop()
+      if (release) end()
     }
     set.add(onChange)
     return {
       wait: (ms) =>
         new Promise<void>((resolve) => {
-          if (changed || stopped) {
-            stop()
-            return resolve()
-          }
-          release = resolve
-          timer = setTimeout(stop, Math.max(0, ms))
+          if (stopped) return resolve()
+          release = (afterMs) => (afterMs > 0 ? setTimeout(resolve, afterMs) : resolve())
+          if (changed) return end()
+          timer = setTimeout(end, Math.max(0, ms))
         }),
       stop,
     }
+  }
+
+  /** How long after its moment one ending wait resolves: at random, within a spread that grows with the pages waking together. */
+  private spread(roundId: string, waiting: number): number {
+    const now = performance.now()
+    let moment = this.moments.get(roundId)
+    if (!moment || now - moment.at > MOMENT_MS) {
+      moment = { at: now, waiting }
+      this.moments.set(roundId, moment)
+      for (const [id, old] of this.moments) if (now - old.at > 60_000) this.moments.delete(id)
+    }
+    // A lone wait that ended just before the crowd does not set the crowd's spread.
+    moment.waiting = Math.max(moment.waiting, waiting)
+    return Math.random() * Math.min(SPREAD_MS, moment.waiting * SPREAD_PER_PAGE_MS)
   }
 
   private wake(roundId: string) {

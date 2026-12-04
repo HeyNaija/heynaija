@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { RoundEvents } from './round-events.js'
+import { RoundEvents, SPREAD_MS, SPREAD_PER_PAGE_MS } from './round-events.js'
 
 // The listening alone, without Postgres: what a NOTIFY on `trivia_round` does to a watch.
 const listener = () => {
@@ -39,4 +39,37 @@ test('a change while waiting ends the wait; a stopped watch leaves nothing liste
   unused.stop()
   assert.equal(waiting(), 0)
   await unused.wait(5_000) // already stopped: nothing to wait for
+})
+
+/** Starts `count` waits on a round and says, once all have ended, how long after `from` each did (sorted). */
+const ends = (events: RoundEvents, roundId: string, count: number, ms: number) => {
+  const from = performance.now()
+  const ended: number[] = []
+  const all = Promise.all(Array.from({ length: count }, () => events.watch(roundId).wait(ms).then(() => ended.push(performance.now() - from))))
+  return all.then(() => ended.sort((a, b) => a - b))
+}
+
+test('2,000 pages woken by one change are spread over at most SPREAD_MS, in no fixed order; a few pages hardly wait', async () => {
+  const { events, wake, waiting } = listener()
+  const many = ends(events, 'big', 2_000, 30_000)
+  const few = ends(events, 'small', 4, 30_000)
+  wake('big')
+  wake('small')
+  const [big, small] = await Promise.all([many, few])
+  assert.ok(big.at(-1)! < SPREAD_MS + 100, `the last after ${big.at(-1)} ms`)
+  assert.ok(big.at(-1)! - big[0]! > SPREAD_MS / 2, 'spread out, not all at once')
+  const busiest = Math.max(...big.map((t) => big.filter((u) => u >= t && u < t + 10).length))
+  assert.ok(busiest < 200, `${busiest} of 2,000 within 10 ms`)
+  assert.ok(small.at(-1)! < 4 * SPREAD_PER_PAGE_MS + 20, `four pages: the last after ${small.at(-1)} ms`)
+  assert.equal(waiting(), 0)
+})
+
+test('waits that run out together, at a question’s opening, are spread too', async () => {
+  const { events, waiting } = listener()
+  const ended = await ends(events, 'r1', 800, 40)
+  const spread = Math.min(SPREAD_MS, 800 * SPREAD_PER_PAGE_MS)
+  assert.ok(ended[0]! >= 39, 'none before its time')
+  assert.ok(ended.at(-1)! < 40 + spread + 100, `the last after ${ended.at(-1)} ms`)
+  assert.ok(ended.at(-1)! - ended[0]! > spread / 2, 'spread out')
+  assert.equal(waiting(), 0)
 })

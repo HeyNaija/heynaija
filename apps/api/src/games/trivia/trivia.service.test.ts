@@ -63,10 +63,18 @@ const input = (over: Partial<RoundInput> = {}): RoundInput => ({
 
 const questionsOf = (roundId: string) => db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, roundId)).orderBy(asc(triviaQuestions.position))
 
+// These move a question's times by hand, which the service never does without a new version
+// of the round, so they also drop the service's copy of the round (TriviaService.forget).
 /** Brings the countdown forward: the question is open now, for ten more seconds. */
-const openNow = (id: string) => db.execute(sql`update games.trivia_questions set opens_at = clock_timestamp() - interval '1 second', closes_at = clock_timestamp() + interval '10 seconds' where id = ${id}`)
+const openNow = async (id: string) => {
+  await db.execute(sql`update games.trivia_questions set opens_at = clock_timestamp() - interval '1 second', closes_at = clock_timestamp() + interval '10 seconds' where id = ${id}`)
+  trivia.forget()
+}
 /** Time runs out now. */
-const closeNow = (id: string) => db.execute(sql`update games.trivia_questions set opens_at = clock_timestamp() - interval '5 seconds', closes_at = clock_timestamp() - interval '1 millisecond' where id = ${id}`)
+const closeNow = async (id: string) => {
+  await db.execute(sql`update games.trivia_questions set opens_at = clock_timestamp() - interval '5 seconds', closes_at = clock_timestamp() - interval '1 millisecond' where id = ${id}`)
+  trivia.forget()
+}
 
 /** A round on the schedule with its first question open. */
 async function running(over: Partial<RoundInput> = {}) {
@@ -440,6 +448,86 @@ test('the background work: questions nobody watches are judged, an idle round en
   await trivia.tick()
   const [still] = await db.select().from(triviaQuestions).where(eq(triviaQuestions.id, other.qs[0]!.id))
   assert.equal(still!.judgedAt, null, 'nothing runs while Trivia is off for everyone')
+})
+
+test('each player sees their own answer, place and standing, without members blocked either way, live and once published', async () => {
+  const player = (handle: string) => ({ id: randomUUID(), handle })
+  const [p1, p2, p3, p4, p5] = [player('p1'), player('p2'), player('p3'), player('p4'), player('p5')]
+  await db.insert(members).values([p1, p2, p3, p4, p5])
+  const { id, qs } = await running()
+  // p1, p2 and p4 right, in that order; p3 wrong; p5 does not answer.
+  for (const [p, choice] of [[p1, 0], [p2, 0], [p3, 1], [p4, 0]] as const) await trivia.answer(p.id, id, qs[0]!.id, { choice })
+  await closeNow(qs[0]!.id)
+  await trivia.judgeDue(id)
+  // p1 blocked p3; p4 was blocked by p2.
+  await db.insert(blocks).values([
+    { blockerId: p1.id, blockedId: p3.id },
+    { blockerId: p2.id, blockedId: p4.id },
+  ])
+  const seen = async (p: { id: string }) => {
+    const v = (await trivia.view(p.id, id))!
+    return {
+      you: v.last?.you ? { correct: v.last.you.correct, points: v.last.you.points, place: v.last.you.place } : null,
+      board: v.standings.map((s) => `${s.handle} ${s.rank} ${s.points}${s.you ? ' (you)' : ''}`),
+      yours: v.yourStanding ? `${v.yourStanding.handle} ${v.yourStanding.rank} ${v.yourStanding.points}` : null,
+      points: v.you.points,
+    }
+  }
+  // While the round is on, the places close up around those left out.
+  assert.deepEqual(await seen(p1), { you: { correct: true, points: 15, place: 1 }, board: ['p1 1 15 (you)', 'p2 2 13', 'p4 3 12'], yours: 'p1 1 15', points: 15 })
+  assert.deepEqual(await seen(p2), { you: { correct: true, points: 13, place: 2 }, board: ['p1 1 15', 'p2 2 13 (you)', 'p3 3 0'], yours: 'p2 2 13', points: 13 })
+  assert.deepEqual(await seen(p3), { you: { correct: false, points: 0, place: null }, board: ['p2 1 13', 'p4 2 12', 'p3 3 0 (you)'], yours: 'p3 3 0', points: 0 })
+  assert.deepEqual(await seen(p4), { you: { correct: true, points: 12, place: 3 }, board: ['p1 1 15', 'p4 2 12 (you)', 'p3 3 0'], yours: 'p4 2 12', points: 12 })
+  assert.deepEqual(await seen(p5), { you: null, board: ['p1 1 15', 'p2 2 13', 'p4 3 12', 'p3 4 0'], yours: null, points: 0 })
+  const choices = (await trivia.view(p5.id, id))!.last!.choices!
+  assert.deepEqual(
+    [...choices].sort((a, b) => a.id - b.id).map((c) => [c.text, c.count, c.right]),
+    [['Light', 3, true], ['L', 1, false], ['Ryuk', 0, false], ['Misa', 0, false]],
+  )
+  // A block counts from the next request, without waiting for the round to change.
+  await db.insert(blocks).values({ blockerId: p5.id, blockedId: p1.id })
+  assert.deepEqual((await seen(p5)).board, ['p2 1 13', 'p4 2 12', 'p3 3 0'])
+  assert.equal((await trivia.view(sam, id))!.you.canAnswer, false, 'the host')
+  assert.equal((await trivia.view(mod, id))!.you.canAnswer, true, 'a moderator with no age on record may play')
+
+  // Published, the places are the results’ own and stay as they are.
+  await trivia.end(sam, id)
+  await trivia.publishResults(sam, id)
+  assert.deepEqual((await seen(p1)).board, ['p1 1 15 (you)', 'p2 2 13', 'p4 3 12'])
+  assert.deepEqual((await seen(p4)).board, ['p1 1 15', 'p4 3 12 (you)', 'p3 4 0'])
+  assert.deepEqual(await seen(p3), { you: { correct: false, points: 0, place: null }, board: ['p2 2 13', 'p4 3 12', 'p3 4 0 (you)'], yours: 'p3 4 0', points: 0 })
+  assert.equal((await trivia.view(p3.id, id))!.final, true)
+})
+
+test('a round’s shared part is read once per version; each further page costs one statement of its own, however many play', async () => {
+  const players = Array.from({ length: 30 }, (_, i) => ({ id: randomUUID(), handle: `player_${i}` }))
+  await db.insert(members).values(players)
+  const { id, qs } = await running()
+  for (const [i, p] of players.entries()) await trivia.answer(p.id, id, qs[0]!.id, { choice: i % 2 })
+  await closeNow(qs[0]!.id)
+  await trivia.judgeDue(id)
+  await trivia.view(ada, id)
+
+  let statements = 0
+  let transactions = 0
+  const query = pool.query.bind(pool)
+  const transaction = db.transaction.bind(db)
+  Object.assign(pool, { query: (...args: unknown[]) => (statements++, (query as (...a: unknown[]) => unknown)(...args)) })
+  Object.assign(db, { transaction: (...args: unknown[]) => (transactions++, (transaction as (...a: unknown[]) => unknown)(...args)) })
+  try {
+    for (const p of players) assert.equal((await trivia.view(p.id, id))!.last?.you?.correct, players.indexOf(p) % 2 === 0)
+    assert.deepEqual({ statements, transactions }, { statements: 30, transactions: 0 }, 'one statement a player, nothing shared read again')
+
+    await trivia.open(sam, id) // a new version: question 2 counts down
+    statements = 0
+    transactions = 0
+    for (const p of players) assert.equal((await trivia.view(p.id, id))!.current?.id, qs[1]!.id)
+    assert.equal(transactions, 1, 'the shared part read once for the new version')
+    assert.equal(statements, 30, 'and one statement a player')
+  } finally {
+    Object.assign(pool, { query })
+    Object.assign(db, { transaction })
+  }
 })
 
 test('a member blocked by the host, or who blocked the host, does not see the round', async () => {

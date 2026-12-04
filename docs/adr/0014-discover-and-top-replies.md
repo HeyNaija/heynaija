@@ -412,7 +412,7 @@ served by another process finds, or works out, the same minute, with the same
 counts.
 
 There is one new index, `likes_created_idx` on `likes (created_at)` (migration
-0062). Every new like adds one entry to it.
+0063). Every new like adds one entry to it.
 
 ### Measured
 

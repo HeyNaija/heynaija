@@ -62,6 +62,7 @@ import {
 } from '@heynaija/db'
 import { and, eq, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
+import { CommunitiesService } from '../communities/communities.service.js'
 import { ExportService } from '../export/export.service.js'
 import { FeatureFlags, removeFromAllowLists } from '../flags/feature-flags.js'
 import type { MediaJobs } from '../media/media.service.js'
@@ -448,6 +449,28 @@ test('like, reply and repost counts leave with the request, come back on a cance
   assert.deepEqual(await counts(), [1, 0, 0])
   // And what readers are shown agrees.
   assert.equal((await postsService.post(null, target))!.likeCount, 1)
+})
+
+test('community member counts leave with the request, come back on a cancel, and stay right after the erase', async () => {
+  await db.insert(communities).values([
+    { slug: 'lagos', name: 'Lagos', description: '' },
+    { slug: 'abuja', name: 'Abuja', description: '' },
+  ])
+  const communitiesService = new CommunitiesService(db)
+  await communitiesService.join(xena, 'lagos')
+  await communitiesService.join(xena, 'abuja')
+  await communitiesService.join(yemi, 'lagos')
+  const counts = async () => (await communitiesService.list(null)).map((c) => [c.slug, c.memberCount])
+  assert.deepEqual(await counts(), [['abuja', 1], ['lagos', 2]])
+  await deletion.request(xena, { channel: 'self_service' }, now)
+  assert.deepEqual(await counts(), [['abuja', 0], ['lagos', 1]])
+  await deletion.cancel(xena, days(1))
+  assert.deepEqual(await counts(), [['abuja', 1], ['lagos', 2]])
+  // The erase deletes her memberships while she is inactive: nothing moves twice.
+  await deletion.request(xena, { channel: 'self_service' }, days(1))
+  await deletion.erase(xena, days(15))
+  assert.deepEqual(await counts(), [['abuja', 0], ['lagos', 1]])
+  assert.equal((await db.select().from(communityMemberships).where(eq(communityMemberships.memberId, xena))).length, 0)
 })
 
 test('the erase removes what is personal and keeps what is evidence', async () => {
