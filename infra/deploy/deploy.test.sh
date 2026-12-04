@@ -251,6 +251,20 @@ grep -Fq 'after 4 tries' "$test_dir/gives-up.out"
 ! grep -Fxq 'docker compose up -d --remove-orphans --wait' "$test_dir/pull-gives-up/events"
 echo "PASS: pull-gives-up"
 
+# Mail accounts' connection strings that parse are deployed; a password with an
+# unencoded `/` is refused before anything is pulled, saying what to do.
+DEPLOY_TEST_ENV_EXTRA=$'SMTP_CONNECTION_URI=smtps://resend:re_key@smtp.resend.com:465/\nKRATOS_SMTP_CONNECTION_URI=smtps://emailapikey:wSs%2FVR%2B6%3D%3D@smtp.zeptomail.com:465/\nSMTP_BACKUP_CONNECTION_URI=smtp://mailpit:1025/?disable_starttls=true\n' \
+  run_case mail-settings-encoded "$newer_ref" "$newer_ref" newer
+for bad in 'smtps://emailapikey:wSs/VR+6==@smtp.zeptomail.com:465/' 'smtps://emailapikey:50%off@smtp.zeptomail.com:465/' 'smtps://emailapikey:pass word@smtp.zeptomail.com:465/'; do
+  if DEPLOY_TEST_ENV_EXTRA="KRATOS_SMTP_CONNECTION_URI='$bad'"$'\n' run_case mail-settings-unencoded "$newer_ref" "$newer_ref" newer > "$test_dir/mail.out" 2>&1; then
+    echo "FAIL: deployed with KRATOS_SMTP_CONNECTION_URI=$bad" >&2; exit 1
+  fi
+  grep -Fq 'KRATOS_SMTP_CONNECTION_URI in .env is not a valid smtp:// or smtps:// address' "$test_dir/mail.out"
+  ! grep -Eq '^docker compose (pull|up) ' "$test_dir/mail-settings-unencoded/events"
+  rm -rf "$test_dir/mail-settings-unencoded"
+done
+echo "PASS: mail-settings-unencoded"
+
 # The deploy key runs nothing but a deploy of a full commit hash on DEPLOY_BRANCH:
 # anything else is refused before Git or Docker are touched.
 refused() {

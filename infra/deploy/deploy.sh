@@ -29,6 +29,23 @@ if [[ $(sha256sum ./deploy.sh) != "$deploy_script_hash" ]]; then
   exec bash ./deploy.sh "$RELEASE"
 fi
 
+# The mail accounts' connection strings must read as URLs: Kratos and the API parse
+# them, and a password with an unencoded `/`, `?`, `#` or `@` breaks that. Kratos
+# then gives up on every sign-in code while the page says one was sent, and the API
+# does not start. So they are checked before anything is pulled or restarted
+# (docs/deployment/production.md, section 3, says how to encode a password).
+mail_uri_shape='^smtps?://([-A-Za-z0-9._~!$&()*+,;=%]+(:[-A-Za-z0-9._~!$&()*+,;=%]*)?@)?[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$'
+broken_escape='%([^0-9A-Fa-f]|[0-9A-Fa-f][^0-9A-Fa-f]|[0-9A-Fa-f]?$)'
+for name in SMTP_CONNECTION_URI KRATOS_SMTP_CONNECTION_URI SMTP_BACKUP_CONNECTION_URI; do
+  value=${!name:-}
+  [[ -z $value ]] && continue
+  if [[ ! $value =~ $mail_uri_shape || $value =~ $broken_escape ]]; then
+    echo "$name in .env is not a valid smtp:// or smtps:// address: URL-encode the password in it" \
+      "(docs/deployment/production.md, section 3). Nothing was deployed." >&2
+    exit 1
+  fi
+done
+
 # Kratos's image is tagged with the contents of infra/kratos, as the build job
 # tags it, so a release that leaves those files alone does not restart Kratos.
 KRATOS_RELEASE=$(git rev-parse HEAD:infra/kratos)
