@@ -694,18 +694,50 @@ late; now the worst at 250 players was 1.5 s.
 1. **The communities list's member counts.** Keep a count on the community's
    row, kept by triggers as `posts.like_count` is, or cache the list for a
    minute. Every page pays about 3 s of Postgres time for it today.
+   **Done in #230.**
 2. **Signed-in Discover.** Rank the part that is the same for everyone once a
    minute, as for visitors, and add each viewer's own points on top, or narrow
    the posts it ranks. [ADR 0014](adr/0014-discover-and-top-replies.md) sets the
-   rules, so a change amends it.
+   rules, so a change amends it. **Done in #233** (the amendment of 4 December 2026).
 3. **Trivia's wake-up.** Work out the round's view once per change and share it
    among the waiting players, adding each player's own part, and run
    `judgeDue` once per change rather than once per player. More than one API
-   process (item 7 below) would also help.
+   process (item 7 below) would also help. **Done in #231.** It then showed
+   a fourth limit: the web app's `/api/v1` proxy held at most 256 requests per
+   process. nginx now sends `/api/v1` straight to the API
+   ([ADR 0034](adr/0034-nginx-sends-the-api-its-requests.md), #232).
 4. **The email job's settle update.** It scans every waiting notification every
    minute, and copies of it queue up behind a slow one. Settle in batches.
 5. **The seed.** Give old notifications an email decision, as production has,
    so that the catch-up in step 3 is not needed.
+
+### Run again with the fixes
+
+**4 December 2026**, `staging` at `e61b621` (#229–#233 merged), the same
+servers and a fresh copy of the same data, with the default steps this time
+(50 → 100 → 250 → 500 → 1,000 a second):
+
+| Run | Before the fixes | After | What gave out first |
+| --- | --- | --- | --- |
+| Signed-in requests a second | under 5 | **50**: p95 209 ms, no errors. At 100, 87% failed | the server's 8 cores (load 25): Postgres about 4 cores, page rendering in the web app 2–3, the API one |
+| Signed-out visits a second | under 10 | **50**: p95 89 ms. At 100, no errors but p95 3.2 s; at 250, 90% failed | the same, with page rendering up to 5 cores |
+| Sign-ins a minute | 30 | **600**: every sign-in, codes found within 12 s at p95. At 1,200 every sign-in still worked, but codes took 1.5 min at p95 | Kratos sends codes one at a time (here to Mailpit; real mail is slower) |
+| Trivia players in one round | 500 | **2,000**: questions p95 0.60 s late, answers at most 2.2 s late, every answer taken, no failed request | not reached |
+
+The queries that gave out are now cheap: the communities list answered in 5 ms,
+and the feeds' busiest statement averaged 4 ms. The email job's settle update
+(item 4) is still there, 2.3 s a run.
+
+**A new limit: the web app's memory.** Nothing limited it. Its 4 processes grew
+from 235 MB to 7 GB in all during the two ramps, about 1.8 GB each, and kept it.
+Partway into the Trivia run the server ran out of memory and the kernel stopped
+a Postgres process: Postgres dropped every connection to recover, the round lost
+a tenth of its answers, and the sign-in run, started while the server was still
+struggling, could not begin. The sign-in and Trivia rows above are from a second
+run after restarting the web app and the API, when the web app stayed near 1 GB.
+`compose.yml` now gives each web process a 768 MB heap, limits the web container
+to 4 GB, and makes Postgres the last process the kernel stops
+([production.md](deployment/production.md#1-the-server)).
 
 The raw results (k6 logs, `docker stats` every 10 s, the top queries and the
 app's errors for each run) are not in the repository: they stay with whoever

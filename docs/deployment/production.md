@@ -24,7 +24,12 @@ netcup **RS 2000** (8 dedicated cores, 16 GB RAM, 256 GB NVMe) or larger, **Ubun
 database connections), and step 5 sets 4 web server processes (`WEB_WORKERS`),
 each rendering pages on its own core while the other cores serve Postgres, the
 API and Kratos. Dedicated cores matter: page rendering and Postgres are both
-CPU-bound. Then, from your
+CPU-bound. Memory is shared out by `compose.yml` too: Postgres's shared buffers
+take 4 GB, and the web container is limited to 4 GB, each web process's heap to
+768 MB (`WEB_MEMORY`, `WEB_WORKER_HEAP_MB`). Without those limits, the load test of
+4 December 2026 grew the web processes to 7 GB and the kernel stopped a Postgres
+process ([loadtest.md](../loadtest.md#results-of-the-full-scale-run)). Postgres is also the last process
+the kernel picks if memory still runs out (`oom_score_adj`). Then, from your
 computer (use your own public key file):
 
 ```bash
@@ -134,6 +139,7 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `HEYNAIJA_REVIEW_EMAIL`, `HEYNAIJA_REVIEW_CODE` | optional: the account Google Play's and Apple's reviewers sign in to, with a fixed code ([store-review.md](store-review.md)) |
 | `POSTGRES_*`, `DATABASE_POOL_MAX` | delete these lines: `compose.yml`'s defaults are sized for this 16 GB server |
 | `WEB_WORKERS` | `4` |
+| `WEB_WORKER_HEAP_MB`, `WEB_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 web processes on this server. With more processes, raise `WEB_MEMORY` to at least `WEB_WORKERS` × (heap + 256 MB) |
 | `MIGRATE_LOCK_TIMEOUT_MS` | optional: how long a migration waits for a table lock before the migrate step retries and then fails the deploy (default 5000, `0` waits forever). Raise it if a needed `ALTER` on a busy table keeps timing out |
 
 Then check no `<…>` placeholder is left: `grep -n '^[^#]*<' .env` prints nothing.
