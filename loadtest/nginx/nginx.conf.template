@@ -1,0 +1,29 @@
+# The load-test nginx's main file: Ubuntu's default /etc/nginx/nginx.conf (26.04,
+# nginx 1.28, what production runs), with what matters to the limits kept. Ubuntu
+# sets no worker_rlimit_nofile, and nginx's systemd unit gets systemd's default
+# soft limit of 1024 open files, so that is written out here. Rendered by the nginx image
+# (NGINX_ENVSUBST_OUTPUT_DIR in loadtest/compose.loadtest.yml), so a run can try
+# other limits: NGINX_WORKER_CONNECTIONS and NGINX_WORKER_RLIMIT_NOFILE in .env.
+user nginx;
+worker_processes auto;
+worker_cpu_affinity auto;
+worker_rlimit_nofile ${NGINX_WORKER_RLIMIT_NOFILE};
+pid /var/run/nginx.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections ${NGINX_WORKER_CONNECTIONS};
+}
+
+http {
+    sendfile on;
+    tcp_nopush on;
+    types_hash_max_size 2048;
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    # Production logs every request to a file; here k6 measures them.
+    access_log off;
+    gzip on;
+
+    include /etc/nginx/heynaija.conf;
+}
