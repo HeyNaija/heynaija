@@ -63,6 +63,9 @@ test('notification emails are off without an SMTP account, and need a sender wit
   assert.throws(() => loadEnv(smtp), /SMTP_FROM_ADDRESS is required/)
   assert.equal(loadEnv({ ...smtp, SMTP_FROM_ADDRESS: 'no-reply@heynaija.test' }).SMTP_FROM_ADDRESS, 'no-reply@heynaija.test')
   assert.throws(() => loadEnv({ ...smtp, SMTP_FROM_ADDRESS: 'not an address' }))
+  const backup = 'smtps://emailapikey:key@smtp.zeptomail.com:465/'
+  assert.equal(loadEnv({ ...smtp, SMTP_FROM_ADDRESS: 'no-reply@heynaija.test', SMTP_BACKUP_CONNECTION_URI: backup }).SMTP_BACKUP_CONNECTION_URI, backup)
+  assert.throws(() => loadEnv({ ...base, SMTP_BACKUP_CONNECTION_URI: backup }), /SMTP_BACKUP_CONNECTION_URI needs SMTP_CONNECTION_URI/)
 })
 
 test('Kratos’s admin address is always required, since deleting an account needs it', () => {

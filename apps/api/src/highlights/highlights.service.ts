@@ -175,7 +175,8 @@ export class HighlightsService {
         const unsubscribeUrl = this.unsubscribeUrl(memberId)
         const email = renderHighlights({ handle: member.handle, highlights, webUrl: this.settings.webUrl, unsubscribeUrl })
         try {
-          await this.mailer.send({ to, subject: email.subject, text: email.text, html: email.html, unsubscribeUrl })
+          // Promotional: it is sent to bring the member back, so never through the backup account.
+          await this.mailer.send({ to, subject: email.subject, text: email.text, html: email.html, unsubscribeUrl, promotional: true })
         } catch (error) {
           if (!(error instanceof PermanentMailError)) throw error
           // Trying again would fail the same way: leave this week's unsent.
