@@ -205,8 +205,10 @@ for service in postgres:5432 redis:6379; do
     '.services[$s].ports == [{"mode": "ingress", "host_ip": "10.80.0.1", "target": ($p | tonumber), "published": $p, "protocol": "tcp"}]' \
     "$test_dir/tunnel.json" > /dev/null || { jq ".services.$name.ports" "$test_dir/tunnel.json"; exit 1; }
 done
-# Nothing else gains a port: only the web app's loopback one, as before.
-[[ $(jq '[.services[] | .ports // [] | .[]] | length' "$test_dir/tunnel.json") == 3 ]]
+# Nothing else gains a port: only the web app's and the API's loopback ones, as
+# before (docs/adr/0034).
+[[ $(jq '[.services[] | .ports // [] | .[]] | length' "$test_dir/tunnel.json") == 4 ]]
+jq -e '[.services.web.ports[], .services.api.ports[]] | all(.host_ip == "127.0.0.1")' "$test_dir/tunnel.json" > /dev/null
 config -f "$deploy/compose.yml" --env-file "$test_dir/production-config.env" > "$test_dir/plain.json"
 jq -e '(.services.postgres.ports // []) == [] and (.services.redis.ports // []) == []' "$test_dir/plain.json" > /dev/null
 echo "PASS: tunnel-compose"

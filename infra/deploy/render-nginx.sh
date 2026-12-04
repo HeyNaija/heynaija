@@ -12,6 +12,8 @@ set -a; source "${ENV_FILE:-.env}"; set +a
 : "${NGINX_CLIENT_CA:?set NGINX_CLIENT_CA in .env}"
 
 export WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-127.0.0.1:${WEB_PORT:-3100}}
+# The API's loopback port, for /api/v1/ (compose.yml publishes it).
+export API_UPSTREAM=${NGINX_API_UPSTREAM:-127.0.0.1:${API_PORT:-3101}}
 # The host part of the media origin, which storage expects as the Host header.
 MEDIA_HOST=$(sed -E 's#^[a-z]+://##; s#/.*##' <<< "$MEDIA_ORIGIN")
 export MEDIA_HOST
@@ -42,5 +44,5 @@ CLOUDFLARE_REAL_IP=$(sed 's/.*/    set_real_ip_from &;/' <<< "$ranges")
 export CLOUDFLARE_REAL_IP
 
 # Only these placeholders are replaced; nginx's own $variables are left alone.
-envsubst '${SITE_ADDRESS} ${NGINX_CERT} ${NGINX_CERT_KEY} ${NGINX_CLIENT_CA} ${CLOUDFLARE_REAL_IP} ${ROBOTS_HEADER} ${MEDIA_ORIGIN} ${MEDIA_HOST} ${NGINX_RESOLVER} ${WEB_UPSTREAM} ${LIVEKIT_WEBHOOK_ALLOW}' \
+envsubst '${SITE_ADDRESS} ${NGINX_CERT} ${NGINX_CERT_KEY} ${NGINX_CLIENT_CA} ${CLOUDFLARE_REAL_IP} ${ROBOTS_HEADER} ${MEDIA_ORIGIN} ${MEDIA_HOST} ${NGINX_RESOLVER} ${WEB_UPSTREAM} ${API_UPSTREAM} ${LIVEKIT_WEBHOOK_ALLOW}' \
   < nginx/heynaija.conf.template

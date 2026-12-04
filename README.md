@@ -74,6 +74,8 @@ Browser ──> Next.js web app (127.0.0.1:3000)
   to on every request, and only accepts identities that joined with an invite
   (or any that joined while the `inviteOnly` flag was off).
 - **The web app** is the only thing the browser talks to; it proxies the other two.
+  In a deployment nginx sends `/api/v1` straight to the API instead
+  ([ADR 0034](docs/adr/0034-nginx-sends-the-api-its-requests.md)).
 
 | Path | What |
 |---|---|

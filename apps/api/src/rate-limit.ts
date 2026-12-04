@@ -202,12 +202,14 @@ export class RedisRateLimiter extends RateLimiter implements OnModuleDestroy {
 }
 
 /**
- * Whose budget a signed-out caller draws on: their address. nginx puts it in
- * X-Real-IP (from Cloudflare's CF-Connecting-IP, trusted only from Cloudflare),
- * the web app passes it on, and the API is reachable only from the web app, so
- * callers cannot choose it. IPv6 addresses count by their /64, the block one
- * subscriber is usually given. With no address (development, tests) every
- * signed-out caller shares one budget.
+ * Whose budget a signed-out caller draws on: their address. nginx sets X-Real-IP
+ * on every request (from Cloudflare's CF-Connecting-IP, trusted only from
+ * Cloudflare), replacing any the caller sent, and passes it to the API directly
+ * for /api/v1/ or through the web app. The API's port is published on loopback
+ * only (infra/deploy/compose.yml), so only nginx and the web app reach it, and
+ * callers cannot choose the address. IPv6 addresses count by their /64, the
+ * block one subscriber is usually given. With no address (development, tests)
+ * every signed-out caller shares one budget.
  */
 export function visitor(req: { headers: Record<string, string | string[] | undefined> }): string {
   const header = req.headers['x-real-ip']

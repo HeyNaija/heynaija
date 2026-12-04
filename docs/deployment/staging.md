@@ -9,9 +9,11 @@ Production is on its own netcup server: [production.md](production.md).
 Browser ── Cloudflare (TLS, cache, CSAM scanning) ──> Contabo server :443, the host's nginx
    ├── staging.koinovera.com …                  ──> Koinovera (127.0.0.1:3001, :8000, :4433)
    └── staging.heynaija.ng
-         ├── /media/*  ──> R2 media bucket (media-staging.heynaija.ng)
-         └── the rest  ──> 127.0.0.1:3100, HeyNaija's web app ──> api, kratos, postgres, redis
-                                                         (a private Docker network, no host ports)
+         ├── /media/*   ──> R2 media bucket (media-staging.heynaija.ng)
+         ├── /api/v1/*  ──> 127.0.0.1:3101, HeyNaija's API (docs/adr/0034)
+         └── the rest   ──> 127.0.0.1:3100, HeyNaija's web app ──> api, kratos, postgres, redis
+                                              (a private Docker network; only the web app
+                                               and the API are published, on loopback)
 ```
 
 **How a deploy happens:** a push to the `staging` branch runs CI; if it passes,
@@ -148,10 +150,75 @@ Production is the same, with `heynaija-production` and the `production`
 environment ([production.md](production.md), step 4). For the script, take it
 from `origin/staging` there too until a release has brought it to `main`.
 
+## The API straight from nginx
+
+From December 2026 nginx sends `/api/v1/` straight to the API, on its own loopback
+port, instead of through the web app ([ADR 0034](../adr/0034-nginx-sends-the-api-its-requests.md)).
+The new nginx site needs that port, which only a deploy of this change publishes.
+On a server that already runs HeyNaija, as your admin user, in this order:
+
+1. **Before the change is merged,** check that port 3101 is free:
+
+   ```bash
+   sudo ss -ltnp 'sport = :3101'
+   ```
+
+   It should print only its header line. If something listens there, add
+   `API_PORT=<a free port>` to `/srv/heynaija/infra/deploy/.env` first: the
+   deploy would otherwise fail to start the API.
+2. **Merge it and let the deploy finish.** It publishes the API on
+   `127.0.0.1:3101`, and `deploy.sh` checks it answers there. `/api/v1` still
+   goes through the web app until step 4, so nothing changes for members yet.
+3. **Keep a copy of the current site,** for rolling back:
+
+   ```bash
+   sudo cp /etc/nginx/sites-available/heynaija-staging.conf ~/heynaija-staging.conf.before-api
+   ```
+
+4. **Install the new site:**
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && sudo ./install-nginx.sh
+   ```
+
+   If `nginx -t` rejects it, the script puts the previous site back and reloads
+   nothing.
+5. **Check:** the first prints `{"ok":true}`; the second `2`.
+
+   ```bash
+   curl -fsS http://127.0.0.1:3101/healthz
+   ```
+
+   ```bash
+   sudo nginx -T 2>/dev/null | grep -c heynaija_api
+   ```
+
+   Then sign in on the site, open Home and Notifications, and post something.
+6. **nginx's own limit (optional here).** Ubuntu's default `nginx.conf` allows 768
+   connections per worker process, one process per core, and each request in
+   flight holds two, so this server takes about `nproc` × 384 requests at once:
+   more than the 256 the web app's proxy allowed. Production raises it
+   ([production.md](production.md#nginxs-connection-limit)); the same change works
+   here, but `nginx.conf` is shared with Koinovera's sites. For them it only
+   allows more connections.
+
+**To roll back** (put `/api/v1` back through the web app), restore the copy and
+reload. This works with any release, since the web app keeps its `/api/v1` rewrite:
+
+```bash
+sudo install -m 644 ~/heynaija-staging.conf.before-api /etc/nginx/sites-available/heynaija-staging.conf && sudo nginx -t && sudo systemctl reload nginx
+```
+
+**Rolling back to a release from before this change:** restore the old site
+first, as above, then deploy the older release. The older release stops
+publishing the API's port, and the new site would answer `502` for every
+`/api/v1` request from then on.
+
 ## How HeyNaija stays out of Koinovera's way
 
-- **Ports.** Only one port is published on the host: the web app on
-  `127.0.0.1:3100` (`WEB_PORT`), for nginx. Postgres, Redis, Kratos and the API
+- **Ports.** Two ports are published on the host, both on loopback for nginx: the
+  web app on `127.0.0.1:3100` (`WEB_PORT`) and the API on `127.0.0.1:3101`
+  (`API_PORT`), which nginx sends `/api/v1/` to. Postgres, Redis and Kratos
   publish nothing; their ports exist only inside HeyNaija's own Docker network, so
   they cannot clash with Koinovera's Kratos on 4433 or anything else.
 - **Feature flags.** Set `APP_ENV=staging` in the server's `.env` (the template says
@@ -567,7 +634,7 @@ sign in with an existing account.
 | Task                  | How                                                                                                                                          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deploy                | Push or merge to `staging`                                                                                                                   |
-| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>` |
+| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx) |
 | Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
 | Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |

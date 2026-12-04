@@ -110,11 +110,14 @@ fi
 # service is healthy, or fails.
 docker compose up -d --remove-orphans --wait
 
-# The web app end to end (web, API, database), on its loopback port. nginx is
-# not in this check: it only accepts Cloudflare's client certificate.
+# The web app end to end (web, API, database), on its loopback port, and the
+# API on its own, where nginx sends /api/v1/. nginx is not in this check: it
+# only accepts Cloudflare's client certificate.
 if ! $worker_only; then
   curl -fsS -o /dev/null --max-time 20 "http://127.0.0.1:${WEB_PORT:-3100}/" \
     || { echo "The site did not answer after deploying $RELEASE"; exit 1; }
+  curl -fsS -o /dev/null --max-time 20 "http://127.0.0.1:${API_PORT:-3101}/healthz" \
+    || { echo "The API did not answer on its port after deploying $RELEASE"; exit 1; }
 fi
 
 echo "$(date -u +%FT%TZ) $RELEASE" >> releases.log
