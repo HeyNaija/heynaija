@@ -86,6 +86,9 @@ sudo install -d /etc/systemd/system/nginx.service.d && printf '[Unit]\nStartLimi
   - The connection string is `smtps://emailapikey:<password>@smtp.zeptomail.com:465/`,
     with the Agent's SMTP password URL-encoded:
     `python3 -c 'import getpass, urllib.parse; print(urllib.parse.quote(getpass.getpass("SMTP password: "), safe=""))'`.
+    ZeptoMail's passwords contain `/`, `+` and `=`. Unencoded, Kratos gives up on every
+    sign-in code while the page says one was sent, so `deploy.sh` refuses a
+    connection string that does not read as a URL before it pulls or restarts anything.
 
 ## 4. GitHub
 
