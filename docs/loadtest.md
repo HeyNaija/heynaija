@@ -10,7 +10,7 @@ Trivia players in one round. Everything is in [`loadtest/`](../loadtest):
 | [`seed.mjs`](../loadtest/seed.mjs) | Fills a throwaway database with members, posts, follows, likes and notifications in realistic proportions. Run it with up to 1,000,000 members. |
 | [`sessions.mjs`](../loadtest/sessions.mjs) | Signs load-test users in with an emailed code, the way a browser does, and saves their session cookies for k6. |
 | [`k6/journeys.js`](../loadtest/k6/journeys.js) | Simulates signed-in members using the site: home feed, opening posts, profiles, notifications, likes and new posts. Profiles: `smoke` and `ramp`. |
-| [`k6/visitors.js`](../loadtest/k6/visitors.js) | People who are not signed in: a shared post, its link preview, the home page, profiles, communities, the sign-in page. Profiles: `smoke` and `ramp`. |
+| [`k6/visitors.js`](../loadtest/k6/visitors.js) | People who are not signed in: a shared post, its link preview, the home page, profiles, communities and Discover. Profiles: `smoke` and `ramp`. |
 | [`k6/signins.js`](../loadtest/k6/signins.js) | A wave of people signing in with an emailed code, start to finish, reading the codes from Mailpit. Profiles: `smoke` and `ramp`, in sign-ins a minute. |
 | [`k6/trivia.js`](../loadtest/k6/trivia.js) | One Trivia round with `PLAYERS` players, each keeping a request open as the page does and answering. Profiles: `smoke` and `round`. |
 | [`trivia-host.mjs`](../loadtest/trivia-host.mjs) | Makes one load-test member a Trivia host (a moderator with an age of 18 or over) and saves their session for `k6/trivia.js`. |
@@ -23,8 +23,8 @@ Trivia players in one round. Everything is in [`loadtest/`](../loadtest):
 with 10,000 members (27 s), cleanup back to the exact row counts from before,
 200 sessions minted through Mailpit (21 s), the smoke run against `next dev` on
 :3000 (every journey passing, 0% errors), and short ramps against a production
-build of the web app. The full-scale run on a rented server below has **not**
-been done yet.
+build of the web app. The full-scale run on rented servers was done on
+4 December 2026: see [Results of the full-scale run](#results-of-the-full-scale-run).
 
 **The visitors, sign-in and Trivia runs** were added on 4 December 2026 (scaling
 plan, stage 0). Each was smoke-tested on a laptop (4 December 2026, 5,000-member
@@ -276,34 +276,58 @@ In the Hetzner Cloud console:
 
 1. Create a network, for example `loadtest` with the range 10.0.0.0/16.
 2. Create two servers, `lt-app` and `lt-k6`: type **CCX33**, image **Ubuntu
-   24.04**, both in the same location in Germany (production is in Germany), both
-   in that network, with your SSH key.
-3. Create a firewall that allows SSH (port 22) from your own address only, and
-   apply it to both servers. Hetzner's firewalls cover the public addresses; the
-   private network stays open between the two servers.
+   26.04** (production's), both in the same location in Germany (production is in
+   Germany), both in that network, with your SSH key.
+3. Create a firewall that keeps only Hetzner's default inbound rules (SSH and
+   ICMP), and apply it to both servers. Only keys can sign in, so SSH may stay
+   open to any address; tying it to yours locks you out if your address changes
+   during the day. Hetzner's firewalls cover the public addresses; the private
+   network stays open between the two servers.
 
-Each server's private address (10.0.0.x) is on its page in the console.
+Each server's private address (10.0.0.x) is on its page in the console, and
+`ip -4 -br addr` on the server shows it as a second interface (`enp7s0`). If
+the server has only `eth0`, it is not in the network: open the server's
+**Networking** tab and use **Attach to Network**. No restart is needed.
 
 ### 2. Set up the server under test
 
-On `lt-app`, run `setup-server.sh` as in [deployment/production.md](deployment/production.md)
-step 1. It installs Docker and makes the `heynaija` user. Then, as `heynaija`,
-limit the memory to production's 16 GB and restart:
+On both servers, as root, run `setup-server.sh` with `--worker`: no nginx, and
+only SSH let in. It installs Docker and makes the `heynaija` user, and from then
+on root cannot sign in over SSH:
 
 ```bash
-echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT mem=16G"' | sudo tee /etc/default/grub.d/99-loadtest-memory.cfg && sudo update-grub && sudo reboot
+bash setup-server.sh --worker "<your SSH public key>"
 ```
 
-After the restart, `free -g` should show about 15 GB in total.
+Then, as `heynaija` on both, stop the automatic updates, so that an upgrade
+does not take CPU in the middle of a run:
+
+```bash
+sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades
+```
+
+On `lt-app`, limit the memory to production's 16 GB and restart. Hetzner's
+machines leave a 2 GB hole below 4 GB, so `mem=18G` is what gives the 15.6 GiB
+that a 16 GB server shows (`mem=16G` gives only 13.6 GiB):
+
+```bash
+echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT mem=18G"' | sudo tee /etc/default/grub.d/99-loadtest-memory.cfg && sudo update-grub && sudo reboot
+```
+
+After the restart, `grep MemTotal /proc/meminfo` should show about 16,365,000 kB.
 
 Then set the app up as in production.md, up to the point where it runs, but
 without nginx, Cloudflare or a domain:
 
 ```bash
-git clone https://github.com/<owner>/heynaija.git && cd heynaija/infra/deploy && ./gen-env.sh
+cd /srv/heynaija && git clone -b staging https://github.com/HeyNaija/heynaija.git . && cd infra/deploy && ./gen-env.sh
 ```
 
-Then edit `infra/deploy/.env`:
+Then edit `infra/deploy/.env`. Delete the lines `POSTGRES_SHARED_BUFFERS`,
+`POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_WORK_MEM`,
+`POSTGRES_MAINTENANCE_WORK_MEM` and `DATABASE_POOL_MAX`, as production does
+([deployment/production.md](deployment/production.md) step 5), so that
+`compose.yml`'s production values apply. Then set:
 
 ```ini
 COMPOSE_PROJECT_NAME=heynaija-loadtest
@@ -322,6 +346,13 @@ S3_UPLOADS_BUCKET=unused
 S3_MEDIA_BUCKET=unused
 # As production: one web server process per core it can spare.
 WEB_WORKERS=4
+# Images are built on the server, not pulled.
+IMAGE_PREFIX=heynaija
+# Web push off. With push keys set and an http SITE_URL the API refuses to start
+# without PUSH_CONTACT, which compose.yml does not pass on. The test members
+# have no push subscriptions, so this changes nothing in the load.
+PUSH_VAPID_PUBLIC_KEY=
+PUSH_VAPID_PRIVATE_KEY=
 ```
 
 Build and start the stack with the load-test overlay (from the repository root):
@@ -335,14 +366,22 @@ The overlay names the Postgres cluster `heynaija-loadtest`, loads
 publishes Postgres (:5432), the Kratos admin API (:4434) and Mailpit (:8025) on
 loopback for the scripts, and the web app (:3100) and Mailpit (:8025) on
 `LOADTEST_BIND` for the load generator. Docker's published ports skip `ufw`, so
-binding them to the private address is what keeps them off the internet.
+binding them to the private address is what keeps them off the internet. The
+web app is **not** on loopback: the scripts on `lt-app` reach it at the private
+address too.
+
+The first build takes about 10 minutes. Then turn on the query statistics once:
+
+```bash
+docker exec heynaija-loadtest-postgres-1 psql -U heynaija -c "create extension if not exists pg_stat_statements"
+```
 
 ### 3. Seed it (on the server)
 
-The scripts need Node 22 on the server and the loadtest package installed:
+The scripts need Node 22, which Ubuntu 26.04 has, and their one package:
 
 ```bash
-corepack enable && pnpm install --filter @heynaija/loadtest
+sudo apt-get install -y nodejs npm && cd /srv/heynaija/loadtest && npm install
 ```
 
 Create the launch communities with the API image's seed script:
@@ -351,14 +390,17 @@ Create the launch communities with the API image's seed script:
 docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml -f loadtest/compose.loadtest.yml run --rm migrate node node_modules/@heynaija/db/dist/seed.js
 ```
 
-Point the scripts at the throwaway stack. Run these in the shell, not in a file:
+Point the scripts at the throwaway stack. Run these in the shell, not in a file.
+If the password has characters such as `/` or `+`, URL-encode it first:
 
 ```bash
 set -a; source infra/deploy/.env; set +a
 export LOADTEST_DATABASE_URL="postgres://heynaija:${POSTGRES_PASSWORD}@127.0.0.1:5432/heynaija"
 export LOADTEST_THROWAWAY_DB=127.0.0.1/heynaija
-export KRATOS_ADMIN_URL=http://127.0.0.1:4434 MAILPIT_URL=http://127.0.0.1:8025 BASE_URL=http://127.0.0.1:3100
+export KRATOS_ADMIN_URL=http://127.0.0.1:4434 MAILPIT_URL=http://127.0.0.1:8025 BASE_URL=http://<lt-app private IP>:3100
 ```
+
+Run the long steps in `tmux`, so that they carry on if your connection drops.
 
 Then seed 1M members, 2,100 of them with Kratos identities:
 
@@ -380,17 +422,56 @@ is never one of the players. On this stack it also turns the `games` and
 node trivia-host.mjs
 ```
 
-The seed takes roughly an hour at 1M members: 27 s for 10k on a laptop, and it
-grows about linearly. It prints a timing for each slice. Before testing, take a
-snapshot of the database volume (or a `pg_dump`), so you can reset it between
-runs instead of re-seeding.
+On 4 December 2026 the seed took **97 minutes** at 1M members. Members, posts,
+follows and likes took about 30 minutes. The notifications took the rest: 19
+minutes for the 10M about likes and about 45 for the 12M about follows. Minting
+2,000 sessions took 213 s.
+
+**Let the email job catch up before testing.** The seed leaves every
+notification without an email decision (`email_settled_at` empty), while on
+production only the last day's are. The API's email job settles the old ones
+in one big update, which took about 10 minutes on 22M rows, with up to three
+copies of it queued behind each other. Wait until no
+`update notifications n set email_settled_at` is running
+(`pg_stat_activity`), then clean up after it:
+
+```bash
+docker exec heynaija-loadtest-postgres-1 psql -U heynaija -c "vacuum (analyze) notifications"
+```
+
+About 2.5M notifications from the last day stay waiting, as they would on
+production with this much activity.
+
+**Then take a snapshot**, so you can reset the database between runs instead of
+re-seeding. Copying the stopped volume took 14 s for 19 GB:
+
+```bash
+C="docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml -f loadtest/compose.loadtest.yml"
+$C stop && sudo cp -a /var/lib/docker/volumes/heynaija-loadtest_postgres-data/_data /var/lib/pg-snapshot && $C up -d --wait
+```
+
+To reset: `$C stop`, replace `_data` with a copy of `/var/lib/pg-snapshot`
+(`sudo rm -rf` it, then `sudo cp -a`), and `$C up -d --wait`.
 
 ### 4. Run the four runs (on the load generator)
 
-On `lt-k6`, install k6 (see grafana.com/docs/k6). Copy `loadtest/k6/`,
-`loadtest/.sessions.json` and `loadtest/.trivia-host.json` to it, keeping the
-same layout. Then run these one after another, from `loadtest/`. Each writes its
-results to `results/`.
+On `lt-k6`, clone the repository the same way, and copy `.sessions.json` and
+`.trivia-host.json` from `lt-app`'s `loadtest/` to its `loadtest/`. From your
+own computer, which can reach both:
+
+```bash
+scp -3 heynaija@<lt-app>:/srv/heynaija/loadtest/.sessions.json heynaija@<lt-app>:/srv/heynaija/loadtest/.trivia-host.json heynaija@<lt-k6>:/srv/heynaija/loadtest/
+```
+
+k6 runs from its Docker image, so there is nothing to install. Make `k6` stand
+for it, from `/srv/heynaija/loadtest` (`mkdir -p results` first):
+
+```bash
+k6() { docker run --rm --network host --ulimit nofile=65536:65536 -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work grafana/k6:2.3.0 "$@"; }
+```
+
+Then run these one after another, in `tmux`. Each writes its results to
+`results/`; add `.gz` to an `--out json=` name to compress it.
 
 Signed-in requests a second, about 20 minutes:
 
@@ -549,15 +630,74 @@ docker exec heynaija-loadtest-postgres-1 psql -U heynaija -d kratos -c "select d
 
 ## Results of the full-scale run
 
-Not run yet. After the run, write the date, the commit, and for each run the last
-step that passed and what gave out first:
+**4 December 2026**, `staging` at `532f426`, which includes the Trivia and
+Chess wake-up fixes. Two Hetzner CCX33 in Nuremberg on Ubuntu 26.04.1, with
+`lt-app` limited to 15.6 GiB. The data: 1M members, 3M posts, 12M follows, 10M
+likes and 22M notifications, with about 29,000 posts a day and 396,000
+community memberships (4 in 10 members).
+
+**At 1 million members, today's code falls over at a few requests a second,
+signed in or not.** Two queries cause it: the communities list and the signed-in
+Discover feed. With Postgres at all 8 cores, the web app and the API stayed at
+4–32% CPU. Signing in itself and Trivia held up much better.
+
+The ramps were run with lower steps than planned (`CLIMB_S=30 HOLD_S=120`),
+because the first signed-in ramp stopped itself after 21 s:
 
 | Run | Capacity | What gave out first |
 | --- | --- | --- |
-| Signed-in requests a second | | |
-| Signed-out visits a second | | |
-| Sign-ins a minute | | |
-| Trivia players in one round | | |
+| Signed-in requests a second | **under 5** (`RAMP=5,10,20,40`): 27% of requests timed out within 40 s at 5 a second | Postgres at 8 cores: the communities list and signed-in Discover |
+| Signed-out visits a second | **under 10** (`RAMP=10,25,50,100,200`): 66% timed out within 30 s at 10 a second | Postgres at 8 cores: the communities list |
+| Sign-ins a minute | **30** (`RAMP=30,60,120,300,600`): every sign-in at 30 a minute, 79% at 60 | the home page each person lands on (the same two queries). The sign-in steps themselves never failed: p95 32 ms, and every code found at the first look (3 s) |
+| Trivia players in one round | **500**, with questions p95 1.09 s late, just over the 1 s target | the reads every waiting player makes after each change, in the one API process and in Postgres |
+
+The queries, by Postgres time (`pg_stat_statements`):
+
+| Query | Called from | Time alone | Time under load | Why |
+| --- | --- | --: | --: | --- |
+| `CommunitiesService.list` | the shell on every page, and the home page again for a signed-in member: about 1.2 calls per page view | 2.9 s | 3.0–3.5 s | `memberCount` counts every membership, joined to `members`, for each community: about 400,000 rows a call |
+| `PostsService.rankDiscover`, signed in | the home page (Discover) and `/api/v1/feed/discover` | 5.5 s | 15–17 s | ranks every post from the last 72 hours (about 87,000) for each viewer |
+| `EmailNotificationsService.sweep`, its settle update | the email job, every minute | 4–20 s | | scans all 2.5M notifications waiting for an email decision |
+
+Signed-out Discover is fine: it is worked out once a minute for everyone
+(`visitorRefreshSeconds`) and answered in 14 ms.
+
+Trivia, one round of 10 questions of 20 s each:
+
+| Players | Question shown late, avg / p95 | Answer shown late, avg / max | Answers taken | Results published in | API CPU, avg / max | Postgres CPU, avg / max |
+| --: | --: | --: | --: | --: | --: | --: |
+| 250 | 0.35 / 0.43 s | 0.97 / 1.48 s | 100% | 0.46 s | 12 / 95% | 33 / 209% |
+| 500 | 0.85 / 1.09 s | 1.78 / 3.27 s | 100% | 0.85 s | 28 / 143% | 79 / 362% |
+| 1,000 | 2.37 / 2.86 s | 4.63 / 7.38 s | 99.99% | 1.87 s | 57 / 169% | 140 / 563% |
+| 2,000 | 4.57 / 9.51 s | 6.36 / 20.3 s | 66.4% | 3.49 s | 112 / 187% | 349 / 577% |
+
+The lateness grows by about 2.4 ms per player. After each change, every waiting
+player's request runs `judgeDue` and reads the whole round again, so 1,000
+players means 1,000 reads one after another. At 2,000 players, a fifth of the
+answers timed out after 10 s. Before the wake-up fix, answers could show 25 s
+late; now the worst at 250 players was 1.5 s.
+
+**What to fix, in order**, then run again on a snapshot:
+
+1. **The communities list's member counts.** Keep a count on the community's
+   row, kept by triggers as `posts.like_count` is, or cache the list for a
+   minute. Every page pays about 3 s of Postgres time for it today.
+2. **Signed-in Discover.** Rank the part that is the same for everyone once a
+   minute, as for visitors, and add each viewer's own points on top, or narrow
+   the posts it ranks. [ADR 0014](adr/0014-discover-and-top-replies.md) sets the
+   rules, so a change amends it.
+3. **Trivia's wake-up.** Work out the round's view once per change and share it
+   among the waiting players, adding each player's own part, and run
+   `judgeDue` once per change rather than once per player. More than one API
+   process (item 7 below) would also help.
+4. **The email job's settle update.** It scans every waiting notification every
+   minute, and copies of it queue up behind a slow one. Settle in batches.
+5. **The seed.** Give old notifications an email decision, as production has,
+   so that the catch-up in step 3 is not needed.
+
+The raw results (k6 logs, `docker stats` every 10 s, the top queries and the
+app's errors for each run) are not in the repository: they stay with whoever
+ran the test.
 
 ## The likely first bottlenecks
 
@@ -680,7 +820,12 @@ Next.js and the API each stayed near 10%.
 
 ## Cleaning up
 
-- **Rented servers:** delete both. Nothing from them is ever reused.
+- **Rented servers:** delete both, with the network and the firewall. To run
+  again later without seeding for an hour and a half, first stop the stack on
+  `lt-app` and take a snapshot of it in the console (the server's **Snapshots**
+  tab). A new server made from it has the seeded database and the built
+  images; check its private address and change `LOADTEST_BIND` and `SITE_URL`
+  if it differs.
 - **Dev database:** `pnpm --filter @heynaija/loadtest clean`. It deletes the
   Kratos identities, then every row that belongs to a load-test member or post,
   including anything you did to them while browsing, the Trivia rounds the host
