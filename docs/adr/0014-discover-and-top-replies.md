@@ -2,8 +2,11 @@
 
 **Date:** 28 October 2026 · **Status:** Accepted, amended the same day
 (Discover is the first and default tab, for visitors too; see
-[Amendment](#amendment-28-october-2026-discover-is-the-default)). Discover
-built 28 October 2026; Top not yet built ·
+[Amendment](#amendment-28-october-2026-discover-is-the-default)) and on
+4 December 2026 (the points that are the same for everyone are worked out once
+a minute, and each reader's own added on top; see
+[Amendment](#amendment-4-december-2026-the-shared-part-once-a-minute-the-readers-part-on-top)).
+Discover built 28 October 2026; Top not yet built ·
 **Amends:** the "Feeds in time order" promise in the charter
 (`apps/web/app/(main)/charter/page.tsx`) and the privacy policy, when Discover
 ships; [ADR 0013](0013-reply-order.md), by adding a third reply order
@@ -288,7 +291,7 @@ that look for other members' posts on Home now open Latest by name.
 
 ## Amendment, 4 December 2026: the shared part once a minute, the reader's part on top
 
-**Status:** Proposed.
+**Status:** Accepted, 4 December 2026.
 
 ### Why
 
