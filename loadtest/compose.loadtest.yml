@@ -8,16 +8,18 @@
 #   - Postgres names itself heynaija-loadtest (the seed script's safety check),
 #     loads pg_stat_statements, keeps full query text and logs slow statements.
 #   - Email goes to Mailpit, so sessions.mjs can read sign-in codes.
-#   - Postgres, the Kratos admin API and Mailpit are published on loopback only,
-#     for the seed and session scripts run on the server.
-#   - The web app is published on all interfaces at port 3100, for the separate
-#     load-generator machine. Firewall it to that machine's IP.
+#   - Postgres, the Kratos admin API and Mailpit are published on loopback, for
+#     the seed and session scripts run on the server.
+#   - The web app (port 3100) and Mailpit (8025, for k6/signins.js) are also
+#     published on LOADTEST_BIND, the server's address on the private network, for
+#     the load-generator machine. Docker's published ports skip ufw, so binding to
+#     the private address is what keeps them off the internet.
 name: heynaija-loadtest
 
 services:
   web:
     ports: !override
-      - "0.0.0.0:3100:3000"
+      - "${LOADTEST_BIND:?set LOADTEST_BIND to this server's private network address}:3100:3000"
 
   postgres:
     command:
@@ -52,4 +54,5 @@ services:
     image: axllent/mailpit:v1.31.5
     ports:
       - "127.0.0.1:8025:8025"
+      - "${LOADTEST_BIND:?set LOADTEST_BIND to this server's private network address}:8025:8025"
     restart: unless-stopped

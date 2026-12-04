@@ -46,11 +46,20 @@ export class ChessGamesController {
   @Get(':id')
   async view(@Req() req: AuthedRequest, @Param('id') id: string, @Query() query: unknown) {
     const { after } = parse(afterQuery, query)
-    const game = await this.games.view(req.member.id, gameId(id))
-    if (!game) throw new NotFoundException()
-    if (game.version > after || game.finished) return game
-    await this.changes.wait(game.id, LONG_POLL_MS)
-    return (await this.games.view(req.member.id, game.id)) ?? game
+    const target = gameId(id)
+    // Listen before reading the game, not after. A move, draw offer or result that
+    // commits while the game is read sends its NOTIFY before the wait would start,
+    // and the page would see it only when it gives up on the request, or after 25 s.
+    const watch = this.changes.watch(target)
+    try {
+      const game = await this.games.view(req.member.id, target)
+      if (!game) throw new NotFoundException()
+      if (game.version > after || game.finished) return game
+      await watch.wait(LONG_POLL_MS)
+      return (await this.games.view(req.member.id, game.id)) ?? game
+    } finally {
+      watch.stop()
+    }
   }
 
   @Post(':id/move')
