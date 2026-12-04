@@ -429,6 +429,8 @@ registry rejects capitals, and the organization is `HeyNaija`), the R2 settings
 `SMTP_CONNECTION_URI=smtps://resend:<API key>@smtp.resend.com:465/`,
 `SMTP_FROM_ADDRESS`, and `BACKUP_AGE_RECIPIENT` (step 6). The rest is already right
 for staging, including the push notification keys `gen-env.sh` made (`PUSH_VAPID_*`).
+To try ZeptoMail here before production, add `KRATOS_SMTP_CONNECTION_URI` with the
+staging Agent's connection string ([production.md](production.md), section 3).
 Keep a copy of the whole file in the password manager.
 
 A server set up before push notifications existed has no `PUSH_VAPID_*` lines. Add

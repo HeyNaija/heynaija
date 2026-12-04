@@ -72,6 +72,23 @@ sudo install -d /etc/systemd/system/nginx.service.d && printf '[Unit]\nStartLimi
   production its own backups-only token.
 - Resend: the same sending domain; a separate API key for production, so either can
   be revoked alone.
+- ZeptoMail (Zoho's transactional email, sold as Zoho CPaaS), for the sign-in codes
+  and as the backup for the API's emails (ADR 0009). Resend Free stops after 100
+  emails a day; ZeptoMail has no daily limit and is paid per 10,000 emails.
+  - Its domain is `mail.heynaija.ng`, the sending address's. It adds a DKIM record
+    (`<selector>._domainkey.mail`) and a bounce CNAME (`bounce-zem.mail`, DNS only).
+    The SPF record on `mail` (for Apple's relay, [sign-in-with-apple.md](sign-in-with-apple.md))
+    stays one record naming both: `v=spf1 include:send.mail.heynaija.ng include:bounce-zem.mail.heynaija.ng ~all`.
+  - A production Agent of its own, with open and click tracking off and no blocking
+    limit: over SMTP, mail past that limit is accepted and never sent.
+  - Transactional email only. Never send newsletters or promotions through it: it
+    blocks the whole account, sign-in codes included.
+  - The connection string is `smtps://emailapikey:<password>@smtp.zeptomail.com:465/`,
+    with the Agent's SMTP password URL-encoded:
+    `python3 -c 'import getpass, urllib.parse; print(urllib.parse.quote(getpass.getpass("SMTP password: "), safe=""))'`.
+    ZeptoMail's passwords contain `/`, `+` and `=`. Unencoded, Kratos gives up on every
+    sign-in code while the page says one was sent, so `deploy.sh` refuses a
+    connection string that does not read as a URL before it pulls or restarts anything.
 
 ## 4. GitHub
 
@@ -110,6 +127,7 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `IMAGE_PREFIX` | `ghcr.io/heynaija/heynaija`, lower case, as for staging |
 | `COMPOSE_PROFILES` | Unset: production's video worker runs on a server of its own (section 7), not here |
 | `S3_*`, `SMTP_*`, `BACKUP_AGE_RECIPIENT` | as for staging, with production's tokens and keys |
+| `KRATOS_SMTP_CONNECTION_URI`, `SMTP_BACKUP_CONNECTION_URI` | both ZeptoMail's connection string (section 3): Kratos sends the sign-in codes through it, and the API sends through it what Resend fails to send. Unset, Kratos uses `SMTP_CONNECTION_URI` and the API has no backup. To move the codes back to Resend, delete `KRATOS_SMTP_CONNECTION_URI` and deploy again |
 | `PUSH_VAPID_*` | made by `gen-env.sh`, production's own: never staging's. Keep a copy; a new pair cuts off every browser that turned push on ([ADR 0011](../adr/0011-push-notifications.md)) |
 | `FCM_SERVICE_ACCOUNT` | optional: push to the Android app, production's own key of the Firebase project's service account ([app-push.md](app-push.md)) |
 | `ANDROID_CERT_SHA256` | leave unset: Play's signing certificate is in the code. Only for builds not from Play that should open heynaija.ng links ([app-links.md](app-links.md)) |

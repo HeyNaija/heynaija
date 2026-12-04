@@ -37,8 +37,11 @@ x-api-env: &api-env
   ERASED_AGE_RECORD_RETENTION_DAYS: ${ERASED_AGE_RECORD_RETENTION_DAYS:-}
   PRIVACY_REQUEST_RETENTION_DAYS: ${PRIVACY_REQUEST_RETENTION_DAYS:-}
   KRATOS_WEBHOOK_SECRET: ${KRATOS_WEBHOOK_SECRET:?}
-  # Notification emails go out through the same account as Kratos's sign-in codes.
+  # Notification emails go out through the same account as Kratos's sign-in codes,
+  # unless KRATOS_SMTP_CONNECTION_URI gives Kratos one of its own. The backup takes
+  # what the main account fails to send, except weekly highlights (ADR 0009).
   SMTP_CONNECTION_URI: ${SMTP_CONNECTION_URI:?}
+  SMTP_BACKUP_CONNECTION_URI: ${SMTP_BACKUP_CONNECTION_URI:-}
   SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:?}
   SMTP_FROM_NAME: ${SMTP_FROM_NAME:-HeyNaija}
   # Push notifications; without the keys nothing is pushed. Push services reach us
@@ -202,6 +205,7 @@ services:
       PHOTODNA_MATCH_URL: ${PHOTODNA_MATCH_URL:-}
       SAFETY_ALERT_EMAIL: ${SAFETY_ALERT_EMAIL:-}
       SMTP_CONNECTION_URI: ${SMTP_CONNECTION_URI:-}
+      SMTP_BACKUP_CONNECTION_URI: ${SMTP_BACKUP_CONNECTION_URI:-}
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-HeyNaija}
       WEB_PUBLIC_URL: ${SITE_URL:?}
@@ -258,7 +262,9 @@ services:
       DSN: postgres://heynaija:${POSTGRES_PASSWORD}@postgres:5432/kratos?sslmode=disable
       SECRETS_COOKIE: ${KRATOS_SECRETS_COOKIE:?}
       SECRETS_CIPHER: ${KRATOS_SECRETS_CIPHER:?}
-      COURIER_SMTP_CONNECTION_URI: ${SMTP_CONNECTION_URI:?}
+      # Sign-in codes. KRATOS_SMTP_CONNECTION_URI, when set, gives Kratos an account of
+      # its own: Kratos takes one mail server and cannot fall back to a second.
+      COURIER_SMTP_CONNECTION_URI: ${KRATOS_SMTP_CONNECTION_URI:-${SMTP_CONNECTION_URI:?}}
       # The app stores' review account (docs/deployment/store-review.md): with both
       # set, that one address signs in with that fixed code and is sent no email.
       HEYNAIJA_REVIEW_EMAIL: ${HEYNAIJA_REVIEW_EMAIL:-}
@@ -281,7 +287,7 @@ services:
     logging: *logging
 
   # No --dev here: secure cookies and https only. --watch-courier sends the
-  # verification and recovery emails through Resend.
+  # verification and recovery emails, through COURIER_SMTP_CONNECTION_URI above.
   # Tagged with the contents of infra/kratos rather than the commit (deploy.sh
   # sets KRATOS_RELEASE), so other releases leave Kratos running.
   kratos:
@@ -513,7 +519,8 @@ configs:
       courier:
         template_override_path: /etc/config/kratos/courier-templates
         smtp:
-          # The connection URI (with the Resend API key) comes from the environment.
+          # The connection URI (with its key) comes from the environment:
+          # COURIER_SMTP_CONNECTION_URI, in kratos-env above.
           from_address: ${SMTP_FROM_ADDRESS:?}
           from_name: ${SMTP_FROM_NAME:-HeyNaija}
 

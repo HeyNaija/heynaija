@@ -138,6 +138,11 @@ If few come back, the rules or the feature should change. `/privacy` and
   gets no email. The same is true of notifications (ADR 0011).
 - Everyone gets it at the same hour, Nigerian evening. Members abroad get it
   at whatever hour that is for them; no time zone is stored.
+- The email goes through the main mail account only, never the backup
+  (`SMTP_BACKUP_CONNECTION_URI`, ADR 0009): the backup is ZeptoMail, which takes
+  no promotional mail. While the main account is Resend Free, that is 100 emails
+  a day shared with everything else, so decide how highlights are sent before
+  the flag is on for everyone.
 
 ## Not done
 

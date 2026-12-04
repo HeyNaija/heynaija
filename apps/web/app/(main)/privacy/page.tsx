@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="3 December 2026"
+      updated="4 December 2026"
       draft={false}
       sections={[
         {
@@ -125,7 +125,8 @@ export default function PrivacyPage() {
               <p>These companies handle data for us, only to provide their service:</p>
               <ul>
                 <li><strong>Cloudflare</strong>: the network in front of the site, security, and storage of images (R2). Its abuse-material scanning tool checks images served through it.</li>
-                <li><strong>Resend</strong>: sends the emails with your sign-in codes, your notification emails and weekly highlights.</li>
+                <li><strong>ZeptoMail</strong>, by Zoho: sends the emails with your sign-in codes. It also sends our other emails to you when Resend cannot, except weekly highlights.</li>
+                <li><strong>Resend</strong>: sends your notification emails, weekly highlights and the other emails about your account.</li>
                 <li>
                   <strong>Your browser’s push service</strong>, only if you turn on push notifications: Google for Chrome
                   and most Android browsers, Apple for Safari, Mozilla for Firefox, Microsoft for Edge on Windows. It
@@ -146,7 +147,7 @@ export default function PrivacyPage() {
               </ul>
               <p>
                 So your data is processed outside Nigeria: by netcup in Germany, under the European Union’s data
-                protection law (the GDPR), and by Cloudflare, Resend, Google, Apple, the push services and, if you
+                protection law (the GDPR), and by Cloudflare, Zoho, Resend, Google, Apple, the push services and, if you
                 mention Keke, the companies that run its model, mainly in the United States and Europe, each under its
                 own data protection terms. It is encrypted on its way to each of them.
               </p>

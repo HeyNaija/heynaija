@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import nodemailer from 'nodemailer'
-import { type Mail, PermanentMailError, SmtpMailer, smtpMailer } from './mailer.js'
+import { type Mail, MailerWithBackup, PermanentMailError, SmtpMailer, smtpMailer } from './mailer.js'
 
 const from = { name: 'HeyNaija', address: 'no-reply@heynaija.test' }
 const mail: Mail = {
@@ -63,4 +63,53 @@ test('no SMTP account means no mailer; the same connection string as Kratos is a
     assert.ok(smtpMailer({ SMTP_CONNECTION_URI: uri, SMTP_FROM_ADDRESS: 'no-reply@mail.heynaija.ng', SMTP_FROM_NAME: 'HeyNaija' }), uri)
   }
   assert.throws(() => smtpMailer({ SMTP_CONNECTION_URI: 'not a url', SMTP_FROM_ADDRESS: 'a@b.test', SMTP_FROM_NAME: 'x' }))
+})
+
+/** A mail account that records what it sends, or fails with the error it is given. */
+class Account {
+  sent: Mail[] = []
+  constructor(private readonly error: Error | null = null) {}
+  async send(mail: Mail) {
+    if (this.error) throw this.error
+    this.sent.push(mail)
+  }
+}
+
+test('the backup is not touched while the main account sends', async () => {
+  const main = new Account()
+  const backup = new Account()
+  await new MailerWithBackup(main, backup).send(mail)
+  assert.deepEqual([main.sent.length, backup.sent.length], [1, 0])
+})
+
+test('whatever the main account fails with, the same email goes once through the backup', async () => {
+  // Resend Free's daily limit is a refusal, so a 5xx goes to the backup too.
+  for (const error of [new PermanentMailError('550 5.4.5 daily sending quota exceeded'), smtp(421), new Error('timeout')]) {
+    const backup = new Account()
+    await new MailerWithBackup(new Account(error), backup).send(mail)
+    assert.deepEqual(backup.sent, [mail], error.message)
+  }
+})
+
+test('when both fail, what the backup answered decides whether to try again', async () => {
+  const both = (error: Error) => new MailerWithBackup(new Account(new Error('quota')), new Account(error)).send(mail)
+  await assert.rejects(both(new PermanentMailError('550 no such address')), PermanentMailError)
+  await assert.rejects(both(new Error('timeout')), (thrown) => !(thrown instanceof PermanentMailError))
+})
+
+test('promotional email never goes through the backup', async () => {
+  const backup = new Account()
+  const refused = new PermanentMailError('550 5.4.5 daily sending quota exceeded')
+  await assert.rejects(new MailerWithBackup(new Account(refused), backup).send({ ...mail, promotional: true }), (thrown) => thrown === refused)
+  assert.equal(backup.sent.length, 0)
+})
+
+test('a backup account in the environment wraps the main one', () => {
+  const env = { SMTP_CONNECTION_URI: 'smtps://resend:re_key@smtp.resend.com:465/', SMTP_FROM_ADDRESS: 'no-reply@mail.heynaija.ng', SMTP_FROM_NAME: 'HeyNaija' }
+  assert.ok(smtpMailer(env) instanceof SmtpMailer)
+  const backup = 'smtps://emailapikey:pass%2Bword%3D@smtp.zeptomail.com:465/'
+  assert.ok(smtpMailer({ ...env, SMTP_BACKUP_CONNECTION_URI: backup }) instanceof MailerWithBackup)
+  // A backup alone sends nothing: it backs up the main account.
+  assert.equal(smtpMailer({ ...env, SMTP_CONNECTION_URI: undefined, SMTP_BACKUP_CONNECTION_URI: backup }), null)
+  assert.throws(() => smtpMailer({ ...env, SMTP_BACKUP_CONNECTION_URI: 'not a url' }))
 })

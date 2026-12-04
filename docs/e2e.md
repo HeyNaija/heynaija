@@ -173,15 +173,19 @@ The `e2e` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs 
 suite on every pull request, and on any branch from **Actions → CI → Run
 workflow** (pushing a branch alone does not run CI):
 
-1. starts the dev stack with Docker Compose (`pnpm infra:env`, `pnpm infra:up`) and
+1. starts installing Chromium and its system packages in the background, since
+   Ubuntu's package mirror is sometimes very slow;
+2. starts the dev stack with Docker Compose (`pnpm infra:env`, `pnpm infra:up`) and
    waits for Kratos and Mailpit;
-2. builds everything, migrates, seeds the communities and creates the buckets;
-3. starts a production build of the API and the web app (`start`, not `dev`), with
+3. builds everything, migrates, seeds the communities and creates the buckets;
+4. starts a production build of the API and the web app (`start`, not `dev`), with
    `API_HOST=0.0.0.0` so Kratos's container can reach the invite webhooks on Linux;
-4. installs Chromium and runs `pnpm e2e` with `CI=true`: three workers, one retry.
+5. waits for Chromium and runs `pnpm e2e` with `CI=true`: three workers, one retry.
 
-On failure it uploads the Playwright report, traces, screenshots and the API, web
-and Compose logs as the `e2e-report` artifact, kept 7 days.
+A normal run takes 25 to 27 minutes, and the job stops at 45. On failure, or when
+it hits that limit, it uploads the Playwright report, traces, screenshots and the
+API, web, Compose and Chromium install logs as the `e2e-report` artifact, kept 7
+days.
 
 The staging deploy calls CI, so it waits for this job; that is the one full run a
 release gets. A pull request from `staging` into `main` skips the suite, and the
