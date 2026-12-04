@@ -1,14 +1,20 @@
-# Load testing: how many requests per second one server handles
+# Load testing: what one server handles
 
-This kit measures how many requests per second one HeyNaija server handles before
-it gets slow, and shows which part gives out first. Everything is in
-[`loadtest/`](../loadtest):
+This kit measures how much one HeyNaija server handles before it gets slow, and
+shows which part gives out first. It gives four numbers ([the four runs](#the-four-runs)):
+signed-in requests a second, signed-out visits a second, sign-ins a minute, and
+Trivia players in one round. Everything is in [`loadtest/`](../loadtest):
 
 | File | What it does |
 | --- | --- |
 | [`seed.mjs`](../loadtest/seed.mjs) | Fills a throwaway database with members, posts, follows, likes and notifications in realistic proportions. Run it with up to 1,000,000 members. |
 | [`sessions.mjs`](../loadtest/sessions.mjs) | Signs load-test users in with an emailed code, the way a browser does, and saves their session cookies for k6. |
 | [`k6/journeys.js`](../loadtest/k6/journeys.js) | Simulates signed-in members using the site: home feed, opening posts, profiles, notifications, likes and new posts. Profiles: `smoke` and `ramp`. |
+| [`k6/visitors.js`](../loadtest/k6/visitors.js) | People who are not signed in: a shared post, its link preview, the home page, profiles, communities, the sign-in page. Profiles: `smoke` and `ramp`. |
+| [`k6/signins.js`](../loadtest/k6/signins.js) | A wave of people signing in with an emailed code, start to finish, reading the codes from Mailpit. Profiles: `smoke` and `ramp`, in sign-ins a minute. |
+| [`k6/trivia.js`](../loadtest/k6/trivia.js) | One Trivia round with `PLAYERS` players, each keeping a request open as the page does and answering. Profiles: `smoke` and `round`. |
+| [`trivia-host.mjs`](../loadtest/trivia-host.mjs) | Makes one load-test member a Trivia host (a moderator with an age of 18 or over) and saves their session for `k6/trivia.js`. |
+| [`k6/lib.js`](../loadtest/k6/lib.js) | What the k6 runs share: the ramp, the verdict per step, and what counts as a request that worked. |
 | [`clean.mjs`](../loadtest/clean.mjs) | Removes everything the seed script and k6 created, including the Kratos identities. Use it on a dev database. |
 | [`compose.loadtest.yml`](../loadtest/compose.loadtest.yml) | Overlay on `infra/deploy/compose.yml` that turns a rented server into a throwaway test copy of the stack. |
 | [`thread-fixtures.mjs`](../loadtest/thread-fixtures.mjs), [`k6/threads.js`](../loadtest/k6/threads.js) | Optional wide, deep, filtered and deleted thread fixtures, focused reading journeys and hot-parent writes. See [thread benchmarks](loadtest-threads.md). |
@@ -19,6 +25,24 @@ with 10,000 members (27 s), cleanup back to the exact row counts from before,
 :3000 (every journey passing, 0% errors), and short ramps against a production
 build of the web app. The full-scale run on a rented server below has **not**
 been done yet.
+
+**The visitors, sign-in and Trivia runs** were added on 4 December 2026 (scaling
+plan, stage 0). Each was smoke-tested on a laptop (4 December 2026, 5,000-member
+seed, 300 identities, `next dev`): 61 signed-in requests and 61 signed-out visits
+with no errors; 30 of 30 sign-ins through the browser's own path, each code found
+at the first look; and a Trivia round of 20 players and 3 questions with every
+answer taken and every question shown within 0.1 s of appearing. `clean` then
+removed everything, the Trivia rounds and The Arbiter's posts for them included.
+The new redirect check caught the sign-in page's own redirect (`/login` sends a
+visitor on to start a flow), which is why the sign-in run follows it as a
+browser does.
+
+The Trivia smoke also found a fault in the API: a player can see a question's
+answer late, about 11 s (until the next question opens) or 25 s after the last
+question. While a player's request waits, the round's version and its questions
+are read in separate queries. A judging that commits between the two reads gives
+a view that looks unchanged, and its wake-up signal has gone before the request
+starts to wait. `trivia_reveal_late` shows it.
 
 ## Never point this at staging or production
 
@@ -40,6 +64,23 @@ accepts a database only if it is one of these two:
 It also refuses any host or database name containing `prod`, `staging` or `live`,
 and any run with `NODE_ENV=production`. The Kratos admin API must be on loopback
 or on the named host.
+
+## The four runs
+
+| Run | The number it gives | What it hits first |
+| --- | --- | --- |
+| `k6/journeys.js` | Signed-in requests a second | Page rendering and Postgres |
+| `k6/visitors.js` | Signed-out visits a second | Page rendering: signed-out pages are not cached anywhere yet, so every visit is a full render |
+| `k6/signins.js` | Sign-ins a minute | Kratos (its flows, codes and sessions live in the same Postgres) and its email sender, which sends one email at a time |
+| `k6/trivia.js` | Players in one Trivia round | The API and Postgres: every waiting player is woken at once, several times per question, and each wake reads the whole round |
+
+**What counts as working.** A request works when it answers 2xx, or 429 from our
+own rate limits (counted as `rate_limited`). A redirect fails: it means a session
+ran out, a member was sent to `/welcome`, or a post went away, and the page asked
+for was never shown. That covers both kinds of redirect: a 3xx, and the one a
+page makes after it has started streaming, which arrives as a 200 with a
+`__next-page-redirect` tag in the page. Each redirect is counted in `redirected`.
+Before 4 December 2026 a redirect counted as working.
 
 ## What "requests per second" means here
 
@@ -161,8 +202,34 @@ pnpm --filter @heynaija/loadtest smoke
 ```
 
 ```bash
+pnpm --filter @heynaija/loadtest visitors
+```
+
+```bash
+pnpm --filter @heynaija/loadtest signins
+```
+
+```bash
+pnpm --filter @heynaija/loadtest trivia-host
+```
+
+```bash
+pnpm --filter @heynaija/loadtest trivia
+```
+
+```bash
 pnpm --filter @heynaija/loadtest clean
 ```
+
+The other smoke runs, each a check that the run works, not a measurement:
+
+- `visitors` sends 2 signed-out visits a second for 30 s.
+- `signins` signs 30 people in over a minute. It reads their codes from Mailpit
+  at `MAILPIT_URL` (the dev stack's is `http://127.0.0.1:8026`, the default).
+- `trivia-host` makes the last seeded member with a Kratos identity a Trivia
+  host. Then `trivia` plays one round of 3 questions with 20 players, in about
+  two minutes. The round is a real one: The Arbiter posts its thread in Game
+  Night, and `clean` removes it with everything else.
 
 `smoke` sends 2 req/s for 30 s and checks that every journey works (checks above
 99%, errors below 1%). It does **not** apply the 300 ms latency target by
@@ -188,21 +255,48 @@ writes with a 403. You can also try a short ramp on a laptop:
 
 Install k6 with `brew install k6` (or see grafana.com/docs/k6).
 
-## The full-scale run, on a rented throwaway server
+## The full-scale run, on rented throwaway servers
 
-Use **two** machines in the same region and on the same private network, so the
-network between them is not the bottleneck:
+Rent two Hetzner Cloud **CCX33** machines (8 dedicated cores, 32 GB) for one
+day, in the same location and on one private network. Delete both the same day.
+The day costs about 9 euros plus VAT. They are not netcup's machines, so treat
+the numbers as close to production's, not exact.
 
-- **The server under test**: the same size as production, **8 dedicated cores /
-  16 GB** (netcup RS 2000, hourly billing if possible). Delete it afterwards.
-- **The load generator**: 2–4 vCPU, running k6. Never run k6 on the server under
-  test, because k6 would compete with the app for CPU. At 1,000 req/s the
-  responses add up to roughly 300 Mbit/s, so use the private network.
+- **The server under test** has production's 8 dedicated cores. It also has
+  32 GB, twice production's memory, and the extra memory would let Postgres read
+  the disk less than production does. So step 2 starts it with 16 GB only.
+- **The load generator** runs k6 and nothing else. Never run k6 on the server
+  under test, because k6 would take CPU from the app. At 1,000 req/s the replies
+  come to roughly 300 Mbit/s, so k6 uses the private network.
 
-### 1. Set up the server under test
+### 1. Rent the two machines
 
-On the server, as in [deployment/production.md](deployment/production.md) up to
-the point where the app runs, but without nginx, Cloudflare or a domain:
+In the Hetzner Cloud console:
+
+1. Create a network, for example `loadtest` with the range 10.0.0.0/16.
+2. Create two servers, `lt-app` and `lt-k6`: type **CCX33**, image **Ubuntu
+   24.04**, both in the same location in Germany (production is in Germany), both
+   in that network, with your SSH key.
+3. Create a firewall that allows SSH (port 22) from your own address only, and
+   apply it to both servers. Hetzner's firewalls cover the public addresses; the
+   private network stays open between the two servers.
+
+Each server's private address (10.0.0.x) is on its page in the console.
+
+### 2. Set up the server under test
+
+On `lt-app`, run `setup-server.sh` as in [deployment/production.md](deployment/production.md)
+step 1. It installs Docker and makes the `heynaija` user. Then, as `heynaija`,
+limit the memory to production's 16 GB and restart:
+
+```bash
+echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT mem=16G"' | sudo tee /etc/default/grub.d/99-loadtest-memory.cfg && sudo update-grub && sudo reboot
+```
+
+After the restart, `free -g` should show about 15 GB in total.
+
+Then set the app up as in production.md, up to the point where it runs, but
+without nginx, Cloudflare or a domain:
 
 ```bash
 git clone https://github.com/<owner>/heynaija.git && cd heynaija/infra/deploy && ./gen-env.sh
@@ -212,8 +306,11 @@ Then edit `infra/deploy/.env`:
 
 ```ini
 COMPOSE_PROJECT_NAME=heynaija-loadtest
+# This server's private address. The web app (3100) and Mailpit (8025) are
+# published on it only, for the load generator.
+LOADTEST_BIND=<lt-app private IP>
 # The address the load generator uses. Plain http: there is no TLS in this test.
-SITE_URL=http://<server private IP>:3100
+SITE_URL=http://<lt-app private IP>:3100
 SMTP_CONNECTION_URI=smtp://mailpit:1025/?disable_starttls=true
 SMTP_FROM_ADDRESS=no-reply@loadtest.test
 # Media isn't exercised; any values do.
@@ -232,18 +329,14 @@ Build and start the stack with the load-test overlay (from the repository root):
 docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml -f loadtest/compose.loadtest.yml up -d --build --wait
 ```
 
-Allow port 3100 from the load generator only:
-
-```bash
-sudo ufw allow from <load generator private IP> to any port 3100 proto tcp
-```
-
 The overlay names the Postgres cluster `heynaija-loadtest`, loads
-`pg_stat_statements`, logs statements slower than 250 ms, adds Mailpit, and
+`pg_stat_statements`, logs statements slower than 250 ms, and adds Mailpit. It
 publishes Postgres (:5432), the Kratos admin API (:4434) and Mailpit (:8025) on
-loopback for the scripts.
+loopback for the scripts, and the web app (:3100) and Mailpit (:8025) on
+`LOADTEST_BIND` for the load generator. Docker's published ports skip `ufw`, so
+binding them to the private address is what keeps them off the internet.
 
-### 2. Seed it (on the server)
+### 3. Seed it (on the server)
 
 The scripts need Node 22 on the server and the loadtest package installed:
 
@@ -266,14 +359,24 @@ export LOADTEST_THROWAWAY_DB=127.0.0.1/heynaija
 export KRATOS_ADMIN_URL=http://127.0.0.1:4434 MAILPIT_URL=http://127.0.0.1:8025 BASE_URL=http://127.0.0.1:3100
 ```
 
-Then seed 1M members and mint 2,000 sessions:
+Then seed 1M members, 2,100 of them with Kratos identities:
 
 ```bash
-cd loadtest && node seed.mjs --members=1000000 --kratos=2000
+cd loadtest && node seed.mjs --members=1000000 --kratos=2100
 ```
+
+Mint 2,000 sessions, for the signed-in run and up to 2,000 Trivia players:
 
 ```bash
 node sessions.mjs --count=2000 --concurrency=20
+```
+
+Make the Trivia host. It is the last member with an identity (`lt_2099`), so it
+is never one of the players. On this stack it also turns the `games` and
+`trivia` flags on for everyone:
+
+```bash
+node trivia-host.mjs
 ```
 
 The seed takes roughly an hour at 1M members: 27 s for 10k on a laptop, and it
@@ -281,20 +384,48 @@ grows about linearly. It prints a timing for each slice. Before testing, take a
 snapshot of the database volume (or a `pg_dump`), so you can reset it between
 runs instead of re-seeding.
 
-### 3. Run the ramp (on the load generator)
+### 4. Run the four runs (on the load generator)
 
-Copy `loadtest/k6/` and `loadtest/.sessions.json` to the load generator, keeping
-the same layout, then:
+On `lt-k6`, install k6 (see grafana.com/docs/k6). Copy `loadtest/k6/`,
+`loadtest/.sessions.json` and `loadtest/.trivia-host.json` to it, keeping the
+same layout. Then run these one after another, from `loadtest/`. Each writes its
+results to `results/`.
+
+Signed-in requests a second, about 20 minutes:
 
 ```bash
-k6 run -e PROFILE=ramp -e BASE_URL=http://<server private IP>:3100 --out json=results/ramp.json k6/journeys.js
+k6 run -e PROFILE=ramp -e BASE_URL=http://<lt-app private IP>:3100 --out json=results/ramp.json k6/journeys.js
 ```
 
-The ramp climbs for a minute and then holds for three minutes at each of
-**50 → 100 → 250 → 500 → 1,000 req/s**, about 20 minutes in total. The targets
-are **p95 under 300 ms** and **errors under 1%**, checked overall and separately
-for each step. The run stops early only if more than 25% of requests fail, which
-means the stack has fallen over. To watch it live, add `K6_WEB_DASHBOARD=true`
+Signed-out visits a second, about 20 minutes:
+
+```bash
+k6 run -e PROFILE=ramp -e BASE_URL=http://<lt-app private IP>:3100 --out json=results/visitors.json k6/visitors.js
+```
+
+Sign-ins a minute, about 20 minutes, from 60 to 1,200 a minute:
+
+```bash
+k6 run -e PROFILE=ramp -e BASE_URL=http://<lt-app private IP>:3100 -e MAILPIT_URL=http://<lt-app private IP>:8025 --out json=results/signins.json k6/signins.js
+```
+
+Trivia players in one round: one round per run, with more players each time.
+Each run takes about 6 minutes (10 questions of 20 seconds). A host may make 10
+rounds a day.
+
+```bash
+k6 run -e PROFILE=round -e PLAYERS=250 -e BASE_URL=http://<lt-app private IP>:3100 --out json=results/trivia-250.json k6/trivia.js
+```
+
+Then the same with `PLAYERS=500`, `1000` and `2000`.
+
+The signed-in and signed-out ramps climb for a minute and then hold for three
+minutes at each of **50 → 100 → 250 → 500 → 1,000 req/s**, about 20 minutes in
+total. The targets are **p95 under 300 ms** and **errors under 1%**, checked
+overall and separately for each step. The run stops early only if more than 25%
+of requests fail, which means the stack has fallen over. The sign-in ramp climbs
+the same way through **60 → 120 → 300 → 600 → 1,200 sign-ins a minute**, and
+stops early if more than a quarter of people cannot get in. To watch it live, add `K6_WEB_DASHBOARD=true`
 (dashboard on :5665) and `K6_WEB_DASHBOARD_EXPORT=results/ramp.html` for a report.
 
 To find the knee more precisely, run again with steps around it, for example
@@ -376,6 +507,56 @@ means its `whoami` call to Kratos timed out (after 5 s) or failed.
 
 Test one change at a time. Fix the top item, restore the database snapshot, and
 run the ramp again.
+
+### Sign-ins
+
+- `signin_ok` is the share of people who got in, and `code_wait` how long their
+  code took to arrive, to within `POLL_S` (3 s). Both are given for each step.
+  **Capacity is the last step where more than 99% got in and `code_wait` p95 is
+  under 60 s.**
+- Mailpit takes each email at once. ZeptoMail and Resend take about a second
+  each, and Kratos sends one email at a time. So in production codes leave at
+  about 45 to 55 a minute whatever this run shows (scaling plan, section 2). This
+  run shows whether Kratos, the web app and Postgres keep up past that.
+- How long each email waited before Kratos sent it, minute by minute, on the server:
+
+```bash
+docker exec heynaija-loadtest-postgres-1 psql -U heynaija -d kratos -c "select date_trunc('minute', m.created_at) as minute, count(*) as emails, round(avg(extract(epoch from d.created_at - m.created_at))::numeric, 1) as avg_wait_s, round(max(extract(epoch from d.created_at - m.created_at))::numeric, 1) as max_wait_s from courier_messages m join courier_message_dispatches d on d.message_id = m.id and d.status = 'success' group by 1 order by 1"
+```
+
+- Kratos keeps its flows, codes and sessions in the same Postgres, so
+  `pg_stat_statements` shows them under the `kratos` database.
+- Waiting people look for their code every 3 s, so Mailpit answers a few hundred
+  searches a second at the top of the ramp. Watch its share in `docker stats`.
+
+### Trivia
+
+- `trivia_question_late`: how long after a question appeared the server showed it
+  to a player (its clock at the reply, minus the moment the question appears).
+- `trivia_reveal_late`: how long after a question closed its answer was shown.
+- `trivia_answer_ok`: the share of answers taken. A refused answer (409) came
+  after the close, usually because the question showed late.
+  `trivia_questions_missed` counts questions a player saw too late to answer.
+- `trivia_results_publish`: how long publishing the results took. It writes 3
+  rows per player.
+- **Capacity is the most players for which `trivia_question_late` p95 stays
+  under 1 s and more than 99% of answers are taken.**
+- On the server: if `api` sits at about 100% in `docker stats`, the one API
+  process is the limit (scaling plan, PR 5). If Postgres is high, it is the reads
+  each wake makes (PR 4); the standings query will be near the top of
+  `pg_stat_statements`.
+
+## Results of the full-scale run
+
+Not run yet. After the run, write the date, the commit, and for each run the last
+step that passed and what gave out first:
+
+| Run | Capacity | What gave out first |
+| --- | --- | --- |
+| Signed-in requests a second | | |
+| Signed-out visits a second | | |
+| Sign-ins a minute | | |
+| Trivia players in one round | | |
 
 ## The likely first bottlenecks
 
@@ -501,6 +682,8 @@ Next.js and the API each stayed near 10%.
 - **Rented servers:** delete both. Nothing from them is ever reused.
 - **Dev database:** `pnpm --filter @heynaija/loadtest clean`. It deletes the
   Kratos identities, then every row that belongs to a load-test member or post,
-  including anything you did to them while browsing, and removes `.sessions.json`.
+  including anything you did to them while browsing, the Trivia rounds the host
+  ran with The Arbiter's posts for them, and the host's age record. It removes
+  `.sessions.json` and `.trivia-host.json`.
   On 10k members it takes about two minutes, mostly in foreign-key checks on
   `notifications`.

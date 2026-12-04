@@ -35,6 +35,13 @@ await db.query(`
   create temp table lt_m on commit drop as select id from loadtest_members;
   create temp table lt_p on commit drop as select id from posts where author_id in (select id from lt_m);
   create index on lt_m (id); create index on lt_p (id); analyze lt_m; analyze lt_p`)
+// The Arbiter's Trivia threads for rounds a load-test member hosted (trivia-host.mjs),
+// the updates to their stories, and every reply under them, as e2e/lib/db.ts does.
+await db.query(`with t as (select thread_post_id as id from games.trivia_rounds where host_id in (select id from lt_m)
+     union select result_post_id from games.trivia_rounds where host_id in (select id from lt_m)),
+   s as (select id from t where id is not null union select p.id from posts p where p.story_id in (select id from t))
+   insert into lt_p select p.id from posts p where (p.id in (select id from s) or p.root_id in (select id from s))
+   and p.id not in (select id from lt_p)`)
 const steps = [
   ['notifications', `delete from notifications where recipient_id in (select id from lt_m) or actor_id in (select id from lt_m)
      or subject_id in (select id from lt_m) or post_id in (select id from lt_p)`],
@@ -59,6 +66,13 @@ const steps = [
   ['lichess linking', `delete from games.lichess_link_attempts where member_id in (select id from lt_m)`],
   ['lichess accounts', `delete from games.lichess_accounts where member_id in (select id from lt_m)`],
   ['keno tickets', `delete from games.keno_tickets where member_id in (select id from lt_m)`],
+  // Trivia (k6/trivia.js): the players' answers and results, and the rounds the host ran.
+  ['trivia answers', `delete from games.trivia_answers where member_id in (select id from lt_m)
+     or round_id in (select id from games.trivia_rounds where host_id in (select id from lt_m))`],
+  ['trivia results', `delete from games.trivia_results where member_id in (select id from lt_m)
+     or round_id in (select id from games.trivia_rounds where host_id in (select id from lt_m))`],
+  ['trivia questions', `delete from games.trivia_questions where round_id in (select id from games.trivia_rounds where host_id in (select id from lt_m))`],
+  ['trivia rounds', `delete from games.trivia_rounds where host_id in (select id from lt_m)`],
   ['xp totals', `delete from games.xp_totals where member_id in (select id from lt_m)`],
   ['competition invites', `delete from games.competition_invites where member_id in (select id from lt_m)`],
   ['community teams linked', `update games.community_teams set linked_by = null where linked_by in (select id from lt_m)`],
@@ -75,6 +89,7 @@ const steps = [
   ['duplicates reopened', `update ideas set status = 'under_review', duplicate_of = null where duplicate_of in (select id from lt_p) and post_id not in (select id from lt_p)`],
   ['ideas', `delete from ideas where post_id in (select id from lt_p)`],
   ['posts', `delete from posts where id in (select id from lt_p)`],
+  ['age records', `delete from restricted.age_assurances where member_id in (select id from lt_m)`],
   ['privacy requests', `delete from privacy_requests where member_id in (select id from lt_m) or handled_by in (select id from lt_m)`],
   ['members', `delete from members where id in (select id from lt_m)`],
   ['thread bookkeeping', `drop table if exists loadtest_thread_fixtures`],
@@ -89,4 +104,5 @@ db.release()
 await pool.end()
 await rm(new URL('.sessions.json', import.meta.url), { force: true })
 await rm(new URL('.threads.json', import.meta.url), { force: true })
+await rm(new URL('.trivia-host.json', import.meta.url), { force: true })
 console.log('clean')
