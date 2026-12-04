@@ -36,6 +36,11 @@ export const ACCEPTED_MAX = 10
 export const TITLE_MAX = 80
 const STANDINGS_SIZE = 10
 const RESULT_TOP = 10
+/**
+ * The longest a round's shared part is reused at one version. Every change this service makes
+ * moves the version on; this bounds the few made elsewhere (an erased account, a new name).
+ */
+export const SHARED_MAX_AGE_MS = 5_000
 
 export type TriviaErrorCode = 'not_found' | 'not_host' | 'invalid' | 'closed' | 'answered' | 'not_editable' | 'none_left' | 'busy'
 
@@ -190,6 +195,63 @@ type RoundRow = typeof triviaRounds.$inferSelect
 type QuestionRow = typeof triviaQuestions.$inferSelect
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 type Queries = Db | Tx
+type PersonRow = { handle: string; display_name: string | null; avatar_media_id: string | null }
+
+/** A player's own answer, as their view shows it. */
+type MyAnswer = { question_id: string; choice: number | null; text: string | null; correct: boolean | null; points: number; place: number | null; ms: number }
+
+/** One line of a round's standings, before any player's blocks are applied. */
+type BoardLine = { memberId: string; person: Person; points: number; rank: number }
+
+/**
+ * What every player of a round sees alike at one version: the round, its questions, the last
+ * answer shown and everyone's standing. Read once, in one snapshot, and kept in memory, so a
+ * change seen by 2,000 waiting pages is read once, not 2,000 times.
+ */
+type SharedRound = {
+  version: number
+  /** `performance.now()` as the read began. */
+  at: number
+  round: RoundRow
+  host: Person
+  community: { slug: string; name: string } | null
+  questionCount: number
+  /** The question asked now: opened (or counting down), not judged or voided. */
+  live: QuestionRow | null
+  pictures: Map<string, QuestionPicture & { id: string }>
+  /** The last answer shown, but for each player's own order of choices and their own answer. */
+  last: { question: QuestionRow; reveal: Omit<Reveal, 'choices' | 'you'>; counts: Map<number, number> } | null
+  board: BoardLine[]
+  /** Each member's line on the board. */
+  lineOf: Map<string, number>
+  final: boolean
+}
+
+/** What only one player sees, read on each of their requests in one statement. */
+type ViewerPart = {
+  version: number
+  status: string
+  hostId: string
+  /** The database's clock as it read this. */
+  now: Date
+  role: string | null
+  active: boolean | null
+  /** Members this player blocked, or who blocked them. */
+  blocks: Set<string>
+  mine: Map<string, MyAnswer>
+}
+
+/** Places on a live board, in its order: equal points share a place (1, 1, 3). */
+const livePlaces = (lines: { points: number }[]): number[] => {
+  const places: number[] = []
+  lines.forEach((line, i) => places.push(i > 0 && lines[i - 1]!.points === line.points ? places[i - 1]! : i + 1))
+  return places
+}
+
+const pictureOf = (pictures: SharedRound['pictures'], q: QuestionRow): QuestionPicture | null => {
+  const p = pictures.get(q.id)
+  return p ? { src: p.src, alt: p.alt, width: p.width, height: p.height, animated: p.animated } : null
+}
 
 /** Tells every API process's long-polls that a round changed; sent when the transaction commits. */
 export const notifyRound = (q: Pick<Db, 'execute'>, roundId: string) => q.execute(sql`select pg_notify('trivia_round', ${roundId})`)
@@ -208,6 +270,12 @@ const lagosTime = (at: Date) =>
 @Injectable()
 export class TriviaService {
   private readonly logger = new Logger('Trivia')
+  /** Each round's shared part, at the newest version this process has read. */
+  private readonly kept = new Map<string, SharedRound>()
+  /** A read of a round's shared part under way, which every request needing it waits for. */
+  private readonly loading = new Map<string, Promise<SharedRound | null>>()
+  /** A long-poll's judging under way in a round, which every request finding it due shares. */
+  private readonly judging = new Map<string, Promise<void>>()
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -329,10 +397,10 @@ export class TriviaService {
   }
 
   /** The pictures of these questions that can be shown, by question id. */
-  private async pictures(questions: QuestionRow[]): Promise<Map<string, QuestionPicture & { id: string }>> {
-    const ids = questions.flatMap((q) => (q.imageId ? [q.imageId] : []))
+  private async pictures(questions: QuestionRow[], q: Queries = this.db): Promise<Map<string, QuestionPicture & { id: string }>> {
+    const ids = questions.flatMap((x) => (x.imageId ? [x.imageId] : []))
     if (!ids.length) return new Map()
-    const rows = await this.db
+    const rows = await q
       .select({ id: media.id, width: media.width, height: media.height, animated: media.animated })
       .from(media)
       .where(and(inArray(media.id, ids), eq(media.status, 'ready'), eq(media.servedPrivately, false)))
@@ -559,9 +627,33 @@ export class TriviaService {
     throw new TriviaError('closed', 'Time is up for this question.')
   }
 
-  /** Judges every question whose time is up and that nobody has judged yet. Safe in any number of processes at once. */
+  /** Judges every question whose time is up and that nobody has judged yet, then posts their answers. Safe in any number of processes at once. */
   async judgeDue(roundId?: string): Promise<number> {
-    let judged = 0
+    const judged = await this.judgeAll(roundId)
+    await this.postReveals(judged)
+    return judged.length
+  }
+
+  /**
+   * Judges what is due in a round for the long-poll. Every request that finds a question due
+   * while a pass is under way shares that pass, so a question closing on 2,000 waiting pages is
+   * judged once, not tried 2,000 times. The pass ends when the judging commits: The Arbiter's
+   * update follows without holding the pages back.
+   */
+  judgeRound(roundId: string): Promise<void> {
+    let running = this.judging.get(roundId)
+    if (!running) {
+      running = this.judgeAll(roundId)
+        .then((judged) => void this.postReveals(judged))
+        .finally(() => this.judging.delete(roundId))
+      this.judging.set(roundId, running)
+    }
+    return running
+  }
+
+  /** Judges the questions that are due, one transaction each, and returns their ids. */
+  private async judgeAll(roundId?: string): Promise<string[]> {
+    const judged: string[] = []
     for (;;) {
       const done = await this.db.transaction(async (tx) => {
         const { rows } = await tx.execute<{ id: string }>(sql`
@@ -573,8 +665,13 @@ export class TriviaService {
         return this.judge(tx, rows[0].id)
       })
       if (!done) return judged
-      judged++
-      await this.postReveal(done).catch((err) => this.logger.warn(`posting the answer to question ${done}: ${(err as Error).message}`))
+      judged.push(done)
+    }
+  }
+
+  private async postReveals(questionIds: string[]): Promise<void> {
+    for (const id of questionIds) {
+      await this.postReveal(id).catch((err) => this.logger.warn(`posting the answer to question ${id}: ${(err as Error).message}`))
     }
   }
 
@@ -611,11 +708,14 @@ export class TriviaService {
       seq: Number(a.seq),
     }))
     const places = placesOf(judged)
-    for (const a of judged) {
-      const place = places.get(a.memberId) ?? null
+    // One statement for every answer: pages wait for this commit, and 2,000 updates one by one took seconds.
+    if (judged.length) {
+      const place = judged.map((a) => places.get(a.memberId) ?? null)
       await tx.execute(sql`
-        update games.trivia_answers set correct = ${a.correct}, place = ${place}::int, points = ${pointsFor(a.correct, place)}::int
-        where question_id = ${q.id} and member_id = ${a.memberId}`)
+        update games.trivia_answers a set correct = v.correct, place = v.place, points = v.points
+        from unnest(${sql.param(judged.map((x) => x.memberId))}::uuid[], ${sql.param(judged.map((x) => x.correct))}::boolean[],
+                    ${sql.param(place)}::int[], ${sql.param(judged.map((x, i) => pointsFor(x.correct, place[i] ?? null)))}::int[]) as v(member_id, correct, place, points)
+        where a.question_id = ${q.id} and a.member_id = v.member_id`)
     }
     const firsts = [...places]
       .sort((x, y) => x[1] - y[1])
@@ -939,33 +1039,201 @@ export class TriviaService {
     return { live, upcoming, recent, hosting, mayHost }
   }
 
-  /** A round as a player sees it now: never a question before it opens, never an answer before it closes. */
+  /**
+   * A round as a player sees it now: never a question before it opens, never an answer before it
+   * closes. The part every player sees alike is read once per version of the round and kept
+   * (`sharedAt`); each request reads only the player's own part, in one statement: their answers,
+   * their blocks and the database's clock.
+   */
   async view(viewerId: string, roundId: string): Promise<RoundView | null> {
-    const [round] = await this.db.select().from(triviaRounds).where(eq(triviaRounds.id, roundId))
-    if (!round || !(await this.visible(viewerId, round))) return null
-    const now = await this.dbNow()
-    const [host] = (await this.db.execute<{ handle: string; display_name: string | null; avatar_media_id: string | null }>(sql`
-      select handle, display_name, avatar_media_id from members where id = ${round.hostId}`)).rows
-    const community = round.communityId
-      ? (await this.db.select({ slug: communities.slug, name: communities.name }).from(communities).where(eq(communities.id, round.communityId)))[0] ?? null
-      : null
-    const questions = await this.db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, roundId)).orderBy(asc(triviaQuestions.position))
-    const { rows: mine } = await this.db.execute<{ question_id: string; choice: number | null; text: string | null; correct: boolean | null; points: number; place: number | null; ms: number }>(sql`
-      select a.question_id, a.choice, a.text, a.correct, a.points, a.place, (extract(epoch from (a.answered_at - q.opens_at)) * 1000)::int as ms
-      from games.trivia_answers a join games.trivia_questions q on q.id = a.question_id
-      where a.round_id = ${roundId} and a.member_id = ${viewerId}`)
-    const myAnswer = new Map(mine.map((a) => [a.question_id, a]))
-    const pictures = await this.pictures(questions)
-    const picture = (q: QuestionRow): QuestionPicture | null => {
-      const p = pictures.get(q.id)
-      return p ? { src: p.src, alt: p.alt, width: p.width, height: p.height, animated: p.animated } : null
+    for (let tries = 1; ; tries++) {
+      const me = await this.viewerPart(viewerId, roundId)
+      // Not a draft, but to its host, and no block either way with the host.
+      if (!me || (me.hostId !== viewerId && (me.status === 'draft' || me.blocks.has(me.hostId)))) return null
+      const shared = await this.sharedAt(roundId, me.version)
+      if (!shared) return null
+      // Both parts must be of one version. If the round changed between the two reads (a question
+      // judged, say), this player's answers are read again, or a right answer could show as wrong.
+      if (shared.version !== me.version && tries < 3) continue
+      const mayHost = me.hostId !== viewerId && me.role === 'moderator' && Boolean(me.active) && isAdultFor(await ageStatusOf(this.db, viewerId), 'trivia_host')
+      return this.compose(shared, me, viewerId, me.hostId !== viewerId && !mayHost)
     }
+  }
 
-    const live = questions.find((q) => q.opensAt && !q.judgedAt && !q.voidedAt)
+  /**
+   * Drops this process's copy of a round's shared part (every round's, with no id). Each change
+   * this service makes moves the round's version on, which is all the copy needs; this is for
+   * changes made around the service, as tests do when they move a question's times by hand.
+   */
+  forget(roundId?: string): void {
+    if (roundId) this.kept.delete(roundId)
+    else this.kept.clear()
+  }
+
+  /** The player's own part of the view, in one statement. Null if there is no such round. */
+  private async viewerPart(viewerId: string, roundId: string): Promise<ViewerPart | null> {
+    const { rows } = await this.db.execute<{
+      version: number
+      status: string
+      host_id: string
+      now: Date | string
+      role: string | null
+      active: boolean | null
+      blocks: string[]
+      mine: MyAnswer[]
+    }>(sql`
+      select r.version, r.status, r.host_id, clock_timestamp() as now, m.role, m.active,
+        array(select (case when bl.blocker_id = ${viewerId} then bl.blocked_id else bl.blocker_id end)::text
+              from blocks bl where bl.blocker_id = ${viewerId} or bl.blocked_id = ${viewerId}) as blocks,
+        coalesce((
+          select json_agg(json_build_object('question_id', a.question_id, 'choice', a.choice, 'text', a.text, 'correct', a.correct,
+            'points', a.points, 'place', a.place, 'ms', (extract(epoch from (a.answered_at - q.opens_at)) * 1000)::int))
+          from games.trivia_answers a join games.trivia_questions q on q.id = a.question_id
+          where a.round_id = r.id and a.member_id = ${viewerId}), '[]') as mine
+      from games.trivia_rounds r left join members m on m.id = ${viewerId}
+      where r.id = ${roundId}`)
+    const row = rows[0]
+    if (!row) return null
+    return {
+      version: Number(row.version),
+      status: row.status,
+      hostId: row.host_id,
+      now: new Date(row.now),
+      role: row.role,
+      active: row.active,
+      blocks: new Set(row.blocks),
+      mine: new Map(row.mine.map((a) => [a.question_id, a])),
+    }
+  }
+
+  /**
+   * The round's shared part at `version` or newer. A copy kept from an earlier request is used
+   * while it is that new and under SHARED_MAX_AGE_MS old; otherwise one read is made, and every
+   * request arriving meanwhile waits for that read instead of making its own.
+   */
+  private async sharedAt(roundId: string, version: number): Promise<SharedRound | null> {
+    for (;;) {
+      const kept = this.kept.get(roundId)
+      if (kept && kept.version >= version && performance.now() - kept.at <= SHARED_MAX_AGE_MS) return kept
+      let loading = this.loading.get(roundId)
+      if (!loading) {
+        loading = this.loadShared(roundId)
+          .then((shared) => {
+            if (shared) this.keep(roundId, shared)
+            else this.kept.delete(roundId)
+            return shared
+          })
+          .finally(() => this.loading.delete(roundId))
+        this.loading.set(roundId, loading)
+      }
+      const shared = await loading
+      // A read that began before this version committed is too old: the next one begins after it did.
+      if (!shared || shared.version >= version) return shared
+    }
+  }
+
+  private keep(roundId: string, shared: SharedRound) {
+    this.kept.set(roundId, shared)
+    // Rounds nobody has looked at for a minute are let go.
+    for (const [id, old] of this.kept) if (shared.at - old.at > 60_000) this.kept.delete(id)
+  }
+
+  /** Reads what every player of the round sees alike, in one snapshot, so its version describes all of it. */
+  private async loadShared(roundId: string): Promise<SharedRound | null> {
+    const at = performance.now()
+    return this.db.transaction(
+      async (tx) => {
+        const [round] = await tx.select().from(triviaRounds).where(eq(triviaRounds.id, roundId))
+        if (!round) return null
+        const [host] = (await tx.execute<PersonRow>(sql`select handle, display_name, avatar_media_id from members where id = ${round.hostId}`)).rows
+        const community = round.communityId
+          ? (await tx.select({ slug: communities.slug, name: communities.name }).from(communities).where(eq(communities.id, round.communityId)))[0] ?? null
+          : null
+        const questions = await tx.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, roundId)).orderBy(asc(triviaQuestions.position))
+        const pictures = await this.pictures(questions, tx)
+        const lastQ = questions.filter((q) => q.judgedAt && (!q.voidedAt || q.opensAt)).sort((a, b) => b.position - a.position)[0]
+        const final = round.status === 'published'
+        // Everyone's standing; each player's blocks are taken out per request (`standings`).
+        const { rows } = await tx.execute<PersonRow & { member_id: string; points: number; place: number | null }>(
+          final
+            ? sql`
+              select r.member_id, r.points, r.place, m.handle, m.display_name, m.avatar_media_id
+              from games.trivia_results r join members m on m.id = r.member_id
+              where r.round_id = ${roundId} and m.active and m.deleted_at is null
+              order by r.place, r.time_ms, m.handle`
+            : sql`
+              select a.member_id, sum(a.points)::int as points, null::int as place, m.handle, m.display_name, m.avatar_media_id
+              from games.trivia_answers a join members m on m.id = a.member_id
+              where a.round_id = ${roundId} and a.correct is not null and m.active and m.deleted_at is null
+              group by a.member_id, m.handle, m.display_name, m.avatar_media_id
+              order by points desc, m.handle`,
+        )
+        // Published places come from the results (ties on points broken by time).
+        const places = final ? rows.map((r) => Number(r.place)) : livePlaces(rows.map((r) => ({ points: Number(r.points) })))
+        const board = rows.map((r, i): BoardLine => ({ memberId: r.member_id, person: this.person(r), points: Number(r.points), rank: places[i]! }))
+        return {
+          version: round.version,
+          at,
+          round,
+          host: this.person(host!),
+          community,
+          questionCount: questions.filter((q) => !q.voidedAt || q.opensAt).length,
+          live: questions.find((q) => q.opensAt && !q.judgedAt && !q.voidedAt) ?? null,
+          pictures,
+          last: lastQ ? await this.revealed(tx, lastQ, lastQ.voidedAt ? null : pictureOf(pictures, lastQ)) : null,
+          board,
+          lineOf: new Map(board.map((line, i) => [line.memberId, i])),
+          final,
+        }
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    )
+  }
+
+  /** A judged question's answer as everyone sees it: who was first, and how many chose each choice. */
+  private async revealed(q: Queries, question: QuestionRow, image: QuestionPicture | null): Promise<NonNullable<SharedRound['last']>> {
+    const firstIds = (question.firsts as { memberId: string; ms: number }[]) ?? []
+    const people = firstIds.length
+      ? (await q.execute<PersonRow & { id: string }>(sql`
+          select id, handle, display_name, avatar_media_id from members where id in (${sql.join(firstIds.map((f) => sql`${f.memberId}`), sql`, `)})`)).rows
+      : []
+    const counts = new Map<number, number>()
+    if (question.kind === 'choice' && question.choices) {
+      const { rows } = await q.execute<{ choice: number; n: number }>(sql`
+        select choice, count(*)::int as n from games.trivia_answers where question_id = ${question.id} group by choice`)
+      for (const r of rows) counts.set(r.choice, Number(r.n))
+    }
+    return {
+      question,
+      counts,
+      reveal: {
+        id: question.id,
+        position: question.position,
+        prompt: question.prompt,
+        kind: question.kind as 'choice' | 'typed',
+        voided: Boolean(question.voidedAt),
+        // Blank once a host's account is erased (their questions are their writing).
+        answer: (question.kind === 'choice' ? question.choices?.[question.correctChoice ?? -1] : question.accepted?.[0]) ?? '',
+        alsoAccepted: question.kind === 'typed' ? (question.accepted ?? []).slice(1) : [],
+        explanation: question.explanation,
+        image,
+        answered: question.answered,
+        rightCount: question.rightCount,
+        firsts: firstIds.flatMap((f) => {
+          const p = people.find((r) => r.id === f.memberId)
+          return p ? [{ ...this.person(p), ms: f.ms }] : []
+        }),
+      },
+    }
+  }
+
+  /** One player's view from the round's shared part and their own. */
+  private compose(s: SharedRound, me: ViewerPart, viewerId: string, canAnswer: boolean): RoundView {
+    const { round, live } = s
     let current: CurrentQuestion | null = null
     if (live && round.status === 'live') {
-      const opened = live.opensAt! <= now
-      const a = myAnswer.get(live.id)
+      const opened = live.opensAt! <= me.now
+      const a = me.mine.get(live.id)
       current = {
         id: live.id,
         position: live.position,
@@ -974,105 +1242,76 @@ export class TriviaService {
         kind: live.kind as 'choice' | 'typed',
         prompt: opened ? live.prompt : null,
         choices: opened && live.kind === 'choice' ? choiceOrder(live.id, viewerId, live.choices!.length).map((i) => ({ id: i, text: live.choices![i]! })) : null,
-        image: opened ? picture(live) : null,
+        image: opened ? pictureOf(s.pictures, live) : null,
         yourAnswer: a ? { choice: a.choice, text: a.text, ms: Number(a.ms) } : null,
       }
     }
 
-    const judged = questions.filter((q) => q.judgedAt && (!q.voidedAt || q.opensAt))
-    const lastQ = judged.sort((a, b) => b.position - a.position)[0]
     let last: Reveal | null = null
-    if (lastQ) last = await this.reveal(lastQ, viewerId, myAnswer.get(lastQ.id) ?? null, lastQ.voidedAt ? null : picture(lastQ))
-
-    const final = round.status === 'published'
-    const { rows: board } = await this.db.execute<{ member_id: string; points: number; handle: string; display_name: string | null; avatar_media_id: string | null }>(
-      final
-        ? sql`
-          select r.member_id, r.points, m.handle, m.display_name, m.avatar_media_id
-          from games.trivia_results r join members m on m.id = r.member_id
-          where r.round_id = ${roundId} and m.active and m.deleted_at is null and (m.id = ${viewerId} or not ${blockedEitherWay(viewerId, sql`m.id`)})
-          order by r.place, r.time_ms, m.handle`
-        : sql`
-          select a.member_id, sum(a.points)::int as points, m.handle, m.display_name, m.avatar_media_id
-          from games.trivia_answers a join members m on m.id = a.member_id
-          where a.round_id = ${roundId} and a.correct is not null and m.active and m.deleted_at is null
-            and (m.id = ${viewerId} or not ${blockedEitherWay(viewerId, sql`m.id`)})
-          group by a.member_id, m.handle, m.display_name, m.avatar_media_id
-          order by points desc, m.handle`,
-    )
-    const ranked: Standing[] = []
-    board.forEach((r, i) => {
-      const before = ranked[i - 1]
-      const rank = before && before.points === Number(r.points) && !final ? before.rank : i + 1
-      ranked.push({ ...this.person(r), rank, points: Number(r.points), you: r.member_id === viewerId })
-    })
-    if (final) {
-      // Published places come from the results (ties on points broken by time).
-      const { rows: places } = await this.db.execute<{ member_id: string; place: number }>(sql`select member_id, place from games.trivia_results where round_id = ${roundId}`)
-      const placeOf = new Map(places.map((p) => [p.member_id, p.place]))
-      board.forEach((r, i) => (ranked[i]!.rank = placeOf.get(r.member_id) ?? ranked[i]!.rank))
+    if (s.last) {
+      const { question: q, reveal: r, counts } = s.last
+      const a = me.mine.get(q.id)
+      last = {
+        id: r.id,
+        position: r.position,
+        prompt: r.prompt,
+        kind: r.kind,
+        voided: r.voided,
+        answer: r.answer,
+        alsoAccepted: r.alsoAccepted,
+        explanation: r.explanation,
+        choices:
+          q.kind === 'choice' && q.choices
+            ? choiceOrder(q.id, viewerId, q.choices.length).map((i) => ({ id: i, text: q.choices![i]!, count: counts.get(i) ?? 0, right: i === q.correctChoice }))
+            : null,
+        image: r.image,
+        answered: r.answered,
+        rightCount: r.rightCount,
+        firsts: r.firsts,
+        you: a ? { choice: a.choice, text: a.text, correct: Boolean(a.correct), points: a.points, place: a.place, ms: Number(a.ms) } : null,
+      }
     }
-    const yours = ranked.find((s) => s.you) ?? null
+
+    const { top, yours } = this.standings(s, viewerId, me.blocks)
     return {
       id: round.id,
       title: round.title,
       status: round.status,
       startsAt: round.startsAt,
       secondsPerQuestion: round.secondsPerQuestion,
-      questions: questions.filter((q) => !q.voidedAt || q.opensAt).length,
-      host: this.person(host!),
-      community,
+      questions: s.questionCount,
+      host: s.host,
+      community: s.community,
       threadPostId: round.threadPostId,
       resultPostId: round.resultPostId,
-      version: round.version,
-      serverTime: now,
-      you: { host: round.hostId === viewerId, canAnswer: round.hostId !== viewerId && !(await this.mayHost(viewerId)), points: yours?.points ?? 0 },
+      // The player's version: should the shared part be newer, the page asks again at once.
+      version: me.version,
+      serverTime: me.now,
+      you: { host: round.hostId === viewerId, canAnswer, points: yours?.points ?? 0 },
       current,
       last,
-      standings: ranked.slice(0, STANDINGS_SIZE),
+      standings: top,
       yourStanding: yours,
-      final,
+      final: s.final,
     }
   }
 
-  private async reveal(
-    q: QuestionRow,
-    viewerId: string,
-    a: { choice: number | null; text: string | null; correct: boolean | null; points: number; place: number | null; ms: number } | null,
-    image: QuestionPicture | null,
-  ): Promise<Reveal> {
-    const firstIds = (q.firsts as { memberId: string; ms: number }[]) ?? []
-    const people = firstIds.length
-      ? (await this.db.execute<{ id: string; handle: string; display_name: string | null; avatar_media_id: string | null }>(sql`
-          select id, handle, display_name, avatar_media_id from members where id in (${sql.join(firstIds.map((f) => sql`${f.memberId}`), sql`, `)})`)).rows
-      : []
-    let choices: Reveal['choices'] = null
-    if (q.kind === 'choice' && q.choices) {
-      const { rows } = await this.db.execute<{ choice: number; n: number }>(sql`
-        select choice, count(*)::int as n from games.trivia_answers where question_id = ${q.id} group by choice`)
-      const counts = new Map(rows.map((r) => [r.choice, Number(r.n)]))
-      choices = choiceOrder(q.id, viewerId, q.choices!.length).map((i) => ({ id: i, text: q.choices![i]!, count: counts.get(i) ?? 0, right: i === q.correctChoice }))
+  /**
+   * The top of the board and the player's own line, as they see them: without members blocked
+   * either way. While the round is on, the places close up around those left out; once
+   * published, they are the published places.
+   */
+  private standings(s: SharedRound, viewerId: string, blocks: Set<string>): { top: Standing[]; yours: Standing | null } {
+    const line = (l: BoardLine, rank: number): Standing => ({ ...l.person, rank, points: l.points, you: l.memberId === viewerId })
+    // Most players have blocked nobody on the board, and see its places as they are.
+    if (![...blocks].some((id) => s.lineOf.has(id))) {
+      const mine = s.lineOf.get(viewerId)
+      return { top: s.board.slice(0, STANDINGS_SIZE).map((l) => line(l, l.rank)), yours: mine === undefined ? null : line(s.board[mine]!, s.board[mine]!.rank) }
     }
-    return {
-      id: q.id,
-      position: q.position,
-      prompt: q.prompt,
-      kind: q.kind as 'choice' | 'typed',
-      voided: Boolean(q.voidedAt),
-      // Blank once a host's account is erased (their questions are their writing).
-      answer: (q.kind === 'choice' ? q.choices?.[q.correctChoice ?? -1] : q.accepted?.[0]) ?? '',
-      alsoAccepted: q.kind === 'typed' ? (q.accepted ?? []).slice(1) : [],
-      explanation: q.explanation,
-      choices,
-      image,
-      answered: q.answered,
-      rightCount: q.rightCount,
-      firsts: firstIds.flatMap((f) => {
-        const p = people.find((r) => r.id === f.memberId)
-        return p ? [{ ...this.person(p), ms: f.ms }] : []
-      }),
-      you: a ? { choice: a.choice, text: a.text, correct: Boolean(a.correct), points: a.points, place: a.place, ms: Number(a.ms) } : null,
-    }
+    const seen = s.board.filter((l) => l.memberId === viewerId || !blocks.has(l.memberId))
+    const places = s.final ? seen.map((l) => l.rank) : livePlaces(seen)
+    const mine = seen.findIndex((l) => l.memberId === viewerId)
+    return { top: seen.slice(0, STANDINGS_SIZE).map((l, i) => line(l, places[i]!)), yours: mine < 0 ? null : line(seen[mine]!, places[mine]!) }
   }
 
   /** Everything about a round for its host: the questions with their answers, and the wrong typed answers to review. */
@@ -1138,6 +1377,11 @@ export class TriviaService {
   answersNow(view: Pick<RoundView, 'version' | 'status' | 'current'>, after: number, has?: string): boolean {
     if (after < 0 || view.version > after || view.status === 'published' || view.status === 'cancelled') return true
     return has !== undefined && view.current?.prompt != null && view.current.id !== has
+  }
+
+  /** Whether the question on the page has run out of time and is not judged yet: the long-poll judges it before answering. */
+  due(view: Pick<RoundView, 'current' | 'serverTime'>): boolean {
+    return view.current != null && view.current.closesAt.getTime() <= view.serverTime.getTime()
   }
 
   /** The next moment a round changes by the clock alone (a question appears or closes), for the long-poll. */
