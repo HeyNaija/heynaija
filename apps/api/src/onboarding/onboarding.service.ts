@@ -125,10 +125,15 @@ export class OnboardingService {
    */
   async complete(memberId: string, choices: OnboardingChoices): Promise<{ joined: string[]; followed: string[] }> {
     return this.db.transaction(async (tx) => {
-      const joined: string[] = []
-      for (const slug of new Set(choices.communities)) {
-        if (await this.communities.join(memberId, slug, tx)) joined.push(slug)
+      // Joined in slug order, the order the member-count triggers lock community
+      // rows in (migration 0062), so two newcomers joining the same communities at
+      // once never deadlock. Reported in the order chosen.
+      const chosen = [...new Set(choices.communities)]
+      const ok = new Set<string>()
+      for (const slug of [...chosen].sort()) {
+        if (await this.communities.join(memberId, slug, tx)) ok.add(slug)
       }
+      const joined = chosen.filter((slug) => ok.has(slug))
       const followed: string[] = []
       for (const handle of new Set(choices.follow)) {
         try {

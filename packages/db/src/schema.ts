@@ -299,6 +299,10 @@ export const communities = pgTable('communities', {
   // When a moderator last notified every member of a new post (docs/adr/0029);
   // the next may go once a day has passed. Null until the first.
   announcedAt: ts('announced_at'),
+  // Active members who have joined. Kept by triggers (migration 0062), in the
+  // same transaction as the join, leave, suspension or reinstatement that changes
+  // it, like posts.like_count, so the list on every page never counts memberships.
+  memberCount: integer('member_count').notNull().default(0),
 })
 
 export const communityMemberships = pgTable(
@@ -525,7 +529,13 @@ export const likes = pgTable(
       .references(() => posts.id),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.memberId] }), index('likes_member_idx').on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.memberId] }),
+    index('likes_member_idx').on(t.memberId),
+    // The likes made since a moment: Discover's shared ranking counts a post's
+    // likes up to its moment as like_count less these (ADR 0014).
+    index('likes_created_idx').on(t.createdAt),
+  ],
 )
 
 // Sharing someone's post, as it is, with the people who follow you. It shows in

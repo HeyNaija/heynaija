@@ -19,7 +19,7 @@ community ownership. Read these before non-trivial work:
 
 | Path | Owns |
 | --- | --- |
-| `apps/web` | Next.js app. Proxies `/api/v1` to the API and `/kratos` to Kratos. |
+| `apps/web` | Next.js app. Proxies `/kratos` to Kratos, and `/api/v1` to the API where no nginx does (development, CI; ADR 0034). |
 | `apps/api` | NestJS + Fastify API, one folder per domain in `src/` (posts and feeds, members, communities, moderation, notifications, email, push, games, ...). Tests sit beside the code as `*.test.ts`. CLIs in `src/cli/`. |
 | `packages/db` | Drizzle schema (`src/`), migrations (`drizzle/`), community seed data. |
 | `infra/kratos` | Kratos config, identity schema, webhooks (`*.jsonnet`) and email templates (`courier-templates/`). |

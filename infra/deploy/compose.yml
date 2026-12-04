@@ -1,6 +1,7 @@
 # HeyNaija on one server: staging (shared with Koinovera) or production.
-# Everything runs on a private Docker network. The only published port is the web
-# app's, on 127.0.0.1, for the server's nginx to proxy to (nginx/heynaija.conf).
+# Everything runs on a private Docker network. The only published ports are the
+# web app's and the API's, on 127.0.0.1, for the server's nginx to proxy to
+# (nginx/heynaija.conf.template).
 # Settings and secrets come from infra/deploy/.env (see .env.example and
 # docs/deployment/). Deploy with ./deploy.sh or the GitHub workflows, not by hand.
 #
@@ -136,6 +137,12 @@ services:
       # the rest to Postgres, the API and Kratos. The default stays 1 so a server
       # whose cores are shared (staging) never gets more without being asked.
       WEB_WORKERS: ${WEB_WORKERS:-1}
+      # Each web process's JavaScript heap, in MB. Without it Node.js lets each one
+      # grow to about 4 GB before collecting hard: in the load test of 4 December
+      # 2026 the 4 processes reached 7 GB in all, the server ran out of memory and
+      # the kernel killed a Postgres process (docs/loadtest.md). Every process
+      # (workers.mjs and its copies) reads NODE_OPTIONS.
+      NODE_OPTIONS: --max-old-space-size=${WEB_WORKER_HEAP_MB:-768}
       # Which release is running: a problem report on the ideas board says so.
       RELEASE: ${RELEASE:-latest}
       # More Android signing certificates than Play's, for links that open the app (apps/web/lib/app-links.ts). Normally unset.
@@ -145,6 +152,11 @@ services:
         condition: service_healthy
       kratos:
         condition: service_started
+    # The backstop if the heaps above are not enough: past this the kernel stops a
+    # web process (workers.mjs starts another), never Postgres or the API. Fits 4
+    # processes of 768 MB heap plus what Node.js keeps outside it. Size it as
+    # WEB_WORKERS × (WEB_WORKER_HEAP_MB + 256 MB).
+    mem_limit: ${WEB_MEMORY:-4g}
     restart: unless-stopped
     logging: *logging
 
@@ -153,6 +165,11 @@ services:
     build:
       context: ../..
       target: api
+    ports:
+      # Loopback only, like the web app's: nginx sends /api/v1/ here directly
+      # (docs/adr/0034). The API trusts X-Real-IP for rate limits because only
+      # nginx and the web app, which nginx fronts, can reach it.
+      - "127.0.0.1:${API_PORT:-3101}:4000"
     environment: *api-env
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -329,6 +346,12 @@ services:
     # Docker's default 64 MB /dev/shm is too small for parallel queries once
     # shared_buffers is raised.
     shm_size: 256mb
+    # If the server still runs out of memory, the kernel picks a process to stop
+    # by size, and Postgres's shared buffers make its processes look the biggest.
+    # Losing one makes Postgres drop every connection and recover, so every
+    # request fails for a while (load test, 4 December 2026). This makes the
+    # kernel pick almost anything else first.
+    oom_score_adj: -800
     environment:
       POSTGRES_USER: heynaija
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

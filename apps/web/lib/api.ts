@@ -431,7 +431,7 @@ export type DiscoverRules = {
   maxPosts: number
   reportsToHold: number
   ownPostsMinutes: number
-  visitorRefreshSeconds: number
+  refreshSeconds: number
 }
 
 /** A page of Discover, ranked as of `asOf`. */

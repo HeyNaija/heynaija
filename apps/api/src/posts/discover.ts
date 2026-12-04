@@ -33,23 +33,32 @@ export const DISCOVER_RULES = {
   reportsToHold: 2,
   /** A member's own posts from this many minutes ago come first, so a post just written shows at once. */
   ownPostsMinutes: 60,
-  /** For visitors who are not signed in the ranking is the same for everyone, worked out this often. */
-  visitorRefreshSeconds: 60,
+  /**
+   * The points that are the same for everyone are worked out this often, and
+   * Discover is ranked as of the start of the latest such period (a minute).
+   */
+  refreshSeconds: 60,
 } as const
 
 export type DiscoverRules = { [K in keyof typeof DISCOVER_RULES]: number }
+
+/** How long each shared ranking stands for: a minute. */
+export const MINUTE_MS = DISCOVER_RULES.refreshSeconds * 1000
+
+/** The start of the minute `ms` falls in: the moments Discover is ranked as of. */
+export const minuteOf = (ms: number): string => new Date(Math.floor(ms / MINUTE_MS) * MINUTE_MS).toISOString()
 
 /** How long the moment a reader opened Discover is kept when the page is loaded again (`at`). */
 const MOMENT_KEPT_MS = 3_600_000
 
 /**
- * The moment a first page is ranked as of: `at`, when the page is being loaded
- * again and asks for the same ranking as before, if it is no more than an hour
- * old; otherwise now.
+ * The moment a first page loaded again (`at`, from the page's address) asks to
+ * be ranked as of, so nothing on screen moves: the start of its minute, if it is
+ * no more than an hour old. Otherwise null, and the page is ranked afresh.
  */
-export function discoverMoment(at: string | undefined, now = Date.now()): string {
+export function keptMoment(at: string | undefined, now = Date.now()): string | null {
   const then = at ? Date.parse(at) : Number.NaN
-  return Number.isFinite(then) && then <= now && now - then <= MOMENT_KEPT_MS ? new Date(then).toISOString() : new Date(now).toISOString()
+  return Number.isFinite(then) && then <= now && now - then <= MOMENT_KEPT_MS ? minuteOf(then) : null
 }
 
 // A mangled `at` (it comes from the page's address) is ignored rather than refused.

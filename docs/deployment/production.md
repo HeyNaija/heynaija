@@ -20,11 +20,16 @@ is done.
 ## 1. The server
 
 netcup **RS 2000** (8 dedicated cores, 16 GB RAM, 256 GB NVMe) or larger, **Ubuntu
-24.04**. `compose.yml`'s defaults are sized for it (Postgres's memory settings, 20
+26.04** (production runs 26.04.1; `setup-server.sh` also takes 24.04). `compose.yml`'s defaults are sized for it (Postgres's memory settings, 20
 database connections), and step 5 sets 4 web server processes (`WEB_WORKERS`),
 each rendering pages on its own core while the other cores serve Postgres, the
 API and Kratos. Dedicated cores matter: page rendering and Postgres are both
-CPU-bound. Then, from your
+CPU-bound. Memory is shared out by `compose.yml` too: Postgres's shared buffers
+take 4 GB, and the web container is limited to 4 GB, each web process's heap to
+768 MB (`WEB_MEMORY`, `WEB_WORKER_HEAP_MB`). Without those limits, the load test of
+4 December 2026 grew the web processes to 7 GB and the kernel stopped a Postgres
+process ([loadtest.md](../loadtest.md#results-of-the-full-scale-run)). Postgres is also the last process
+the kernel picks if memory still runs out (`oom_score_adj`). Then, from your
 computer (use your own public key file):
 
 ```bash
@@ -134,11 +139,13 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `HEYNAIJA_REVIEW_EMAIL`, `HEYNAIJA_REVIEW_CODE` | optional: the account Google Play's and Apple's reviewers sign in to, with a fixed code ([store-review.md](store-review.md)) |
 | `POSTGRES_*`, `DATABASE_POOL_MAX` | delete these lines: `compose.yml`'s defaults are sized for this 16 GB server |
 | `WEB_WORKERS` | `4` |
+| `WEB_WORKER_HEAP_MB`, `WEB_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 web processes on this server. With more processes, raise `WEB_MEMORY` to at least `WEB_WORKERS` × (heap + 256 MB) |
 | `MIGRATE_LOCK_TIMEOUT_MS` | optional: how long a migration waits for a table lock before the migrate step retries and then fails the deploy (default 5000, `0` waits forever). Raise it if a needed `ALTER` on a busy table keeps timing out |
 
 Then check no `<…>` placeholder is left: `grep -n '^[^#]*<' .env` prints nothing.
 
-`WEB_PORT=3100` is fine: nothing else runs on this server. Then:
+`WEB_PORT=3100` and `API_PORT=3101` are fine: nothing else runs on this server.
+Raise nginx's connection limit ([below](#nginxs-connection-limit)). Then:
 
 ```bash
 cd /srv/heynaija/infra/deploy && ./install-nginx.sh
@@ -288,3 +295,115 @@ Before video opens in production, ADR 0021's launch gate also needs a 3-minute 4
 clip and a 1 GB file through this worker and Arachnid Shield. When clips start to
 queue, upgrade the server to an RS 2000 in netcup's control panel (it keeps the
 data), run step 4 again with `worker-env.sh 8` for its 8 cores, and deploy.
+
+## The API straight from nginx
+
+From December 2026 nginx sends `/api/v1/` straight to the API, on its own loopback
+port, instead of through the web app ([ADR 0034](../adr/0034-nginx-sends-the-api-its-requests.md)).
+On the running server, as `heynaija`, in this order. It is staging's
+([staging.md](staging.md#the-api-straight-from-nginx)) with production's names, plus
+nginx's limit:
+
+1. **Before the release is merged to `main`,** check that port 3101 is free; it
+   should print only its header line:
+
+   ```bash
+   sudo ss -ltnp 'sport = :3101'
+   ```
+
+2. **Raise nginx's connection limit** ([below](#nginxs-connection-limit)). It does
+   not depend on the release, so it can be done first.
+3. **Merge to `main` and let Deploy production finish.** It publishes the API on
+   `127.0.0.1:3101` and checks it answers there. `/api/v1` still goes through the
+   web app until step 5.
+4. **Keep a copy of the current site,** for rolling back:
+
+   ```bash
+   sudo cp /etc/nginx/sites-available/heynaija-production.conf ~/heynaija-production.conf.before-api
+   ```
+
+5. **Install the new site:**
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && sudo ./install-nginx.sh
+   ```
+
+6. **Check:** the first prints `{"ok":true}`; the second `2`. Then sign in on
+   `https://heynaija.ng`, open Home and Notifications, and post something.
+
+   ```bash
+   curl -fsS http://127.0.0.1:3101/healthz
+   ```
+
+   ```bash
+   sudo nginx -T 2>/dev/null | grep -c heynaija_api
+   ```
+
+**To roll back** (put `/api/v1` back through the web app), restore the copy and
+reload. Any release works with it, since the web app keeps its rewrite:
+
+```bash
+sudo install -m 644 ~/heynaija-production.conf.before-api /etc/nginx/sites-available/heynaija-production.conf && sudo nginx -t && sudo systemctl reload nginx
+```
+
+**Rolling back to a release from before this change:** restore the old site
+first, then deploy the older release. The older release stops publishing the
+API's port, and the new site would answer `502` for every `/api/v1` request.
+
+### nginx's connection limit
+
+Production's nginx runs with Ubuntu 26.04's default `/etc/nginx/nginx.conf`
+(`setup-server.sh` installs the package and leaves that file alone): one worker
+process per core (`worker_processes auto`, so 8 on the RS 2000), **768
+connections each** (`worker_connections 768`), and no `worker_rlimit_nofile`, so
+each worker may open 1,024 files (systemd's default).
+
+That is 8 × 768 = 6,144 connections for the whole server, and each request in
+flight holds two: Cloudflare's connection to nginx and nginx's to the API or the
+web app. Idle keep-alive connections from Cloudflare hold one each, as do up to 32
+idle connections per worker to the API. So at most about 3,000 requests can be in
+flight at once, fewer with idle connections. Since nginx sends `/api/v1` to the API
+itself, this is the site's limit, no longer the web app's proxy's 1,024.
+
+The load test found exactly that (4 December 2026, through the same nginx and
+limits on a server with 8 cores, [ADR 0034](../adr/0034-nginx-sends-the-api-its-requests.md#measured)).
+nginx spread the connections evenly over its 8 workers:
+
+- **2,000 Trivia players:** at most 512 connections a worker. Nothing lost.
+- **3,000:** every worker reached 740 to 764 of its 768. nginx closed idle
+  connections to make room (`768 worker_connections are not enough, reusing
+  connections`), and 63 requests failed: 43 answers lost of 30,000.
+- **4,000:** nginx turned away 9,511 requests (`768 worker_connections are not
+  enough`) and the round never started.
+- **4,000 with the limit below:** all 40,000 answers taken and no request
+  failed, with about 1,000 connections a worker.
+
+**Raise it before launch, or before a Trivia round of more than about 2,000
+players:** 4,096 connections a worker and 16,384 open files. That is 32,768
+connections, room for about 16,000 requests in flight. nginx sets aside well under
+a kilobyte per connection when it starts, about 16 MB in all. As `heynaija`, first look:
+
+```bash
+grep -nE '^\s*worker_(processes|connections|rlimit_nofile)' /etc/nginx/nginx.conf
+```
+
+It should show `worker_processes auto;` and `worker_connections 768;`, and no
+`worker_rlimit_nofile`. If so, keep a copy, change both, and reload; if `nginx -t`
+rejects the result, the copy goes back:
+
+```bash
+sudo cp /etc/nginx/nginx.conf ~/nginx.conf.before-limits
+```
+
+```bash
+sudo sed -i -E 's/^(\s*)worker_connections\s+768;/\1worker_connections 4096;/; s/^worker_processes auto;$/worker_processes auto;\nworker_rlimit_nofile 16384;/' /etc/nginx/nginx.conf && sudo nginx -t && sudo systemctl reload nginx || sudo cp ~/nginx.conf.before-limits /etc/nginx/nginx.conf
+```
+
+Check that every worker process may now open 16,384 files (the master keeps 1,024;
+only the workers hold connections):
+
+```bash
+for p in $(pgrep -f 'nginx: worker'); do grep 'open files' /proc/$p/limits; done
+```
+
+To undo it: `sudo cp ~/nginx.conf.before-limits /etc/nginx/nginx.conf && sudo nginx -t && sudo systemctl reload nginx`.

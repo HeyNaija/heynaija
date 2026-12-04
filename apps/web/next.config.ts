@@ -46,6 +46,9 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      // In a deployment nginx sends /api/v1/ straight to the API and never gets here
+      // (docs/adr/0034): this proxy holds at most 256 requests at once per web process.
+      // Kept for development and CI, which run no nginx.
       { source: '/api/v1/:path*', destination: `${apiInternalUrl}/v1/:path*` },
       // LiveKit's webhook for Gists (docs/adr/0017). The proxy passes the body through
       // untouched, which the signature needs; nginx lets only the LiveKit server post it.
