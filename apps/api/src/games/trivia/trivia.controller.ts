@@ -89,14 +89,22 @@ export class TriviaController {
     const { after, has } = parse(afterQuery, query)
     const roundId = uuid(id)
     await this.trivia.judgeDue(roundId)
-    const view = await this.trivia.view(req.member.id, roundId)
-    if (!view) throw new NotFoundException()
-    if (this.trivia.answersNow(view, after, has)) return view
-    const edge = this.trivia.nextEdge(view)
-    const ms = edge ? Math.max(250, Math.min(LONG_POLL_MS, edge.getTime() - view.serverTime.getTime() + 20)) : LONG_POLL_MS
-    await this.changes.wait(roundId, ms)
-    await this.trivia.judgeDue(roundId)
-    return (await this.trivia.view(req.member.id, roundId)) ?? view
+    // Listen before reading the round, not after. A question judged, opened or voided
+    // elsewhere while the view is read sends its NOTIFY before the wait would start, and
+    // the page would see it only at the next clock edge: the next question, or 25 s.
+    const watch = this.changes.watch(roundId)
+    try {
+      const view = await this.trivia.view(req.member.id, roundId)
+      if (!view) throw new NotFoundException()
+      if (this.trivia.answersNow(view, after, has)) return view
+      const edge = this.trivia.nextEdge(view)
+      const ms = edge ? Math.max(250, Math.min(LONG_POLL_MS, edge.getTime() - view.serverTime.getTime() + 20)) : LONG_POLL_MS
+      await watch.wait(ms)
+      await this.trivia.judgeDue(roundId)
+      return (await this.trivia.view(req.member.id, roundId)) ?? view
+    } finally {
+      watch.stop()
+    }
   }
 
   @Post('rounds/:id/questions/:question/answer')

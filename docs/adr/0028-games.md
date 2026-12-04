@@ -716,6 +716,11 @@ typing each one, and take a round's questions out again.
   question appearing is not a new version, so pages send `has` (the open question
   they show) with `after`; without it, a request arriving just after a question
   appeared waited until it closed (seen on a phone, 16 November 2026).
+  A request starts listening for the round's changes before it reads the round.
+  It used to start after, so a question judged or opened elsewhere during the
+  read sent its NOTIFY too early, and the page saw the answer only when the next
+  question opened, or 25 seconds later after the last one (seen in a load test
+  with 20 players, 4 December 2026).
 - Trivia: on patchy mobile data a long-poll's reply can be lost on the way while
   the client still thinks the request is open. On 22 November 2026 a player on 3G
   missed two whole questions that way: the server sent each reply on time, and the
