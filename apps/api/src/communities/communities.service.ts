@@ -81,8 +81,9 @@ export class CommunitiesService {
       slug: communities.slug,
       name: communities.name,
       description: communities.description,
-      // Active members only, matching every other count in the app.
-      memberCount: sql<number>`(select count(*)::int from community_memberships cm join members m on m.id = cm.member_id and m.active where cm.community_id = ${outerId})`,
+      // Active members only, matching every other count in the app. Kept by
+      // triggers (migration 0062): counting memberships here took seconds a call at 1M members.
+      memberCount: communities.memberCount,
       viewerIsMember: viewerId
         ? sql<boolean>`exists(select 1 from community_memberships cm where cm.community_id = ${outerId} and cm.member_id = ${viewerId})`
         : sql<boolean>`false`,

@@ -562,6 +562,35 @@ member gets the choices in their own order (seeded by question and member) so
   question opening, as a hint of automation. Then the host publishes, or the tick
   job does.
 
+### What a waiting page reads (4 December 2026)
+
+The load test of 4 December 2026 found each waiting page read the whole round again
+after every change: 12 to 15 statements, with the standing of everyone who had
+answered. Lateness grew by about 2.4 ms a player, and one API process held 500
+players at most. So the round view is now read in two parts:
+
+- **The shared part** is what every player sees alike: the round, its questions, the
+  last answer shown and everyone's standing. It is read once per version of the
+  round, in one snapshot (`repeatable read`), and kept in the API process's memory.
+  Requests that need it while it is being read wait for that read.
+- **The player's own part** is read on each request, in one statement: the round's
+  version, the database's clock, the player's answers, and the members they blocked
+  or who blocked them. Blocks come out of the standings per request, so a block
+  counts from the next request.
+- Both parts must be of one version. If the round changed between the two reads,
+  the player's part is read again.
+- A kept copy is used for at most 5 seconds. Every change the Trivia service makes
+  raises the version, but a few are made elsewhere: an erased account, a new display
+  name, a suspension. Those show within 5 seconds.
+- When many pages find a question due at the same time, they share one judging in
+  each API process. Judging writes every answer's result, points and place in one
+  statement, not one per answer. The Arbiter's update to the thread follows without
+  holding the pages back.
+- Pages that wake at the same moment are spread out at random: about 0.25 ms for
+  each page waiting, and at most half a second. So 2,000 pages are answered over
+  half a second instead of all asking at once, and answers being sent still get
+  through. The order is new each time, so no player is always last.
+
 ### Results
 
 Publishing writes `trivia_results` (places by points, then by less time on right
@@ -726,6 +755,12 @@ typing each one, and take a round's questions out again.
   read sent its NOTIFY too early, and the page saw the answer only when the next
   question opened, or 25 seconds later after the last one (seen in a load test
   with 20 players, 4 December 2026).
+- Trivia: in a round with many players, a question reaches some screens up to half
+  a second after others, because wake-ups are spread out (see "What a waiting page
+  reads"). With 500 players the spread is about 0.1 seconds. Answers are still timed
+  from the moment the question opened, so a player woken late has that much less
+  time. Before, every page was late by the time the whole pile of reads took: up to
+  9.5 seconds with 2,000 players.
 - Trivia: on patchy mobile data a long-poll's reply can be lost on the way while
   the client still thinks the request is open. On 22 November 2026 a player on 3G
   missed two whole questions that way: the server sent each reply on time, and the

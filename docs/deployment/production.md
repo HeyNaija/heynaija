@@ -20,7 +20,7 @@ is done.
 ## 1. The server
 
 netcup **RS 2000** (8 dedicated cores, 16 GB RAM, 256 GB NVMe) or larger, **Ubuntu
-24.04**. `compose.yml`'s defaults are sized for it (Postgres's memory settings, 20
+26.04** (production runs 26.04.1; `setup-server.sh` also takes 24.04). `compose.yml`'s defaults are sized for it (Postgres's memory settings, 20
 database connections), and step 5 sets 4 web server processes (`WEB_WORKERS`),
 each rendering pages on its own core while the other cores serve Postgres, the
 API and Kratos. Dedicated cores matter: page rendering and Postgres are both
