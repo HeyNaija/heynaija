@@ -11,6 +11,10 @@
     "clean": "node --env-file-if-exists=../.env clean.mjs",
     "smoke": "k6 run -e PROFILE=smoke k6/journeys.js",
     "ramp": "k6 run -e PROFILE=ramp k6/journeys.js",
+    "visitors": "k6 run -e PROFILE=smoke k6/visitors.js",
+    "signins": "k6 run -e PROFILE=smoke k6/signins.js",
+    "trivia-host": "node --env-file-if-exists=../.env trivia-host.mjs",
+    "trivia": "k6 run -e PROFILE=smoke k6/trivia.js",
     "threads": "k6 run k6/threads.js"
   },
   "dependencies": {
