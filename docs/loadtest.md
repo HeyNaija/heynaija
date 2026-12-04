@@ -37,12 +37,13 @@ The new redirect check caught the sign-in page's own redirect (`/login` sends a
 visitor on to start a flow), which is why the sign-in run follows it as a
 browser does.
 
-The Trivia smoke also found a fault in the API: a player can see a question's
+The Trivia smoke also found a fault in the API: a player could see a question's
 answer late, about 11 s (until the next question opens) or 25 s after the last
 question. While a player's request waits, the round's version and its questions
-are read in separate queries. A judging that commits between the two reads gives
-a view that looks unchanged, and its wake-up signal has gone before the request
-starts to wait. `trivia_reveal_late` shows it.
+are read in separate queries. A judging that committed between the two reads gave
+a view that looked unchanged, and its wake-up signal had gone before the request
+started to wait. The request now starts listening before it reads the round, so
+the signal wakes it. `trivia_reveal_late` shows how late answers are.
 
 ## Never point this at staging or production
 
