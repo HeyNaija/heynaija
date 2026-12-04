@@ -737,7 +737,12 @@ struggling, could not begin. The sign-in and Trivia rows above are from a second
 run after restarting the web app and the API, when the web app stayed near 1 GB.
 `compose.yml` now gives each web process a 768 MB heap, limits the web container
 to 4 GB, and makes Postgres the last process the kernel stops
-([production.md](deployment/production.md#1-the-server)).
+([production.md](deployment/production.md#1-the-server)). The same two ramps run
+again with those limits, on a fresh copy of the data: the web app peaked at
+2.8 GB in the signed-in ramp and 3.8 GB in the signed-out one (where it had gone
+on to 7 GB), no web process was stopped or restarted, and the kernel stopped
+nothing. The capacity was the same: 50 a second each, with p95 263 ms signed in
+and 86 ms signed out.
 
 The raw results (k6 logs, `docker stats` every 10 s, the top queries and the
 app's errors for each run) are not in the repository: they stay with whoever
