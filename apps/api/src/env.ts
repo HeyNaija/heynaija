@@ -139,6 +139,10 @@ const schema = z.object({
   // docs/deployment), under the same variable names as infra/deploy/.env.example.
   // Without SMTP_CONNECTION_URI no email is sent: notifications stay in the app.
   SMTP_CONNECTION_URI: z.string().min(1).optional(),
+  // A second account, used for any email the first one fails to send, except
+  // promotional ones (email/mailer.ts). ZeptoMail in production, alongside Resend Free.
+  // Compose passes it empty when unset.
+  SMTP_BACKUP_CONNECTION_URI: optional(z.string().min(1)),
   SMTP_FROM_ADDRESS: z.email().optional(),
   SMTP_FROM_NAME: z.string().min(1).default('HeyNaija'),
   // Kratos's admin API, on the private network only: the one place a member's
@@ -309,6 +313,9 @@ const checked = schema.superRefine((env, ctx) => {
   if (env.SMTP_CONNECTION_URI && !env.SMTP_FROM_ADDRESS) {
     ctx.addIssue({ code: 'custom', path: ['SMTP_FROM_ADDRESS'], message: 'SMTP_FROM_ADDRESS is required when SMTP_CONNECTION_URI is set' })
   }
+  if (env.SMTP_BACKUP_CONNECTION_URI && !env.SMTP_CONNECTION_URI) {
+    ctx.addIssue({ code: 'custom', path: ['SMTP_BACKUP_CONNECTION_URI'], message: 'SMTP_BACKUP_CONNECTION_URI needs SMTP_CONNECTION_URI: it is only a backup' })
+  }
   if (Boolean(env.ARACHNID_SHIELD_USERNAME) !== Boolean(env.ARACHNID_SHIELD_PASSWORD)) {
     ctx.addIssue({ code: 'custom', path: ['ARACHNID_SHIELD_PASSWORD'], message: 'set both ARACHNID_SHIELD_USERNAME and ARACHNID_SHIELD_PASSWORD, or neither' })
   }
@@ -365,6 +372,7 @@ const privacyTool = schema
     ACCOUNT_DELETION_GRACE_DAYS: true,
     PRIVACY_REQUEST_DUE_DAYS: true,
     SMTP_CONNECTION_URI: true,
+    SMTP_BACKUP_CONNECTION_URI: true,
     SMTP_FROM_ADDRESS: true,
     SMTP_FROM_NAME: true,
   })

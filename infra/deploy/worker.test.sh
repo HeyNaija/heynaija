@@ -136,7 +136,9 @@ S3_MEDIA_BUCKET=heynaija-media
 ARACHNID_SHIELD_USERNAME=shield-user
 ARACHNID_SHIELD_PASSWORD=shield-password
 SMTP_CONNECTION_URI=smtps://resend:key@smtp.resend.com:465
+SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465
 SMTP_FROM_ADDRESS=hello@heynaija.ng
+KRATOS_SMTP_CONNECTION_URI=not-for-the-worker
 VIDEO_MAX_SECONDS=60
 VIDEO_WORKER_CPUS=2
 KRATOS_SECRETS_COOKIE=not-for-the-worker
@@ -148,7 +150,8 @@ WORKER_ENV_SOURCE="$test_dir/production.env" bash "$deploy/worker-env.sh" > "$te
 for line in COMPOSE_PROJECT_NAME=heynaija-video-worker COMPOSE_FILE=compose.worker.yml DEPLOY_ROLE=video-worker \
   DATABASE_TUNNEL_ADDRESS=10.80.0.1 VIDEO_WORKER_CPUS=4 DEPLOY_BRANCH=main IMAGE_PREFIX=ghcr.io/heynaija/heynaija \
   POSTGRES_PASSWORD=pg-secret REDIS_PASSWORD=redis-secret S3_SECRET_ACCESS_KEY=s3-secret \
-  ARACHNID_SHIELD_PASSWORD=shield-password SMTP_FROM_ADDRESS=hello@heynaija.ng VIDEO_MAX_SECONDS=60; do
+  ARACHNID_SHIELD_PASSWORD=shield-password SMTP_FROM_ADDRESS=hello@heynaija.ng VIDEO_MAX_SECONDS=60 \
+  SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465; do
   grep -Fxq "$line" "$test_dir/worker.env" || { echo "FAIL: worker.env lacks $line" >&2; cat "$test_dir/worker.env"; exit 1; }
 done
 ! grep -Fq not-for-the-worker "$test_dir/worker.env"
