@@ -89,8 +89,11 @@ test("a minor's posts are in no list, search or page for a signed-out visitor", 
   assert.equal(await posts_().post(null, minors), null, 'the post itself')
   assert.equal(await posts_().thread(null, minors), null, 'its page')
   assert.equal(await posts_().replies(null, minors), null, 'its replies')
-  const discover = (await posts_().discover(null, 20)).posts
-  assert.ok(!ids(discover).includes(minors), 'Discover')
+  // Discover is ranked as of the start of a minute: the next one has these posts.
+  const discovering = posts_()
+  discovering.discoverRankings.now = () => Date.now() + 60_000
+  const discover = (await discovering.discover(null, 20)).posts
+  assert.ok(ids(discover).includes(adults) && !ids(discover).includes(minors), 'Discover')
 })
 
 test('every signed-in member sees them as before: a stranger, a follower and the minor', async () => {

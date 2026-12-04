@@ -129,7 +129,10 @@ test('marked posts never trend and are never recommended in Discover, to anyone'
   const { plain, marked } = await pair()
   for (const id of [plain, marked]) await service().create(bayo, 'reply', { replyTo: id })
   assert.deepEqual(ids(await service().trending(bayo, 10)), [plain])
-  const discovered = ids((await service().discover(bayo, 20)).posts)
+  // Discover is ranked as of the start of a minute: the next one has these posts.
+  const discovering = service()
+  discovering.discoverRankings.now = () => Date.now() + 60_000
+  const discovered = ids((await discovering.discover(bayo, 20)).posts)
   assert.ok(discovered.includes(plain) && !discovered.includes(marked))
 })
 

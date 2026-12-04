@@ -2,8 +2,11 @@
 
 **Date:** 28 October 2026 · **Status:** Accepted, amended the same day
 (Discover is the first and default tab, for visitors too; see
-[Amendment](#amendment-28-october-2026-discover-is-the-default)). Discover
-built 28 October 2026; Top not yet built ·
+[Amendment](#amendment-28-october-2026-discover-is-the-default)) and on
+4 December 2026 (the points that are the same for everyone are worked out once
+a minute, and each reader's own added on top; see
+[Amendment](#amendment-4-december-2026-the-shared-part-once-a-minute-the-readers-part-on-top)).
+Discover built 28 October 2026; Top not yet built ·
 **Amends:** the "Feeds in time order" promise in the charter
 (`apps/web/app/(main)/charter/page.tsx`) and the privacy policy, when Discover
 ships; [ADR 0013](0013-reply-order.md), by adding a third reply order
@@ -265,7 +268,9 @@ Three rule changes make it work as the default:
    point, people in the conversation, likes, reposts). That ranking is the same
    for every visitor, so it is worked out once a minute
    (`visitorRefreshSeconds`) and shared; a visitor's later page from a ranking
-   since replaced is ranked again as of its own moment.
+   since replaced is ranked again as of its own moment. (Since the amendment of
+   4 December 2026, members' Discover shares that work too, and the rule is
+   `refreshSeconds`.)
 
 Why: X and Threads open on their ranked feeds. With the rules published and
 every post explained, a ranked default keeps the charter's wording, which says
@@ -283,6 +288,220 @@ Consequences: in Latest every new post was at the top for everyone; in Discover
 a stranger's new post is placed by its score. At the pilot's size, with fewer
 than 100 posts in three days, that is still nearly every post. End-to-end tests
 that look for other members' posts on Home now open Latest by name.
+
+## Amendment, 4 December 2026: the shared part once a minute, the reader's part on top
+
+**Status:** Accepted, 4 December 2026.
+
+### Why
+
+The load test of 4 December 2026 ([loadtest.md](../loadtest.md)) seeded 1 million
+members and about 87,000 posts in the last 72 hours. One signed-in Discover took
+5.5 s of Postgres time on its own and 15–17 s under load, and the site served
+fewer than 5 signed-in requests a second. Home opens on Discover, so every
+signed-in visit to Home paid for it, the page after signing in too. Visitors'
+Discover, worked out once a minute for everyone, answered in 14 ms.
+
+Each signed-in page read every post in the window with its replies, quotes,
+reposts and likes. Most of that is the same for every reader. This is the
+first fix named under "Performance" above.
+
+### Decision
+
+The rules and their numbers do not change. Neither do the reasons on posts, the
+end after 100 posts, paging by score and ID, or the reader's own posts first.
+What changes is how the work is split.
+
+1. **Once a minute, the shared ranking.** For every post in the window, the API
+   works out the points that are the same for everyone: the starting point,
+   people in the conversation, likes and reposts. It does this as of the start
+   of a minute, the first time that minute's ranking is asked for. With the
+   points, it notes which posts are left out for everyone (deleted, taken down,
+   marked sensitive, held for reports, by a suspended member) and whose authors
+   are under 18. The ranking is kept in the API's memory, not in the database.
+   Likes and reposts are not counted one by one. Each post already keeps its
+   totals, the numbers shown on it (`like_count` and `repost_count`, kept by
+   triggers, counting active members only). The ranking takes those and
+   subtracts the likes and reposts made since the start of the minute. The
+   result is the same count as before, up to the moment, but it reads only the
+   few likes since then, from a new index of likes by time (`likes_created_idx`).
+2. **When a member opens Discover, their own part.** The API reads only what is
+   the reader's: whom they follow, which communities they joined, whom they
+   blocked or muted, who blocked them, which authors under 18 follow them, and
+   what the people they follow replied to, quoted or reposted in the window. It
+   reads each of these by the reader or by the people they follow, never post by
+   post. It adds the reader's points to the shared points, leaves out what the
+   reader may not see, spreads authors out and keeps the best 100.
+3. **A bounded set with the same result.** The reader's points can only raise a
+   post. Only posts by people they follow, in communities they joined, or acted
+   on by people they follow get any. So those are ranked together with the best
+   400 posts of the shared ranking. Any other post scores for this reader what it
+   scores for everyone, which is no more than the 401st shared score. If the
+   100th post in the reader's list scores above that, no post left out can enter
+   the list or change how an author's posts are spread, so the list is the one
+   ranking every post would give. If not, for example when the reader blocked or
+   muted many of the busiest authors, the API looks at four times as many and
+   checks again.
+4. **Visitors** get the shared ranking with no reader's part, as before.
+5. **Moments are whole minutes.** A first page is ranked as of the latest
+   minute whose shared ranking is ready. While a new minute's ranking is being
+   worked out, the minute before's is used, so nobody waits for it. Later pages
+   and a reload with `at` use the same minute. Each API process keeps the last
+   10 minutes' rankings it used. A page from a minute no longer kept (a reload
+   after a restart, an old cursor) has that minute worked out again. Only one
+   such older minute is worked out at a time, so old or made-up cursors cannot
+   pile up work.
+
+`refreshSeconds` (60) replaces `visitorRefreshSeconds` in `DISCOVER_RULES`: it is
+now how often the shared part is worked out for everyone, not only for
+visitors. The apps do not read the rules; the web's rules page does.
+
+### How the list can differ from today's
+
+For the same moment, the list is the same as before: the same posts, in the same
+order, with the same reasons. This was checked on the load test's copy (see
+[Measured](#measured)) for 20 members, among them one who follows 2,000 people,
+one who follows nobody, one in every community and one who blocked or muted the
+100 busiest authors: before and after this change, each got the same 100
+posts, in the same order, with the same reasons. It held on the seed as it was,
+and again after adding reposts by the people they follow, which named someone
+they follow on 4 to 100 of the posts in every list but that of the member who
+follows nobody.
+
+What differs:
+
+- **The moment.** Discover is ranked as of the start of a minute, not the
+  instant it was opened. A post another member just wrote can take a minute or
+  two to appear in Discover. The reader's own posts still show at once, at the
+  top. Latest still shows every post at once.
+- **What is left out for everyone** is as of when the minute's ranking was
+  worked out. So are likes, replies, quotes and reposts by members suspended
+  since. These take effect from the next minute's ranking. Some are checked
+  again when the page is put together, so they still never show: a post that
+  was deleted, taken down, marked sensitive or held for reports since, and a
+  post by a member suspended since. Such a post leaves a gap: that page shows
+  one post fewer.
+- **The reader's own part** (follows, communities, blocks, mutes) is read when
+  they open Discover, as before. A follow made within the minute counts at once.
+- **Scores** are worked out in the API rather than in Postgres, by the same
+  formula. The last digit can differ from what Postgres would give. That matters
+  only for a cursor made before this change: its next page may repeat or skip a
+  post at the boundary, once. An `at` or cursor made before this change, which
+  is not the start of a minute, is read as the start of its minute.
+
+### What changes in public
+
+- `/about/discover`: "Discover is ranked as of the moment you open it" becomes
+  "Discover is ranked as of the start of the minute you open it", with "A post
+  someone just wrote can take a minute or two to appear". The line on visitors
+  becomes: "The points that are the same for everyone are worked out once a
+  minute. Yours are added when you open Discover. If you are not signed in, only
+  the points that are the same for everyone count."
+- The charter, privacy policy, About page and draft constitution do not change.
+  Discover uses the same things, and stores nothing about what anyone reads.
+- The roadmap entry says that pages are ranked as of the start of a minute.
+
+### Where it runs, now
+
+This replaces "No new table, queue, cache or service" under "Where it runs". There
+is still no new table, queue or service. There is a cache: each API process
+holds the rankings of the last 10 minutes it used: about 21 MB each, 213 MB for
+all 10, at the load test's size. With more than one API process (scaling plan),
+each works out its own minutes. The moments are whole minutes, so a later page
+served by another process finds, or works out, the same minute, with the same
+counts.
+
+There is one new index, `likes_created_idx` on `likes (created_at)` (migration
+0063). Every new like adds one entry to it.
+
+### Measured
+
+On 4 December 2026, on the load test's copy: 1 million members, with Postgres
+and the API on one Hetzner CCX33 (8 dedicated vCPUs) and the measuring scripts
+on a second. The window held about 74,000 posts, with over 3.1 million likes
+between them. The seed made no reposts, so the comparison ran twice: on the
+seed as it was, and after adding 6,589 reposts, by 2,166 of the people the
+measured members follow, on the 300 busiest posts. The tables are from the
+second run. The first gave the same lists in about the same times; the member
+who follows 2,000 people took 63 ms rather than 101 ms.
+
+**The minute's shared ranking** (`sharedDiscover`):
+
+| | Time | Of it, in Postgres |
+| --- | --- | --- |
+| The first minute, with Postgres just restarted and the server's file cache empty | 3.7 s | 3.6 s |
+| Each later minute | 1.1 to 1.3 s | 1.0 to 1.2 s |
+| Each minute while serving ten members at a time (below) | | 1.9 s |
+| A minute already kept | under 0.1 ms | none |
+
+Of the 1.1 s, about 0.7 s is finding the window's posts, most of it checking
+that each author is active against the 1 million members, and 0.2 s is counting
+the people in each conversation. Nobody liked or reposted during the
+measurement, so reading the likes and reposts since the moment took under
+0.1 ms; each one since adds an index entry to read. On a laptop, before likes
+came from each post's totals, the first minute took 13.8 s.
+
+Each minute kept takes about 21 MB of the API's memory, 213 MB for all 10.
+Building `likes_created_idx` on the copy's 10 million likes took 2.2 s, and the
+index takes 213 MB.
+
+**One member's Discover** (`PostsService.discover`), the median of three, every
+member ranked as of the same minute, before and after this change. "After" uses
+a minute already kept, as every page but the first in a minute does.
+
+| Member | Follows | Communities | Before: 100 posts | After: 100 posts | After: a page of 30 | Same list |
+| --- | --- | --- | --- | --- | --- | --- |
+| Follows 2,000 people | 2,002 | 0 | 4,160 ms | 101 ms | 91 ms | yes |
+| Follows nobody | 0 | 0 | 4,135 ms | 29 ms | 24 ms | yes |
+| Joined every community | 10 | 8 | 4,229 ms | 46 ms | 38 ms | yes |
+| Blocked 50 and muted 50 of the busiest authors | 14 | 1 | 4,315 ms | 32 ms | 26 ms | yes |
+| 16 others | 5 to 20 | 0 to 2 | 4,053 to 4,280 ms | 26 to 44 ms | 21 to 32 ms | yes |
+
+Before, 3.7 s of the 5.8 s that `EXPLAIN (ANALYZE)` took went to counting the
+likes on the window's posts, read from all 10 million likes. After, the
+member's own part is one statement: 6 ms on average for the 20 members in the
+ten-at-a-time run below, and 62 ms under `EXPLAIN` for the member who follows
+2,000 people, most of it reading the 6,396 replies, quotes and reposts those
+people made in the window.
+
+**Over HTTP**: `GET /api/v1/feed/discover?limit=30` through the web app, from the
+second server, signed in as 20 members in turn (the four above among them), for
+one minute one at a time and two minutes ten at a time:
+
+| | Pages a second | Median | 95th percentile | Busiest |
+| --- | --- | --- | --- | --- |
+| Before, one at a time | 0.2 | 4,479 ms | 5,313 ms | Postgres |
+| After, one at a time | 31 | 27 ms | 90 ms | |
+| Before, ten at a time | 1.2 | 8,485 ms | 9,637 ms | Postgres, all 8 cores |
+| After, ten at a time | 104 | 91 ms | 157 ms | the API process, one core full; Postgres about 5.4 cores |
+
+No request failed. In the ten-at-a-time run the API process's memory reached
+730 MB (about 150 MB before this change), while it worked out a new minute
+each minute, and settled at 212 MB once the run stopped.
+
+The scripts that took these numbers, and how they were run, are in
+`loadtest/discover-compare` at commit dc449fc. They were removed after: they
+compare with the ranking this change replaced.
+
+### Consequences of this amendment
+
+- A signed-in page's cost no longer grows with the number of posts in the
+  window. It grows with how many people the reader follows and what they did.
+- The minute's shared ranking still grows with the window: it reads the
+  window's posts, their replies and quotes, and the likes and reposts made since
+  the moment. It no longer reads every like in the window. It takes about 1.1 s,
+  1.0 s of it in Postgres (3.7 s just after Postgres restarts), at the load
+  test's size, once a minute in each API process that serves Discover in that
+  minute.
+- The API process, not Postgres, is now what limits signed-in Discover: one
+  process served about 100 pages a second with its CPU full and Postgres at
+  about two-thirds. It also holds more memory than before (see
+  [Measured](#measured)).
+- A restart loses the kept minutes. A member reading at that moment has their
+  minute worked out again on their next page.
+- Tests that write a post and expect it in Discover at once now move Discover's
+  clock to the next minute (`discoverRankings.now`). The end-to-end test reloads
+  Discover until the next minute's ranking has the new posts.
 
 ## Consequences
 
