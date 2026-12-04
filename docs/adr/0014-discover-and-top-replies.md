@@ -316,6 +316,12 @@ What changes is how the work is split.
    points, it notes which posts are left out for everyone (deleted, taken down,
    marked sensitive, held for reports, by a suspended member) and whose authors
    are under 18. The ranking is kept in the API's memory, not in the database.
+   Likes and reposts are not counted one by one. Each post already keeps its
+   totals, the numbers shown on it (`like_count` and `repost_count`, kept by
+   triggers, counting active members only). The ranking takes those and
+   subtracts the likes and reposts made since the start of the minute. The
+   result is the same count as before, up to the moment, but it reads only the
+   few likes since then, from a new index of likes by time (`likes_created_idx`).
 2. **When a member opens Discover, their own part.** The API reads only what is
    the reader's: whom they follow, which communities they joined, whom they
    blocked or muted, who blocked them, which authors under 18 follow them, and
@@ -392,7 +398,10 @@ is still no new table, queue or service. There is a cache: each API process
 holds the rankings of the last 10 minutes it used, ‹MEMORY› at the load test's
 size. With more than one API process (scaling plan), each works out its own
 minutes. The moments are whole minutes, so a later page served by another
-process finds, or works out, the same minute.
+process finds, or works out, the same minute, with the same counts.
+
+There is one new index, `likes_created_idx` on `likes (created_at)` (migration
+0062). Every new like adds one entry to it.
 
 ### Measured
 
@@ -402,9 +411,11 @@ process finds, or works out, the same minute.
 
 - A signed-in page's cost no longer grows with the number of posts in the
   window. It grows with how many people the reader follows and what they did.
-- The minute's shared ranking still grows with the window: ‹SHARED› at the load
-  test's size, once a minute in each API process, whether or not anyone is
-  signed in.
+- The minute's shared ranking still grows with the window: it reads the
+  window's posts, their replies and quotes, and the likes and reposts made since
+  the moment. It no longer reads every like in the window. ‹SHARED› at the load
+  test's size, once a minute in each API process that serves Discover in that
+  minute.
 - A restart loses the kept minutes. A member reading at that moment has their
   minute worked out again on their next page.
 - Tests that write a post and expect it in Discover at once now move Discover's

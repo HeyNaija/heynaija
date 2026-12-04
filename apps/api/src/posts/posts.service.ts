@@ -1160,7 +1160,7 @@ export class PostsService {
         having count(distinct r.reporter_id) >= ${rules.reportsToHold}::int or bool_or(r.reporter_id is null)
       ),
       candidates as materialized (
-        select p.id, p.author_id, p.community_id, p.created_at
+        select p.id, p.author_id, p.community_id, p.created_at, p.like_count, p.repost_count
         from posts p join members a on a.id = p.author_id
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.created_at > ${since} and p.created_at <= ${until}
           and p.deleted_at is null and p.removed_at is null and a.active
@@ -1172,46 +1172,62 @@ export class PostsService {
       minors as materialized (
         select x.author_id from (select distinct author_id from candidates) x where ${isMinor(sql`x.author_id`)}
       ),
-      -- Who replied (anywhere in the conversation), quoted or reposted, up to the
-      -- moment. A reply or quote comes after its post, so all of them are in the
-      -- window too, and are read from it rather than by root_id, which has no index.
-      acts as materialized (
-        select r.root_id as post_id, r.author_id as member_id, 'replied' as action
+      -- Who replied (anywhere in the conversation) or quoted, up to the moment. A
+      -- reply or quote comes after its post, so all of them are in the window too,
+      -- and are read from it rather than by root_id, which has no index.
+      replied as (
+        select r.root_id as post_id, r.author_id as member_id
         from posts r join members m on m.id = r.author_id and m.active
         where r.created_at > ${since} and r.created_at <= ${until} and r.root_id in (select id from candidates)
           and r.deleted_at is null and r.removed_at is null
         union all
-        select q.quote_post_id, q.author_id, 'quoted'
+        select q.quote_post_id, q.author_id
         from posts q join members m on m.id = q.author_id and m.active
         where q.created_at > ${since} and q.created_at <= ${until} and q.quote_post_id in (select id from candidates)
           and q.deleted_at is null and q.removed_at is null
-        union all
-        select rp.post_id, rp.member_id, 'reposted'
-        from reposts rp join members m on m.id = rp.member_id and m.active
-        where rp.post_id in (select id from candidates) and rp.created_at <= ${until}
       ),
-      tallies as (
-        select a.post_id,
-          count(distinct a.member_id) filter (where a.action <> 'reposted' and a.member_id <> c.author_id) as conversation,
-          count(*) filter (where a.action = 'reposted') as reposts
-        from acts a join candidates c on c.id = a.post_id
+      conversations as (
+        select a.post_id, count(distinct a.member_id) as people
+        from replied a join candidates c on c.id = a.post_id
+        where a.member_id <> c.author_id
         group by a.post_id
       ),
-      liked as (
-        select l.post_id, count(*) as likes
+      -- Likes and reposts are each post's totals, the numbers anyone can see
+      -- (posts.like_count and repost_count, kept by triggers: by active members),
+      -- less those made after the moment. That is the likes and reposts up to the
+      -- moment, without reading every like in the window: only the few since it,
+      -- from likes_created_idx and reposts_created_idx.
+      late_likes as (
+        select l.post_id, count(*)::int as n
         from likes l join members m on m.id = l.member_id and m.active
-        where l.post_id in (select id from candidates) and l.created_at <= ${until}
+        where l.created_at > ${until} and l.post_id in (select id from candidates)
         group by l.post_id
+      ),
+      late_reposts as (
+        select rp.post_id, count(*)::int as n
+        from reposts rp join members m on m.id = rp.member_id and m.active
+        where rp.created_at > ${until} and rp.post_id in (select id from candidates)
+        group by rp.post_id
+      ),
+      counted as (
+        select c.id, c.author_id, c.community_id, c.created_at,
+          coalesce(t.people, 0)::int as conversation,
+          c.like_count - coalesce(ll.n, 0) as likes,
+          c.repost_count - coalesce(lr.n, 0) as reposts
+        from candidates c
+          left join conversations t on t.post_id = c.id
+          left join late_likes ll on ll.post_id = c.id
+          left join late_reposts lr on lr.post_id = c.id
       )
       select c.id, c.author_id, c.community_id,
         extract(epoch from (${until} - c.created_at))::float8 / 3600 as hours,
         (${rules.startingPoints}::int
-          + ${rules.conversationPoints}::int * coalesce(t.conversation, 0)
-          + ${rules.likePoints}::int * coalesce(l.likes, 0)
-          + ${rules.repostPoints}::int * coalesce(t.reposts, 0))::int as points,
-        coalesce(t.conversation, 0) + coalesce(l.likes, 0) + coalesce(t.reposts, 0) > 0 as took_part,
+          + ${rules.conversationPoints}::int * c.conversation
+          + ${rules.likePoints}::int * c.likes
+          + ${rules.repostPoints}::int * c.reposts)::int as points,
+        c.conversation + c.likes + c.reposts > 0 as took_part,
         exists(select 1 from minors mi where mi.author_id = c.author_id) as minor
-      from candidates c left join tallies t on t.post_id = c.id left join liked l on l.post_id = c.id`)
+      from counted c`)
     return sharedRanking(asOf, rows)
   }
 

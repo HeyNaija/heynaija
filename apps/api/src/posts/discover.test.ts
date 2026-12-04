@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import { blocks, communities, communityMemberships, follows, members, mutes, posts, reports } from '@heynaija/db'
 import { eq, ne, sql } from 'drizzle-orm'
 import { db, migrate, pool, reset } from '../test-db.js'
-import { DISCOVER_RULES, decodeDiscoverCursor, encodeDiscoverCursor, keptMoment } from './discover.js'
+import { DISCOVER_RULES, decodeDiscoverCursor, encodeDiscoverCursor, keptMoment, minuteOf } from './discover.js'
 import { type DiscoverPage, InvalidCursorError, PostsService } from './posts.service.js'
 
 let service: PostsService
@@ -408,6 +408,27 @@ test('visitors get the ranking every visitor gets, worked out once a minute and 
   // A later page of a ranking since replaced is ranked again as of its own moment.
   const elsewhere = new PostsService(db)
   assert.deepEqual(entries(await elsewhere.discover(null, 2, { cursor: first.cursor! })), ['quiet (recent)'])
+})
+
+test('a minute worked out again later counts only the likes and reposts up to its moment', async () => {
+  // Likes and reposts come from each post's totals, less those made since the moment.
+  const before = await post(ada, 'liked before', 1)
+  await service.like(bayo, before)
+  const since = await post(chi, 'liked since', 1)
+  await settle()
+  const moment = minuteOf(Date.now() - 120_000)
+  await db.execute(sql`update likes set created_at = ${moment}::timestamptz - interval '1 second' where post_id = ${before}`)
+  for (const m of [ada, dayo, eze]) await service.like(m, since)
+  await service.repost(femi, since)
+
+  // A page loaded again as of that minute, on a process that does not keep it.
+  const elsewhere = new PostsService(db)
+  const page = await elsewhere.discover(kemi, 10, { at: moment })
+  assert.equal(page.asOf, moment)
+  assert.deepEqual(entries(page), ['liked before (active)', 'liked since (recent)'])
+
+  later(elsewhere)
+  assert.deepEqual(entries(await elsewhere.discover(kemi, 10)), ['liked since (active)', 'liked before (active)'])
 })
 
 test('a page sends the rules it was ranked by', async () => {

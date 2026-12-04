@@ -1,0 +1,2 @@
+-- allow-breaking: likes is small at the pilot's size, so building this blocks new likes for well under a second; Discover's shared ranking reads the likes made since its moment from it (ADR 0014).
+CREATE INDEX "likes_created_idx" ON "likes" USING btree ("created_at");

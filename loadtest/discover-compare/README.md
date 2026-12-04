@@ -37,8 +37,11 @@ replies, 3.2M likes on those posts.
   this branch 376 ms for 100 posts (470 ms in Postgres, queries in parallel), 71 ms
   for a page of 30 (97 ms in Postgres). Same list: the same 100 posts, in the same
   order, with the same reasons.
-- The other 19 readers, the HTTP runs and EXPLAIN were not run: the session moved
-  to the cloud.
+- The other 19 readers, the HTTP runs and EXPLAIN were not run: the runs were
+  stopped to spare the laptop, and the copy was dropped.
 
-Open: the shared ranking costs about as much as one signed-in Discover did, once a
-minute in each API process. Look at its plan before the ADR gives a number.
+The 13.8 s was most likely counting the window's 3.2M likes one by one (no
+EXPLAIN was run to confirm it). Since then, and not yet measured, the shared ranking takes likes and reposts from each post's
+totals, `like_count` and `repost_count`, less those made since the moment (new
+index `likes_created_idx`, migration 0062). So a seed that skips triggers must
+recompute those counts: do not skip the counts step of `seed-rest3.sql`.

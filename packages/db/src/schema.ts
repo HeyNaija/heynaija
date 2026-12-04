@@ -525,7 +525,13 @@ export const likes = pgTable(
       .references(() => posts.id),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.memberId] }), index('likes_member_idx').on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.memberId] }),
+    index('likes_member_idx').on(t.memberId),
+    // The likes made since a moment: Discover's shared ranking counts a post's
+    // likes up to its moment as like_count less these (ADR 0014).
+    index('likes_created_idx').on(t.createdAt),
+  ],
 )
 
 // Sharing someone's post, as it is, with the people who follow you. It shows in
