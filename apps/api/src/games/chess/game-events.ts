@@ -23,8 +23,20 @@ export async function publishGameChange(db: Pick<Db, 'execute'>, gameId: string)
 
 /** Waits for a game to change, for the long-poll. */
 export interface GameChanges {
-  /** Resolves when `gameId` changes, or after `ms`, whichever is first. */
-  wait(gameId: string, ms: number): Promise<void>
+  /**
+   * Starts listening for changes to `gameId` now. Call it before reading the game:
+   * a change that commits after this call wakes the wait even if its NOTIFY arrives
+   * before `wait` is called, and one that committed before it is in what the read sees.
+   */
+  watch(gameId: string): GameWatch
+}
+
+/** One request's listening for a game's changes, from `GameChanges.watch`. */
+export interface GameWatch {
+  /** Resolves at once if the game changed since `watch`, else when it changes or after `ms`, whichever is first. Then stops. */
+  wait(ms: number): Promise<void>
+  /** Stops listening; for a request that answers without waiting. Safe to call again. */
+  stop(): void
 }
 
 export const GAME_CHANGES = Symbol('GAME_CHANGES')
@@ -52,23 +64,42 @@ export class GameEvents implements GameChanges, OnApplicationBootstrap, OnModule
     this.client?.release()
   }
 
-  wait(gameId: string, ms: number): Promise<void> {
-    return new Promise((done) => {
-      const set = this.waiters.get(gameId) ?? new Set()
-      const finish = () => {
-        clearTimeout(timer)
-        set.delete(finish)
-        if (!set.size) this.waiters.delete(gameId)
-        done()
-      }
-      const timer = setTimeout(finish, ms)
-      set.add(finish)
-      this.waiters.set(gameId, set)
-    })
+  watch(gameId: string): GameWatch {
+    const set = this.waiters.get(gameId) ?? new Set()
+    this.waiters.set(gameId, set)
+    let changed = false
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let release: (() => void) | undefined
+    const stop = () => {
+      if (stopped) return
+      stopped = true
+      clearTimeout(timer)
+      set.delete(onChange)
+      if (!set.size && this.waiters.get(gameId) === set) this.waiters.delete(gameId)
+      release?.()
+    }
+    const onChange = () => {
+      changed = true
+      if (release) stop()
+    }
+    set.add(onChange)
+    return {
+      wait: (ms) =>
+        new Promise<void>((resolve) => {
+          if (changed || stopped) {
+            stop()
+            return resolve()
+          }
+          release = resolve
+          timer = setTimeout(stop, Math.max(0, ms))
+        }),
+      stop,
+    }
   }
 
   private wake(gameId: string) {
-    for (const finish of [...(this.waiters.get(gameId) ?? [])]) finish()
+    for (const onChange of [...(this.waiters.get(gameId) ?? [])]) onChange()
   }
 
   private async connect(): Promise<void> {
