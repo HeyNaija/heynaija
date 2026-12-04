@@ -13,6 +13,7 @@ import { ensureArena } from './arena-setup.js'
 import { ChessGamesController, LONG_POLL_MS } from './chess-games.controller.js'
 import { ChessGamesService, resultLine } from './chess-games.service.js'
 import { ChessError, ChessService } from './chess.service.js'
+import { GameEvents } from './game-events.js'
 import { GameWatcher } from './game-watcher.js'
 import { LichessError } from './lichess.js'
 import { FakeLichess } from './testing.js'
@@ -256,10 +257,13 @@ test('the page’s request answers at once with something newer, and otherwise w
   const id = await play()
   let waited = 0
   const changes = {
-    wait: async (_id: string, ms: number) => {
-      waited = ms
-      await games.applyState(id, state('d2d4'))
-    },
+    watch: () => ({
+      wait: async (ms: number) => {
+        waited = ms
+        await games.applyState(id, state('d2d4'))
+      },
+      stop: () => {},
+    }),
   }
   const controller = new ChessGamesController(games, changes, { hit: async () => {} } as never)
   const req = { member: { id: chi, handle: 'chi' } } as never
@@ -268,4 +272,49 @@ test('the page’s request answers at once with something newer, and otherwise w
   const next = await controller.view(req, id, { after: String(now.version) })
   assert.equal(waited, LONG_POLL_MS)
   assert.deepEqual(next.moves, ['d2d4'])
+})
+
+test('a move made just after the request read the game wakes it at once, not after the whole long-poll', async () => {
+  const id = await play()
+  // A real LISTEN connection, as in the API.
+  const events = new GameEvents(db)
+  await events.onApplicationBootstrap()
+  try {
+    const controller = new ChessGamesController(games, events, { hit: async () => {} } as never)
+    const req = { member: { id: chi, handle: 'chi' } } as never
+    const listener = events as unknown as { wake(gameId: string): void; waiters: Map<string, unknown> }
+    const page = await controller.view(req, id, { after: '-1' })
+    assert.equal(listener.waiters.size, 0, 'a request that answers at once leaves nothing listening')
+
+    // The request reads the game as the page has it. Before it starts to wait, the
+    // stream brings a move, and this process hears its NOTIFY.
+    let armed = true
+    const view = games.view.bind(games)
+    games.view = async (viewerId, gameId) => {
+      const seen = await view(viewerId, gameId)
+      if (armed) {
+        armed = false
+        const heard = new Promise<void>((resolve) => {
+          const wake = listener.wake.bind(events)
+          listener.wake = (changed) => {
+            wake(changed)
+            if (changed !== id) return
+            delete (listener as unknown as Record<string, unknown>).wake
+            resolve()
+          }
+        })
+        await games.applyState(id, state('e2e4'))
+        await heard
+      }
+      return seen
+    }
+    const started = Date.now()
+    const next = await controller.view(req, id, { after: String(page.version) })
+    const took = Date.now() - started
+    assert.deepEqual(next.moves, ['e2e4'])
+    assert.ok(took < 2_000, `answered after ${took} ms`)
+    assert.equal(listener.waiters.size, 0)
+  } finally {
+    await events.onModuleDestroy()
+  }
 })

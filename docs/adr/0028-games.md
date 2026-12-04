@@ -229,6 +229,11 @@ within 2 seconds. The app sets its socket limit on purpose: OkHttp's default of 
 seconds had cut every Android wait short, and each cut was then treated as an
 error with a growing pause.
 
+A request starts listening for the game's changes before it reads the game
+(4 December 2026). It used to start after. A move that came in during the read
+then sent its NOTIFY too early, and the page saw the move only when it gave up on
+the request, or after 25 seconds. Trivia's long-poll had the same fault.
+
 The streaming happens between servers. For each game being played, one BullMQ job
 (`GameWatcher`, with the game's id as the job id, so one per game however many API
 processes there are) holds the Board API stream open with a player's token, keeps
