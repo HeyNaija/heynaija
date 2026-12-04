@@ -476,6 +476,10 @@ No request failed. In the ten-at-a-time run the API process's memory reached
 730 MB (about 150 MB before this change), while it worked out a new minute
 each minute, and settled at 212 MB once the run stopped.
 
+The scripts that took these numbers, and how they were run, are in
+`loadtest/discover-compare` at commit dc449fc. They were removed after: they
+compare with the ranking this change replaced.
+
 ### Consequences of this amendment
 
 - A signed-in page's cost no longer grows with the number of posts in the
