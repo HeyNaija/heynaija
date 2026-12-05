@@ -11,8 +11,9 @@ Apple.
 
 ## How it fits together
 
-- `/login` shows **Continue with Google** above the email field. Kratos sends the
-  code through Resend (Mailpit locally).
+- `/login` shows **Continue with Google** above the email field. Kratos makes the
+  code and the API sends it, through ZeptoMail in production (Mailpit locally;
+  [ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)).
 - `/join` checks the invite and sets the `hn_invite` cookie. `/signup` then asks
   for email and handle and emails a code, or, below that, offers Google. Google
   does not provide a handle, so after Google, `/signup` says the member is

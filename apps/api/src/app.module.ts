@@ -14,7 +14,8 @@ import { EMAIL_ADDRESSES, type EmailAddresses, KratosAddresses } from './email/a
 import { EmailController } from './email/email.controller.js'
 import { BullEmailJobs, EmailWorker } from './email/email-queue.js'
 import { EMAIL_JOBS, EMAIL_SETTINGS, EmailNotificationsService } from './email/email-notifications.service.js'
-import { MAILER, type Mailer, smtpMailer } from './email/mailer.js'
+import { MAILER, type Mailer, SIGN_IN_MAILER, signInMailer, smtpMailer } from './email/mailer.js'
+import { BullSignInMailJobs, SIGN_IN_MAIL_JOBS, SignInMailController, SignInMailWorker } from './email/sign-in-mail.js'
 import { unsubscribeKey } from './email/unsubscribe-token.js'
 import { appleKey, type Env } from './env.js'
 import { FeatureFlags } from './flags/feature-flags.js'
@@ -96,7 +97,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule],
-  controllers: [HealthController, AuthController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
+  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
   providers: [
     ModerationService,
     { provide: OBJECT_STORE, useFactory: (env: Env) => new S3ObjectStore(s3Config(env)), inject: [ENV] },
@@ -149,6 +150,11 @@ class HealthController {
     },
     EmailNotificationsService,
     EmailWorker,
+    // Sign-in and sign-up codes, handed over by Kratos (docs/adr/0035). Without an SMTP
+    // account the mailer is null and Kratos is told to try again later.
+    { provide: SIGN_IN_MAIL_JOBS, useClass: BullSignInMailJobs },
+    { provide: SIGN_IN_MAILER, useFactory: signInMailer, inject: [ENV] },
+    SignInMailWorker,
     { provide: PUSH_JOBS, useClass: BullPushJobs },
     // Without VAPID keys (PUSH_VAPID_*) this is null and nothing is pushed.
     { provide: PUSH_SENDER, useFactory: webPushSender, inject: [ENV] },

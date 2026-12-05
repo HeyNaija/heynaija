@@ -145,6 +145,15 @@ const schema = z.object({
   SMTP_BACKUP_CONNECTION_URI: optional(z.string().min(1)),
   SMTP_FROM_ADDRESS: z.email().optional(),
   SMTP_FROM_NAME: z.string().min(1).default('HeyNaija'),
+  // Sign-in and sign-up codes (docs/adr/0035): Kratos hands each email to the API,
+  // which sends it through this account, ZeptoMail in production (compose fills it
+  // from KRATOS_SMTP_CONNECTION_URI). Without it, codes go through
+  // SMTP_CONNECTION_URI. Compose passes it empty when unset.
+  SIGN_IN_SMTP_CONNECTION_URI: optional(z.string().min(1)),
+  // The most sign-in emails sent in a minute, across the site. More wait their turn,
+  // and one still waiting when its code expires is dropped.
+  // Compose passes it empty when unset.
+  SIGN_IN_CODES_PER_MINUTE: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(100_000).default(600)),
   // Kratos's admin API, on the private network only: the one place a member's
   // email address is kept, read when an email is about to be sent. Also how an
   // account being deleted is signed out everywhere and its sign-in removed.
