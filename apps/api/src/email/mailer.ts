@@ -48,7 +48,8 @@ export class SmtpMailer implements Mailer {
         to: mail.to,
         subject: mail.subject,
         text: mail.text,
-        html: mail.html,
+        // Left out when empty, so a message with no HTML version goes as plain text.
+        html: mail.html || undefined,
         headers: {
           // RFC 8058: the address is a link a mail program may POST to without
           // showing anything, which is how "Unsubscribe" buttons in inboxes work.
@@ -99,10 +100,14 @@ export class MailerWithBackup implements Mailer {
 // Short enough that a mail server that stops answering frees its worker in good time.
 const TIMEOUTS = { connectionTimeout: '10000', greetingTimeout: '10000', socketTimeout: '20000' }
 
-/** A transport for a connection string like Kratos's (smtps://user:key@host:465/). */
-function transport(connectionUri: string): Transporter {
+/**
+ * A transport for a connection string like Kratos's (smtps://user:key@host:465/).
+ * `options` are more of nodemailer's settings, such as a pool of connections; a
+ * setting already in the connection string wins.
+ */
+function transport(connectionUri: string, options: Record<string, string> = {}): Transporter {
   const url = new URL(connectionUri)
-  for (const [name, value] of Object.entries(TIMEOUTS)) if (!url.searchParams.has(name)) url.searchParams.set(name, value)
+  for (const [name, value] of Object.entries({ ...TIMEOUTS, ...options })) if (!url.searchParams.has(name)) url.searchParams.set(name, value)
   return nodemailer.createTransport(url.toString())
 }
 
@@ -118,4 +123,27 @@ export function smtpMailer(
   const main = new SmtpMailer(transport(env.SMTP_CONNECTION_URI), from)
   if (!env.SMTP_BACKUP_CONNECTION_URI) return main
   return new MailerWithBackup(main, new SmtpMailer(transport(env.SMTP_BACKUP_CONNECTION_URI), from))
+}
+
+export const SIGN_IN_MAILER = Symbol('SIGN_IN_MAILER')
+
+/** How many sign-in emails go out at once, each over its own pooled connection. */
+export const SIGN_IN_CONNECTIONS = 10
+
+/**
+ * A mailer for sign-in and sign-up codes (docs/adr/0035), or null when no SMTP
+ * account is set. It sends through `SIGN_IN_SMTP_CONNECTION_URI` (ZeptoMail in
+ * production), or the main account when that is unset, over up to
+ * `SIGN_IN_CONNECTIONS` connections kept open between emails. When the sign-in
+ * account fails, the main account (`SMTP_CONNECTION_URI`) is the backup.
+ */
+export function signInMailer(
+  env: Pick<Env, 'SIGN_IN_SMTP_CONNECTION_URI' | 'SMTP_CONNECTION_URI' | 'SMTP_FROM_ADDRESS' | 'SMTP_FROM_NAME'>,
+): Mailer | null {
+  const account = env.SIGN_IN_SMTP_CONNECTION_URI ?? env.SMTP_CONNECTION_URI
+  if (!account || !env.SMTP_FROM_ADDRESS) return null
+  const from = { name: env.SMTP_FROM_NAME, address: env.SMTP_FROM_ADDRESS }
+  const main = new SmtpMailer(transport(account, { pool: 'true', maxConnections: String(SIGN_IN_CONNECTIONS) }), from)
+  if (!env.SMTP_CONNECTION_URI || env.SMTP_CONNECTION_URI === account) return main
+  return new MailerWithBackup(main, new SmtpMailer(transport(env.SMTP_CONNECTION_URI), from))
 }

@@ -45,6 +45,11 @@ x-api-env: &api-env
   SMTP_BACKUP_CONNECTION_URI: ${SMTP_BACKUP_CONNECTION_URI:-}
   SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:?}
   SMTP_FROM_NAME: ${SMTP_FROM_NAME:-HeyNaija}
+  # Sign-in and sign-up codes: Kratos hands each email to the API, which sends it
+  # through Kratos's own account (docs/adr/0035), with SMTP_CONNECTION_URI as the
+  # backup. At most SIGN_IN_CODES_PER_MINUTE a minute (empty: 600); more wait.
+  SIGN_IN_SMTP_CONNECTION_URI: ${KRATOS_SMTP_CONNECTION_URI:-}
+  SIGN_IN_CODES_PER_MINUTE: ${SIGN_IN_CODES_PER_MINUTE:-}
   # Push notifications; without the keys nothing is pushed. Push services reach us
   # at WEB_PUBLIC_URL (docs/adr/0011).
   PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
@@ -292,6 +297,7 @@ services:
       - ../kratos/handle-change.jsonnet:/etc/config/kratos/handle-change.jsonnet:ro
       - ../kratos/google.jsonnet:/etc/config/kratos/google.jsonnet:ro
       - ../kratos/apple.jsonnet:/etc/config/kratos/apple.jsonnet:ro
+      - ../kratos/courier.jsonnet:/etc/config/kratos/courier.jsonnet:ro
       - ../kratos/courier-templates:/etc/config/kratos/courier-templates:ro
     configs: &kratos-configs
       - source: kratos
@@ -303,8 +309,9 @@ services:
     restart: on-failure
     logging: *logging
 
-  # No --dev here: secure cookies and https only. --watch-courier sends the
-  # verification and recovery emails, through COURIER_SMTP_CONNECTION_URI above.
+  # No --dev here: secure cookies and https only. --watch-courier hands every email
+  # (codes, verification, email changes) to the API to send (courier below), or
+  # sends it through COURIER_SMTP_CONNECTION_URI above with KRATOS_COURIER_DELIVERY=smtp.
   # Tagged with the contents of infra/kratos rather than the commit (deploy.sh
   # sets KRATOS_RELEASE), so other releases leave Kratos running.
   kratos:
@@ -541,11 +548,36 @@ configs:
 
       courier:
         template_override_path: /etc/config/kratos/courier-templates
+        # Kratos renders each email, then hands it to the API, which applies the
+        # limits by email address, queues it and sends several at once
+        # (docs/adr/0035). KRATOS_COURIER_DELIVERY=smtp in .env puts Kratos back to
+        # sending each one itself, one at a time, through the smtp settings below.
+        delivery_strategy: ${KRATOS_COURIER_DELIVERY:-http}
+        http:
+          request_config:
+            url: http://api:4000/internal/kratos/courier
+            method: POST
+            body: file:///etc/config/kratos/courier.jsonnet
+            auth: *webhook-auth
+        # A hand-over takes milliseconds, so up to 100 a round, a second apart. An
+        # email the API could not take (a deploy restarting it) is tried again each
+        # round, for about two minutes, before Kratos gives it up.
+        worker:
+          pull_count: 100
+          pull_wait: 1s
+        message_retries: 120
         smtp:
           # The connection URI (with its key) comes from the environment:
           # COURIER_SMTP_CONNECTION_URI, in kratos-env above.
           from_address: ${SMTP_FROM_ADDRESS:?}
           from_name: ${SMTP_FROM_NAME:-HeyNaija}
+
+      # Request headers Kratos keeps for its webhooks and emails: its defaults, and
+      # X-Real-Ip, the visitor's address nginx sets, which the API counts sign-in
+      # codes by (infra/kratos/courier.jsonnet).
+      clients:
+        web_hook:
+          header_allowlist: [Accept, Accept-Encoding, Accept-Language, Content-Length, Content-Type, Origin, Priority, Referer, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, True-Client-Ip, User-Agent, X-Real-Ip]
 
       # Never "info" or "debug" here: at those levels Kratos logs webhook request
       # headers, which carry the webhook secret.

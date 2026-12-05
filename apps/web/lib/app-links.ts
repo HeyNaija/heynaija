@@ -105,6 +105,8 @@ export const PAGES = {
   '/sources/[source]': 'browser',
   '/sources/[source]/[unit]': 'browser',
   '/terms': 'browser',
+  // nginx's page for a refused sign-in (docs/adr/0035): part of signing in.
+  '/too-many-tries': 'website',
   '/topics': 'browser',
   '/u/[handle]': 'app',
   '/verification': 'website',

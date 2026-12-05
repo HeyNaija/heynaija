@@ -231,3 +231,25 @@ configs:
                       auth: *webhook-auth
                       response:
                         parse: true
+      # Every email Kratos writes (codes, verification, email changes) goes to the
+      # API on :4000, which applies the limits by email address and sends it to
+      # Mailpit through SMTP_CONNECTION_URI (docs/adr/0035), as in a deployment. So
+      # signing in locally needs the API running. Kratos tries an email again each
+      # second for about two minutes while the API is away.
+      courier:
+        delivery_strategy: http
+        http:
+          request_config:
+            url: http://host.docker.internal:4000/internal/kratos/courier
+            method: POST
+            body: file:///etc/config/kratos/courier.jsonnet
+            auth: *webhook-auth
+        worker:
+          pull_count: 100
+          pull_wait: 1s
+        message_retries: 120
+      # Kratos's own list, and X-Real-Ip (infra/deploy/compose.yml). Locally there is
+      # no nginx to set it, so every visitor counts as one address.
+      clients:
+        web_hook:
+          header_allowlist: [Accept, Accept-Encoding, Accept-Language, Content-Length, Content-Type, Origin, Priority, Referer, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, True-Client-Ip, User-Agent, X-Real-Ip]

@@ -609,9 +609,11 @@ run the ramp again.
   **Capacity is the last step where more than 99% got in and `code_wait` p95 is
   under 60 s.**
 - Mailpit takes each email at once. ZeptoMail and Resend take about a second
-  each, and Kratos sends one email at a time. So in production codes leave at
-  about 45 to 55 a minute whatever this run shows (scaling plan, section 2). This
-  run shows whether Kratos, the web app and Postgres keep up past that.
+  each. Until [ADR 0035](adr/0035-sign-in-codes-sent-by-the-api.md), Kratos sent one
+  email at a time, so in production codes left at about 45 to 55 a minute whatever
+  this run showed (scaling plan, section 2). Now Kratos hands each email to the API,
+  which sends 10 at a time, up to `SIGN_IN_CODES_PER_MINUTE` (600) a minute. This
+  run shows whether Kratos, the API, the web app and Postgres keep up.
 - How long each email waited before Kratos sent it, minute by minute, on the server:
 
 ```bash
