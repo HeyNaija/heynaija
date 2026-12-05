@@ -644,6 +644,12 @@ sign in with an existing account.
 | Push to the app       | `FCM_SERVICE_ACCOUNT` in `.env`: [app-push.md](app-push.md)                                                                                  |
 | Links open the apps   | production only: [app-links.md](app-links.md)                                                                                                |
 
+A deploy replaces the API first, while the web app keeps serving pages, then the
+web app and anything else that changed. Kratos restarts only when `infra/kratos`
+changed. The old API's log ends with `stopped in … ms`, and the new one says `this
+API process runs the background jobs`: only one API process runs them, the one
+holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
+
 The server keeps the last five releases' images, so a rollback to one of them
 needs no registry. For an older one, `deploy.sh` pulls from GitHub's registry,
 which needs `docker login ghcr.io` with a token that can read packages. Database

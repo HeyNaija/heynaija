@@ -23,11 +23,14 @@ cat > "$test_dir/bin/docker" <<'SH'
 set -euo pipefail
 printf 'docker %s\n' "$*" >> "$DEPLOY_TEST_EVENTS"
 case "$*" in
+  # Kratos's image alone, asked about on its own, is here when the case says so.
+  'image inspect '*-kratos:*) [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 && $# == 3 ]] ;;
   'image inspect '*) exit 1 ;;
-  'compose pull --quiet api web kratos'|'compose pull --quiet api web kratos video-worker'|'compose pull --quiet video-worker')
+  'compose pull --quiet api web kratos'|'compose pull --quiet api web kratos video-worker'|'compose pull --quiet api web'|'compose pull --quiet api web video-worker'|'compose pull --quiet video-worker')
     # Fail the first DEPLOY_TEST_PULL_FAILURES pulls, as a dropped connection would.
     (( $(grep -c '^docker compose pull ' "$DEPLOY_TEST_EVENTS") > ${DEPLOY_TEST_PULL_FAILURES:-0} )) ;;
   'compose config kratos') printf 'kratos config\n' ;;
+  'compose up -d --wait api') ;;
   'compose up -d --remove-orphans --wait')
     # The video worker's own server runs no Kratos (DEPLOY_ROLE, from its .env).
     [[ ${DEPLOY_ROLE:-} == video-worker ]] \
@@ -162,9 +165,13 @@ run_case() {
   if [[ ${DEPLOY_TEST_ENV_EXTRA:-} == *COMPOSE_PROFILES=video* ]]; then
     worker_pull=' video-worker' worker_image=" ghcr.io/heynaija/heynaija-video-worker:$target_ref"
   fi
-  grep -Fxq "docker compose pull --quiet api web kratos$worker_pull" "$DEPLOY_TEST_EVENTS"
+  # Kratos's image is pulled only when the server does not have its tag already.
+  local kratos_pull=' kratos'
+  [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 ]] && kratos_pull=''
+  grep -Fxq "docker compose pull --quiet api web$kratos_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
   grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE$worker_image" "$DEPLOY_TEST_EVENTS"
-  grep -Fxq 'docker compose up -d --remove-orphans --wait' "$DEPLOY_TEST_EVENTS"
+  # The API on its own first, while the web app keeps serving; then the rest.
+  [[ $(grep -E '^docker compose up ' "$DEPLOY_TEST_EVENTS") == $'docker compose up -d --wait api\ndocker compose up -d --remove-orphans --wait' ]]
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
   echo "PASS: $name"
 }
@@ -182,6 +189,11 @@ DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=video\n' run_case video-worker "$newer_
 DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=other\n' run_case no-video-worker "$newer_ref" "$newer_ref" newer
 ! grep -Fq video-worker "$test_dir/no-video-worker/events"
 echo "PASS: no-video-worker-image"
+
+# A server that has this Kratos image already does not pull it again, so compose
+# leaves Kratos running; one that runs the video worker still pulls that.
+DEPLOY_TEST_HAVE_KRATOS=1 run_case kratos-already-here "$older_ref" "$newer_ref" newer
+DEPLOY_TEST_HAVE_KRATOS=1 DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=video\n' run_case kratos-already-here-video "$older_ref" "$newer_ref" newer
 
 # Production's video worker on a server of its own (DEPLOY_ROLE=video-worker): only
 # its image, and neither Kratos's config nor the site's check, which it does not run.
@@ -215,7 +227,7 @@ run_worker_case() {
   fi
   grep -Fxq 'docker compose pull --quiet video-worker' "$DEPLOY_TEST_EVENTS"
   grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-video-worker:$target_ref" "$DEPLOY_TEST_EVENTS"
-  grep -Fxq 'docker compose up -d --remove-orphans --wait' "$DEPLOY_TEST_EVENTS"
+  [[ $(grep -E '^docker compose up ' "$DEPLOY_TEST_EVENTS") == 'docker compose up -d --remove-orphans --wait' ]]
   ! grep -Eq '^(curl |docker compose config kratos)' "$DEPLOY_TEST_EVENTS"
   ! grep -Eq '^docker image ls .*-(api|web|kratos)$' "$DEPLOY_TEST_EVENTS"
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
@@ -248,7 +260,7 @@ if DEPLOY_TEST_PULL_FAILURES=99 run_case pull-gives-up "$newer_ref" "$newer_ref"
 fi
 [[ $(grep -c '^docker compose pull ' "$test_dir/pull-gives-up/events") == 4 ]]
 grep -Fq 'after 4 tries' "$test_dir/gives-up.out"
-! grep -Fxq 'docker compose up -d --remove-orphans --wait' "$test_dir/pull-gives-up/events"
+! grep -Eq '^docker compose up ' "$test_dir/pull-gives-up/events"
 echo "PASS: pull-gives-up"
 
 # Mail accounts' connection strings that parse are deployed; a password with an

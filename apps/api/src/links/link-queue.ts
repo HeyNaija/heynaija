@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { LINK_JOBS, type LinkJobs, LinksService } from './links.service.js'
 
@@ -29,8 +31,6 @@ export async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> 
     clearTimeout(timer)
   }
 }
-
-type Job = { name: 'preview'; data: { url: string } } | { name: 'sweep'; data: Record<string, never> }
 
 const connection = (env: Env): ConnectionOptions => ({
   url: env.REDIS_URL,
@@ -66,9 +66,9 @@ export class BullLinkJobs implements LinkJobs, OnModuleDestroy {
   }
 }
 
-/** The consumer side, in the API process for now, like the media worker. */
+/** The consumer side, in the API process that runs jobs (docs/adr/0036), like the media worker. */
 @Injectable()
-export class LinkWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class LinkWorker implements JobRunner {
   private readonly log = new Logger(LinkWorker.name)
   private worker?: Worker
 
@@ -78,21 +78,21 @@ export class LinkWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(LINK_JOBS) private readonly jobs: BullLinkJobs,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     await this.jobs.queue.upsertJobScheduler('sweep-links', { every: SWEEP_EVERY_MS }, { name: 'sweep', data: {} })
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as Job
-        if (name === 'preview') await withDeadline(this.links.buildPreview(data.url), JOB_TIMEOUT_MS)
-        else if (name === 'sweep') await this.links.sweep()
-      },
+      processorFor(this.log, {
+        preview: (data: { url: string }) => withDeadline(this.links.buildPreview(data.url), JOB_TIMEOUT_MS),
+        sweep: () => this.links.sweep(),
+      }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

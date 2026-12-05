@@ -1,4 +1,6 @@
+import type { Db } from '@heynaija/db'
 import { Controller, Get, Module } from '@nestjs/common'
+import { DiscoveryModule, DiscoveryService } from '@nestjs/core'
 import { AccountController } from './account/account.controller.js'
 import { AccountDeletionService, DELETION_NOTICES, GAMES_ERASER } from './account/account-deletion.service.js'
 import { AccountWorker, BullAccountJobs } from './account/account-queue.js'
@@ -41,6 +43,7 @@ import { GovernanceService } from './governance/governance.service.js'
 import { IdeasController } from './ideas/ideas.controller.js'
 import { EmailKekeAlerts } from './keke/keke-alerts.js'
 import { KEKE_MODELS } from './keke/keke-model.js'
+import { JobLock, jobLockFor } from './jobs/job-lock.js'
 import { KekeWorker } from './keke/keke-queue.js'
 import { KekeController } from './keke/keke.controller.js'
 import { KEKE_ALERTS, KEKE_SETTINGS, KekeService } from './keke/keke.service.js'
@@ -78,7 +81,7 @@ import { PlatformModule } from './platform.module.js'
 import { appPushSender } from './push/app-push-sender.js'
 import { APP_PUSH_SENDER, PUSH_SENDER, webPushSender } from './push/push-sender.js'
 import { SearchController } from './search/search.controller.js'
-import { ENV } from './tokens.js'
+import { DB, ENV } from './tokens.js'
 import { TopicsController } from './topics/topics.controller.js'
 import { TopicsService } from './topics/topics.service.js'
 import { VideoGate, VideoPostsGuard } from './video/video-gate.js'
@@ -96,9 +99,15 @@ class HealthController {
 
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
-  imports: [PlatformModule, GamesModule],
+  imports: [PlatformModule, GamesModule, DiscoveryModule],
   controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
   providers: [
+    // Background jobs run in the one API process holding this lock (docs/adr/0036); main.ts starts it.
+    {
+      provide: JobLock,
+      useFactory: (db: Db, env: Env, discovery: DiscoveryService) => jobLockFor(db, env.REDIS_URL, discovery),
+      inject: [DB, ENV, DiscoveryService],
+    },
     ModerationService,
     { provide: OBJECT_STORE, useFactory: (env: Env) => new S3ObjectStore(s3Config(env)), inject: [ENV] },
     // Arachnid Shield and PhotoDNA, each once its key is set; with neither every image

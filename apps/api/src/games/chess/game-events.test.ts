@@ -40,3 +40,18 @@ test('a change while waiting ends the wait; a stopped watch leaves nothing liste
   assert.equal(waiting(), 0)
   await unused.wait(5_000) // already stopped: nothing to wait for
 })
+
+test('when the process stops, every waiting long-poll answers at once, and new ones do not wait', async () => {
+  const { events, waiting } = listener()
+  const waits = [events.watch('gm000001'), events.watch('gm000002')].map((w) => w.wait(25_000))
+  const started = Date.now()
+  setTimeout(() => events.drainRequests(), 20)
+  await Promise.all(waits)
+  assert.ok(Date.now() - started < 1_000, 'not held for the 25 seconds')
+  assert.equal(waiting(), 0)
+
+  const late = Date.now()
+  await events.watch('gm000003').wait(25_000)
+  assert.ok(Date.now() - late < 50, 'a long-poll arriving while stopping does not wait')
+  assert.equal(waiting(), 0)
+})

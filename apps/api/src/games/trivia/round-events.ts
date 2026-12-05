@@ -1,5 +1,6 @@
 import type { Db } from '@heynaija/db'
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import type { DrainsRequests } from '../../shutdown.js'
 import { DB } from '../../tokens.js'
 
 const CHANNEL = 'trivia_round'
@@ -55,9 +56,12 @@ const MOMENT_MS = 50
  * usual and it reconnects.
  */
 @Injectable()
-export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModuleDestroy {
+export class RoundEvents implements RoundChanges, DrainsRequests, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('TriviaEvents')
   private readonly waiters = new Map<string, Set<() => void>>()
+  /** Every watch not yet stopped, to end them all when the process stops. */
+  private readonly watches = new Set<() => void>()
+  private draining = false
   /** Per round, the moment its waits last ended together, and how many were waiting then. */
   private readonly moments = new Map<string, { at: number; waiting: number }>()
   private client?: PoolClient
@@ -74,6 +78,12 @@ export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModu
     this.client?.release()
   }
 
+  /** The process is stopping: every waiting long-poll answers now, and new ones do not wait (docs/adr/0036). */
+  drainRequests() {
+    this.draining = true
+    for (const stop of [...this.watches]) stop()
+  }
+
   watch(roundId: string): RoundWatch {
     const set = this.waiters.get(roundId) ?? new Set()
     this.waiters.set(roundId, set)
@@ -85,6 +95,7 @@ export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModu
       stopped = true
       clearTimeout(timer)
       set.delete(onChange)
+      this.watches.delete(stop)
       if (!set.size && this.waiters.get(roundId) === set) this.waiters.delete(roundId)
     }
     const stop = () => {
@@ -104,6 +115,8 @@ export class RoundEvents implements RoundChanges, OnApplicationBootstrap, OnModu
       if (release) end()
     }
     set.add(onChange)
+    this.watches.add(stop)
+    if (this.draining) stop()
     return {
       wait: (ms) =>
         new Promise<void>((resolve) => {

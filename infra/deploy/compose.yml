@@ -182,11 +182,19 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+      # Every second while it starts (Docker's default is 5), so a deploy goes on
+      # as soon as the new API answers (docs/adr/0036).
+      start_interval: 1s
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    # On SIGTERM the API answers the requests under way, stops its background jobs
+    # and lets go of the job lock, then exits, normally within a second
+    # (apps/api/src/shutdown.ts). It exits by itself after 15 seconds at most;
+    # Docker would kill it after 10 by default.
+    stop_grace_period: 20s
     restart: unless-stopped
     logging: *logging
 

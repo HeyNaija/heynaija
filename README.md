@@ -179,7 +179,8 @@ to a private bucket using a short-lived signed URL, and the API then checks it i
 real image, re-encodes it at two sizes (which removes any location data), and
 publishes those to a public bucket. Profile photos are processed during the
 request; post images by a background job (BullMQ on Redis, running inside the API
-process), while the composer shows "Processing…" until they are ready. An hourly
+process that holds the job lock, [ADR 0036](docs/adr/0036-one-api-process-runs-the-jobs.md)),
+while the composer shows "Processing…" until they are ready. An hourly
 job clears uploads that were never finished or never posted.
 
 Storage is any S3-compatible service, set by the `S3_*` variables: MinIO locally

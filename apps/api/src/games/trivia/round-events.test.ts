@@ -73,3 +73,18 @@ test('waits that run out together, at a question’s opening, are spread too', a
   assert.ok(ended.at(-1)! - ended[0]! > spread / 2, 'spread out')
   assert.equal(waiting(), 0)
 })
+
+test('when the process stops, every waiting long-poll answers at once, and new ones do not wait', async () => {
+  const { events, waiting } = listener()
+  const waits = [events.watch('r1'), events.watch('r1'), events.watch('r2')].map((w) => w.wait(25_000))
+  const started = Date.now()
+  setTimeout(() => events.drainRequests(), 20)
+  await Promise.all(waits)
+  assert.ok(Date.now() - started < 1_000, 'not held for the 25 seconds, nor spread')
+  assert.equal(waiting(), 0)
+
+  const late = Date.now()
+  await events.watch('r3').wait(25_000)
+  assert.ok(Date.now() - late < 50, 'a long-poll arriving while stopping does not wait')
+  assert.equal(waiting(), 0)
+})
