@@ -79,7 +79,20 @@ jobs:
             type=gha,scope=video-worker
           cache-to: type=gha,scope=video-worker,mode=max
 
+      # A Kratos tag already in the registry was built from these same files, so it
+      # is not built and pushed again: the new push would be a copy that differs
+      # only in when it was built, and a server pulling it would restart Kratos for
+      # nothing (docs/adr/0036). deploy.sh does not pull a tag it already has, either.
+      - id: kratos-pushed
+        run: |
+          if docker buildx imagetools inspect "${{ steps.prefix.outputs.value }}-kratos:${{ steps.kratos.outputs.tag }}" > /dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Authentication image
+        if: steps.kratos-pushed.outputs.already != 'true'
         uses: docker/build-push-action@v6
         with:
           context: infra/kratos
