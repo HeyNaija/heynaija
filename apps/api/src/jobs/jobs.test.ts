@@ -119,11 +119,12 @@ const redisUrl = testRedisUrl()
 const connection = () => ({ url: redisUrl!, maxRetriesPerRequest: null })
 
 /** A process's jobs on one queue: a worker that runs the kinds of job `handlers` names. */
-function worker(queue: string, handlers: Parameters<typeof processorFor>[1]): JobRunner {
+function worker(queue: string, handlers: Parameters<typeof processorFor>[1], { concurrency = 1 } = {}): JobRunner {
   let running: Worker | undefined
   return {
     async startJobs() {
-      running = new Worker(queue, processorFor(quiet, handlers, { unknownRetryMs: 300 }), { connection: connection() })
+      const processor = processorFor(quiet, handlers, { unknownRetryMs: 300, stoppedRetryMs: 100 })
+      running = new Worker(queue, processor, { connection: connection(), concurrency })
     },
     async stopJobs() {
       await stopWorker(running, quiet)
@@ -153,7 +154,8 @@ test('a release still running the jobs during a deploy does not swallow a new ki
 
     await lockOld.stop()
     await until(() => ran.includes('new digest'), 'the new release runs it once it has taken over')
-    assert.equal(await queue.getJobState(digest.id!), 'completed')
+    // BullMQ marks it done just after the handler returns.
+    await until(async () => (await queue.getJobState(digest.id!)) === 'completed', 'and it is done')
   } finally {
     await lockOld.stop()
     await lockNew.stop()
@@ -166,35 +168,54 @@ test('a job stopped part-way goes back in line as it was, and the next process c
   const name = `test-jobs-${randomUUID()}`
   const queue = new Queue(name, { connection: connection() })
   const ran: string[] = []
-  // A long job that ends only when told to stop, like following a chess game.
-  const lockFirst = testLock(pool, [
-    worker(name, {
-      follow: (_data, stopping: AbortSignal) =>
-        new Promise((_, fail) => {
-          ran.push('first follows')
-          stopping.addEventListener('abort', () => fail(new Error('stopping')))
-        }),
-    }),
-  ])
-  const lockSecond = testLock(pool, [worker(name, { follow: async () => void ran.push('second follows') })])
+  // Ends a job that a stop did not reach, so a failure here does not leave the test process running.
+  const cleanUp = new AbortController()
+  // A long job that ends only when told to stop, like following a chess game, on a
+  // worker that runs many at once like the chess one: it is already waiting for
+  // its next job when the stop puts this one back in line.
+  const follower = (who: string) =>
+    worker(
+      name,
+      {
+        follow: (_data, stopping: AbortSignal) =>
+          new Promise((_, fail) => {
+            ran.push(`${who} follows`)
+            const end = () => fail(new Error('stopping'))
+            stopping.addEventListener('abort', end)
+            cleanUp.signal.addEventListener('abort', end)
+          }),
+      },
+      { concurrency: 200 },
+    )
+  const locks: ReturnType<typeof testLock>[] = []
   try {
-    lockFirst.start()
     await queue.add('follow', { gameId: 'gm000001' }, { jobId: 'gm000001' })
-    await until(() => ran.includes('first follows'), 'the first process runs the job')
+    // Several handovers in a row: a stopping worker that takes the job back does
+    // so some of the time, not every time.
+    for (let round = 1; round <= 20; round++) {
+      const who = `process ${round}`
+      const lock = testLock(pool, [follower(who)])
+      locks.push(lock)
+      lock.start()
+      await until(() => ran.includes(`${who} follows`), `${who} runs the job`)
 
-    const stopped = Date.now()
-    await lockFirst.stop()
-    assert.ok(Date.now() - stopped < 2_000, 'a job that can stop part-way does not hold the stop up')
-    const job = (await queue.getJob('gm000001'))!
-    assert.equal(await job.getState(), 'waiting', 'back in line, not done or failed')
-    assert.equal(job.failedReason, undefined)
+      const stopped = Date.now()
+      await lock.stop()
+      assert.ok(Date.now() - stopped < 2_000, 'a job that can stop part-way does not hold the stop up')
+      assert.equal(ran.filter((line) => line === `${who} follows`).length, 1, 'the stopping process does not take the job back')
+      const job = (await queue.getJob('gm000001'))!
+      assert.equal(await job.getState(), 'delayed', 'back in line for a moment later, not done or failed')
+      assert.equal(job.failedReason, undefined)
+    }
 
-    lockSecond.start()
-    await until(() => ran.includes('second follows'), 'the next process carries it on')
-    assert.equal(await queue.getJobState('gm000001'), 'completed')
+    const next = testLock(pool, [worker(name, { follow: async () => void ran.push('next follows') })])
+    locks.push(next)
+    next.start()
+    await until(() => ran.includes('next follows'), 'the next process carries it on')
+    await until(async () => (await queue.getJobState('gm000001')) === 'completed', 'and it is done')
   } finally {
-    await lockFirst.stop()
-    await lockSecond.stop()
+    cleanUp.abort()
+    for (const lock of locks) await lock.stop()
     await queue.obliterate({ force: true })
     await queue.close()
   }
