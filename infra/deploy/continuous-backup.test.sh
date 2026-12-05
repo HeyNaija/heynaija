@@ -100,6 +100,9 @@ POSTGRES_RELEASE=$(git rev-parse HEAD:infra/postgres)
 export RELEASE KRATOS_RELEASE POSTGRES_RELEASE
 KRATOS_INPUTS=$( { KRATOS_INPUTS='' docker compose config kratos; cat ../kratos/*.json ../kratos/*.jsonnet; } | sha256sum | cut -c1-16 )
 export KRATOS_INPUTS
+# restore.sh starts nothing whose image is missing, as on a server that has not
+# deployed the release. Postgres's was built above; the others are pulled here.
+docker compose pull --quiet --ignore-buildable
 
 q() { docker compose exec -T postgres psql -U heynaija -d "$1" -v ON_ERROR_STOP=1 -tAc "$2" < /dev/null; }
 pgbr() { docker compose exec -T -u postgres postgres pgbackrest "$@" < /dev/null; }
