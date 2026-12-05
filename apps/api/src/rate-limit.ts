@@ -27,9 +27,15 @@ export const LIMITS = {
   linkPreview: [{ max: 60, windowMs: MINUTE }],
   // Site admins changing feature flags: rare, and each change is audited.
   flagChange: [{ max: 30, windowMs: HOUR }],
-  inviteCheck: [{ max: 20, windowMs: MINUTE }],
+  // /join's invite check, per visitor address: generous, because many people on
+  // Nigerian mobile networks share one address (docs/adr/0035).
+  inviteCheck: [{ max: 120, windowMs: MINUTE }],
   // /join's age check, beside the invite check.
-  signupAge: [{ max: 20, windowMs: MINUTE }],
+  signupAge: [{ max: 120, windowMs: MINUTE }],
+  // Sign-in and sign-up codes emailed to one address (docs/adr/0035): 5 an hour
+  // asked for from one visitor address, and 10 an hour from anywhere.
+  signInCodeFrom: [{ max: 5, windowMs: HOUR }],
+  signInCodeTo: [{ max: 10, windowMs: HOUR }],
   // A member already here giving their date of birth: once, but typing mistakes happen.
   birthDate: [{ max: 10, windowMs: MINUTE }],
   // Name and bio changes.

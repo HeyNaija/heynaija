@@ -34,6 +34,9 @@ const onTheWeb = (node: UiNode) => node.group !== 'oidc' || node.attributes.valu
 
 const HINTS: Record<string, string> = {
   'traits.handle': '3–20 characters: lowercase letters, numbers and underscores.',
+  // Kratos says a code was sent even when the API sent none because of the limits
+  // by email address (docs/adr/0035), so the page says what those limits are.
+  code: 'No email after a few minutes? Look in your spam folder. We send at most 5 codes an hour to one email address. Continue with Google needs no code.',
 }
 
 // Kratos reports schema failures in JSON-schema terms; say what the person should do.

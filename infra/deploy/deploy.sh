@@ -46,6 +46,15 @@ for name in SMTP_CONNECTION_URI KRATOS_SMTP_CONNECTION_URI SMTP_BACKUP_CONNECTIO
   fi
 done
 
+# How Kratos sends its emails (docs/adr/0035): Kratos refuses to start on any other word.
+case ${KRATOS_COURIER_DELIVERY:-http} in
+  http | smtp) ;;
+  *)
+    echo "KRATOS_COURIER_DELIVERY in .env must be http or smtp. Nothing was deployed." >&2
+    exit 1
+    ;;
+esac
+
 # Kratos's image is tagged with the contents of infra/kratos, as the build job
 # tags it, so a release that leaves those files alone does not restart Kratos.
 KRATOS_RELEASE=$(git rev-parse HEAD:infra/kratos)

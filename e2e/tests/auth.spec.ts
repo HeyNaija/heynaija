@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { createInvite } from '../lib/cli.ts'
 import { env, MARK } from '../lib/env.ts'
-import { codeFor } from '../lib/mailpit.ts'
-import { confirmAge, handleFor, signIn, signUp } from '../lib/members.ts'
+import { codeFor, messagesFor } from '../lib/mailpit.ts'
+import { confirmAge, handleFor, newMember, signIn, signUp } from '../lib/members.ts'
 
 test('joins with an invite, signs up with an emailed code and lands signed in @mobile', async ({ page, context }) => {
   const handle = handleFor('joiner')
@@ -102,4 +102,42 @@ test('a wrong sign-in code is refused', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible()
   await expect(page.getByLabel('Account menu')).toHaveCount(0)
+})
+
+/** Asks Kratos to email `email` a sign-in code, as the apps do (an API flow: no cookies). */
+async function askForCode(email: string) {
+  const flow = (await (await fetch(`${env.kratosPublicUrl}/self-service/login/api`)).json()) as { id: string }
+  const res = await fetch(`${env.kratosPublicUrl}/self-service/login?flow=${flow.id}`, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ method: 'code', identifier: email }),
+  })
+  const body = (await res.json()) as { state?: string }
+  expect(body.state, `Kratos did not send a code to ${email}`).toBe('sent_email')
+}
+
+test('one inbox gets at most 5 codes an hour from one network, though Kratos says each was sent', async ({ browser }) => {
+  // Signing up took one code; the API counts it (docs/adr/0035).
+  const member = await newMember(browser, 'inbox')
+  try {
+    const since = new Date()
+    for (let i = 0; i < 5; i++) await askForCode(member.email)
+    await expect.poll(async () => (await messagesFor(member.email, since)).length, { timeout: 30_000 }).toBe(4)
+    // The fifth sign-in code is not sent: Kratos hands it to the API within a second,
+    // so after a few more seconds it would be here.
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    expect(await messagesFor(member.email, since)).toHaveLength(4)
+  } finally {
+    await member.context.close()
+  }
+})
+
+test('a refused sign-in says to wait a minute and that Google needs no code', async ({ page }) => {
+  // nginx shows this page when one network sends too many sign-in forms; there is no
+  // nginx in development, so the page is opened directly.
+  await page.goto('/too-many-tries')
+  await expect(page.getByRole('heading', { level: 1, name: 'Wait a minute, then try again' })).toBeVisible()
+  await expect(page.getByText('Continue with Google', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
+  await page.waitForURL((url) => url.pathname === '/login')
 })

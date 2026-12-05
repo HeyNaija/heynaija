@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto'
 import { type Db, members, REPLY_AUDIENCES } from '@heynaija/db'
 import {
   BadRequestException,
@@ -12,7 +11,6 @@ import {
   Logger,
   Post,
   Req,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
@@ -36,6 +34,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RateLimiter, visitor } from '../rate-limit.js'
 import { DB, ENV } from '../tokens.js'
 import { AuthService, authRequest } from './auth.service.js'
+import { assertFromKratos } from './kratos-webhook.js'
 import { type AuthedRequest, SessionGuard } from './session.guard.js'
 
 // identity_id is all zeros in the first hook (the account is not saved yet).
@@ -222,11 +221,7 @@ export class AuthController {
   }
 
   private assertFromKratos(secret: string | undefined) {
-    const expected = Buffer.from(this.env.KRATOS_WEBHOOK_SECRET)
-    const given = Buffer.from(secret ?? '')
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-      throw new UnauthorizedException()
-    }
+    assertFromKratos(secret, this.env.KRATOS_WEBHOOK_SECRET)
   }
 
   /**
