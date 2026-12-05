@@ -14,7 +14,8 @@ real_date=$(command -v date)
 
 # psql answers how many rows the delete removed, or fails when CLEANUP_FAILS is set;
 # pg_dump writes something bigger than an empty dump. The rehearsal marker is there
-# when REHEARSAL is set, and pgBackRest fails when PGBACKREST_FAILS is.
+# when REHEARSAL is set, and pgBackRest fails when PGBACKREST_FAILS is. stanza-create
+# finds its locks taken (error 50) as many times as the file STANZA_BUSY says.
 cat > "$test_dir/bin/docker" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -23,6 +24,12 @@ case "$*" in
   *' psql '*) [[ -z ${CLEANUP_FAILS:-} ]] || exit 1; printf '3\n' ;;
   *' pg_dump '*) head -c 2048 /dev/zero ;;
   *' test -e /var/lib/postgresql/data/heynaija-rehearsal') [[ -n ${REHEARSAL:-} ]] ;;
+  *' pgbackrest stanza-create')
+    if [[ -n ${STANZA_BUSY:-} ]] && (( $(cat "$STANZA_BUSY") > 0 )); then
+      echo $(( $(cat "$STANZA_BUSY") - 1 )) > "$STANZA_BUSY"
+      echo 'ERROR: [050]: unable to acquire lock' >&2; exit 50
+    fi
+    [[ -z ${PGBACKREST_FAILS:-} ]] ;;
   *' pgbackrest '*) [[ -z ${PGBACKREST_FAILS:-} ]] ;;
   *) echo "Unexpected Docker call: $*" >&2; exit 1 ;;
 esac
@@ -30,6 +37,7 @@ SH
 printf '#!/usr/bin/env bash\ncat\n' > "$test_dir/bin/age"
 printf '#!/usr/bin/env bash\nprintf "rclone %%s\\n" "$*" >> "$EVENTS"\n' > "$test_dir/bin/rclone"
 printf '#!/usr/bin/env bash\nprintf "curl %%s\\n" "$*" >> "$EVENTS"\n' > "$test_dir/bin/curl"
+printf '#!/usr/bin/env bash\n' > "$test_dir/bin/sleep"
 # The day of the week is DAY (1 is Monday, 7 Sunday), Wednesday unless set.
 printf '#!/usr/bin/env bash\nif [[ $* == +%%u ]]; then echo "${DAY:-3}"; else exec %s "$@"; fi\n' "$real_date" > "$test_dir/bin/date"
 chmod +x "$test_dir/bin/"*
@@ -118,11 +126,27 @@ grep -q 'pgbackrest stanza-create' "$EVENTS" || fail 'the stanza was not made or
 grep -q -- 'pgbackrest backup --type=full$' "$EVENTS" || fail "'full' did not make a full backup"
 if (cd "$test_dir/deploy" && bash continuous-backup.sh incr > /dev/null 2>&1); then fail "an unknown type was accepted"; fi
 
-# pgBackRest failing: the dumps go ahead, but no ping.
+# pgBackRest failing: the dumps go ahead, but no ping; an error other than a lock
+# is not tried again.
 : > "$EVENTS"
 if out=$(PGBACKREST_FAILS=1 bash "$test_dir/deploy/backup.sh" 2>/dev/null); then fail 'a failed continuous backup was reported as done'; fi
 [[ $out == *'backed up to remote:bucket/test/'* ]] || fail 'a failed continuous backup stopped the dumps'
 ! grep -q '^curl ' "$EVENTS" || fail 'pinged with continuous backup failing'
+[[ $(grep -c 'pgbackrest stanza-create' "$EVENTS") == 1 ]] || fail 'a failure other than a lock was tried again'
+
+# Sending WAL holds a lock stanza-create needs: it waits its turn, then backs up.
+echo 2 > "$test_dir/busy"
+: > "$EVENTS"
+STANZA_BUSY="$test_dir/busy" bash "$test_dir/deploy/backup.sh" > /dev/null || fail 'a lock held for a moment failed the backup'
+[[ $(grep -c 'pgbackrest stanza-create' "$EVENTS") == 3 ]] || fail 'stanza-create was not tried again while its locks were taken'
+grep -q 'pgbackrest backup --type=' "$EVENTS" || fail 'no backup after the locks were free'
+# A lock that is never let go: it gives up after 30 tries, and says why.
+echo 100 > "$test_dir/busy"
+: > "$EVENTS"
+if out=$(STANZA_BUSY="$test_dir/busy" bash "$test_dir/deploy/backup.sh" 2>&1); then fail 'a lock never let go was reported as done'; fi
+[[ $(grep -c 'pgbackrest stanza-create' "$EVENTS") == 30 ]] || fail "not 30 tries: $(grep -c 'pgbackrest stanza-create' "$EVENTS")"
+[[ $out == *'unable to acquire lock'* ]] || fail "the lock error was not shown: $out"
+! grep -q 'pgbackrest backup --type=' "$EVENTS" || fail 'backed up without its records checked'
 
 # A rehearsal copy (restore.sh) is never backed up into the real backup.
 : > "$EVENTS"

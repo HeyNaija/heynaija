@@ -44,8 +44,18 @@ fi
 [[ $type == full || $type == diff ]] || { echo "usage: continuous-backup.sh [full]" >&2; exit 1; }
 
 # The first time, this writes the backup's own records; afterwards it only checks
-# that they still belong to this database.
-pgbackrest stanza-create
+# that they still belong to this database. It needs every one of pgBackRest's locks,
+# and sending WAL holds one for a moment each time (often, while the first sends
+# fail before these records exist). So it waits its turn, for up to a minute:
+# pgBackRest's error 50 is a lock another of its processes holds.
+for _ in $(seq 30); do
+  status=0
+  out=$(pgbackrest stanza-create 2>&1) || status=$?
+  ((status == 50)) || break
+  sleep 2
+done
+echo "$out"
+((status == 0)) || exit "$status"
 # A diff with no full backup to compare with is made a full one.
 pgbackrest backup --type="$type"
 pgbackrest info
