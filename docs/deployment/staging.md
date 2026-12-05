@@ -600,6 +600,89 @@ again, so a backup made before them catches up. If that release's images are not
 on the machine, it stops before touching anything and says to deploy first. Then
 sign in with an existing account.
 
+### Continuous backup
+
+The nightly backup can lose up to a day. The continuous backup restores both
+databases to any minute of the last 7 days (docs/adr/0037). Postgres sends every
+change to R2 within a minute, through pgBackRest in Postgres's own image. Every
+night, `backup.sh` also runs `continuous-backup.sh`: a full backup on Sunday
+nights, and what changed since on the other nights. The nightly backups stay as
+they are, for 30 days.
+
+It is off until `.env` has its settings. To set it up:
+
+1. On your own computer, make the passphrase that encrypts it, and save it in the
+   password manager as "HeyNaija continuous backup passphrase (staging)". Without
+   it, the backup cannot be read, not even to restore:
+
+   ```bash
+   openssl rand -base64 48
+   ```
+
+2. On the server, add these lines to `infra/deploy/.env` (as in
+   `.env.example`). The key ID and secret are the backups-only token's, the
+   same as rclone's. The endpoint is the host alone, without `https://`:
+
+   ```text
+   CONTINUOUS_BACKUP_BUCKET=heynaija-backups
+   CONTINUOUS_BACKUP_ENDPOINT=<ACCOUNT_ID>.r2.cloudflarestorage.com
+   CONTINUOUS_BACKUP_KEY_ID=<id>
+   CONTINUOUS_BACKUP_SECRET=<secret>
+   CONTINUOUS_BACKUP_PATH=/pgbackrest/staging
+   CONTINUOUS_BACKUP_PASSPHRASE=<the passphrase>
+   ```
+
+   Staging's disk is small, so add `CONTINUOUS_BACKUP_QUEUE_MAX=512MiB` too. That
+   is how much may wait on the disk while R2 cannot be reached (2GiB unset).
+
+3. Deploy the release already running again, so Postgres restarts with the
+   settings. Requests fail for the few seconds that takes. Then make the first
+   full backup:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)" && ./continuous-backup.sh full
+   ```
+
+   It ends with `pgbackrest info`, which shows `status: ok` and one full backup.
+
+Do not add a lifecycle rule for the `pgbackrest/` folder in the bucket.
+pgBackRest deletes what it no longer needs; a rule could delete a file a restore
+still needs.
+
+The nightly run reports a problem in `backup.log` and does not ping
+`BACKUP_PING_URL`:
+
+- "continuous backup's nightly backup failed": its log is just above.
+- "Continuous backup is not working: … missing from .env": a setting is empty, and
+  Postgres is sending nothing.
+
+**Restore to a minute.** Give the time with how far it is from UTC: `+01` is the
+server's clock and Nigerian time, and `Z` is UTC.
+
+```bash
+./restore.sh --to '2026-12-05 19:30+01'
+./restore.sh --to end
+```
+
+`--to end` restores everything up to the last change backed up. Both show what the
+backup holds, then ask you to type `restore`, then ask whether this is the server
+members use (`live`) or a rehearsal on another machine (`rehearsal`). The site is
+stopped until Postgres has replayed the changes up to that time. If the backup
+does not reach that time, it says so and leaves the site stopped: run it again
+with an earlier time, or with `end`.
+
+- **After a `live` restore,** it makes a full backup straight away. The restored
+  database is a new branch of its history, and no earlier backup leads into it.
+  Until that backup is done, no later restore can start.
+- **A `rehearsal` copy never writes to the backup.** It is marked with
+  `/var/lib/postgresql/data/heynaija-rehearsal`, and Postgres sends nothing from it.
+  To rehearse, copy the server's `.env` to the spare machine (with the
+  passphrase), deploy the same release there, then run `./restore.sh --to end`.
+  A read-only R2 token for the rehearsal is safer still.
+
+A restore to a time before a member's account was erased brings the account back,
+as with the nightly backups (docs/adr/0016, Rollback).
+
 ## 7. Check it works
 
 - [ ] `https://staging.heynaija.ng` loads; `curl -I` shows `x-robots-tag: noindex`.
@@ -626,6 +709,8 @@ sign in with an existing account.
 - [ ] A profile photo and a post with images work: the checks in
       [cloudflare-r2.md](cloudflare-r2.md), step 8.
 - [ ] A backup exists in `heynaija-backups/staging/`, and a restore rehearsal worked.
+- [ ] If continuous backup is set up: `./continuous-backup.sh` ends with `status: ok`, and a
+      rehearsal of `./restore.sh --to end` on a spare machine worked.
 - [ ] An uptime check on `https://staging.heynaija.ng/` (UptimeRobot or Better
       Stack, free) emails you when it is down.
 

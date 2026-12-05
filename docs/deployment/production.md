@@ -162,6 +162,17 @@ grant moderators as in staging step 5.
 Backups exactly as staging step 6, with production's token and the same age key
 (or a separate one). **Rehearse a restore of production's backup** before launch.
 
+The continuous backup too (staging step 6, "Continuous backup"), with:
+
+- production's backups-only token;
+- `CONTINUOUS_BACKUP_PATH=/pgbackrest/production`;
+- a passphrase of its own, saved as "HeyNaija continuous backup passphrase
+  (production)";
+- no `CONTINUOUS_BACKUP_QUEUE_MAX` (2GiB fits production's disk).
+
+Rehearse a restore to a minute (`./restore.sh --to '<time>'`, answering
+`rehearsal`) on a spare machine before relying on it.
+
 Then every check in staging step 7, except that `curl -I https://heynaija.ng` must
 **not** show `x-robots-tag`, and add an uptime check for `https://heynaija.ng/`.
 

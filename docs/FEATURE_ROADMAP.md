@@ -286,9 +286,9 @@ This tracks product development, not formal governance decisions. Priority means
 - **ID:** `backup-restore`
 - **Priority:** P0 · **Status:** Partial · **Availability:** Availability not verified
 - **Description:** Recover the service and its data from a usable off-site backup.
-- **Remaining work / caveat:** A local database restore rehearsal is documented; deployed backup checks, media recovery and a current restore rehearsal need confirmation.
-- **Inspected evidence:** `infra/deploy/backup.sh`, `infra/deploy/restore.sh`, `docs/deployment/staging.md`
-- **Audit notes:** Staging documentation records a laptop rehearsal but leaves its operational backup/restore checklist unchecked.
+- **Remaining work / caveat:** A local database restore rehearsal is documented; deployed backup checks, media recovery and a current restore rehearsal need confirmation. Continuous backup is built but not yet set up on staging or production, nor tested against R2.
+- **Inspected evidence:** `infra/deploy/backup.sh`, `infra/deploy/restore.sh`, `infra/deploy/continuous-backup.sh`, `docs/adr/0037-continuous-backup.md`, `docs/deployment/staging.md`
+- **Audit notes:** Staging documentation records a laptop rehearsal but leaves its operational backup/restore checklist unchecked. Since December 2026, continuous backup (pgBackRest, ADR 0037) can restore both databases to any minute of the last 7 days, beside the nightly backups kept 30 days; its end-to-end test runs against MinIO in CI.
 
 #### Monitoring and human alerts
 

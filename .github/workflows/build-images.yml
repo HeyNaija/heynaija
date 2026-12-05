@@ -1,6 +1,7 @@
-# Builds the API, web, video worker and authentication images on GitHub's machines
-# and pushes them to GitHub's container registry: the API, web and video worker
-# images tagged with the commit, Kratos's with the contents of infra/kratos. Called
+# Builds the API, web, video worker, authentication and database images on GitHub's
+# machines and pushes them to GitHub's container registry: the API, web and video
+# worker images tagged with the commit, Kratos's with the contents of infra/kratos
+# and Postgres's with the contents of infra/postgres. Called
 # by the deploy workflows, so the servers only ever pull images and never spend
 # memory building them.
 name: Build images
@@ -34,6 +35,10 @@ jobs:
       # deploy.sh works out the same tag.
       - id: kratos
         run: echo "tag=$(git rev-parse HEAD:infra/kratos)" >> "$GITHUB_OUTPUT"
+
+      # The same for Postgres's image (pgBackRest added, docs/adr/0037).
+      - id: postgres
+        run: echo "tag=$(git rev-parse HEAD:infra/postgres)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -100,3 +105,23 @@ jobs:
           tags: ${{ steps.prefix.outputs.value }}-kratos:${{ steps.kratos.outputs.tag }}
           cache-from: type=gha,scope=kratos
           cache-to: type=gha,scope=kratos,mode=max
+
+      # As for Kratos: a tag already in the registry is not built and pushed again,
+      # or a server pulling the copy would restart Postgres for nothing.
+      - id: postgres-pushed
+        run: |
+          if docker buildx imagetools inspect "${{ steps.prefix.outputs.value }}-postgres:${{ steps.postgres.outputs.tag }}" > /dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Database image
+        if: steps.postgres-pushed.outputs.already != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          push: true
+          tags: ${{ steps.prefix.outputs.value }}-postgres:${{ steps.postgres.outputs.tag }}
+          cache-from: type=gha,scope=postgres
+          cache-to: type=gha,scope=postgres,mode=max
