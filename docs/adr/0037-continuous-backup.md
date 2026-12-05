@@ -133,7 +133,19 @@ that change what it covers. It checks:
 6. R2 out of reach: the queue stays under its limit, and Postgres never restarts;
 7. continuous backup switched off: WAL is let go and nothing is sent.
 
-Not yet tested against R2 itself. That needs the settings on staging.
+It was then checked against R2 itself, on staging, on 5 December 2026, once its
+settings were in `.env`:
+
+- `continuous-backup.sh full` made a full backup, and `pgbackrest info` said
+  `status: ok`.
+- `pgbackrest verify` read the whole backup and its WAL back from R2. So the
+  passphrase and the backups-only token both work.
+- Postgres sent new WAL to R2 on its own (2 files in 3 minutes), and none failed
+  (`pg_stat_archiver`).
+- Postgres did not restart.
+
+A restore from R2 has not been rehearsed yet. That is on the checklist in
+[deployment/staging.md](../deployment/staging.md).
 
 ## Consequences
 
