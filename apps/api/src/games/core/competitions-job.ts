@@ -1,7 +1,9 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Queue, Worker } from 'bullmq'
 import type { Db } from '@heynaija/db'
 import type { Env } from '../../env.js'
+import type { JobRunner } from '../../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../../jobs/worker.js'
 import { DB, ENV } from '../../tokens.js'
 import { CompetitionsService } from './competitions.js'
 import { scoreUnscored } from './scoring.js'
@@ -14,13 +16,13 @@ export const COMPETITIONS_EVERY_MS = 60_000
 const connection = (env: Pick<Env, 'REDIS_URL'>) => ({ url: env.REDIS_URL, maxRetriesPerRequest: null })
 
 /**
- * The Games core's background work (docs/adr/0028, phase 5): once a minute, one
- * run however many API processes there are, moves competitions on by the clock
- * (CompetitionsService.tick). On start, it also scores any game events written
- * before XP existed, once.
+ * The Games core's background work (docs/adr/0028, phase 5): once a minute, in the
+ * API process that runs jobs (docs/adr/0036), moves competitions on by the clock
+ * (CompetitionsService.tick). When jobs start, it also scores any game events
+ * written before XP existed, once.
  */
 @Injectable()
-export class CompetitionsJob implements OnApplicationBootstrap, OnModuleDestroy {
+export class CompetitionsJob implements JobRunner {
   private readonly logger = new Logger('GamesCore')
   private queue?: Queue
   private worker?: Worker
@@ -31,7 +33,7 @@ export class CompetitionsJob implements OnApplicationBootstrap, OnModuleDestroy 
     @Inject(CompetitionsService) private readonly competitions: Pick<CompetitionsService, 'tick'>,
   ) {}
 
-  async onApplicationBootstrap() {
+  async startJobs() {
     const scored = await scoreUnscored(this.db).catch((err) => {
       this.logger.warn(`scoring earlier game events: ${(err as Error).message}`)
       return 0
@@ -41,17 +43,21 @@ export class CompetitionsJob implements OnApplicationBootstrap, OnModuleDestroy 
     await this.queue.upsertJobScheduler(SCHEDULER, { every: COMPETITIONS_EVERY_MS }, { name: 'advance', data: {} })
     this.worker = new Worker(
       QUEUE,
-      async () => {
-        const finished = await this.competitions.tick()
-        if (finished.length) this.logger.log(`finished competition${finished.length > 1 ? 's' : ''} ${finished.join(', ')}`)
-      },
+      processorFor(this.logger, {
+        advance: async () => {
+          const finished = await this.competitions.tick()
+          if (finished.length) this.logger.log(`finished competition${finished.length > 1 ? 's' : ''} ${finished.join(', ')}`)
+        },
+      }),
       { connection: connection(this.env) },
     )
     this.worker.on('failed', (job, err) => this.logger.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy() {
-    await this.worker?.close()
-    await this.queue?.close()
+  async stopJobs() {
+    await stopWorker(this.worker, this.logger)
+    await this.queue?.close().catch(() => undefined)
+    this.worker = undefined
+    this.queue = undefined
   }
 }

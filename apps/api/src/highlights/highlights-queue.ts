@@ -1,14 +1,14 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { HIGHLIGHTS_JOBS, type HighlightsJobs, HighlightsService } from './highlights.service.js'
 
 const QUEUE = 'highlights'
 // Choosing a member's highlights is one query; sending is waiting on a push or mail server.
 const CONCURRENCY = 3
-
-type Job = { name: 'sweep'; data: Record<string, never> } | { name: 'send'; data: { memberId: string } }
 
 const connection = (env: Env): ConnectionOptions => ({
   url: env.REDIS_URL,
@@ -48,14 +48,15 @@ export class BullHighlightsJobs implements HighlightsJobs, OnModuleDestroy {
 }
 
 /**
- * The consumer side, in the API process like the email and push workers: every
- * few minutes it looks for members the week's run has not dealt with, and sends
- * each their highlights. Does nothing when there is neither a mail server nor
- * anything to push with. Whether anything is sent is the weeklyHighlights flag's
- * to say, read on every pass, so turning it on or off needs no restart.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * email and push workers: every few minutes it looks for members the week's run
+ * has not dealt with, and sends each their highlights. Does nothing when there is
+ * neither a mail server nor anything to push with. Whether anything is sent is the
+ * weeklyHighlights flag's to say, read on every pass, so turning it on or off
+ * needs no restart.
  */
 @Injectable()
-export class HighlightsWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class HighlightsWorker implements JobRunner {
   private readonly log = new Logger(HighlightsWorker.name)
   private worker?: Worker
 
@@ -65,7 +66,7 @@ export class HighlightsWorker implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(HIGHLIGHTS_JOBS) private readonly jobs: BullHighlightsJobs,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     if (!this.highlights.enabled) {
       this.log.log('Weekly highlights are off: there is neither a mail server nor anything to push with')
       // A sweep left from when they were on would only fill the queue.
@@ -79,17 +80,17 @@ export class HighlightsWorker implements OnApplicationBootstrap, OnModuleDestroy
     )
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as Job
-        if (name === 'sweep') await this.highlights.sweep()
-        else if (name === 'send') await this.highlights.send(data.memberId)
-      },
+      processorFor(this.log, {
+        sweep: () => this.highlights.sweep(),
+        send: (data: { memberId: string }) => this.highlights.send(data.memberId),
+      }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

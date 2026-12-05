@@ -88,6 +88,13 @@ elif [[ ${BUILD:-0} == 1 ]]; then
   echo "Building $RELEASE here"
   docker compose build
 else
+  # Kratos's image is pulled only when this server does not have its tag yet. The
+  # build job pushes the tag again on every release, as a copy that differs only in
+  # when it was built, and pulling that would make compose restart Kratos for
+  # nothing: sign-in stops for about 12 seconds (docs/adr/0036).
+  if ! $worker_only && docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1; then
+    pulled=(api web "${pulled[@]:3}")
+  fi
   # A pull fails for two reasons: the build job has not pushed this release yet, or
   # the registry could not be reached (a dropped connection, a brief outage). Only
   # waiting tells them apart, so try a few times before giving up.
@@ -117,6 +124,14 @@ fi
 
 # Migrations run first (the api waits for them); --wait returns once every
 # service is healthy, or fails.
+#
+# The API first, on its own, while the web app keeps serving pages: in one `up`,
+# compose stops the web app too and starts it only once the new API is healthy,
+# which left the site down for about 8 seconds on every deploy. Then the rest,
+# which replaces the web app in about a second (docs/adr/0036).
+if ! $worker_only; then
+  docker compose up -d --wait api
+fi
 docker compose up -d --remove-orphans --wait
 
 # The web app end to end (web, API, database), on its loopback port, and the

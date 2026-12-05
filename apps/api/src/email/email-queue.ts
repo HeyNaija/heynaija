@@ -1,14 +1,14 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { EMAIL_JOBS, type EmailJobs, EmailNotificationsService } from './email-notifications.service.js'
 
 const QUEUE = 'email'
 // Writing an email is a few queries and sending it is waiting on a mail server.
 const CONCURRENCY = 3
-
-type Job = { name: 'sweep'; data: Record<string, never> } | { name: 'digest'; data: { memberId: string } }
 
 const connection = (env: Env): ConnectionOptions => ({
   url: env.REDIS_URL,
@@ -49,12 +49,12 @@ export class BullEmailJobs implements EmailJobs, OnModuleDestroy {
 }
 
 /**
- * The consumer side, in the API process for now, like the media and link
- * workers: finds the emails that are due every minute and sends them. Does
- * nothing when no mail server is configured.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * media and link workers: finds the emails that are due every minute and sends
+ * them. Does nothing when no mail server is configured.
  */
 @Injectable()
-export class EmailWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class EmailWorker implements JobRunner {
   private readonly log = new Logger(EmailWorker.name)
   private worker?: Worker
 
@@ -64,7 +64,7 @@ export class EmailWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(EMAIL_JOBS) private readonly jobs: BullEmailJobs,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     if (!this.email.enabled) {
       this.log.log('Notification emails are off: SMTP_CONNECTION_URI is not set')
       return
@@ -76,17 +76,17 @@ export class EmailWorker implements OnApplicationBootstrap, OnModuleDestroy {
     )
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as Job
-        if (name === 'sweep') await this.email.sweep()
-        else if (name === 'digest') await this.email.sendDigest(data.memberId)
-      },
+      processorFor(this.log, {
+        sweep: () => this.email.sweep(),
+        digest: (data: { memberId: string }) => this.email.sendDigest(data.memberId),
+      }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

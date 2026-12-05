@@ -1,14 +1,14 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { PUSH_JOBS, type PushJobs, PushNotificationsService } from './push-notifications.service.js'
 
 const QUEUE = 'push'
 // Writing a push is a few queries; sending it is waiting on a push service.
 const CONCURRENCY = 5
-
-type Job = { name: 'sweep'; data: Record<string, never> } | { name: 'push'; data: { memberId: string } }
 
 const connection = (env: Env): ConnectionOptions => ({
   url: env.REDIS_URL,
@@ -49,12 +49,13 @@ export class BullPushJobs implements PushJobs, OnModuleDestroy {
 }
 
 /**
- * The consumer side, in the API process like the email, media and link workers:
- * finds the pushes that are due every few seconds and sends them. Does nothing
- * when neither VAPID keys, FCM's service account nor the Apple key are configured.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * email, media and link workers: finds the pushes that are due every few seconds
+ * and sends them. Does nothing when neither VAPID keys, FCM's service account nor
+ * the Apple key are configured.
  */
 @Injectable()
-export class PushWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class PushWorker implements JobRunner {
   private readonly log = new Logger(PushWorker.name)
   private worker?: Worker
 
@@ -64,7 +65,7 @@ export class PushWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(PUSH_JOBS) private readonly jobs: BullPushJobs,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     if (!this.push.enabled) {
       this.log.log('Push notifications are off: none of PUSH_VAPID_PUBLIC_KEY, FCM_SERVICE_ACCOUNT and APPLE_PRIVATE_KEY is set')
       // A sweep left from when push was on would only fill the queue.
@@ -78,17 +79,17 @@ export class PushWorker implements OnApplicationBootstrap, OnModuleDestroy {
     )
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as Job
-        if (name === 'sweep') await this.push.sweep()
-        else if (name === 'push') await this.push.send(data.memberId)
-      },
+      processorFor(this.log, {
+        sweep: () => this.push.sweep(),
+        push: (data: { memberId: string }) => this.push.send(data.memberId),
+      }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

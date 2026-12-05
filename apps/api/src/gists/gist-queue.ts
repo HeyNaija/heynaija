@@ -1,6 +1,8 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { livekitConfigured } from './gists-enabled.guard.js'
 import { GistsService } from './gists.service.js'
@@ -18,14 +20,15 @@ const connection = (env: Env): ConnectionOptions => ({
 })
 
 /**
- * Runs GistsService.reconcile once a minute while LiveKit is configured. BullMQ's
- * job scheduler keeps it to one run a minute however many API processes there are.
+ * Runs GistsService.reconcile once a minute while LiveKit is configured, in the
+ * API process that runs jobs (docs/adr/0036). BullMQ's job scheduler keeps it to
+ * one run a minute.
  * It runs whatever the `gists` flag says, since the flag can change at any time:
  * with it off, the reconcile takes everyone out of Gists still live, and their
  * rooms then end. Without LiveKit the schedule is taken away, so nothing runs.
  */
 @Injectable()
-export class GistReconciler implements OnApplicationBootstrap, OnModuleDestroy {
+export class GistReconciler implements JobRunner {
   private readonly log = new Logger(GistReconciler.name)
   private queue?: Queue
   private worker?: Worker
@@ -35,7 +38,7 @@ export class GistReconciler implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(GistsService) private readonly gists: GistsService,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     this.queue = new Queue(QUEUE, {
       connection: connection(this.env),
       defaultJobOptions: { removeOnComplete: true, removeOnFail: { age: 24 * 3600 } },
@@ -45,12 +48,14 @@ export class GistReconciler implements OnApplicationBootstrap, OnModuleDestroy {
       return
     }
     await this.queue.upsertJobScheduler(SCHEDULER, { every: RECONCILE_EVERY_MS }, { name: 'reconcile', data: {} })
-    this.worker = new Worker(QUEUE, () => this.gists.reconcile(), { connection: connection(this.env) })
+    this.worker = new Worker(QUEUE, processorFor(this.log, { reconcile: () => this.gists.reconcile() }), { connection: connection(this.env) })
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
-    await this.queue?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    await this.queue?.close().catch(() => undefined)
+    this.worker = undefined
+    this.queue = undefined
   }
 }
