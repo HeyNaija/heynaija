@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import pg from 'pg'
 import { ageSignIn } from '../lib/db.ts'
 import { assertLocal, env, MARK } from '../lib/env.ts'
-import { codeFor, emailWhere, messagesFor } from '../lib/mailpit.ts'
+import { codeFor, emailWhere, mailMark, messagesAfter, messagesFor } from '../lib/mailpit.ts'
 import { newMember, signIn } from '../lib/members.ts'
 
 async function identity(id: string) {
@@ -83,12 +83,13 @@ test('an address another account signs in with is refused before any code is sen
     await member.page.goto('/settings')
     const form = member.page.locator('form').filter({ has: member.page.getByLabel('Email address', { exact: true }) })
     await form.getByLabel('Email address', { exact: true }).fill(owner.email.toUpperCase())
-    const asked = new Date()
+    // The owner's sign-up code can be under a second old: counted by id.
+    const mark = await mailMark(owner.email)
     await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(member.page.getByText('That email address already belongs to another HeyNaija account.', { exact: false })).toBeVisible()
     await expect(member.page.getByLabel('Code sent to your new email', { exact: true })).toHaveCount(0)
     await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
-    expect(await messagesFor(owner.email, asked)).toHaveLength(0)
+    expect(await messagesAfter(mark)).toHaveLength(0)
     expect((await identity(original.id)).traits.email).toBe(member.email)
     // A free address still works from the same page.
     const next = `new_${member.handle}@${MARK.emailDomain}`

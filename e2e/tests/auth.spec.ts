@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createInvite } from '../lib/cli.ts'
 import { env, MARK } from '../lib/env.ts'
-import { codeFor, messagesFor } from '../lib/mailpit.ts'
+import { codeFor, mailMark, messagesAfter } from '../lib/mailpit.ts'
 import { confirmAge, handleFor, newMember, signIn, signUp } from '../lib/members.ts'
 
 test('joins with an invite, signs up with an emailed code and lands signed in @mobile', async ({ page, context }) => {
@@ -120,13 +120,15 @@ test('one inbox gets at most 5 codes an hour from one network, though Kratos say
   // Signing up took one code; the API counts it (docs/adr/0035).
   const member = await newMember(browser, 'inbox')
   try {
-    const since = new Date()
+    // Counted by id: the sign-up code can be under a second old here, inside
+    // messagesFor's allowance for clock skew.
+    const mark = await mailMark(member.email)
     for (let i = 0; i < 5; i++) await askForCode(member.email)
-    await expect.poll(async () => (await messagesFor(member.email, since)).length, { timeout: 30_000 }).toBe(4)
+    await expect.poll(async () => (await messagesAfter(mark)).length, { timeout: 30_000 }).toBe(4)
     // The fifth sign-in code is not sent: Kratos hands it to the API within a second,
     // so after a few more seconds it would be here.
     await new Promise((resolve) => setTimeout(resolve, 5_000))
-    expect(await messagesFor(member.email, since)).toHaveLength(4)
+    expect(await messagesAfter(mark)).toHaveLength(4)
   } finally {
     await member.context.close()
   }
