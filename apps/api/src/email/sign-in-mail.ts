@@ -9,7 +9,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  type OnApplicationBootstrap,
   type OnModuleDestroy,
   Optional,
   Post,
@@ -19,6 +18,8 @@ import { type ConnectionOptions, Queue, UnrecoverableError, Worker } from 'bullm
 import { z } from 'zod'
 import { assertFromKratos } from '../auth/kratos-webhook.js'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { RateLimiter, visitor } from '../rate-limit.js'
 import { ENV } from '../tokens.js'
 import { type Mailer, PermanentMailError, SIGN_IN_CONNECTIONS, SIGN_IN_MAILER } from './mailer.js'
@@ -164,12 +165,13 @@ export async function sendSignInMail(mailer: Mailer, mail: SignInMail, now = Dat
 }
 
 /**
- * The consumer side, in the API process like the other workers: up to
- * SIGN_IN_CONNECTIONS emails at once, and at most SIGN_IN_CODES_PER_MINUTE a
- * minute across every worker (BullMQ counts that in Redis).
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * other workers: up to SIGN_IN_CONNECTIONS emails at once, and at most
+ * SIGN_IN_CODES_PER_MINUTE a minute across every worker (BullMQ counts that in
+ * Redis).
  */
 @Injectable()
-export class SignInMailWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class SignInMailWorker implements JobRunner {
   private readonly log = new Logger('SignInMail')
   private worker?: Worker
 
@@ -178,7 +180,7 @@ export class SignInMailWorker implements OnApplicationBootstrap, OnModuleDestroy
     @Optional() @Inject(SIGN_IN_MAILER) private readonly mailer: Mailer | null = null,
   ) {}
 
-  onApplicationBootstrap(): void {
+  async startJobs(): Promise<void> {
     const mailer = this.mailer
     if (!mailer) {
       this.log.warn('Sign-in emails cannot be sent: no SMTP account is set (SIGN_IN_SMTP_CONNECTION_URI or SMTP_CONNECTION_URI)')
@@ -186,11 +188,11 @@ export class SignInMailWorker implements OnApplicationBootstrap, OnModuleDestroy
     }
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        if ((await sendSignInMail(mailer, job.data as SignInMail)) === 'expired') {
-          this.log.warn('a sign-in email waited until its code expired; not sent')
-        }
-      },
+      processorFor(this.log, {
+        send: async (mail: SignInMail) => {
+          if ((await sendSignInMail(mailer, mail)) === 'expired') this.log.warn('a sign-in email waited until its code expired; not sent')
+        },
+      }),
       {
         connection: connection(this.env),
         concurrency: SIGN_IN_CONNECTIONS,
@@ -201,7 +203,8 @@ export class SignInMailWorker implements OnApplicationBootstrap, OnModuleDestroy
     this.worker.on('failed', (job, err) => this.log.warn(`sign-in email ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

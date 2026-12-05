@@ -1,6 +1,7 @@
 import type { Db } from '@heynaija/db'
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
 import { sql } from 'drizzle-orm'
+import type { DrainsRequests } from '../../shutdown.js'
 import { DB } from '../../tokens.js'
 
 const CHANNEL = 'chess_game'
@@ -47,9 +48,12 @@ export const GAME_CHANGES = Symbol('GAME_CHANGES')
  * If the connection drops, waiters time out as usual and it reconnects.
  */
 @Injectable()
-export class GameEvents implements GameChanges, OnApplicationBootstrap, OnModuleDestroy {
+export class GameEvents implements GameChanges, DrainsRequests, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('ChessEvents')
   private readonly waiters = new Map<string, Set<() => void>>()
+  /** Every watch not yet stopped, to end them all when the process stops. */
+  private readonly watches = new Set<() => void>()
+  private draining = false
   private client?: PoolClient
   private closed = false
 
@@ -64,6 +68,12 @@ export class GameEvents implements GameChanges, OnApplicationBootstrap, OnModule
     this.client?.release()
   }
 
+  /** The process is stopping: every waiting long-poll answers now, and new ones do not wait (docs/adr/0036). */
+  drainRequests() {
+    this.draining = true
+    for (const stop of [...this.watches]) stop()
+  }
+
   watch(gameId: string): GameWatch {
     const set = this.waiters.get(gameId) ?? new Set()
     this.waiters.set(gameId, set)
@@ -76,6 +86,7 @@ export class GameEvents implements GameChanges, OnApplicationBootstrap, OnModule
       stopped = true
       clearTimeout(timer)
       set.delete(onChange)
+      this.watches.delete(stop)
       if (!set.size && this.waiters.get(gameId) === set) this.waiters.delete(gameId)
       release?.()
     }
@@ -84,6 +95,8 @@ export class GameEvents implements GameChanges, OnApplicationBootstrap, OnModule
       if (release) stop()
     }
     set.add(onChange)
+    this.watches.add(stop)
+    if (this.draining) stop()
     return {
       wait: (ms) =>
         new Promise<void>((resolve) => {

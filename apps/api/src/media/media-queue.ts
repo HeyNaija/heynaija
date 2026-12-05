@@ -1,6 +1,8 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy, Optional } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { VideoService } from '../video/video.service.js'
 import { CDN_PURGER, type CdnPurger } from './cdn-purge.js'
@@ -14,12 +16,6 @@ const CONCURRENCY = 2
 // A taken-down image can stay in Cloudflare's cache for a year, so a purge keeps
 // trying for over an hour (5s, 10s, 20s, … between attempts).
 const PURGE_ATTEMPTS = 11
-
-type Job =
-  | { name: 'post-image'; data: { mediaId: string } }
-  | { name: 'purge-cdn'; data: { keys: string[] } }
-  | { name: 'place-post-media'; data: { postId: string } }
-  | { name: 'sweep'; data: Record<string, never> }
 
 const connection = (env: Env): ConnectionOptions => ({
   url: env.REDIS_URL,
@@ -64,14 +60,14 @@ export class BullMediaJobs implements MediaJobs, PlacementJobs, OnModuleDestroy 
 }
 
 /**
- * The consumer side, in the API process for now: processes post images, purges
- * taken-down images from the CDN, moves a post's files when its sensitive mark
- * changes and, hourly, clears uploads nobody finished or used and deletes
- * taken-down images once their retention period is over. It can move to its
- * own process later without changing the producer.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036): processes
+ * post images, purges taken-down images from the CDN, moves a post's files when
+ * its sensitive mark changes and, hourly, clears uploads nobody finished or used
+ * and deletes taken-down images once their retention period is over. It can move
+ * to its own process later without changing the producer.
  */
 @Injectable()
-export class MediaWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class MediaWorker implements JobRunner {
   private readonly log = new Logger(MediaWorker.name)
   private worker?: Worker
 
@@ -84,25 +80,24 @@ export class MediaWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Optional() @Inject(VideoService) private readonly videos?: VideoService,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     await this.jobs.queue.upsertJobScheduler('sweep-abandoned', { every: SWEEP_EVERY_MS }, { name: 'sweep', data: {} })
     this.worker = new Worker(
       QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as Job
-        if (name === 'post-image') await this.media.processPostImage(data.mediaId)
-        else if (name === 'purge-cdn') await this.purger.purge(data.keys)
-        else if (name === 'place-post-media') {
+      processorFor(this.log, {
+        'post-image': (data: { mediaId: string }) => this.media.processPostImage(data.mediaId),
+        'purge-cdn': (data: { keys: string[] }) => this.purger.purge(data.keys),
+        'place-post-media': async (data: { postId: string }) => {
           await this.media.placePostImages(data.postId)
           await this.videos?.placePostVideos(data.postId)
-        }
-        else if (name === 'sweep') {
+        },
+        sweep: async () => {
           await this.media.sweepAbandoned()
           await this.videos?.sweepAbandoned()
           const purged = await this.media.purgeTakenDown(this.env.TAKEN_DOWN_MEDIA_RETENTION_DAYS)
           if (purged) this.log.log(`deleted ${purged} taken-down images kept longer than TAKEN_DOWN_MEDIA_RETENTION_DAYS`)
-        }
-      },
+        },
+      }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => {
@@ -115,7 +110,8 @@ export class MediaWorker implements OnApplicationBootstrap, OnModuleDestroy {
     })
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }
