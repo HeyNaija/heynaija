@@ -119,9 +119,14 @@ The log says how long each part took:
 
 ### Deploys
 
-- **`deploy.sh` replaces the API first, on its own** (`docker compose up -d --wait
-  api`, which runs the migrations first). The web app keeps serving pages while the
-  API restarts. Then the rest: the web app is replaced in about a second.
+- **`deploy.sh` runs the migrations first, while the old release still serves.**
+  They only ever add, so the old code works with them. One that fails stops the
+  deploy there, with the old release still running.
+- **Then it replaces the API on its own, and then the web app,** each with
+  `docker compose up -d --wait --no-deps`. The web app keeps serving pages while
+  the API restarts. Without `--no-deps`, compose stops the old container, then runs
+  the migrations again and waits for the API's health before starting the new one.
+- **Then the rest:** Kratos if it changed, and the video worker.
 - **Docker checks the API's health every second while it starts**
   (`start_interval: 1s`), so the deploy goes on as soon as the API answers.
 - **Kratos's image is pulled only when the server does not have its tag yet,** and
@@ -146,17 +151,31 @@ both stopped the web container before starting the new API, and started the web
 app only once the API was healthy. `up api` and then `up` left the web app running
 while the API restarted, and replaced it in about a second.
 
-Not measured yet: a staging deploy. Expected: requests to the API fail for about 2
-seconds (the old API stops, Docker swaps the container, the new one starts), and
-pages for about 1 second while the web app is replaced. Measure it on the first
-staging deploy after this is merged, in nginx's error log and `journalctl -u docker`.
+The first staging deploy, on 5 December 2026, was slower than expected (from
+`journalctl -u docker` and the containers' logs; no requests came during it):
+
+- **The API was down for 4.5 seconds,** then the web app for 3.2. Expected: 2 and 1.
+- **The old API kept serving for 10 seconds before Docker killed it,** because the
+  release before this one had no SIGTERM handler. That happens only once.
+- **Compose stopped each old container, then ran the migrations again** and waited
+  for the API's health before starting the new one. For the web app it also ran
+  Kratos's migrations. That was 1.5 seconds of the API's gap and 2.7 of the web
+  app's. The order above came after this; at first `deploy.sh` ran
+  `up -d --wait api` and then `up -d --wait`.
+- **Node takes about 2 seconds to load the API's code** before Nest starts, and
+  Nest 0.35 seconds more.
+
+With stand-in services (Compose 2.40), the order above took the web app's gap from
+2.6 to 0.2 seconds, and the API's to 0.2 seconds plus its own start-up. Expected
+on staging: about 3 seconds for the API and half a second for the web app.
 
 Tests: `apps/api/src/jobs/jobs.test.ts` (the lock, a takeover, a dropped
 connection, a new kind of job and a job stopped part-way, with two processes' jobs
 against a real Postgres and Redis), `games/chess/game-watcher.test.ts` (a game
 followed across a handover), the long-poll tests in `game-events.test.ts` and
-`round-events.test.ts`, and `infra/deploy/deploy.test.sh` (the order, and Kratos
-not pulled again). The two job tests fail with the old behaviour put back.
+`round-events.test.ts`, and `infra/deploy/deploy.test.sh` (the order, a failed
+migration, and Kratos not pulled again). The two job tests fail with the old
+behaviour put back, and so does `deploy.test.sh` with the old order.
 
 ## Consequences
 
@@ -172,6 +191,12 @@ not pulled again). The two job tests fail with the old behaviour put back.
   two servers; not possible while everything runs on one) keeps the lock until
   Postgres notices, and no process runs jobs meanwhile. App servers on other
   machines will need TCP keepalives on that connection.
+- **Migrations run while the old release serves.** A migration that needs a lock
+  on a busy table waits for it for up to `MIGRATE_LOCK_TIMEOUT_MS` (5 seconds), and
+  queries on that table wait behind it. After three tries it fails the deploy, and
+  the old release keeps running. An index built on an existing table (which needs
+  a waiver) holds up writes to that table while it builds. Before, the API was down
+  while migrations ran.
 - **A deploy still has two short gaps,** the API's and then the web app's. No gap
   at all needs two copies of each behind a proxy, which builds on this.
 - **Rolling back to a release from before this** runs jobs in every process again,

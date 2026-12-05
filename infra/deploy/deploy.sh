@@ -122,15 +122,26 @@ if ! $worker_only; then
   export KRATOS_INPUTS
 fi
 
-# Migrations run first (the api waits for them); --wait returns once every
-# service is healthy, or fails.
-#
-# The API first, on its own, while the web app keeps serving pages: in one `up`,
-# compose stops the web app too and starts it only once the new API is healthy,
-# which left the site down for about 8 seconds on every deploy. Then the rest,
-# which replaces the web app in about a second (docs/adr/0036).
+# Compose replaces a container by stopping the old one, then waits for whatever
+# the new one depends on before starting it, and that wait runs the one-off
+# migrate and kratos-migrate again. In one `up` the site was down for about 8
+# seconds; with the API's `up` and then the rest, still 4.5 seconds for the API
+# and then 3.2 for the web app (staging, 5 December 2026). So, in this order
+# (docs/adr/0036):
+# 1. Postgres and Redis, which stay running unless their settings changed.
+# 2. The migrations, while the old release still serves. They only ever add
+#    (scripts/migrations.mjs), so the old code works with them; a table lock they
+#    cannot get fails them within seconds (MIGRATE_LOCK_TIMEOUT_MS). One that
+#    fails stops the deploy here, with the old release still running.
+# 3. The API on its own, and then the web app, each with --no-deps: nothing runs
+#    between stopping the old container and starting the new one.
+# 4. Everything else: Kratos if it changed, the video worker, and anything no
+#    longer in compose.yml. --wait returns once every service is healthy, or fails.
 if ! $worker_only; then
-  docker compose up -d --wait api
+  docker compose up -d --wait postgres redis
+  docker compose run --rm --no-deps -T migrate
+  docker compose up -d --wait --no-deps api
+  docker compose up -d --wait --no-deps web
 fi
 docker compose up -d --remove-orphans --wait
 
