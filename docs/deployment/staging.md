@@ -644,10 +644,12 @@ sign in with an existing account.
 | Push to the app       | `FCM_SERVICE_ACCOUNT` in `.env`: [app-push.md](app-push.md)                                                                                  |
 | Links open the apps   | production only: [app-links.md](app-links.md)                                                                                                |
 
-A deploy replaces the API first, while the web app keeps serving pages, then the
-web app and anything else that changed. Kratos restarts only when `infra/kratos`
-changed. The old API's log ends with `stopped in … ms`, and the new one says `this
-API process runs the background jobs`: only one API process runs them, the one
+A deploy runs the migrations while the old release still serves. Then it replaces
+the API on its own, while the web app keeps serving pages, then the web app, then
+anything else that changed. Kratos restarts only when `infra/kratos` changed.
+Expected: the API is down for about 3 seconds and the web app for under one.
+The old API's log ends with `stopped in … ms`, and the new one says `this API
+process runs the background jobs`: only one API process runs them, the one
 holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
 
 The server keeps the last five releases' images, so a rollback to one of them
@@ -668,4 +670,6 @@ or without a waiver. The migrate step takes a lock so
 overlapping deploys queue, and fails, rather than waiting forever, if a migration
 cannot get its table lock within `MIGRATE_LOCK_TIMEOUT_MS` (default 5000, `0`
 disables; set it in the server's `.env`). It retries the whole run a few times
-first, so one long query at the wrong moment does not fail the deploy.
+first, so one long query at the wrong moment does not fail the deploy. A deploy
+whose migrations fail stops before it replaces the API, so the old release keeps
+running.
