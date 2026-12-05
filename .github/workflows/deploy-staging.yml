@@ -87,7 +87,8 @@ jobs:
 
       # Adds a tag in the registry; nothing is downloaded or rebuilt. Without
       # --prefer-index=false, a single image is wrapped in a new index with a new
-      # digest. Kratos's image is already tagged with the contents of infra/kratos.
+      # digest. Kratos's and Postgres's images are already tagged with the contents
+      # of their folders (infra/kratos, infra/postgres).
       - name: Tag the API, web and video worker images
         env:
           IMAGE_PREFIX: ${{ needs.images.outputs.image_prefix }}

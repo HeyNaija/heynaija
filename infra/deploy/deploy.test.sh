@@ -6,7 +6,7 @@ test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 export DEPLOY_TEST_GIT
 DEPLOY_TEST_GIT=$(command -v git)
-mkdir -p "$test_dir/bin" "$test_dir/seed/infra/deploy" "$test_dir/seed/infra/kratos/policy"
+mkdir -p "$test_dir/bin" "$test_dir/seed/infra/deploy" "$test_dir/seed/infra/kratos/policy" "$test_dir/seed/infra/postgres"
 
 cat > "$test_dir/bin/git" <<'SH'
 #!/usr/bin/env bash
@@ -25,8 +25,11 @@ printf 'docker %s\n' "$*" >> "$DEPLOY_TEST_EVENTS"
 case "$*" in
   # Kratos's image alone, asked about on its own, is here when the case says so.
   'image inspect '*-kratos:*) [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 && $# == 3 ]] ;;
+  # The same for Postgres's image.
+  'image inspect '*-postgres:*) [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 && $# == 3 ]] ;;
   'image inspect '*) exit 1 ;;
-  'compose pull --quiet api web kratos'|'compose pull --quiet api web kratos video-worker'|'compose pull --quiet api web'|'compose pull --quiet api web video-worker'|'compose pull --quiet video-worker')
+  # Which images: run_case checks the exact list.
+  'compose pull --quiet '*)
     # Fail the first DEPLOY_TEST_PULL_FAILURES pulls, as a dropped connection would.
     (( $(grep -c '^docker compose pull ' "$DEPLOY_TEST_EVENTS") > ${DEPLOY_TEST_PULL_FAILURES:-0} )) ;;
   'compose config kratos') printf 'kratos config\n' ;;
@@ -36,7 +39,8 @@ case "$*" in
   'compose up -d --remove-orphans --wait')
     # The video worker's own server runs no Kratos (DEPLOY_ROLE, from its .env).
     [[ ${DEPLOY_ROLE:-} == video-worker ]] \
-      || [[ "$KRATOS_INPUTS" == "$DEPLOY_TEST_EXPECTED_HASH" && "$KRATOS_RELEASE" == "$DEPLOY_TEST_KRATOS_TREE" ]] ;;
+      || [[ "$KRATOS_INPUTS" == "$DEPLOY_TEST_EXPECTED_HASH" && "$KRATOS_RELEASE" == "$DEPLOY_TEST_KRATOS_TREE" \
+        && "$POSTGRES_RELEASE" == "$DEPLOY_TEST_POSTGRES_TREE" ]] ;;
   'image ls '*|'image prune -f') ;;
   'login '*) read -r password; printf 'docker password %s\n' "$password" >> "$DEPLOY_TEST_EVENTS" ;;
   'logout '*) ;;
@@ -69,6 +73,7 @@ seed="$test_dir/seed"
 printf '{}\n' > "$seed/infra/kratos/schema.json"
 printf '{}\n' > "$seed/infra/kratos/google.jsonnet"
 printf 'Not a mounted configuration file\n' > "$seed/infra/kratos/policy/README.md"
+printf 'FROM postgres:17-alpine\n' > "$seed/infra/postgres/Dockerfile"
 
 # Workflows must bootstrap a new script even when the installed script cannot
 # update itself. Running this legacy fixture is always a failure.
@@ -128,6 +133,9 @@ run_case() {
   # Kratos's image is tagged with the contents of infra/kratos, not the commit.
   export DEPLOY_TEST_KRATOS_TREE
   DEPLOY_TEST_KRATOS_TREE=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse "$target_ref:infra/kratos")
+  # Postgres's with the contents of infra/postgres.
+  export DEPLOY_TEST_POSTGRES_TREE
+  DEPLOY_TEST_POSTGRES_TREE=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse "$target_ref:infra/postgres")
 
   if [[ $how == ssh ]]; then
     printf 'deployer\nregistry-token\n' | SSH_ORIGINAL_COMMAND="deploy $target_ref" bash "$DEPLOY_TEST_WRAPPER" \
@@ -167,11 +175,13 @@ run_case() {
   if [[ ${DEPLOY_TEST_ENV_EXTRA:-} == *COMPOSE_PROFILES=video* ]]; then
     worker_pull=' video-worker' worker_image=" ghcr.io/heynaija/heynaija-video-worker:$target_ref"
   fi
-  # Kratos's image is pulled only when the server does not have its tag already.
-  local kratos_pull=' kratos'
+  # Kratos's and Postgres's images are pulled only when the server does not have
+  # their tags already.
+  local kratos_pull=' kratos' postgres_pull=' postgres'
   [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 ]] && kratos_pull=''
-  grep -Fxq "docker compose pull --quiet api web$kratos_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
-  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE$worker_image" "$DEPLOY_TEST_EVENTS"
+  [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 ]] && postgres_pull=''
+  grep -Fxq "docker compose pull --quiet api web$kratos_pull$postgres_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
+  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE ghcr.io/heynaija/heynaija-postgres:$DEPLOY_TEST_POSTGRES_TREE$worker_image" "$DEPLOY_TEST_EVENTS"
   # The migrations while the old release serves, then the API and the web app each
   # on its own, so nothing runs while either is down; then the rest.
   [[ $(grep -E '^docker compose (up|run) ' "$DEPLOY_TEST_EVENTS") == "$(printf '%s\n' \
@@ -202,6 +212,9 @@ echo "PASS: no-video-worker-image"
 # leaves Kratos running; one that runs the video worker still pulls that.
 DEPLOY_TEST_HAVE_KRATOS=1 run_case kratos-already-here "$older_ref" "$newer_ref" newer
 DEPLOY_TEST_HAVE_KRATOS=1 DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=video\n' run_case kratos-already-here-video "$older_ref" "$newer_ref" newer
+# Likewise Postgres's, so a release that leaves infra/postgres alone does not restart it.
+DEPLOY_TEST_HAVE_POSTGRES=1 run_case postgres-already-here "$older_ref" "$newer_ref" newer
+DEPLOY_TEST_HAVE_KRATOS=1 DEPLOY_TEST_HAVE_POSTGRES=1 run_case kratos-and-postgres-already-here "$older_ref" "$newer_ref" newer
 
 # Production's video worker on a server of its own (DEPLOY_ROLE=video-worker): only
 # its image, and neither Kratos's config nor the site's check, which it does not run.
@@ -237,7 +250,7 @@ run_worker_case() {
   grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-video-worker:$target_ref" "$DEPLOY_TEST_EVENTS"
   [[ $(grep -E '^docker compose (up|run) ' "$DEPLOY_TEST_EVENTS") == 'docker compose up -d --remove-orphans --wait' ]]
   ! grep -Eq '^(curl |docker compose config kratos)' "$DEPLOY_TEST_EVENTS"
-  ! grep -Eq '^docker image ls .*-(api|web|kratos)$' "$DEPLOY_TEST_EVENTS"
+  ! grep -Eq '^docker image ls .*-(api|web|kratos|postgres)$' "$DEPLOY_TEST_EVENTS"
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
   echo "PASS: $name"
 }

@@ -49,6 +49,8 @@ services:
     command:
       - postgres
       # Same memory settings as infra/deploy/compose.yml (this list replaces its).
+      # Its WAL settings are left out, so the load-test copy sends nothing to a
+      # continuous backup (docs/adr/0037).
       - -c
       - shared_buffers=${POSTGRES_SHARED_BUFFERS:-4GB}
       - -c
