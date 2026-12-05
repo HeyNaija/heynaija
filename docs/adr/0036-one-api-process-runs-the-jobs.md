@@ -81,10 +81,18 @@ Every worker runs jobs by name (`processorFor` in `apps/api/src/jobs/worker.ts`)
 - **A kind of job it does not know is put back for 30 seconds,** not marked done.
   By then the new release has usually taken over the jobs, and it runs it.
 - **A job stopped part-way goes back in line as it was,** without counting as a
-  try. Following a chess game does this: when the process stops its jobs, the
-  game's stream is closed and the job waits. The next process to run jobs opens
-  the stream again. It also queues every game still being played that no job
-  follows, so a game whose job gave up is tried again.
+  try, and is offered again a second later. Following a chess game does this:
+  when the process stops its jobs, the game's stream is closed and the job waits.
+  The next process to run jobs opens the stream again. It also queues every game
+  still being played that no job follows, so a game whose job gave up is tried
+  again.
+- **The stopping worker cannot take a job back.** A worker that runs several
+  jobs at once is usually already waiting for its next one when it is told to
+  stop, and BullMQ still hands it what that wait brings. Put back at once, the
+  stopped job would be handed straight back and run on in the stopping process
+  (found on 5 December 2026, when it failed the chess test 10 times in 25): hence
+  the second's wait. A new job that wait brings is told to stop too, since the
+  stop repeats its word every 50 ms until the worker has closed.
 - **Stopping waits up to 3 seconds for jobs under way:** enough for an email, a
   push or a picture. A longer one (a Keke answer, reading the news feeds) finishes
   in the background if the process carries on, or is run again by BullMQ about 30

@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common'
-import { DelayedError, type Job, type Processor, UnrecoverableError, WaitingError, type Worker } from 'bullmq'
+import { DelayedError, type Job, type Processor, UnrecoverableError, type Worker } from 'bullmq'
 
 /**
  * How long a job of a kind this process does not know waits before it is offered
@@ -18,6 +18,14 @@ export const UNKNOWN_JOB_RETRY_MS = 30_000
  */
 export const STOP_GRACE_MS = 3_000
 
+/**
+ * How long a job stopped part-way waits before it is offered again. Not at once:
+ * the stopping worker is usually already waiting for its next job, and BullMQ
+ * would hand it this one straight back (stopWorker). By the time this has passed,
+ * the process that runs jobs next has usually started its own (docs/adr/0036).
+ */
+export const STOPPED_RETRY_MS = 1_000
+
 /** One kind of job: its data (as the producer queued it), and a signal that says this process is stopping its jobs. */
 export type JobHandler = (data: any, stopping: AbortSignal) => Promise<unknown>
 
@@ -30,12 +38,12 @@ export type JobHandler = (data: any, stopping: AbortSignal) => Promise<unknown>
  * - **A job stopped part-way goes back in line.** A handler that watches
  *   `stopping` (a chess game being followed) throws when it ends early; the job
  *   then waits, as it was, for whichever process runs jobs next, instead of being
- *   marked done or failed.
+ *   marked done or failed. It is offered again STOPPED_RETRY_MS later.
  */
 export function processorFor(
   log: Pick<Logger, 'warn'>,
   handlers: Record<string, JobHandler>,
-  { unknownRetryMs = UNKNOWN_JOB_RETRY_MS }: { unknownRetryMs?: number } = {},
+  { unknownRetryMs = UNKNOWN_JOB_RETRY_MS, stoppedRetryMs = STOPPED_RETRY_MS }: { unknownRetryMs?: number; stoppedRetryMs?: number } = {},
 ): Processor {
   // Three parameters, so that BullMQ passes the signal (it checks the function's length).
   return async (job: Job, token?: string, signal?: AbortSignal) => {
@@ -50,25 +58,41 @@ export function processorFor(
       return await handler(job.data, stopping)
     } catch (err) {
       if (stopping.aborted && !(err instanceof UnrecoverableError)) {
-        await job.moveToWait(token)
-        throw new WaitingError()
+        await job.moveToDelayed(Date.now() + stoppedRetryMs, token)
+        throw new DelayedError()
       }
       throw err
     }
   }
 }
 
+/** How often a stopping worker tells its jobs again that it is stopping (see stopWorker). */
+const STOP_REPEAT_MS = 50
+
 /**
  * Stops a worker: takes no new jobs, tells running ones it is stopping (those
  * that can stop part-way go back in line at once), and waits up to `graceMs` for
  * the rest. Never throws: a worker that will not close in time is left to finish.
+ *
+ * Jobs are told again every STOP_REPEAT_MS until the worker has closed, not
+ * once. A worker that runs several jobs at once is usually already waiting for
+ * its next one, and BullMQ still hands it the job that wait brings after close()
+ * has begun. Without this, a new chess game queued at that moment would be
+ * followed, unstopped, by the process that is stopping. (A job this stop puts
+ * back in line waits STOPPED_RETRY_MS first, so that wait cannot bring it back.)
  */
 export async function stopWorker(worker: Worker | undefined, log: Pick<Logger, 'warn'>, graceMs = STOP_GRACE_MS): Promise<void> {
   if (!worker) return
-  worker.cancelAllJobs('this process is stopping its jobs')
+  const reason = 'this process is stopping its jobs'
   const closed = worker.close().catch((err: Error) => log.warn(`closing the ${worker.name} worker: ${err.message}`))
-  if (!(await within(closed, graceMs))) {
-    log.warn(`${worker.name}: jobs still running after ${graceMs / 1000} s are left to finish, or to be offered again`)
+  worker.cancelAllJobs(reason)
+  const again = setInterval(() => worker.cancelAllJobs(reason), STOP_REPEAT_MS)
+  try {
+    if (!(await within(closed, graceMs))) {
+      log.warn(`${worker.name}: jobs still running after ${graceMs / 1000} s are left to finish, or to be offered again`)
+    }
+  } finally {
+    clearInterval(again)
   }
 }
 
