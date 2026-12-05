@@ -2,6 +2,8 @@ node_modules/
 dist/
 dist-test/
 .db-check.*/
+# infra/deploy/continuous-backup.test.sh's work folder when run on a Mac
+.continuous-backup-test/
 .next/
 .turbo/
 coverage/

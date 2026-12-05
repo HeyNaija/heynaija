@@ -1,0 +1,32 @@
+name: Continuous backup
+
+# Backs up, restores to a minute and rehearses a restore with the deployments'
+# real Postgres image, against MinIO standing in for R2 (docs/adr/0037). It builds
+# pgBackRest and takes about five minutes, so it runs only on pull requests that
+# change what it covers, and by hand (Actions → Continuous backup → Run workflow).
+on:
+  pull_request:
+    paths:
+      - infra/postgres/**
+      - infra/deploy/compose.yml
+      - infra/deploy/continuous-backup.sh
+      - infra/deploy/continuous-backup.test.sh
+      - infra/deploy/restore.sh
+      - .github/workflows/continuous-backup.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: continuous-backup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Back up, restore and rehearse against a stand-in for R2
+        run: bash infra/deploy/continuous-backup.test.sh

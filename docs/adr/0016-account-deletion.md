@@ -222,7 +222,7 @@ processed; `quarantine/…` for what is kept.
 | R2 media bucket | their published images and videos | still there, unlinked | deleted |
 | Cloudflare's cache | copies of published images, for up to a year | — | purge queued for every deleted image |
 | Redis | whoami cache (a hash of the cookie, to the ID and handle; 30 s), rate limits (`hn:limit:*:<ID>`; an hour at most), `digest-<ID>` and `push-<ID>` jobs (removed when done; failures kept an hour at most) | all run out on their own | nothing left by then to delete; the `erase-<ID>` job holds only the ID, and a failed one, kept a day, a reason with nothing personal in it |
-| Backups | both databases, nightly, encrypted, kept 30 days | cannot be edited | age out within 30 days of the erase; `/privacy` says so |
+| Backups | both databases, encrypted: nightly, kept 30 days; and, once set up, the continuous backup (ADR 0037), whose oldest data is at most about 14 days old | cannot be edited | age out within 30 days of the erase; `/privacy` says so |
 | Logs | API logs (member IDs, never emails or handles), nginx and Cloudflare (IP addresses) | — | age out after [period] |
 | The SMTP provider | its own record of mail sent | outside HeyNaija's control | — |
 | The member's browser | `hn_session`, `hn_push`, choices remembered on the device | asking in Settings clears both cookies in that browser; on other devices the session is already ended in Kratos, and the cookie left behind opens nothing | — |

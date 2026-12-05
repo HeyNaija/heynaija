@@ -59,6 +59,10 @@ esac
 # tags it, so a release that leaves those files alone does not restart Kratos.
 KRATOS_RELEASE=$(git rev-parse HEAD:infra/kratos)
 export KRATOS_RELEASE
+# The same for Postgres's image (pgBackRest added, docs/adr/0037) and infra/postgres:
+# only a release that changes those files restarts Postgres.
+POSTGRES_RELEASE=$(git rev-parse HEAD:infra/postgres)
+export POSTGRES_RELEASE
 
 prefix=${IMAGE_PREFIX:-heynaija}
 # A server whose .env sets DEPLOY_ROLE=video-worker runs production's video worker
@@ -75,8 +79,8 @@ if $worker_only; then
   pulled=(video-worker)
   images=("$prefix-video-worker:$RELEASE")
 else
-  pulled=(api web kratos)
-  images=("$prefix-api:$RELEASE" "$prefix-web:$RELEASE" "$prefix-kratos:$KRATOS_RELEASE")
+  pulled=(api web kratos postgres)
+  images=("$prefix-api:$RELEASE" "$prefix-web:$RELEASE" "$prefix-kratos:$KRATOS_RELEASE" "$prefix-postgres:$POSTGRES_RELEASE")
   if [[ ",${COMPOSE_PROFILES:-}," == *,video,* ]]; then
     pulled+=(video-worker)
     images+=("$prefix-video-worker:$RELEASE")
@@ -88,12 +92,20 @@ elif [[ ${BUILD:-0} == 1 ]]; then
   echo "Building $RELEASE here"
   docker compose build
 else
-  # Kratos's image is pulled only when this server does not have its tag yet. The
-  # build job pushes the tag again on every release, as a copy that differs only in
-  # when it was built, and pulling that would make compose restart Kratos for
-  # nothing: sign-in stops for about 12 seconds (docs/adr/0036).
-  if ! $worker_only && docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1; then
-    pulled=(api web "${pulled[@]:3}")
+  # Kratos's and Postgres's images are pulled only when this server does not have
+  # their tag yet. A tag pushed again would be a copy that differs only in when it
+  # was built, and pulling that would make compose restart the service for nothing:
+  # for Kratos, sign-in stops for about 12 seconds (docs/adr/0036).
+  if ! $worker_only; then
+    wanted=()
+    for app in "${pulled[@]}"; do
+      case $app in
+        kratos) docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1 && continue ;;
+        postgres) docker image inspect "$prefix-postgres:$POSTGRES_RELEASE" >/dev/null 2>&1 && continue ;;
+      esac
+      wanted+=("$app")
+    done
+    pulled=("${wanted[@]}")
   fi
   # A pull fails for two reasons: the build job has not pushed this release yet, or
   # the registry could not be reached (a dropped connection, a brief outage). Only
@@ -128,7 +140,9 @@ fi
 # seconds; with the API's `up` and then the rest, still 4.5 seconds for the API
 # and then 3.2 for the web app (staging, 5 December 2026). So, in this order
 # (docs/adr/0036):
-# 1. Postgres and Redis, which stay running unless their settings changed.
+# 1. Postgres and Redis, which stay running unless their settings changed. A release
+#    that changes infra/postgres restarts Postgres, and the old release's requests
+#    fail for the few seconds that takes.
 # 2. The migrations, while the old release still serves. They only ever add
 #    (scripts/migrations.mjs), so the old code works with them; a table lock they
 #    cannot get fails them within seconds (MIGRATE_LOCK_TIMEOUT_MS). One that
@@ -159,7 +173,7 @@ echo "$(date -u +%FT%TZ) $RELEASE" >> releases.log
 echo "Deployed $RELEASE. Earlier releases: tail releases.log"
 
 # Keep the five most recent images of each for rollback; remove older ones.
-kept=("api $RELEASE" "web $RELEASE" "kratos $KRATOS_RELEASE" "video-worker $RELEASE")
+kept=("api $RELEASE" "web $RELEASE" "kratos $KRATOS_RELEASE" "postgres $POSTGRES_RELEASE" "video-worker $RELEASE")
 $worker_only && kept=("video-worker $RELEASE")
 for image in "${kept[@]}"; do
   read -r app tag <<< "$image"
