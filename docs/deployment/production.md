@@ -324,6 +324,9 @@ down, so that a broken link can never stop Postgres starting.
    cd /srv/heynaija/infra/deploy && ./health-check.sh --test-email && ./health-check.sh --show
    ```
 
+   If the test email ends with `curl: (28) Connection timed out`, the server cannot
+   reach the mail port: see staging step 8, "Send a test email".
+
    and add the same cron line as staging's (`crontab -e`):
 
    ```text

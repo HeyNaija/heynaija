@@ -28,6 +28,13 @@
 # so one email carries everything that changed, and nothing is sent while nothing changes.
 # What it remembers is in .health-state/ here, with the backups' finishing times.
 set -euo pipefail
+# Nothing here reads from a person, so nothing may wait on the terminal. Run by hand,
+# each command under `timeout` is in a process group of its own; one that reads the
+# terminal (docker compose exec does) is stopped by the system, for good, and Ctrl-C
+# cannot reach it (found on staging, 6 December 2026). Every `timeout` also has `-k`, to
+# kill what does not stop. `pnpm shell:test` (scripts/shell-scripts.test.mjs) checks
+# every script for both.
+exec < /dev/null
 cd "$(dirname "$0")"
 set -a; source "${ENV_FILE:-.env}"; set +a
 
@@ -141,7 +148,7 @@ report() { level[$1]=$2; needs[$1]=$3; text[$1]=$4; }
 # --- Docker and the services -----------------------------------------------------------
 
 docker_up=false
-if timeout 20 docker info --format '{{.ServerVersion}}' > /dev/null 2>&1; then
+if timeout -k 5 20 docker info --format '{{.ServerVersion}}' > /dev/null 2>&1; then
   docker_up=true
   report docker ok 2 "Docker answers."
 else
@@ -151,8 +158,8 @@ done_family[docker]=1
 
 check_services() {
   local services lines svc name state health code found worst sentence
-  services=$(timeout 30 docker compose config --services 2> /dev/null) || return 0
-  lines=$(timeout 30 docker compose ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2> /dev/null) || return 0
+  services=$(timeout -k 5 30 docker compose config --services 2> /dev/null) || return 0
+  lines=$(timeout -k 5 30 docker compose ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2> /dev/null) || return 0
   for svc in $services; do
     [[ " $one_off " == *" $svc "* ]] && continue
     found=false worst=ok sentence="The $svc service is running."
@@ -180,7 +187,7 @@ check_services() {
 
 check_disks() {
   local paths=(/ "$PWD") root mount pct lvl sentence
-  if $docker_up && root=$(timeout 20 docker info --format '{{.DockerRootDir}}' 2> /dev/null) && [[ -n $root ]]; then
+  if $docker_up && root=$(timeout -k 5 20 docker info --format '{{.DockerRootDir}}' 2> /dev/null) && [[ -n $root ]]; then
     paths+=("$root")
   fi
   while read -r mount pct; do
@@ -199,7 +206,7 @@ check_disks() {
 
 check_postgres() {
   local out total max archived failed lvl sentence limit
-  out=$(timeout 30 docker compose exec -T postgres psql -U heynaija -d heynaija -v ON_ERROR_STOP=1 -qtAX -F ' ' -c \
+  out=$(timeout -k 5 30 docker compose exec -T postgres psql -U heynaija -d heynaija -v ON_ERROR_STOP=1 -qtAX -F ' ' -c \
     "select (select count(*) from pg_stat_activity where backend_type = 'client backend'),
             current_setting('max_connections')::int,
             coalesce(extract(epoch from last_archived_time)::bigint, 0),
@@ -255,12 +262,12 @@ return out'
 
 check_queues() {
   local names out queue head added due paused waited seen_id seen_at overdue act look lvl sentence key now_ms=$((now * 1000))
-  names=$(timeout 30 docker compose exec -T redis sh -c \
+  names=$(timeout -k 5 30 docker compose exec -T redis sh -c \
     'REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli --no-auth-warning --scan --pattern "bull:*:meta"' 2> /dev/null) || return 0
   names=$(sed -n 's/^bull:\([^ ]*\):meta$/\1/p' <<< "$names" | sort -u)
   if [[ -n $names ]]; then
     # shellcheck disable=SC2086 # one argument per queue
-    out=$(timeout 30 docker compose exec -T redis sh -c \
+    out=$(timeout -k 5 30 docker compose exec -T redis sh -c \
       'REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli --no-auth-warning EVAL "$0" 0 "$@"' "$queue_lua" $names 2> /dev/null) || return 0
   else
     out=''

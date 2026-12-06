@@ -83,6 +83,9 @@ jobs:
       - run: pnpm roadmap:check
       - run: pnpm governance:check
       - run: pnpm roadmap:test
+      # Every shell script can be stopped: each timeout has -k, and its command cannot
+      # read the terminal (scripts/shell-scripts.test.mjs).
+      - run: pnpm shell:test
       - run: pnpm migrations:check
       - run: pnpm migrations:test
       - run: pnpm db:check

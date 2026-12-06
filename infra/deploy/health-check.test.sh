@@ -23,11 +23,14 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Docker answers from files in the test folder: ps (compose ps lines), pg (the psql
 # row), queues (one line per queue, as health-check.sh's Lua script returns them).
+# With READS_INPUT set, `compose exec` first reads its input to the end, as the real
+# one passes on what is typed.
 cat > "$test_dir/bin/docker" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'docker %s\n' "$*" >> "$EVENTS"
 case "$*" in
+  'compose exec '*) [[ -z ${READS_INPUT:-} ]] || cat > /dev/null ;;&
   'info --format {{.ServerVersion}}') [[ -z ${DOCKER_DOWN:-} ]] && echo 27.3.1 ;;
   'info --format {{.DockerRootDir}}') [[ -z ${DOCKER_DOWN:-} ]] && echo /var/lib/docker ;;
   'compose config --services') printf '%s\n' ${SERVICES:-web api kratos postgres redis migrate kratos-migrate} ;;
@@ -501,6 +504,25 @@ expect_in 1 '- The video-worker service is unhealthy'
 grep -q 'postgres\|redis' "$EVENTS" && fail "the worker's server asked for Postgres or Redis"
 unset SERVICES
 echo "PASS: --show, one check at a time, and the video worker's own server"
+
+# --- By hand, in a terminal ------------------------------------------------------------------
+
+# On staging (6 December 2026), --show typed in a terminal never finished, and Ctrl-C did
+# nothing. docker compose exec reads its input; under timeout, in a process group of its
+# own, reading the terminal got it stopped by the system, for good. Here Docker's stand-in
+# reads its input as the real one does, in a terminal (script) that stays open. At most
+# 40 seconds: without the fix, this hangs until then.
+server
+echo 'email - - - 0' > "$test_dir/queues"
+export READS_INPUT=1
+start=$SECONDS
+out=$(timeout -k 2 40 bash -c 'tail -f /dev/null | script -qec "$0" /dev/null' \
+  "FAKE_NOW=$t0 bash $deploy/health-check.sh --show" < /dev/null | tr -d '\r') || true
+unset READS_INPUT
+((SECONDS - start < 20)) || fail "--show in a terminal did not finish within 20 seconds: $out"
+[[ $out == *'ok    db-connections '* && $out == *'ok    queue:email '* ]] \
+  || fail "--show in a terminal skipped the database or the queues: $out"
+echo "PASS: by hand, in a terminal, it finishes and checks everything"
 
 # --- The compose files ---------------------------------------------------------------------
 
