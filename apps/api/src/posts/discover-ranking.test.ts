@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict'
+import { gzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import { DISCOVER_RULES, minuteOf } from './discover.js'
-import { type Act, FIRST_LOOK, type Ranked, type Reader, rank, type SharedRanking, SharedRankings, type SharedRow, sharedRanking } from './discover-ranking.js'
+import {
+  type Act,
+  FIRST_LOOK,
+  packSharedRows,
+  type Ranked,
+  type Reader,
+  rank,
+  type SharedRanking,
+  SharedRankings,
+  type SharedRow,
+  sharedRanking,
+  sharedRowsKey,
+  unpackSharedRows,
+} from './discover-ranking.js'
 
 // A small seeded random number generator, so a failure can be run again.
 function random(seed: number) {
@@ -190,4 +204,25 @@ test('a ranking that fails to load is tried again', async () => {
   await assert.rejects(rankings.latest(), /database away/)
   fail = false
   assert.ok(await rankings.latest())
+})
+
+test('a minute’s rows read back from another process are the rows worked out, and rank the same', async () => {
+  const rnd = random(55)
+  const rows = window(rnd, 3_000, 400)
+  assert.ok(rows.some((row) => row.community_id === null) && rows.some((row) => row.community_id !== null))
+  assert.ok(rows.some((row) => row.minor) && rows.some((row) => !row.took_part))
+  const packed = await packSharedRows(rows)
+  const back = await unpackSharedRows(packed)
+  assert.deepEqual(back, rows)
+  const asOf = '2026-12-04T12:00:00.000Z'
+  assert.deepEqual(sharedRanking(asOf, back), sharedRanking(asOf, rows))
+  // Each author and community is written once, so the rows take far less room than as they are.
+  assert.ok(packed.length < Buffer.byteLength(JSON.stringify(rows)) / 4, `${packed.length} bytes`)
+  assert.deepEqual(await unpackSharedRows(await packSharedRows([])), [])
+})
+
+test('rows kept by another release are refused, not misread', async () => {
+  await assert.rejects(unpackSharedRows(gzipSync(JSON.stringify({ format: 0, ids: [] }))), /format 0/)
+  // The key names the format and the rules, so a release with other rules keeps its rows apart.
+  assert.match(sharedRowsKey('2026-12-04T12:00:00.000Z'), /^hn:discover:rows:1:[0-9a-f]{12}:2026-12-04T12:00:00\.000Z$/)
 })
