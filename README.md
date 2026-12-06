@@ -11,9 +11,11 @@ is [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), generated from
 availability limits and outstanding confirmations.
 
 **Status:** staging is live at https://staging.heynaija.ng and production is
-deployed at https://heynaija.ng. Signup stays invite-only (the `inviteOnly`
-flag, which an admin can turn off: [ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)):
-production is not publicly launched until the conditions in
+deployed at https://heynaija.ng. Whether joining needs an invite is the `inviteOnly`
+flag, which an admin turns on or off without a deploy
+([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)). It is on by default; the
+owner turned it off in production on 4 December 2026, for now, so joining there needs
+no invite. Production is not publicly launched until the conditions in
 [PLAN.md §11](PLAN.md#11-definition-of-done-for-the-first-public-beta) are met.
 Everything needed to deploy is in `infra/deploy/` and `.github/workflows/`, with
 step-by-step guides in [docs/deployment/](docs/deployment/staging.md). What works:

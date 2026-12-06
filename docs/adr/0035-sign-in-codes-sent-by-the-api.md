@@ -1,6 +1,7 @@
 # ADR 0035 — Sign-in codes are sent by the API, with limits by email address
 
-**Date:** 5 December 2026 · **Status:** Proposed · **Roadmap:** none ·
+**Date:** 5 December 2026 · **Status:** Proposed. Built in PR #236, merged
+5 December 2026 · **Roadmap:** `email-signin`, `rate-limits` ·
 **Amends:** [ADR 0003](0003-passwordless-sign-in.md) (who sends the code) ·
 **Related:** [ADR 0002](0002-conventional-stack-with-kratos.md),
 [ADR 0012](0012-auth-service-boundary.md), [ADR 0034](0034-nginx-sends-the-api-its-requests.md),

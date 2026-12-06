@@ -1,6 +1,7 @@
 # ADR 0036 — One API process runs the background jobs, and the API stops cleanly
 
-**Date:** 5 December 2026 · **Status:** Proposed · **Roadmap:** none ·
+**Date:** 5 December 2026 · **Status:** Proposed. Built in PRs #238, #241 and #242,
+merged 5 December 2026 · **Roadmap:** `deployment` ·
 **Related:** [ADR 0028](0028-games.md) (the Games jobs and long-polls),
 [ADR 0034](0034-nginx-sends-the-api-its-requests.md), [ADR 0035](0035-sign-in-codes-sent-by-the-api.md),
 [deployment/staging.md](../deployment/staging.md), [loadtest.md](../loadtest.md)

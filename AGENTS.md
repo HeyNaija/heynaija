@@ -1,11 +1,12 @@
 # Notes for coding agents
 
-HeyNaija is a Nigeria-first, invite-only social network being built toward
-community ownership. Read these before non-trivial work:
+HeyNaija is a Nigeria-first social network being built toward community
+ownership. Joining needs an invite while the `inviteOnly` flag is on (ADR 0033).
+Read these before non-trivial work:
 
 - [README.md](README.md): what works, local setup, architecture sketch.
-- [PRODUCT.md](PRODUCT.md): users, terminology, brand rules. Its lists of what is
-  and is not built are out of date (push, the native apps and video are built).
+- [PRODUCT.md](PRODUCT.md): users, terminology, brand rules. Its list of what is
+  built is a summary; the roadmap below is the full inventory.
 - [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md): the canonical inventory of
   what is built, what is next and what is not planned.
 - [PLAN.md](PLAN.md): product plan; §6 is the binding design system.

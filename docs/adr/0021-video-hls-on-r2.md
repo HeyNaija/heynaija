@@ -3,8 +3,11 @@
 **Date:** 4 November 2026 · **Status:** Proposed. The six decisions in section 1
 were agreed by the owner on 4 November 2026; the rest is the design that follows
 from them. Built: the HLS command and the trial tool (PR #85), the worker's server
-(PR 6), the composer's preview (PR 5a) and, in review, the HLS encoder and 4K input
-(PR 2); section 11 has each. · **Supersedes:** in [ADR 0019](0019-video-posts.md), the limits in
+(PR 6), the composer's preview (PR 5a, #92), the HLS encoder and 4K input (PR 2,
+#95, merged 6 November 2026) and the player (PR 4, #99). Not built: folders in
+storage (PR 3), posting before the video is ready (PR 5), queue alerts (PR 6b) and
+shrinking in the apps (PR 7). Section 11 has each. Video is off in production until
+its launch gate is met. · **Supersedes:** in [ADR 0019](0019-video-posts.md), the limits in
 section 1, sections 3.1 (what the worker makes), 3.3's conclusion on serving,
 3.4 (sizing), 5.2's rendition table, 6 (cost) and launch-gate items 1 to 4. The
 upload path, failure handling, safety, moderation, captions, retention and the
@@ -418,11 +421,11 @@ two or three, L about a week.
 | # | Pull request | What changes | Waits for | Size |
 |---|---|---|---|---|
 | 0 | The trial | `hls.ts`, the trial command and guide (PR #85) | | done |
-| 1 | This ADR | the decision, written down | the trial | S |
-| 2 | HLS encoder and 4K input | the worker writes section 3's files in one ffmpeg run (`publish()` in `video-processor.ts`), and `master-480.m3u8` after it; the limits in section 2, held to 78 seconds without Shield, and PhotoDNA's 80 frames spread over clips longer than that; scratch on a disk volume; time limits from length (section 5); the API hands readers playlists on the media domain; the composer asks before sending a file over 200 MB, and every file when saving data. Takes from 3 a folder listing in `ObjectStore`, so takedown, release and deletion cover every piece, still one object at a time. The player sets the playlists as the `<video>` source, which plays where the browser has HLS; hls.js is 4 | 1 | in review |
+| 1 | This ADR | the decision, written down | the trial | done (#86) |
+| 2 | HLS encoder and 4K input | the worker writes section 3's files in one ffmpeg run (`publish()` in `video-processor.ts`), and `master-480.m3u8` after it; the limits in section 2, held to 78 seconds without Shield, and PhotoDNA's 80 frames spread over clips longer than that; scratch on a disk volume; time limits from length (section 5); the API hands readers playlists on the media domain; the composer asks before sending a file over 200 MB, and every file when saving data. Takes from 3 a folder listing in `ObjectStore`, so takedown, release and deletion cover every piece, still one object at a time. The player sets the playlists as the `<video>` source, which plays where the browser has HLS; hls.js is 4 | 1 | done (#95) |
 | 3 | Folders in storage | delete many in `ObjectStore` (listing came with 2); takedown, release and deletion move folders in batches; purge by prefix | 2's layout | M |
-| 4 | The player | hls.js and the browser's own HLS, the data-setting playlists, the Cache Rule and CORS rule | 2's playlists | M |
-| 5a | The preview | section 6's first paragraph: the member's own clip plays in the composer while it uploads, with a note and then the poster where the browser cannot play it | nothing | S |
+| 4 | The player | hls.js and the browser's own HLS, the data-setting playlists, the Cache Rule and CORS rule | 2's playlists | done (#99); the two rules are launch-gate item 3 |
+| 5a | The preview | section 6's first paragraph: the member's own clip plays in the composer while it uploads, with a note and then the poster where the browser cannot play it | nothing | done (#92) |
 | 5 | Post before ready | the rest of section 6: the held press, and the post hidden until its video is ready | nothing | L |
 | 6 | The worker's server | its own server, the WireGuard link to production's Postgres and Redis, its deploy, and its limits (PRs #88 and #90; running since 5 November 2026) | the trial | done |
 | 6b | Queue alerts | queue length and the wait from upload to ready in the logs (the worker logs each video's own time since 5a); an alert when the queue backs up | 6 | S |
