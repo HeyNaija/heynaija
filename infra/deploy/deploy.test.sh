@@ -82,6 +82,16 @@ printf '#!/usr/bin/env bash\necho "Legacy script ran" >&2\nexit 1\n' > "$seed/in
 "$DEPLOY_TEST_GIT" -C "$seed" commit --quiet -m legacy
 legacy_ref=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse HEAD)
 
+# Stands in for nginx-check.sh, which deploy.sh runs after each deploy of the site:
+# DEPLOY_TEST_NGINX is the status it gives (0, the same, when unset).
+cat > "$seed/infra/deploy/nginx-check.sh" <<'SH'
+printf 'nginx-check\n' >> "$DEPLOY_TEST_EVENTS"
+case ${DEPLOY_TEST_NGINX:-0} in
+  1) printf -- '--- installed\n+++ rendered\n-old line\n+new line\n'; exit 1 ;;
+  2) echo 'Could not render nginx/heynaija.conf.template: render-nginx.sh failed (above).'; exit 2 ;;
+esac
+SH
+
 for version in older newer; do
   cp "$repo_root/infra/deploy/deploy.sh" "$seed/infra/deploy/deploy.sh"
   printf '\nprintf "%s\\n" >> "$DEPLOY_TEST_EVENTS"\n' "$version" >> "$seed/infra/deploy/deploy.sh"
@@ -191,6 +201,8 @@ run_case() {
     'docker compose up -d --wait --no-deps web' \
     'docker compose up -d --remove-orphans --wait')" ]]
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
+  # Then the installed nginx site is compared with the template, once.
+  [[ $(grep -c '^nginx-check$' "$DEPLOY_TEST_EVENTS") == 1 ]]
   echo "PASS: $name"
 }
 
@@ -251,6 +263,7 @@ run_worker_case() {
   [[ $(grep -E '^docker compose (up|run) ' "$DEPLOY_TEST_EVENTS") == 'docker compose up -d --remove-orphans --wait' ]]
   ! grep -Eq '^(curl |docker compose config kratos)' "$DEPLOY_TEST_EVENTS"
   ! grep -Eq '^docker image ls .*-(api|web|kratos|postgres)$' "$DEPLOY_TEST_EVENTS"
+  ! grep -Fxq nginx-check "$DEPLOY_TEST_EVENTS"
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
   echo "PASS: $name"
 }
@@ -268,6 +281,21 @@ awk '
   END { if (needs && !cond) { print "No condition of its own: " job; bad = 1 } exit bad }
 ' "$repo_root/.github/workflows/deploy-production.yml"
 echo "PASS: production-jobs-after-skips"
+
+# The nginx site installed on the server is compared with what the release's template
+# renders (docs/adr/0038). The same says nothing; a difference is a warning with the
+# difference; a comparison that cannot be made is one line. None fails the deploy.
+! grep -Fq nginx "$test_dir/manual-upgrade/output"
+echo "PASS: nginx-same"
+DEPLOY_TEST_NGINX=1 run_case nginx-differs "$older_ref" "$newer_ref" newer
+grep -Fxq 'Warning: the nginx site installed on this server is not what nginx/heynaija.conf.template renders.' "$test_dir/nginx-differs/output"
+grep -Fq 'Install it with install-nginx.sh, from an account with sudo' "$test_dir/nginx-differs/output"
+grep -Fxq '+new line' "$test_dir/nginx-differs/output"
+echo "PASS: nginx-differs-warns"
+DEPLOY_TEST_NGINX=2 run_case nginx-cannot-tell "$older_ref" "$newer_ref" newer
+grep -Fxq 'Could not compare the installed nginx site with the template: Could not render nginx/heynaija.conf.template: render-nginx.sh failed (above).' "$test_dir/nginx-cannot-tell/output"
+! grep -Fq Warning "$test_dir/nginx-cannot-tell/output"
+echo "PASS: nginx-cannot-tell-says-so"
 
 # A dropped connection while pulling is tried again; a registry that stays down is
 # reported after PULL_ATTEMPTS tries, saying why it may have failed.

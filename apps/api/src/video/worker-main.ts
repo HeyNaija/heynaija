@@ -1,13 +1,15 @@
 import { readdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDb } from '@heynaija/db'
 import { Worker } from 'bullmq'
+import { Redis } from 'ioredis'
 import { smtpMailer } from '../email/mailer.js'
 import { NoScanner } from '../media/media.service.js'
 import { S3ObjectStore } from '../media/object-store.js'
 import { describeScanner, scannerFromEnv } from '../media/scanners.js'
 import { EmailSafetyAlerts } from '../moderation/safety-alerts.js'
+import { startHeartbeat } from './heartbeat.js'
 import { VIDEO_QUEUE } from './video-config.js'
 import { VideoProcessor } from './video-processor.js'
 import { videoConnection } from './video-queue.js'
@@ -44,8 +46,11 @@ if (scanner instanceof NoScanner) {
 }
 
 // Scratch is a disk volume (ADR 0021 section 5), which outlives the container: a job cut off by a
-// restart leaves its folder behind, so whatever is there from before goes now. One worker per volume.
-for (const name of await readdir(tmpdir())) if (name.startsWith('video-')) await rm(join(tmpdir(), name), { recursive: true, force: true })
+// restart leaves its folder behind, so whatever is there from before goes now, with earlier
+// containers' heartbeat files. One worker per volume.
+for (const name of await readdir(tmpdir())) {
+  if (name.startsWith('video-') || name.startsWith('heartbeat-')) await rm(join(tmpdir(), name), { recursive: true, force: true })
+}
 
 const processor = new VideoProcessor(db, store, scanner, cfg, new EmailSafetyAlerts(smtpMailer(env), env.SAFETY_ALERT_EMAIL, env.WEB_PUBLIC_URL))
 
@@ -61,10 +66,21 @@ const worker = new Worker(
 )
 worker.on('failed', (job, err) => console.error(`video job ${job?.id} failed (attempt ${job?.attemptsMade}): ${err.message}`))
 worker.on('error', (err) => console.error(`video worker error: ${err.message}`))
+
+// Docker's health check reads this file's age (infra/deploy/compose.yml, docs/adr/0038). It is
+// this container's own (named after it), so a file left by an earlier container never counts.
+const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1 })
+redis.on('error', () => undefined) // the heartbeat reports it
+const stopHeartbeat = startHeartbeat(join(tmpdir(), `heartbeat-${hostname()}`), async () => {
+  if (!worker.isRunning()) throw new Error('the worker is not taking jobs')
+  await Promise.all([redis.ping(), pool.query('select 1')])
+})
 console.log(`video worker ready: ${cfg.maxSeconds}s / ${Math.floor(cfg.maxBytes / 1024 / 1024)} MB / ${cfg.maxEdge}px limits, scanner: ${describeScanner(scanner)}`)
 
 const stop = async () => {
+  stopHeartbeat()
   await worker.close()
+  redis.disconnect()
   await pool.end()
   process.exit(0)
 }

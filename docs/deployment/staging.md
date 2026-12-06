@@ -832,6 +832,95 @@ the data.
       rehearsal of `./restore.sh --to end` on a spare machine worked.
 - [ ] An uptime check on `https://staging.heynaija.ng/` (UptimeRobot or Better
       Stack, free) emails you when it is down.
+- [ ] Health checks and alerts are set up (section 8), and the test email arrived.
+
+## 8. Health checks and alerts
+
+`health-check.sh` checks the server every 5 minutes. It emails you when something
+needs a person: one email when a problem starts, and one when it is over
+([ADR 0038](../adr/0038-health-checks-and-alerts.md)). It checks:
+
+- every service runs, and passes its health check;
+- each disk is under 75% full;
+- under 80% of the database's connections are in use;
+- no job has waited over 10 minutes, and no sign-in code over 60 seconds;
+- both backups finished in the last 30 hours;
+- Postgres can send its changes to the continuous backup, if it is set up;
+- the nginx site installed is what the template renders (once an hour).
+
+A problem is emailed only once two checks in a row have seen it, so a deploy sends
+nothing. It is over once the number is back under a lower limit (60% for a disk), so
+a number hovering around a limit does not send an email every 5 minutes.
+
+### Set it up
+
+As `heynaija`, in `/srv/heynaija/infra/deploy`:
+
+1. **Who gets the emails.** Add to `.env` (several addresses: separated by commas,
+   with no spaces):
+
+   ```text
+   ALERT_EMAIL=you@example.com
+   ```
+
+   It sends with the API's mail accounts (`SMTP_CONNECTION_URI`, then
+   `SMTP_BACKUP_CONNECTION_URI`), from `SMTP_FROM_ADDRESS`. There is nothing else to
+   set.
+
+2. **Send a test email**, and check it arrives (look in spam too):
+
+   ```bash
+   ./health-check.sh --test-email
+   ```
+
+3. **See what it finds now.** This emails nothing and remembers nothing:
+
+   ```bash
+   ./health-check.sh --show
+   ```
+
+   Each line starts with `ok`, `warn` (over the lower limit, under the higher one) or
+   `bad`.
+
+4. **Schedule it** (`crontab -e` as `heynaija`):
+
+   ```text
+   */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
+   ```
+
+5. **Recommended: hear when the checks stop.** Make a free healthchecks.io check with
+   a period of 5 minutes and a grace time of 10 minutes. Put its ping URL in `.env` as
+   `HEALTH_PING_URL`. If the server is down, cron stops, or no mail account can send,
+   the pings stop and healthchecks.io emails you. Use a check of its own for each
+   server.
+
+`/home/heynaija/health.log` has one line for each email sent, and one for each email
+that could not be sent. A check that changes nothing writes nothing. An email that
+could not be sent is tried again at the next check.
+
+To stop the checks for a while (a restore, work on the server), put `#` before the
+cron line. Take it out afterwards: the next check emails what changed meanwhile.
+
+### What each email means
+
+Each email lists **New problems**, then **Cleared**, then **Still open**. What to do
+about each problem, in `/srv/heynaija/infra/deploy`:
+
+| The email says | What to do |
+| --- | --- |
+| The `<service>` service is stopped, keeps stopping and starting again, or is not running | `docker compose logs --tail 100 <service>` says why. To start it again on this release: `./deploy.sh "$(git rev-parse HEAD)"` |
+| The `<service>` service is unhealthy | It runs, but its health check fails. `docker inspect --format '{{json .State.Health.Log}}' "$(docker compose ps -q <service>)"` shows the last checks' output. The video worker's log says what failed, on a line starting `video worker heartbeat:` |
+| Docker does not answer | From an account with sudo: `sudo systemctl status docker` |
+| The disk at `<path>` is `<n>`% full | `df -h` and `docker system df` show what fills it. Postgres's data and WAL waiting for R2 are the usual big ones. Deploys keep five releases' images |
+| `<n>` of `<max>` database connections are in use | `docker compose exec postgres psql -U heynaija -c "select application_name, state, count(*) from pg_stat_activity group by 1, 2 order by 3 desc"` shows who holds them |
+| A job in the `<queue>` queue has waited | Nothing is taking its jobs. The API runs them, all but `video`, which the video worker runs. `docker compose logs --tail 100 api` (or `video-worker`) says why |
+| A sign-in code has waited | Members cannot sign in. Look at the API's log, and at the mail account's own logs (Resend, ZeptoMail) |
+| The last nightly backup, or the continuous backup's, finished over 30 hours ago | `tail -n 30 /home/heynaija/backup.log`, then run `./backup.sh` by hand (section 6) |
+| Postgres cannot send its changes to the continuous backup | `docker compose logs --tail 50 postgres`, then "Continuous backup" in section 6 |
+| The nginx site installed is not what the template renders | The email ends with the difference. From an account with sudo: `sudo ./install-nginx.sh` |
+
+A deploy also says when the nginx site differs from the template, after "Deployed".
+It does not stop the deploy.
 
 ## Day to day
 
@@ -841,6 +930,7 @@ the data.
 | Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx) |
 | Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
+| Health                | `./health-check.sh --show` in `/srv/heynaija/infra/deploy`; what its emails mean: [section 8](#8-health-checks-and-alerts)                  |
 | Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |
 | Invite people         | `docker compose exec api node dist/cli/create-invite.js --uses 5 --days 14`                                                              |
 | Change the nginx site | edit `infra/deploy/nginx/heynaija.conf.template`, deploy, then `sudo ./install-nginx.sh`                                                     |
