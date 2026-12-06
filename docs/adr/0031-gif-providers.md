@@ -3,7 +3,7 @@
 **Date:** 27 November 2026 · **Status:** Proposed. Built: GIPHY (#194) and KLIPY
 (#198), merged 29 November 2026, and the keys the apps read from the API (#209,
 1 December 2026). Behind the `giphyGifs`, `gifSearchGiphy` and `gifSearchKlipy` flags,
-off by default in production · **Roadmap:** none ·
+off by default in production · **Roadmap:** `gif-search` ·
 **Related:** [ADR 0016](0016-account-deletion.md) (erase and retention of the GIF fields),
 [ADR 0008](0008-link-previews.md) (why link previews are fetched by our server and GIFs are not),
 [deployment/gifs.md](../deployment/gifs.md), [safety/gifs.md](../safety/gifs.md)
