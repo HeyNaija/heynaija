@@ -20,9 +20,11 @@ x-api-env: &api-env
   # (docs/feature-flags.md). Anything unset is production, the safe side.
   APP_ENV: ${APP_ENV:-production}
   DATABASE_URL: postgres://heynaija:${POSTGRES_PASSWORD:?}@postgres:5432/heynaija
-  # Connections the API keeps open to Postgres (packages/db). 20 suits one API
-  # process on the production server, well under Postgres's 100.
-  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
+  # Connections each API process keeps open to Postgres at most. Unset: 20 with one
+  # process (packages/db), 12 each with several (API_WORKERS below, apps/api/src/workers.ts).
+  # Three of each process's are held all the time: the job lock and the chess and
+  # Trivia listeners (docs/adr/0039).
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
   KRATOS_PUBLIC_URL: http://kratos:4433
   # Members' email addresses are kept by Kratos; the API asks its admin API, which
@@ -185,7 +187,21 @@ services:
       # (docs/adr/0034). The API trusts X-Real-IP for rate limits because only
       # nginx and the web app, which nginx fronts, can reach it.
       - "127.0.0.1:${API_PORT:-3101}:4000"
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # Copies of the API sharing its port, each answering requests on its own core
+      # (apps/api/src/workers.ts, docs/adr/0039). One process uses about one core,
+      # and in the load test of 4 December 2026 that was the limit for a 4,000-player
+      # Trivia round. Only the process holding the job lock runs background jobs
+      # (docs/adr/0036). The default stays 1, so a server gets more only when its
+      # .env asks; production.md says how many production runs.
+      API_WORKERS: ${API_WORKERS:-1}
+      # Each API process's JavaScript heap, in MB. Without it Node.js lets each one
+      # grow to about 4 GB before collecting hard, as the web app's did in the load
+      # test (docs/loadtest.md). 768 leaves room for signed-in Discover's kept rankings,
+      # which took one process to 730 MB at the load test's size (docs/adr/0014). Every
+      # process (workers.ts and its copies) reads it.
+      NODE_OPTIONS: --max-old-space-size=${API_WORKER_HEAP_MB:-768}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
@@ -203,8 +219,14 @@ services:
     # On SIGTERM the API answers the requests under way, stops its background jobs
     # and lets go of the job lock, then exits, normally within a second
     # (apps/api/src/shutdown.ts). It exits by itself after 15 seconds at most;
-    # Docker would kill it after 10 by default.
+    # Docker would kill it after 10 by default. With several processes, workers.ts
+    # passes SIGTERM to each and kills any still running after 17 seconds.
     stop_grace_period: 20s
+    # The backstop if the heaps above are not enough: past this the kernel stops an
+    # API process (workers.ts starts another; with one process, Docker restarts the
+    # container), never Postgres. Fits 4 processes of 768 MB heap plus what Node.js
+    # keeps outside it. Size it as API_WORKERS × (API_WORKER_HEAP_MB + 256 MB).
+    mem_limit: ${API_MEMORY:-4g}
     restart: unless-stopped
     logging: *logging
 
@@ -396,6 +418,13 @@ services:
       - work_mem=${POSTGRES_WORK_MEM:-16MB}
       - -c
       - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-512MB}
+      # Postgres's own default is 100. Each API process may open DATABASE_POOL_MAX
+      # (12 each with several processes, 20 with one), Kratos up to 2 a core, the
+      # video worker up to 20, and migrations, backups and health-check.sh a few
+      # more (docs/adr/0039). health-check.sh emails at 80% of this. Changing it
+      # restarts Postgres on the next deploy.
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
       # Continuous backup (docs/adr/0037). Each finished WAL file (Postgres's record
       # of every change) goes to heynaija-pgbackrest-archive, which hands it to pgBackRest,
       # or lets it go when continuous backup is not set up in .env.

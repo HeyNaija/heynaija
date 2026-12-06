@@ -868,6 +868,12 @@ Next.js and the API each stayed near 10%.
    API calls per render are still to do.
 7. **One API process.** The same applies to NestJS. The rate limits are counted
    in Redis (17 October 2026), so more than one API process is now possible.
+   **Built (6 December 2026), not yet measured here.** The API image runs
+   `API_WORKERS` copies of the API on one port (`apps/api/src/workers.ts`;
+   4 planned for production, 1 on staging), with Postgres allowed 200
+   connections ([ADR 0039](adr/0039-several-api-processes.md)). On a laptop the
+   API used about 3 cores with 4 processes. The before-and-after run for Trivia
+   players and signed-in pages needs a rented server of production's size.
 8. **The communities list's member counts.** *Done (4 December 2026).* The
    shell asks for the communities list on every page, and each call counted
    every community's memberships, joined to `members` to keep active members

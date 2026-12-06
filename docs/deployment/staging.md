@@ -242,8 +242,8 @@ publishing the API's port, and the new site would answer `502` for every
   production's own 16 GB server (`shared_buffers=4GB`, `effective_cache_size=10GB`,
   `work_mem=16MB`, `maintenance_work_mem=512MB`) and gives the API 20 database
   connections. That is too much for a server shared with Koinovera, so staging's
-  `.env` sets smaller values, and one web server process (they are in
-  `.env.example`):
+  `.env` sets smaller values, one web server process and one API process (they
+  are in `.env.example`):
 
   ```ini
   POSTGRES_SHARED_BUFFERS=256MB
@@ -252,7 +252,13 @@ publishing the API's port, and the new site would answer `502` for every
   POSTGRES_MAINTENANCE_WORK_MEM=64MB
   DATABASE_POOL_MAX=10
   WEB_WORKERS=1
+  API_WORKERS=1
   ```
+
+  `API_WORKERS=1` is also what an unset value means. Postgres allows 200
+  connections on both servers (`POSTGRES_MAX_CONNECTIONS`). The first deploy with
+  that setting restarts Postgres once, which fails requests for a few seconds
+  ([ADR 0039](../adr/0039-several-api-processes.md)).
 
   A `.env` made before these settings existed does not have them, and would get
   production's sizes: **add these lines to `/srv/heynaija/infra/deploy/.env`
@@ -968,6 +974,9 @@ Expected: the API is down for about 3 seconds and the web app for under one.
 The old API's log ends with `stopped in … ms`, and the new one says `this API
 process runs the background jobs`: only one API process runs them, the one
 holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
+With `API_WORKERS` above 1, the log starts with `API: 4 processes on one port`,
+each process says `stopped in … ms`, one says it runs the background jobs and the
+others that another one does ([ADR 0039](../adr/0039-several-api-processes.md)).
 
 The server keeps the last five releases' images, so a rollback to one of them
 needs no registry. For an older one, `deploy.sh` pulls from GitHub's registry,
