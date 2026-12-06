@@ -88,6 +88,12 @@ other agents on this machine. Do not stop it, reset it or wipe
 - **Design:** tokens and primitives are in `apps/web/app/globals.css`; icons
   come only from `apps/web/app/ui/icons.tsx`. Keep the palette, no gradients, no
   new colours (PLAN.md §6). Must work at 320px wide.
+- **Shell scripts** get a `*.test.sh` beside them, run on Linux. They must never
+  hang where Ctrl-C cannot stop them. Under `timeout`, a command runs in a process
+  group of its own; if it reads the terminal (`docker compose exec` does), the
+  system stops it for good. So every `timeout` gets `-k`, and its command gets no
+  terminal: `exec < /dev/null` at the top of a script that asks a person nothing,
+  or `< /dev/null` on the command. `pnpm shell:test` checks every script.
 - **Governance switches** (`NIN_VERIFICATION_ENABLED`,
   `BINDING_GOVERNANCE_VOTING_ENABLED`, `UNDER_18_ACCOUNTS_ENABLED`) stay false;
   the API refuses to start otherwise. Do not build around turning them on.
@@ -158,6 +164,7 @@ pnpm --filter @heynaija/web test       # web unit tests alone
 pnpm roadmap:check                     # if you touched the roadmap registry
 pnpm governance:check                  # if you touched governance text
 pnpm migrations:check && pnpm migrations:test && pnpm db:check   # if you touched packages/db
+pnpm shell:test                        # if you touched a shell script
 pnpm e2e <area>                        # browser tests for what you changed, see below
 ```
 

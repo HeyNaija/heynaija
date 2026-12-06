@@ -214,6 +214,12 @@ After changing `packages/db`:
 pnpm migrations:check && pnpm migrations:test && pnpm db:check
 ```
 
+After changing a shell script, run its own `*.test.sh` beside it, and:
+
+```bash
+pnpm shell:test   # every script can be stopped: each timeout has -k, and no terminal input
+```
+
 CI (`.github/workflows/ci.yml`) runs on every pull request. It runs the build,
 typecheck, tests, the roadmap, governance and migration checks, a dependency audit,
 and the browser tests against a production build ([e2e.md](e2e.md)).
