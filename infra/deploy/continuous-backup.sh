@@ -58,4 +58,8 @@ echo "$out"
 ((status == 0)) || exit "$status"
 # A diff with no full backup to compare with is made a full one.
 pgbackrest backup --type="$type"
+# When the last one finished, for health-check.sh: it emails if none has for 30 hours
+# (docs/adr/0038).
+mkdir -p "${HEALTH_STATE_DIR:-.health-state}"
+date +%s > "${HEALTH_STATE_DIR:-.health-state}/continuous-backup"
 pgbackrest info

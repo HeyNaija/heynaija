@@ -5,6 +5,7 @@
 # The private key that can decrypt the backups is never on this server.
 # Before backing up it deletes the old sent emails Kratos keeps (kratos-cleanup.sh),
 # and runs continuous backup's nightly backup (continuous-backup.sh, docs/adr/0037).
+# health-check.sh emails when neither has finished for 30 hours (docs/adr/0038).
 #
 # Media is not copied here: R2 stores it redundantly. A deleted bucket would lose
 # it; see docs/deployment/staging.md, "What backups cover".
@@ -45,6 +46,10 @@ rclone copy --quiet --s3-no-head "$work" "$BACKUP_DESTINATION/$stamp"
 rclone delete --quiet --min-age "${BACKUP_KEEP_DAYS:-30}d" "$BACKUP_DESTINATION"
 rclone rmdirs --quiet --leave-root "$BACKUP_DESTINATION"
 echo "$stamp: backed up to $BACKUP_DESTINATION/$stamp"
+# When the last one finished, for health-check.sh: it emails if none has for 30 hours
+# (docs/adr/0038).
+mkdir -p "${HEALTH_STATE_DIR:-.health-state}"
+date +%s > "${HEALTH_STATE_DIR:-.health-state}/nightly-backup"
 [[ $continuous == ok ]] || exit 1
 # Tell a monitoring service it ran; if the pings stop, it alerts a person.
 if [[ -n ${BACKUP_PING_URL:-} ]]; then curl -fsS -m 10 --retry 3 -o /dev/null "$BACKUP_PING_URL"; fi

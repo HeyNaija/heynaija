@@ -178,6 +178,10 @@ Rehearse a restore to a minute (`./restore.sh --to '<time>'`, answering
 Then every check in staging step 7, except that `curl -I https://heynaija.ng` must
 **not** show `x-robots-tag`, and add an uptime check for `https://heynaija.ng/`.
 
+Health checks and alerts exactly as staging step 8, with a healthchecks.io check of
+production's own for `HEALTH_PING_URL`. The video worker's server needs one of its own
+too (section 7, step 7).
+
 ## 7. The video worker's server
 
 Production's video worker runs on a server of its own, a netcup **RS 1000** (4
@@ -306,6 +310,25 @@ down, so that a broken link can never stop Postgres starting.
 
    It should be running and waiting for jobs. To roll back, run
    `./deploy.sh <commit>` on each server, production first.
+
+7. **Health checks and alerts.** The worker's server runs `health-check.sh` too, for
+   its own service and disks; production's checks the rest (staging step 8). It
+   emails production's `ALERT_EMAIL`, which `worker-env.sh` copies. For its ping, make
+   a healthchecks.io check of its own (a period of 5 minutes, a grace time of 10). Put
+   its URL in **production's** `.env` as `VIDEO_WORKER_HEALTH_PING_URL`, then run step
+   4 again: `worker-env.sh` writes it into the worker's `.env` as `HEALTH_PING_URL`. A
+   URL added on the worker's server itself would be lost the next time step 4 runs.
+   Then, as `heynaija` on the worker's server:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./health-check.sh --test-email && ./health-check.sh --show
+   ```
+
+   and add the same cron line as staging's (`crontab -e`):
+
+   ```text
+   */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
+   ```
 
 Before video opens in production, ADR 0021's launch gate also needs a 3-minute 4K
 clip and a 1 GB file through this worker and Arachnid Shield. When clips start to

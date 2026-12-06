@@ -60,6 +60,15 @@ services:
     cpus: ${VIDEO_WORKER_CPUS:-4}
     mem_limit: ${VIDEO_WORKER_MEMORY:-1.5g}
     pids_limit: 256
+    # The same check as compose.yml's: a file the worker keeps fresh while it can
+    # reach Redis and Postgres (docs/adr/0038).
+    healthcheck:
+      test: ["CMD", "node", "-e", "const os = require('os'), f = require('path').join(os.tmpdir(), 'heartbeat-' + os.hostname()); process.exit(Date.now() - require('fs').statSync(f).mtimeMs < 90000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     # A deploy replaces it: the worker stops taking jobs on SIGTERM and finishes the one
     # it has, rather than being killed mid-encode and leaving the job to be found
     # stalled and run again. Longer than compose.yml's 3 minutes: a 3-minute 4K clip

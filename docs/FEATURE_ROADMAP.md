@@ -299,9 +299,9 @@ This tracks product development, not formal governance decisions. Priority means
 - **ID:** `monitoring-alerts`
 - **Priority:** P0 · **Status:** Partial · **Availability:** Availability not verified
 - **Description:** Detect service and backup failures and alert a responsible person.
-- **Remaining work / caveat:** Health checks, a backup-monitoring hook and external uptime checks of the live sites exist; alerts for errors and failed backups, and who responds, need confirming.
-- **Inspected evidence:** `infra/deploy/backup.sh`, `docs/deployment/staging.md`, `docs/safety/abuse-material-scanning.md`
-- **Audit notes:** The owner set up UptimeRobot monitors on 25 Oct 2026, after the 23 Oct nginx outage: heynaija.ng, its /login and /search, and staging.heynaija.ng, with a public status page. The repository does not record them.
+- **Remaining work / caveat:** Each server can check itself every 5 minutes and email a person, but whether that is set up on staging and production is not recorded yet. Page speed, error rates and CPU are not watched, and who responds needs confirming.
+- **Inspected evidence:** `infra/deploy/health-check.sh`, `infra/deploy/health-check.test.sh`, `infra/deploy/nginx-check.sh`, `infra/deploy/compose.yml`, `apps/api/src/video/heartbeat.ts`, `infra/deploy/backup.sh`, `docs/adr/0038-health-checks-and-alerts.md`, `docs/deployment/staging.md`, `docs/safety/abuse-material-scanning.md`
+- **Audit notes:** The owner set up UptimeRobot monitors on 25 Oct 2026, after the 23 Oct nginx outage: heynaija.ng, its /login and /search, and staging.heynaija.ng, with a public status page. The repository does not record them. Since December 2026 (ADR 0038), every long-running service has a health check, and health-check.sh emails ALERT_EMAIL once when a problem starts and once when it is over: a service stopped or unhealthy, a disk over 75% full, database connections over 80%, a job waiting over 10 minutes (a sign-in code over 60 seconds), a backup over 30 hours old, or an nginx site that is not the template's. It sends with curl through the API's mail accounts, so it works while the API is down, and pings a healthchecks.io check so silence is noticed. Its tests run in CI.
 
 #### Constrained mobile performance
 

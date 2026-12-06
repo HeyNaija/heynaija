@@ -4,6 +4,8 @@ dist-test/
 .db-check.*/
 # infra/deploy/continuous-backup.test.sh's work folder when run on a Mac
 .continuous-backup-test/
+# What infra/deploy/health-check.sh remembers on a server, and when backups finished
+infra/deploy/.health-state/
 .next/
 .turbo/
 coverage/
