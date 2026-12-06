@@ -15,7 +15,9 @@ in [heynaija-mobile](https://github.com/HeyNaija/heynaija-mobile).
 - Production is not publicly launched until the conditions in
   [PLAN.md §11](PLAN.md#11-definition-of-done-for-the-first-public-beta) are met.
 - Whether joining needs an invite is the `inviteOnly` flag
-  ([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)).
+  ([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)), which an admin turns on
+  or off without a deploy. It is on by default; the owner turned it off in production
+  on 4 December 2026, for now, so joining there needs no invite.
 - Community ownership is the aim, not yet the fact. Identity verification, voting
   and the treasury are not live. No incorporation or legal community ownership is
   claimed. The draft constitution, and what it needs before adoption, are in

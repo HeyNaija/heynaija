@@ -1,8 +1,10 @@
 # ADR 0028 — Games: a pluggable section with Chess on Lichess and free-to-play Keno
 
-**Date:** 3 November 2026 · **Status:** Accepted 3 November 2026. Phase 1 built: the
-module, the registry, the `games` schema, the `games` flag and a games homepage with
-both games marked coming soon. No game can be played yet ·
+**Date:** 3 November 2026 · **Status:** Accepted 3 November 2026. Built in seven
+phases, 3 to 15 November 2026: the module, the registry, the `games` schema and flag and
+a games homepage (1); Chess on Lichess (2, 3 and 6); Keno (4); seasons, the Game Score
+and competitions (5); and Trivia (7). Each phase's section below says what it built.
+Behind the `games` flag, and `trivia` for Trivia, both off by default in production ·
 **Spec:** [docs/games/GAMES.md](../games/GAMES.md), the standing rules for this work
 
 ## Decision

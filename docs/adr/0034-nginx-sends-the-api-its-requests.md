@@ -1,6 +1,8 @@
 # ADR 0034 — nginx sends `/api/v1` straight to the API
 
-**Date:** 4 December 2026 · **Status:** Proposed · **Roadmap:** none ·
+**Date:** 4 December 2026 · **Status:** Proposed. Built in PR #232, merged
+4 December 2026; deploys do not install the nginx file (`install-nginx.sh` is run by
+hand) · **Roadmap:** `deployment` ·
 **Related:** [ADR 0002](0002-conventional-stack-with-kratos.md) ("One origin"),
 [ADR 0028](0028-games.md) (Trivia and chess long-polls),
 [deployment/staging.md](../deployment/staging.md), [deployment/production.md](../deployment/production.md),

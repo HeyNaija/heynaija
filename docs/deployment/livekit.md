@@ -5,8 +5,9 @@ media server. It is LiveKit, self-hosted on a small server of its own: not on th
 staging box (memory-tight, shared with Koinovera) and not behind Cloudflare, whose
 proxy cannot carry WebRTC. This page is the staging one. Production gets a server
 of its own too, a netcup VPS 1000 ARM G12.5 separate from the production app
-server, when the beta leaves the allow-list (ADR 0017 section 2, one server per
-environment); the same `infra/livekit/` runs there with its own `.env`.
+server (ADR 0017 section 2, one server per environment); the same `infra/livekit/`
+runs there with its own `.env`. This repository does not record that server being
+set up yet.
 
 Everything for the server is in [`infra/livekit/`](../../infra/livekit): the Compose
 file with both configs, `.env.example`, `gen-env.sh` and `setup-server.sh`. The
@@ -135,7 +136,10 @@ the site's `Permissions-Policy` still blocks every microphone.
 Who has Gists is then the `gists` feature flag ([docs/feature-flags.md](../feature-flags.md)),
 not a setting here: in the web app, **Moderation, Feature flags**, set `gists` to
 **Only these members** with the testers' handles, or leave staging's default (on for
-everyone). In production it opens only through such a list.
+everyone). Production works the same way since 10 November 2026 (PR #143): before
+that it opened only through such a list. Production's default is off, so an admin
+turns it on there; PR #143 records the flag already set to on for everyone, so Gists
+open in production once it has the `LIVEKIT_*` settings.
 
 ## 6. Check it works
 
