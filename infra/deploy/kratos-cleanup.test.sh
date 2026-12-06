@@ -80,6 +80,8 @@ first_psql=$(grep -n ' psql ' "$EVENTS" | head -1 | cut -d: -f1)
 first_dump=$(grep -n ' pg_dump ' "$EVENTS" | head -1 | cut -d: -f1)
 (( first_psql < first_dump )) || fail 'the clean-up did not run before the dumps'
 [[ $out == *'backed up to remote:bucket/test/'* ]] || fail "backup did not finish: $out"
+# Without it, Ubuntu's rclone fails every upload's first try against R2 (501).
+grep -q '^rclone copy .*--s3-no-head .* remote:bucket/test/' "$EVENTS" || fail 'the upload does not skip the HEAD R2 answers with 501'
 
 : > "$EVENTS"
 out=$(CLEANUP_FAILS=1 bash "$test_dir/deploy/backup.sh" 2>/dev/null)
