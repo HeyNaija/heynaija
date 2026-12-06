@@ -145,16 +145,24 @@ KRATOS_SECRETS_COOKIE=not-for-the-worker
 PUSH_VAPID_PRIVATE_KEY=not-for-the-worker
 CLOUDFLARE_PURGE_TOKEN=not-for-the-worker
 LIVEKIT_API_SECRET=not-for-the-worker
+ALERT_EMAIL=owner@example.com,second@example.com
+HEALTH_PING_URL=https://hc-ping.com/not-for-the-worker
+VIDEO_WORKER_HEALTH_PING_URL=https://hc-ping.com/worker-check
 ENV
 WORKER_ENV_SOURCE="$test_dir/production.env" bash "$deploy/worker-env.sh" > "$test_dir/worker.env"
 for line in COMPOSE_PROJECT_NAME=heynaija-video-worker COMPOSE_FILE=compose.worker.yml DEPLOY_ROLE=video-worker \
   DATABASE_TUNNEL_ADDRESS=10.80.0.1 VIDEO_WORKER_CPUS=4 DEPLOY_BRANCH=main IMAGE_PREFIX=ghcr.io/heynaija/heynaija \
   POSTGRES_PASSWORD=pg-secret REDIS_PASSWORD=redis-secret S3_SECRET_ACCESS_KEY=s3-secret \
   ARACHNID_SHIELD_PASSWORD=shield-password SMTP_FROM_ADDRESS=hello@heynaija.ng VIDEO_MAX_SECONDS=60 \
-  SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465; do
+  SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465 \
+  SMTP_CONNECTION_URI=smtps://resend:key@smtp.resend.com:465 \
+  ALERT_EMAIL=owner@example.com,second@example.com HEALTH_PING_URL=https://hc-ping.com/worker-check; do
   grep -Fxq "$line" "$test_dir/worker.env" || { echo "FAIL: worker.env lacks $line" >&2; cat "$test_dir/worker.env"; exit 1; }
 done
+# health-check.sh on the worker's server emails the same people, but pings a check of
+# its own: production's HEALTH_PING_URL would hide a worker server that stopped checking.
 ! grep -Fq not-for-the-worker "$test_dir/worker.env"
+! grep -q '^VIDEO_WORKER_HEALTH_PING_URL=' "$test_dir/worker.env"
 # Each setting once.
 [[ -z $(grep -oE '^[A-Z0-9_]+=' "$test_dir/worker.env" | sort | uniq -d) ]]
 grep -v '^DATABASE_TUNNEL_ADDRESS=' "$test_dir/production.env" > "$test_dir/no-tunnel.env"

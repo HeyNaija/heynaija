@@ -172,6 +172,23 @@ fi
 echo "$(date -u +%FT%TZ) $RELEASE" >> releases.log
 echo "Deployed $RELEASE. Earlier releases: tail releases.log"
 
+# Deploys never install nginx: install-nginx.sh does, with sudo. So say when the site
+# installed here is not what this release's template renders. health-check.sh emails
+# it too (docs/adr/0038). Only a warning: the release itself is deployed.
+if ! $worker_only; then
+  nginx_status=0
+  nginx_diff=$(bash nginx-check.sh 2>&1) || nginx_status=$?
+  case $nginx_status in
+    0) ;;
+    1)
+      echo "Warning: the nginx site installed on this server is not what nginx/heynaija.conf.template renders."
+      echo "Deploys never install it. Install it with install-nginx.sh, from an account with sudo (docs/deployment/staging.md, \"Day to day\")."
+      head -n 60 <<< "$nginx_diff"
+      ;;
+    *) echo "Could not compare the installed nginx site with the template: $(tail -n 1 <<< "$nginx_diff")" ;;
+  esac
+fi
+
 # Keep the five most recent images of each for rollback; remove older ones.
 kept=("api $RELEASE" "web $RELEASE" "kratos $KRATOS_RELEASE" "postgres $POSTGRES_RELEASE" "video-worker $RELEASE")
 $worker_only && kept=("video-worker $RELEASE")

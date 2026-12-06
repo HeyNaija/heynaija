@@ -133,7 +133,29 @@ that change what it covers. It checks:
 6. R2 out of reach: the queue stays under its limit, and Postgres never restarts;
 7. continuous backup switched off: WAL is let go and nothing is sent.
 
-Not yet tested against R2 itself. That needs the settings on staging.
+It was then checked against R2 itself, once its settings were in `.env`: on staging
+on 5 December 2026, and on production on 6 December.
+
+- `continuous-backup.sh full` made a full backup, and `pgbackrest info` said
+  `status: ok`.
+- `pgbackrest verify` read the whole backup and its WAL back from R2. So the
+  passphrase and the backups-only token both work.
+- Postgres sent new WAL to R2 on its own (2 files in 3 minutes on each server), and
+  none failed (`pg_stat_archiver`).
+- Postgres did not restart.
+
+Restores were rehearsed for both servers on a throwaway server on 6 December 2026
+("Rehearsing a restore" in [deployment/staging.md](../deployment/staging.md)):
+
+- **`--to end`:** every table had as many rows as on the server at that moment
+  (12,742 rows on production, 9,544 on staging). A post's page read word for word
+  the same as on the site. Production's took 40 seconds.
+- **`--to` a minute** (production, 00:30 UTC): the Keno rounds up to 00:30 were
+  there, and none after it. Postgres stopped right before the first change after
+  that minute.
+- **Neither copy wrote to the backup:** no new branch of history appeared in it.
+- **The nightly backups** of both servers restored too, in 9 seconds each, behind
+  the server by what had changed since they were made.
 
 ## Consequences
 

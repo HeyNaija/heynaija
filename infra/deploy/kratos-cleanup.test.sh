@@ -80,6 +80,12 @@ first_psql=$(grep -n ' psql ' "$EVENTS" | head -1 | cut -d: -f1)
 first_dump=$(grep -n ' pg_dump ' "$EVENTS" | head -1 | cut -d: -f1)
 (( first_psql < first_dump )) || fail 'the clean-up did not run before the dumps'
 [[ $out == *'backed up to remote:bucket/test/'* ]] || fail "backup did not finish: $out"
+# Without it, Ubuntu's rclone fails every upload's first try against R2 (501).
+grep -q '^rclone copy .*--s3-no-head .* remote:bucket/test/' "$EVENTS" || fail 'the upload does not skip the HEAD R2 answers with 501'
+# When it finished, for health-check.sh (docs/adr/0038); continuous backup is off, so no time for it.
+marks="$test_dir/deploy/.health-state"
+[[ $(cat "$marks/nightly-backup") =~ ^[0-9]{10}$ ]] || fail 'the finished backup left no time for health-check.sh'
+[[ ! -e $marks/continuous-backup ]] || fail 'continuous backup, off, left a time'
 
 : > "$EVENTS"
 out=$(CLEANUP_FAILS=1 bash "$test_dir/deploy/backup.sh" 2>/dev/null)
@@ -121,6 +127,7 @@ for day in 3 7; do
   grep -q '^curl ' "$EVENTS" || fail "no ping after a working continuous backup on day $day"
 done
 grep -q 'pgbackrest stanza-create' "$EVENTS" || fail 'the stanza was not made or checked'
+[[ $(cat "$marks/continuous-backup") =~ ^[0-9]{10}$ ]] || fail "continuous backup's nightly backup left no time for health-check.sh"
 : > "$EVENTS"
 (cd "$test_dir/deploy" && bash continuous-backup.sh full > /dev/null)
 grep -q -- 'pgbackrest backup --type=full$' "$EVENTS" || fail "'full' did not make a full backup"
@@ -128,8 +135,12 @@ if (cd "$test_dir/deploy" && bash continuous-backup.sh incr > /dev/null 2>&1); t
 
 # pgBackRest failing: the dumps go ahead, but no ping; an error other than a lock
 # is not tried again.
+rm "$marks/continuous-backup" "$marks/nightly-backup"
 : > "$EVENTS"
 if out=$(PGBACKREST_FAILS=1 bash "$test_dir/deploy/backup.sh" 2>/dev/null); then fail 'a failed continuous backup was reported as done'; fi
+# Only the backup that finished counts as done.
+[[ ! -e $marks/continuous-backup ]] || fail 'a failed continuous backup left a time'
+[[ -s $marks/nightly-backup ]] || fail 'the dumps that finished left no time'
 [[ $out == *'backed up to remote:bucket/test/'* ]] || fail 'a failed continuous backup stopped the dumps'
 ! grep -q '^curl ' "$EVENTS" || fail 'pinged with continuous backup failing'
 [[ $(grep -c 'pgbackrest stanza-create' "$EVENTS") == 1 ]] || fail 'a failure other than a lock was tried again'

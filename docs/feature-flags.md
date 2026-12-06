@@ -157,8 +157,10 @@ restore them afterwards, or accept that they show.
 
 ## `inviteOnly`
 
-`inviteOnly` (on everywhere, production included) makes joining need an invite code, as
-HeyNaija always has ([ADR 0033](adr/0033-switchable-invite-only-signup.md)). It is the one
+`inviteOnly` (on by default everywhere, production included) makes joining need an invite
+code, as HeyNaija always had until December 2026
+([ADR 0033](adr/0033-switchable-invite-only-signup.md)). The owner turned it off in
+production on 4 December 2026, for now. It is the one
 flag that holds a restriction rather than a feature, so it is turned **off** to launch
 something: open sign-up. It is read for everyone, not per member, because the person
 joining is not a member yet. A list of members counts as on, so a list never opens joining

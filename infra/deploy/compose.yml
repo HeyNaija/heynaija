@@ -152,6 +152,16 @@ services:
       RELEASE: ${RELEASE:-latest}
       # More Android signing certificates than Play's, for links that open the app (apps/web/lib/app-links.ts). Normally unset.
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+    # /healthz answers without asking the API (apps/web/app/healthz/route.ts), so
+    # "unhealthy" means the web app itself does not answer. health-check.sh emails
+    # when it is (docs/adr/0038).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 1s
     depends_on:
       api:
         condition: service_healthy
@@ -264,6 +274,18 @@ services:
     cpus: ${VIDEO_WORKER_CPUS:-2}
     mem_limit: ${VIDEO_WORKER_MEMORY:-1.5g}
     pids_limit: 256
+    # The worker serves nothing to ask. Instead, every 30 seconds it touches a file
+    # of its own in /tmp while it can reach Redis and Postgres
+    # (apps/api/src/video/heartbeat.ts), and this checks the file is fresh. An encode
+    # runs in ffmpeg, a separate process, so a long one does not stop it.
+    # compose.worker.yml repeats this (docs/adr/0038).
+    healthcheck:
+      test: ["CMD", "node", "-e", "const os = require('os'), f = require('path').join(os.tmpdir(), 'heartbeat-' + os.hostname()); process.exit(Date.now() - require('fs').statSync(f).mtimeMs < 90000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     # A deploy replaces it: the worker stops taking jobs on SIGTERM and finishes the one
     # it has (a minute's clip encodes in a minute or two), rather than being killed
     # mid-encode and leaving the job to be found stalled and run again. A long 4K clip on
@@ -334,6 +356,16 @@ services:
     # that a change to any of them recreates Kratos (Compose alone would not).
     labels:
       heynaija.kratos-inputs: ${KRATOS_INPUTS:-}
+    # Kratos's own readiness check, on its admin port (private to this network): it
+    # fails while Kratos cannot reach its database, when nobody can sign in. The
+    # image is Alpine, so busybox's wget is there (docs/adr/0038).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4434/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 1s
     depends_on:
       kratos-migrate:
         condition: service_completed_successfully

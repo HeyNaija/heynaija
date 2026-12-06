@@ -77,6 +77,8 @@ export const PAGES = {
   '/governance/membership': 'browser',
   '/governance/verification': 'browser',
   '/hashtag/[tag]': 'app',
+  // Docker's health check of the web app (docs/adr/0038): no page for a person.
+  '/healthz': 'website',
   '/ideas': 'browser',
   '/ideas/new': 'browser',
   '/join': 'app',

@@ -560,7 +560,10 @@ brew install age
 age-keygen -o heynaija-backup.key
 ```
 
-Delete the file from your computer once it is in the password manager.
+Save the **whole file** in the password manager. Its last line, `AGE-SECRET-KEY-1…`,
+is the private key, and only it can open the backups. The `age1…` line is the public
+key: it locks backups but cannot open them, so keeping it alone is not enough. Delete
+the file from your computer once it is in the password manager.
 
 Its public key (`age1…`) goes in `.env` as `BACKUP_AGE_RECIPIENT`. On the server,
 as `heynaija`, connect rclone to the backups bucket with the backups-only token:
@@ -569,7 +572,14 @@ as `heynaija`, connect rclone to the backups bucket with the backups-only token:
 rclone config create r2backup s3 provider=Cloudflare access_key_id=<id> secret_access_key=<secret> endpoint=https://<ACCOUNT_ID>.r2.cloudflarestorage.com no_check_bucket=true
 ```
 
-Run one backup by hand, then schedule it (`crontab -e` as `heynaija`):
+`backup.sh` uploads with `--s3-no-head`. Without it, Ubuntu's rclone (1.60)
+checks each upload by asking R2 for the version R2 just named, and R2 answers
+that with `501 Not Implemented`. The files did arrive, but every night logged
+`Failed to copy: NotImplemented` for both of them and passed only on rclone's
+second attempt. Add the flag to any upload of your own with that rclone.
+
+Run one backup by hand, then schedule it (`crontab -e` as `heynaija`). It ends
+with `backed up to r2backup:heynaija-backups/staging/<time>`, and no `ERROR` line:
 
 ```bash
 /srv/heynaija/infra/deploy/backup.sh
@@ -592,13 +602,12 @@ sign-in code email, with its address, for good, even after the account is
 deleted (docs/adr/0016). It runs from the same cron line; nothing else to set up.
 To run it by hand: `bash /srv/heynaija/infra/deploy/kratos-cleanup.sh`.
 
-**Rehearse a restore** before inviting anyone: on a laptop or spare machine with
-the same setup and the key, `./restore.sh latest ~/heynaija-backup.key`. It asks
-you to type `restore`, replaces both databases, then starts the services again on
-the release `deploy.sh` last deployed there. That runs the release's migrations
-again, so a backup made before them catches up. If that release's images are not
-on the machine, it stops before touching anything and says to deploy first. Then
-sign in with an existing account.
+**Rehearse a restore** before inviting anyone, on a spare server (see "Rehearsing a
+restore" below): `./restore.sh latest ~/heynaija-backup.key`. It asks you to type
+`restore`, replaces both databases, then starts the services again on the release
+checked out there. That runs the release's migrations again, so a backup made
+before them catches up. If that release's images are not on the machine, it stops
+before touching anything and says to deploy first.
 
 ### Continuous backup
 
@@ -676,12 +685,122 @@ with an earlier time, or with `end`.
   Until that backup is done, no later restore can start.
 - **A `rehearsal` copy never writes to the backup.** It is marked with
   `/var/lib/postgresql/data/heynaija-rehearsal`, and Postgres sends nothing from it.
-  To rehearse, copy the server's `.env` to the spare machine (with the
-  passphrase), deploy the same release there, then run `./restore.sh --to end`.
-  A read-only R2 token for the rehearsal is safer still.
+  See "Rehearsing a restore" below.
 
 A restore to a time before a member's account was erased brings the account back,
 as with the nightly backups (docs/adr/0016, Rollback).
+
+### Rehearsing a restore
+
+Rehearse both backups of each server: the nightly one and the continuous one. Do
+it on a throwaway server, never on staging or production, and delete the server
+afterwards. Last done on 6 December 2026, for both servers and both backups
+(docs/adr/0037, "Tested").
+
+**Do not copy the server's `.env` there.** The copy runs the API, and the API runs
+its jobs. With the server's settings, it would email and notify real members, and
+it could delete media from the real buckets. The rehearsal's `.env` is made fresh,
+and only what a restore needs is copied into it.
+
+1. Create a server with Ubuntu 26.04 on x86 (not Arm), 8 GB of memory, your
+   computer's SSH key, and a firewall that lets in only SSH.
+2. Install Docker as `setup-server.sh` does (from Docker's apt repository), and
+   `git rclone age zstd`.
+3. Put the code there at the server's release (`git rev-parse HEAD` on the
+   server). The repository is private, so send it from your computer:
+
+   ```bash
+   git fetch origin && git bundle create heynaija.bundle origin/main origin/staging
+   scp heynaija.bundle root@<spare>:
+   ```
+
+   Then on the spare:
+
+   ```bash
+   git init /srv/rehearsal/staging && cd /srv/rehearsal/staging
+   git fetch ~/heynaija.bundle 'refs/remotes/origin/*:refs/remotes/origin/*'
+   git checkout --detach <the server's release>
+   ```
+
+4. Copy the release's images from the server. They are private on GHCR, so stream
+   them across. They are `api` and `web` tagged with the release, and `kratos` and
+   `postgres` tagged with their folders (`git rev-parse HEAD:infra/kratos`,
+   `HEAD:infra/postgres`). `redis` and `oryd/kratos` can be pulled.
+
+   ```bash
+   ssh heynaija@<server> 'docker save <the four images> | zstd' | ssh root@<spare> 'zstd -d | docker load'
+   ```
+
+5. Make the `.env`: run `./gen-env.sh` in `infra/deploy`, which writes fresh
+   secrets. Then copy in from the server's `.env` only `COMPOSE_PROJECT_NAME`,
+   `APP_ENV`, `IMAGE_PREFIX`, `BACKUP_DESTINATION`, `POSTGRES_PASSWORD` and every
+   `CONTINUOUS_BACKUP_*` line. The database password comes too because the
+   continuous backup holds the server's own database files. Then point mail and
+   storage at nothing, and empty the push keys:
+
+   ```text
+   SITE_URL=https://rehearsal.invalid
+   SMTP_CONNECTION_URI=smtp://127.0.0.1:1025/?disable_starttls=true
+   SMTP_FROM_ADDRESS=rehearsal@rehearsal.invalid
+   S3_ENDPOINT=http://127.0.0.1:9
+   S3_ACCESS_KEY_ID=rehearsal
+   S3_SECRET_ACCESS_KEY=rehearsal
+   S3_UPLOADS_BUCKET=rehearsal-uploads
+   S3_MEDIA_BUCKET=rehearsal-media
+   PUSH_VAPID_PUBLIC_KEY=
+   PUSH_VAPID_PRIVATE_KEY=
+   ```
+
+   Leave every other outside service's key empty, as `.env.example` has them.
+6. Copy the server's rclone remote into a file of its own: the output of
+   `rclone config show r2backup` on the server, saved on the spare as
+   `/root/rclone-staging.conf`.
+7. Put the age key on the spare: the `AGE-SECRET-KEY-1…` line, in a file with
+   `chmod 600`. `age-keygen -y <the file>` must print the server's
+   `BACKUP_AGE_RECIPIENT`.
+
+**The continuous backup.** Run this in `infra/deploy`, typing `restore`, then
+`rehearsal`:
+
+```bash
+./restore.sh --to end
+```
+
+Then restore to a minute after the last full backup: `./restore.sh --to '<time>'`.
+To check it, pick a table that changes on its own (Keno makes a round every 5
+minutes). Its rows up to that time are there, and none after it.
+
+**The nightly backup.** First empty `CONTINUOUS_BACKUP_BUCKET` in the rehearsal's
+`.env`. This restore leaves no rehearsal mark, so Postgres would try to send the
+copy's changes into the real backup. Then start an empty stack and restore into it:
+
+```bash
+docker compose down -v
+export RELEASE=$(git rev-parse HEAD) KRATOS_RELEASE=$(git rev-parse HEAD:infra/kratos) POSTGRES_RELEASE=$(git rev-parse HEAD:infra/postgres)
+export KRATOS_INPUTS=$( { KRATOS_INPUTS='' docker compose config kratos; cat ../kratos/*.json ../kratos/*.jsonnet; } | sha256sum | cut -c1-16 )
+docker compose up -d --wait
+RCLONE_CONFIG=/root/rclone-staging.conf ./restore.sh latest /root/staging-backup.key
+```
+
+**Check each copy:**
+
+- The API's `/healthz` and the web app's front page answer `200` (`curl` on
+  `127.0.0.1`, at the ports in `.env`).
+- Every table has as many rows as on the server. A nightly copy is behind by what
+  changed since the backup was made. This counts every table, in each database
+  (`heynaija` and `kratos`):
+
+  ```sql
+  select format('select %L, count(*) from %I.%I', schemaname || '.' || relname, schemaname, relname)
+  from pg_stat_user_tables order by 1 \gexec
+  ```
+
+- A post's page reads the same on the copy as on the site.
+
+Signing in cannot be checked there, because the copy sends no email.
+
+**Afterwards,** delete the spare server. That removes the key, the settings and
+the data.
 
 ## 7. Check it works
 
@@ -713,6 +832,95 @@ as with the nightly backups (docs/adr/0016, Rollback).
       rehearsal of `./restore.sh --to end` on a spare machine worked.
 - [ ] An uptime check on `https://staging.heynaija.ng/` (UptimeRobot or Better
       Stack, free) emails you when it is down.
+- [ ] Health checks and alerts are set up (section 8), and the test email arrived.
+
+## 8. Health checks and alerts
+
+`health-check.sh` checks the server every 5 minutes. It emails you when something
+needs a person: one email when a problem starts, and one when it is over
+([ADR 0038](../adr/0038-health-checks-and-alerts.md)). It checks:
+
+- every service runs, and passes its health check;
+- each disk is under 75% full;
+- under 80% of the database's connections are in use;
+- no job has waited over 10 minutes, and no sign-in code over 60 seconds;
+- both backups finished in the last 30 hours;
+- Postgres can send its changes to the continuous backup, if it is set up;
+- the nginx site installed is what the template renders (once an hour).
+
+A problem is emailed only once two checks in a row have seen it, so a deploy sends
+nothing. It is over once the number is back under a lower limit (60% for a disk), so
+a number hovering around a limit does not send an email every 5 minutes.
+
+### Set it up
+
+As `heynaija`, in `/srv/heynaija/infra/deploy`:
+
+1. **Who gets the emails.** Add to `.env` (several addresses: separated by commas,
+   with no spaces):
+
+   ```text
+   ALERT_EMAIL=you@example.com
+   ```
+
+   It sends with the API's mail accounts (`SMTP_CONNECTION_URI`, then
+   `SMTP_BACKUP_CONNECTION_URI`), from `SMTP_FROM_ADDRESS`. There is nothing else to
+   set.
+
+2. **Send a test email**, and check it arrives (look in spam too):
+
+   ```bash
+   ./health-check.sh --test-email
+   ```
+
+3. **See what it finds now.** This emails nothing and remembers nothing:
+
+   ```bash
+   ./health-check.sh --show
+   ```
+
+   Each line starts with `ok`, `warn` (over the lower limit, under the higher one) or
+   `bad`.
+
+4. **Schedule it** (`crontab -e` as `heynaija`):
+
+   ```text
+   */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
+   ```
+
+5. **Recommended: hear when the checks stop.** Make a free healthchecks.io check with
+   a period of 5 minutes and a grace time of 10 minutes. Put its ping URL in `.env` as
+   `HEALTH_PING_URL`. If the server is down, cron stops, or no mail account can send,
+   the pings stop and healthchecks.io emails you. Use a check of its own for each
+   server.
+
+`/home/heynaija/health.log` has one line for each email sent, and one for each email
+that could not be sent. A check that changes nothing writes nothing. An email that
+could not be sent is tried again at the next check.
+
+To stop the checks for a while (a restore, work on the server), put `#` before the
+cron line. Take it out afterwards: the next check emails what changed meanwhile.
+
+### What each email means
+
+Each email lists **New problems**, then **Cleared**, then **Still open**. What to do
+about each problem, in `/srv/heynaija/infra/deploy`:
+
+| The email says | What to do |
+| --- | --- |
+| The `<service>` service is stopped, keeps stopping and starting again, or is not running | `docker compose logs --tail 100 <service>` says why. To start it again on this release: `./deploy.sh "$(git rev-parse HEAD)"` |
+| The `<service>` service is unhealthy | It runs, but its health check fails. `docker inspect --format '{{json .State.Health.Log}}' "$(docker compose ps -q <service>)"` shows the last checks' output. The video worker's log says what failed, on a line starting `video worker heartbeat:` |
+| Docker does not answer | From an account with sudo: `sudo systemctl status docker` |
+| The disk at `<path>` is `<n>`% full | `df -h` and `docker system df` show what fills it. Postgres's data and WAL waiting for R2 are the usual big ones. Deploys keep five releases' images |
+| `<n>` of `<max>` database connections are in use | `docker compose exec postgres psql -U heynaija -c "select application_name, state, count(*) from pg_stat_activity group by 1, 2 order by 3 desc"` shows who holds them |
+| A job in the `<queue>` queue has waited | Nothing is taking its jobs. The API runs them, all but `video`, which the video worker runs. `docker compose logs --tail 100 api` (or `video-worker`) says why |
+| A sign-in code has waited | Members cannot sign in. Look at the API's log, and at the mail account's own logs (Resend, ZeptoMail) |
+| The last nightly backup, or the continuous backup's, finished over 30 hours ago | `tail -n 30 /home/heynaija/backup.log`, then run `./backup.sh` by hand (section 6) |
+| Postgres cannot send its changes to the continuous backup | `docker compose logs --tail 50 postgres`, then "Continuous backup" in section 6 |
+| The nginx site installed is not what the template renders | The email ends with the difference. From an account with sudo: `sudo ./install-nginx.sh` |
+
+A deploy also says when the nginx site differs from the template, after "Deployed".
+It does not stop the deploy.
 
 ## Day to day
 
@@ -722,6 +930,7 @@ as with the nightly backups (docs/adr/0016, Rollback).
 | Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx) |
 | Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
+| Health                | `./health-check.sh --show` in `/srv/heynaija/infra/deploy`; what its emails mean: [section 8](#8-health-checks-and-alerts)                  |
 | Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |
 | Invite people         | `docker compose exec api node dist/cli/create-invite.js --uses 5 --days 14`                                                              |
 | Change the nginx site | edit `infra/deploy/nginx/heynaija.conf.template`, deploy, then `sudo ./install-nginx.sh`                                                     |

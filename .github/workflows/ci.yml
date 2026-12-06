@@ -72,6 +72,8 @@ jobs:
         run: bash infra/deploy/kratos-cleanup.test.sh
       - name: Test restoring a backup (the release's own images, nothing touched without them)
         run: bash infra/deploy/restore.test.sh
+      - name: Test the health check and its alert emails (one when a limit is crossed, one when it clears)
+        run: bash infra/deploy/health-check.test.sh
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
