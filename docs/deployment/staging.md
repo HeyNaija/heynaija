@@ -873,6 +873,23 @@ As `heynaija`, in `/srv/heynaija/infra/deploy`:
    ./health-check.sh --test-email
    ```
 
+   It tries each mail account for up to a minute. If it ends with
+   `curl: (28) Connection timed out`, the server cannot reach the mail account's
+   port: some providers block outgoing mail ports on new servers. On 6 December 2026
+   the video worker's server (netcup) and a new Hetzner server both could not reach
+   port 465 at first. To see which ports are open, with the host from
+   `SMTP_CONNECTION_URI`:
+
+   ```bash
+   for port in 465 587; do timeout 5 bash -c "</dev/tcp/smtp.resend.com/$port" && echo "$port open" || echo "$port closed"; done
+   ```
+
+   Ask the provider to open the port the mail settings use. Port 587 (`smtp://` and
+   `:587` in the address) is often open where 465 is not, but the API and Kratos send
+   with the same settings: after changing them, deploy, and check a sign-in code
+   still arrives. On the video worker's server, change them on production, since
+   `worker-env.sh` writes the worker's.
+
 3. **See what it finds now.** This emails nothing and remembers nothing:
 
    ```bash
@@ -886,6 +903,12 @@ As `heynaija`, in `/srv/heynaija/infra/deploy`:
 
    ```text
    */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
+   ```
+
+   To see that cron runs it (a `CMD` line every 5 minutes):
+
+   ```bash
+   sudo journalctl -u cron --since "15 min ago" | grep health-check
    ```
 
 5. **Recommended: hear when the checks stop.** Make a free healthchecks.io check with
