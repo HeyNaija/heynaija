@@ -127,8 +127,12 @@ no_crash_restarts() {
     || fail "Postgres restarted itself: $(docker compose logs --since "$1" postgres 2>&1 | grep -B3 'terminating any other' | head -8)"
 }
 
-step "Postgres, then MinIO on its network as 'minio', then the bucket"
-docker compose up -d --wait postgres
+step "MinIO on Postgres's network as 'minio', then the bucket, then Postgres"
+# MinIO first. Postgres's first start sends its first WAL. On GitHub's runners, a
+# name not yet on the network took a minute to fail, and Postgres's first start
+# waited for it until Docker called it unhealthy (6 December 2026). `--no-start`
+# makes the network without starting Postgres.
+docker compose up --no-start postgres
 docker run -d --name "$project-minio" --network "${project}_default" --network-alias minio \
   -e MINIO_ROOT_USER="$CONTINUOUS_BACKUP_KEY_ID" -e MINIO_ROOT_PASSWORD="$CONTINUOUS_BACKUP_SECRET" \
   -v "$work/certs:/certs:ro" "$minio" server /data --certs-dir /certs > /dev/null
@@ -136,7 +140,8 @@ docker run --rm --network "${project}_default" "$curl_image" -sk --retry 30 --re
   -o /dev/null https://minio:9000/minio/health/live
 docker run --rm --network "${project}_default" "$curl_image" -fsSk --aws-sigv4 aws:amz:us-east-1:s3 \
   --user "$CONTINUOUS_BACKUP_KEY_ID:$CONTINUOUS_BACKUP_SECRET" -X PUT "https://minio:9000/$CONTINUOUS_BACKUP_BUCKET" -o /dev/null
-pass 'bucket made'
+docker compose up -d --wait postgres
+pass 'bucket made, and Postgres started'
 
 step 'The first nightly run makes the stanza, and a full backup since there is none'
 bash continuous-backup.sh > /dev/null
