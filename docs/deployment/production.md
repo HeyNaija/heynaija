@@ -160,7 +160,8 @@ grant moderators as in staging step 5.
 ## 6. Backups and checks
 
 Backups exactly as staging step 6, with production's token and the same age key
-(or a separate one). **Rehearse a restore of production's backup** before launch.
+(or a separate one). **Rehearse a restore of production's backup** before launch,
+as in staging's "Rehearsing a restore" (last done 6 December 2026).
 
 The continuous backup too (staging step 6, "Continuous backup"), with:
 
@@ -171,7 +172,8 @@ The continuous backup too (staging step 6, "Continuous backup"), with:
 - no `CONTINUOUS_BACKUP_QUEUE_MAX` (2GiB fits production's disk).
 
 Rehearse a restore to a minute (`./restore.sh --to '<time>'`, answering
-`rehearsal`) on a spare machine before relying on it.
+`rehearsal`) on a throwaway server before relying on it, as in staging's
+"Rehearsing a restore".
 
 Then every check in staging step 7, except that `curl -I https://heynaija.ng` must
 **not** show `x-robots-tag`, and add an uptime check for `https://heynaija.ng/`.

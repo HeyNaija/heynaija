@@ -284,11 +284,11 @@ This tracks product development, not formal governance decisions. Priority means
 #### Backups and tested restoration
 
 - **ID:** `backup-restore`
-- **Priority:** P0 · **Status:** Partial · **Availability:** Availability not verified
+- **Priority:** P0 · **Status:** Partial · **Availability:** Recorded in production
 - **Description:** Recover the service and its data from a usable off-site backup.
-- **Remaining work / caveat:** A local database restore rehearsal is documented; deployed backup checks, media recovery and a current restore rehearsal need confirmation. Continuous backup is set up on staging and works with R2 (checked 5 December 2026); it is not yet set up on production, and a restore from R2 has not been rehearsed.
+- **Remaining work / caveat:** Media in R2 has no backup or tested recovery yet. Both database backups are rehearsed; rehearse them again after a change to the backup or restore scripts.
 - **Inspected evidence:** `infra/deploy/backup.sh`, `infra/deploy/restore.sh`, `infra/deploy/continuous-backup.sh`, `docs/adr/0037-continuous-backup.md`, `docs/deployment/staging.md`
-- **Audit notes:** Staging documentation records a laptop rehearsal but leaves its operational backup/restore checklist unchecked. Since December 2026, continuous backup (pgBackRest, ADR 0037) can restore both databases to any minute of the last 7 days, beside the nightly backups kept 30 days; its end-to-end test runs against MinIO in CI.
+- **Audit notes:** Both databases are backed up two ways on staging and production: nightly dumps kept 30 days, encrypted to a key kept off the server, and since December 2026 a continuous backup (pgBackRest, ADR 0037) that restores to any minute of the last 7 days. On 6 December 2026 both backups of both servers were restored on a throwaway server and matched the servers table by table (docs/deployment/staging.md, Rehearsing a restore). The continuous backup's end-to-end test runs against MinIO in CI.
 
 #### Monitoring and human alerts
 
