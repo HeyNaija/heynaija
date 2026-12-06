@@ -569,7 +569,14 @@ as `heynaija`, connect rclone to the backups bucket with the backups-only token:
 rclone config create r2backup s3 provider=Cloudflare access_key_id=<id> secret_access_key=<secret> endpoint=https://<ACCOUNT_ID>.r2.cloudflarestorage.com no_check_bucket=true
 ```
 
-Run one backup by hand, then schedule it (`crontab -e` as `heynaija`):
+`backup.sh` uploads with `--s3-no-head`. Without it, Ubuntu's rclone (1.60)
+checks each upload by asking R2 for the version R2 just named, and R2 answers
+that with `501 Not Implemented`. The files did arrive, but every night logged
+`Failed to copy: NotImplemented` for both of them and passed only on rclone's
+second attempt. Add the flag to any upload of your own with that rclone.
+
+Run one backup by hand, then schedule it (`crontab -e` as `heynaija`). It ends
+with `backed up to r2backup:heynaija-backups/staging/<time>`, and no `ERROR` line:
 
 ```bash
 /srv/heynaija/infra/deploy/backup.sh

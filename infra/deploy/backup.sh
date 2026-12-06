@@ -35,7 +35,13 @@ for db in heynaija kratos; do
   [[ $(wc -c < "$work/$db.dump.age") -gt 1024 ]] || { echo "$stamp: $db dump looks empty"; exit 1; }
 done
 
-rclone copy --quiet "$work" "$BACKUP_DESTINATION/$stamp"
+# --s3-no-head: Ubuntu's rclone (1.60) checks each upload by asking R2 for the
+# version R2 named in its reply, and R2 answers any versionId with 501 Not
+# Implemented. The upload itself had worked, but rclone logged "Failed to copy"
+# and counted the night as failed until its second try found the files there
+# (rclone 1.61 stopped asking). Uploads are still checked: R2 refuses a file
+# whose MD5 is not the one rclone sends, and rclone compares the MD5 R2 returns.
+rclone copy --quiet --s3-no-head "$work" "$BACKUP_DESTINATION/$stamp"
 rclone delete --quiet --min-age "${BACKUP_KEEP_DAYS:-30}d" "$BACKUP_DESTINATION"
 rclone rmdirs --quiet --leave-root "$BACKUP_DESTINATION"
 echo "$stamp: backed up to $BACKUP_DESTINATION/$stamp"
