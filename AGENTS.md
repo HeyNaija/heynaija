@@ -3,7 +3,9 @@
 HeyNaija is a Nigeria-first, invite-only social network being built toward
 community ownership. Read these before non-trivial work:
 
-- [README.md](README.md): what works, local setup, architecture sketch.
+- [README.md](README.md): what HeyNaija is, architecture sketch, quick start.
+- [docs/development.md](docs/development.md): full local setup, optional features
+  (Gists, Games, Keke), checks.
 - [PRODUCT.md](PRODUCT.md): users, terminology, brand rules. Its lists of what is
   and is not built are out of date (push, the native apps and video are built).
 - [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md): the canonical inventory of
@@ -46,10 +48,10 @@ The dev stack (Postgres, Redis, Kratos, Mailpit, MinIO) is shared with people an
 other agents on this machine. Do not stop it, reset it or wipe
 `infra/compose/.data/` unless asked.
 
-- Setup and run: see README "Run it locally". `pnpm dev:api` and `pnpm dev:web`
-  may already be running from the main checkout. Reuse them only for work in
-  that checkout: they serve its code, not a worktree's (see "Working in a
-  worktree").
+- Setup and run: see [docs/development.md](docs/development.md). `pnpm dev:api`
+  and `pnpm dev:web` may already be running from the main checkout. Reuse them
+  only for work in that checkout: they serve its code, not a worktree's (see
+  "Working in a worktree").
 - Open the app at `http://127.0.0.1:3000`, never `localhost` (Kratos cookies are
   issued for `127.0.0.1`).
 - Emails (sign-in codes, notifications) land in Mailpit at `http://127.0.0.1:8026`.
@@ -80,8 +82,8 @@ other agents on this machine. Do not stop it, reset it or wipe
   source, not the output. When a feature ships or changes, update the roadmap
   registry so `/progress` stays true.
 - **Docs follow code.** If a change alters behaviour described in README,
-  PRODUCT.md, an ADR's limitations or `docs/e2e.md`, update that text in the
-  same change.
+  `docs/development.md`, `docs/operations.md`, PRODUCT.md, an ADR's limitations
+  or `docs/e2e.md`, update that text in the same change.
 - **Design:** tokens and primitives are in `apps/web/app/globals.css`; icons
   come only from `apps/web/app/ui/icons.tsx`. Keep the palette, no gradients, no
   new colours (PLAN.md §6). Must work at 320px wide.
