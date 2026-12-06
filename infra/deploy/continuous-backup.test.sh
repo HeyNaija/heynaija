@@ -52,6 +52,8 @@ services:
   kratos:
     image: alpine:3
     command: ["sleep", "infinity"]
+    # compose.yml's check asks Kratos itself, which this stands in for.
+    healthcheck: {test: ["CMD", "true"], interval: 1s}
   migrate: &oneoff
     image: alpine:3
     command: ["true"]
