@@ -29,7 +29,9 @@ moderation outcomes), in the app and by email; rate limits; light, dark and syst
 
 | Document | For |
 |---|---|
-| [README.md](README.md) | Running it locally, commands, moderators, checks |
+| [README.md](README.md) | What HeyNaija is, how it fits together, the quick start |
+| [docs/development.md](docs/development.md) | Running it locally, optional features, checks |
+| [docs/operations.md](docs/operations.md) | Moderators, the Founder badge, media storage, privacy requests |
 | [Feature roadmap](docs/FEATURE_ROADMAP.md) | Generated feature status, priorities, availability and inspected evidence |
 | [Roadmap audit](docs/roadmap-audit.md) | Audit limits, documentation corrections and founder confirmations |
 | [ADR 0002](docs/adr/0002-conventional-stack-with-kratos.md) | Why the stack is what it is, and every known limitation |
@@ -351,8 +353,8 @@ run moderation with real moderators, and handle abuse reports within the publish
 - Build one vertical slice at a time, with tests and a check in the browser.
 - API tests run against a real Postgres (`pnpm test`); services are tested directly.
 - The repository owner commits; assistants stage changes and say what is uncommitted.
-- Record decisions and known limitations in `docs/adr`; keep the README's run
-  instructions working.
+- Record decisions and known limitations in `docs/adr`; keep the run
+  instructions in the README and `docs/development.md` working.
 - Follow the design rules in §6. Do not add gradients or new colours.
 - If the dev site looks unstyled after a CSS change, restart `pnpm dev:web`: the
   dev server has served a stale stylesheet more than once. If a restart does not
