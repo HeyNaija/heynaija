@@ -133,21 +133,34 @@ test took 15 seconds and the process exited with 1.
 
 None of these breaks anything; each is listed so nobody is surprised.
 
-- **Discover's ranking is worked out in each process,** once a minute each (the shared
-  ranking of ADR 0014's 4 December amendment): 4 of those queries a minute, not 1. At
-  the load test's size each took about 1 second of Postgres's time, so 4 processes
-  spend about 4 seconds a minute on it, against 1. Each process also keeps its own
-  minutes in memory (see Memory).
-- **A later Discover page can come from another process,** which works out the same
-  minute again. It can differ only by what was undone since that minute (an unlike, a
-  deleted reply, a removed post), so rarely a post near the end of a page can show
-  twice or be missed. A deploy already did this, since a new process keeps no rankings.
+- **Discover's minute is worked out by one process, through Redis** (ADR 0014's
+  6 December amendment). The first process to need a minute claims it, runs the query
+  and keeps the rows in Redis; the others wait for them and read them. Each process
+  still ranks the rows itself and keeps its own minutes in memory (see Memory).
+  Before this, every process ran the query for every minute, and on the load-test
+  server 4 processes at once made it nearly 3 times slower each (see Measured).
+- **A later Discover page can come from another process,** which reads the same
+  minute's rows, so it gets the same counts. Only if Redis is away does that process
+  work the minute out again. It can then differ by what was undone since that minute
+  (an unlike, a deleted reply, a removed post), so rarely a post near the end of a
+  page can show twice or be missed. A deploy already did this, since a new process
+  keeps no rankings.
+- **Redis holds a little more:** each minute's Discover rows, for 11 minutes. At the
+  load test's size a minute's rows took about 1 MB, so about 11 MB at most. Redis
+  saves what it is sent to disk (its append-only file), so this adds about 1 MB a
+  minute to the file until Redis rewrites it.
 - **A feature flag change reaches the other processes within 5 seconds.** The process
   that made the change sees it at once (`FLAG_CACHE_TTL_MS` in `feature-flags.ts`).
-- **Trending posts and topics** are worked out once a minute in each process, so two
-  reloads can show lists a minute apart.
+- **Trending posts** are worked out once a minute by one process and shared through
+  Redis, like Discover's minutes. Each process keeps the list for a minute, so a list
+  can be up to two minutes old. **Trending topics** are still worked out once a minute
+  in each process, so two reloads can show topic lists a minute apart. The load test
+  did not load topics; if their query shows up as costly, it can be shared the same
+  way.
 - **If Redis is away,** each process counts rate limits in its own memory until it is
-  back, so the limits are `API_WORKERS` times looser meanwhile.
+  back, so the limits are `API_WORKERS` times looser meanwhile. Each process also
+  works out Discover's minutes and the trending list itself, as above. Pages still
+  load.
 - **Trivia's wake-up spread is per process.** Pages woken by one change are spread
   over up to half a second, more for more pages, to spare the process and Postgres
   (#231). Each process spreads only its own pages, so with 4 processes, 2,000 pages are
@@ -156,8 +169,8 @@ None of these breaks anything; each is listed so nobody is surprised.
   spread can count every process's pages.
 - **Start-up work runs in every process:** setting up The Arbiter's, Chess Arena's and
   Keke's accounts. It was written to run more than once.
-- **Redis:** each process keeps about 12 connections (queues it adds jobs to, rate
-  limits, the session cache).
+- **Redis:** each process keeps about 13 connections (queues it adds jobs to, rate
+  limits, the session cache, the shared work above).
 
 ## Measured
 
@@ -201,13 +214,78 @@ stack's Postgres and Redis:
 - A release whose processes cannot start (here, a database behind its migrations):
   the container exited after 10 restarts, as above.
 
-Not measured yet: the load test the scaling plan asks for (the API using more than
-one core, Trivia players and signed-in pages before and after). It needs a rented
-server of production's size ([loadtest.md](../loadtest.md)).
+### On a server of production's size
+
+On 6 December 2026, this branch (`ac8f318`) on the load-test servers of
+[loadtest.md](../loadtest.md): two Hetzner CCX33, the server under test limited to
+production's 16 GB, the 1-million-member database of 4 December, and nginx with
+production's limits (4,096 connections a worker). 4 web processes, as in production.
+Each setting started from the same copy of the database and an empty Redis. One run
+of each.
+
+Trivia, one round of 10 questions of 20 s:
+
+| Players | API processes | Question shown late, avg / p95 | Answer shown late, avg / max | Answers taken | Answer request, avg / p95 | API CPU, avg / max | Postgres CPU, avg / max |
+| --: | --: | --: | --: | --: | --: | --: | --: |
+| 2,000 | 1 | 0.33 / 0.61 s | 0.89 / 2.05 s | 100% | 5 / 11 ms | 84 / 153% | 119 / 411% |
+| 2,000 | 4 | 0.25 / 0.47 s | 0.73 / 1.91 s | 100% | 5 / 8 ms | 106 / 316% | 125 / 336% |
+| 4,000 | 1 | 0.64 / 1.17 s | 1.32 / 3.54 s | 100% | 493 / 895 ms | 98 / 166% | 173 / 408% |
+| 4,000 | 4 | 0.48 / 0.90 s | 1.26 / 2.63 s | 100% | 194 / 800 ms | 117 / 302% | 232 / 649% |
+
+- **With 4 processes, questions were about a quarter less late,** and at 4,000 players
+  the p95 came under the 1-second target (0.90 s, against 1.17 s). No request failed in
+  any round.
+- **The API used up to 3 cores** with 4 processes, against at most 1.7 with one.
+- **Postgres took more of the load:** up to 649% at 4,000 players, against 408%. Each
+  process spreads only its own waiting players' reads, so the reads reach Postgres
+  sooner (see "Trivia's wake-up spread" above).
+
+Signed-in pages (`k6/journeys.js`), 50 then 70 then 90 requests a second, 2 minutes
+each:
+
+| API processes | At 50 a second: p95, failed | At 70 a second: failed | API CPU, avg / max | Postgres CPU, avg / max | Load, max |
+| --: | --: | --: | --: | --: | --: |
+| 1 | 223 ms, 0.02% | 41%: the run stopped | 64 / 130% | 358 / 435% | 31 |
+| 4 | 607 ms, 0% | 56%: the run stopped | 75 / 101% | 358 / 486% | 51 |
+
+- **Signed-in pages gained nothing, and at 50 a second their p95 was worse** (607 ms,
+  against 223 ms). The API was not the limit: it used about one core either way. The
+  server's 8 cores were, as on 4 December: Postgres about 4, the web app 2 to 3.
+- **The cause was Discover's ranking, worked out in every process.** Its query ran
+  20 times in the 4-process run against 7 in the one-process run. With all 4 processes
+  working out the same minute at the same moment, it took 8.5 s on average instead of
+  3.1 s: 170 s of Postgres time in all, against 22 s.
+
+Each API process used about 340 MB at most, and the container about 1.2 GB. No
+process was restarted or stopped for memory.
+
+**After sharing Discover's minute and the trending list** (ADR 0014's 6 December
+amendment), the same ramp on the same servers, from the same copy of the database:
+
+| API processes | At 50 a second: p95, failed | At 70 a second: failed | API CPU, avg / max | Postgres CPU, avg / max | Load, max |
+| --: | --: | --: | --: | --: | --: |
+| 1 | 219 ms, 1 of 6,000 | 35%: the run stopped | 66 / 118% | 373 / 480% | 29 |
+| 4 | 250 ms, 0 | 52%: the run stopped | 89 / 160% | 358 / 447% | 53 |
+
+- **With 4 processes, signed-in pages are back to what one process gives:** p95 250 ms
+  at 50 a second, against 607 ms before sharing and 219 ms with one process.
+- **Discover's query ran once a minute:** 6 times in the 4-process run, 34 s of
+  Postgres time in all, against 20 times and 170 s before. The trending query dropped
+  out of the 20 costliest statements; before, it ran 20 times for 33 s.
+- **70 a second is still past this server's limit,** with 1 process or 4. The server's
+  8 cores are the limit there: Postgres about 4, the web app about 2. More API
+  processes cannot help with that; more cores or a second server can.
+- Each minute's Discover rows took about 1 MB in Redis. No process logged that Redis
+  was away.
 
 ## Consequences
 
-- **The API can use several cores,** set by one line in a server's `.env`.
+- **The API can use several cores,** set by one line in a server's `.env`. It helps
+  Trivia (a quarter less late at 2,000 and 4,000 players). Signed-in pages are about as
+  fast as with one process: on the load-test server, the server's 8 cores, not the API,
+  are their limit.
+- **Discover's minute and the trending list are worked out once for every process,**
+  through Redis. Without Redis, each process works them out itself, as before.
 - **Background jobs stay on one process,** as ADR 0036 decided.
 - **The first deploy restarts Postgres once** (`max_connections`).
 - **A deploy still has the API's gap of about 2 seconds:** all processes stop, then

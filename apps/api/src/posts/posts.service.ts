@@ -43,6 +43,7 @@ import { KEKE_ID } from '../keke/keke-ids.js'
 import { KEKE_JOBS, type KekeJobs } from '../keke/keke-jobs.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
 import { memberOpensGist } from '../gists/gist-open.js'
+import { ALONE, SHARED_WORK, type SharedWork } from '../shared-work.js'
 import { DB } from '../tokens.js'
 import {
   DISCOVER_RULES,
@@ -53,7 +54,20 @@ import {
   keptMoment,
   minuteOf,
 } from './discover.js'
-import { type Act, type Ranked, type Reader, rank, type SharedRanking, SharedRankings, type SharedRow, sharedRanking } from './discover-ranking.js'
+import {
+  type Act,
+  packSharedRows,
+  type Ranked,
+  type Reader,
+  rank,
+  SHARED_ROWS_KEPT_MS,
+  type SharedRanking,
+  SharedRankings,
+  type SharedRow,
+  sharedRanking,
+  sharedRowsKey,
+  unpackSharedRows,
+} from './discover-ranking.js'
 import { findHashtags, hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
 import { findMentions, MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
 import { decodeReplyCursor, encodeReplyCursor, type ReplyOrder } from './reply-cursor.js'
@@ -448,6 +462,9 @@ const TRENDING_WINDOW_DAYS = 7
 // candidates are kept that a viewer who blocks or mutes a few of the authors
 // still sees a full list.
 export const TRENDING_TTL_MS = 60_000
+// Where the trending list is kept for the other API processes. Raise its number
+// when the query below changes.
+const TRENDING_KEY = 'hn:trending:1'
 const TRENDING_CANDIDATES = 50
 // How many members a Following list has before its repost checks look members up
 // in a hash rather than one by one in the index (PostsService.entries). Measured
@@ -776,6 +793,8 @@ export class PostsService {
     // Asks Keke to answer a post that mentions it (docs/adr/0030). Optional for the same reason, and so
     // Keke, which posts its answers through this service, can depend on it without a cycle.
     @Optional() @Inject(KEKE_JOBS) private readonly keke?: KekeJobs,
+    // Discover's minute and the trending list, worked out by one API process for all of them (docs/adr/0039).
+    @Optional() @Inject(SHARED_WORK) private readonly shared: SharedWork = ALONE,
   ) {}
 
   /**
@@ -1146,8 +1165,16 @@ export class PostsService {
    * reposts. Also what decides who may be shown each one, as it is now: whether it
    * is live, unmarked, by an active member and not held for reports, and whether
    * its author is under 18.
+   *
+   * One API process works the minute out and keeps it in Redis; the others read
+   * it there rather than each asking Postgres (docs/adr/0039).
    */
   private async sharedDiscover(asOf: string): Promise<SharedRanking> {
+    const rows = await this.shared.once(sharedRowsKey(asOf), SHARED_ROWS_KEPT_MS, async () => packSharedRows(await this.sharedDiscoverRows(asOf)))
+    return sharedRanking(asOf, await unpackSharedRows(rows))
+  }
+
+  private async sharedDiscoverRows(asOf: string): Promise<SharedRow[]> {
     const rules = DISCOVER_RULES
     const until = sql`${asOf}::timestamptz`
     const since = sql`(${asOf}::timestamptz - make_interval(hours => ${rules.windowHours}::int))`
@@ -1228,7 +1255,7 @@ export class PostsService {
         c.conversation + c.likes + c.reposts > 0 as took_part,
         exists(select 1 from minors mi where mi.author_id = c.author_id) as minor
       from counted c`)
-    return sharedRanking(asOf, rows)
+    return rows
   }
 
   /**
@@ -1421,7 +1448,9 @@ export class PostsService {
    * The conversations people are engaging with this week: top-level posts ranked
    * by replies (weighted double) and likes. Posts with neither are left out.
    *
-   * The ranking may be up to a minute old; whether each post is still live, its
+   * The ranking may be up to two minutes old: one API process works it out at most
+   * once a minute for all of them (docs/adr/0039), and each keeps what it read for a
+   * minute. Whether each post is still live, its
    * author still active and not blocked or muted by the viewer, and its counts,
    * are read fresh on every call. So per call this reads at most
    * `TRENDING_CANDIDATES` posts, however many were posted this week.
@@ -1440,6 +1469,11 @@ export class PostsService {
    * on each post: likes, plus twice the replies.
    */
   private async rankTrending(): Promise<string[]> {
+    const ids = await this.shared.once(TRENDING_KEY, TRENDING_TTL_MS, async () => Buffer.from(JSON.stringify(await this.trendingIds())))
+    return JSON.parse(ids.toString()) as string[]
+  }
+
+  private async trendingIds(): Promise<string[]> {
     const since = new Date(Date.now() - TRENDING_WINDOW_DAYS * 86_400_000).toISOString()
     const { rows } = await this.db.execute<{ id: string }>(sql`
       select p.id from posts p

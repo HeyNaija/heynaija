@@ -462,6 +462,8 @@ Production runs 4 API processes (`API_WORKERS=4`), so the API uses 4 of the
 server's 8 cores instead of one ([ADR 0039](../adr/0039-several-api-processes.md)).
 They share port 3101. One of them runs the background jobs; if it stops, another
 takes them over within about a second. Each keeps up to 12 database connections.
+Discover's ranking for each minute and the trending list are worked out by one
+process and shared with the others through Redis.
 
 Memory, measured in Docker on 6 December 2026:
 
@@ -472,6 +474,9 @@ Memory, measured in Docker on 6 December 2026:
   (`API_WORKER_HEAP_MB`). That leaves room for signed-in Discover at the load
   test's size, which took one API process to 730 MB
   ([ADR 0014](../adr/0014-discover-and-top-replies.md#measured)).
+- On the load-test server, with 1 million members and signed-in pages at the
+  server's limit: each of the 4 processes reached about 350 MB, and the container
+  about 1.2 GB.
 
 On a running server, as `heynaija`, in this order:
 
