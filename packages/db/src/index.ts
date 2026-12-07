@@ -2,10 +2,12 @@ import { fileURLToPath } from 'node:url'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
+import { nameStatements } from './named-statements.js'
 import * as schema from './schema.js'
 
 export * from './schema.js'
 export { schema }
+export { MAX_NAMES, NAME_AFTER_RUNS, StatementNames, nameStatements, planRefused } from './named-statements.js'
 
 export type Db = NodePgDatabase<typeof schema>
 
@@ -15,9 +17,42 @@ export type Db = NodePgDatabase<typeof schema>
  */
 const DEFAULT_POOL_MAX = 20
 
-export function createDb(url: string, { max = poolMaxFromEnv() }: { max?: number } = {}): { db: Db; pool: pg.Pool } {
-  const pool = new pg.Pool({ connectionString: url, max })
+export interface DbOptions {
+  /** The most connections the pool opens. Defaults to DATABASE_POOL_MAX, then 20. */
+  max?: number
+  /**
+   * Send the queries that keep coming back under a name, so each connection plans
+   * them once (named-statements.ts, docs/adr/0040). On unless
+   * DATABASE_NAMED_STATEMENTS is `off`.
+   */
+  namedStatements?: boolean
+}
+
+export function createDb(
+  url: string,
+  { max = poolMaxFromEnv(), namedStatements = namedStatementsFromEnv() }: DbOptions = {},
+): { db: Db; pool: pg.Pool } {
+  const pool = new pg.Pool({
+    connectionString: url,
+    max,
+    // A connection keeps the plans of its named queries, so an idle one stays open
+    // for 10 minutes rather than pg's 10 seconds: closing it would mean planning
+    // everything again on the next. Each is replaced after 30 minutes, which also
+    // gives back the memory Postgres holds for it. An idle pool does not keep a
+    // command-line tool from exiting.
+    idleTimeoutMillis: 600_000,
+    maxLifetimeSeconds: 1_800,
+    allowExitOnIdle: true,
+  })
+  if (namedStatements) nameStatements(pool)
   return { db: drizzle(pool, { schema }), pool }
+}
+
+function namedStatementsFromEnv(): boolean {
+  const raw = process.env.DATABASE_NAMED_STATEMENTS?.trim() ?? ''
+  if (raw === '' || raw === 'on') return true
+  if (raw === 'off') return false
+  throw new Error(`DATABASE_NAMED_STATEMENTS must be on or off, got ${raw}`)
 }
 
 function poolMaxFromEnv(): number {

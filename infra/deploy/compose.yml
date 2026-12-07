@@ -25,6 +25,10 @@ x-api-env: &api-env
   # Three of each process's are held all the time: the job lock and the chess and
   # Trivia listeners (docs/adr/0039).
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+  # The queries the API keeps sending are prepared once on each connection, so
+  # Postgres plans them once (packages/db/src/named-statements.ts, docs/adr/0040).
+  # Unset is on; `off` stops it from the API's next start.
+  DATABASE_NAMED_STATEMENTS: ${DATABASE_NAMED_STATEMENTS:-}
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
   KRATOS_PUBLIC_URL: http://kratos:4433
   # Members' email addresses are kept by Kratos; the API asks its admin API, which
@@ -333,7 +337,11 @@ services:
   kratos-migrate:
     image: oryd/kratos:v26.2.0
     environment: &kratos-env
-      DSN: postgres://heynaija:${POSTGRES_PASSWORD}@postgres:5432/kratos?sslmode=disable
+      # Kratos keeps all 16 of its database connections open. Ory's default keeps only
+      # one idle connection per core (8 on production), so under load Kratos closed the rest after
+      # each query and opened new ones: 57 a second at 50 signed-in requests a second in
+      # the load test of 7 December 2026, each a new Postgres process (ADR 0039).
+      DSN: postgres://heynaija:${POSTGRES_PASSWORD}@postgres:5432/kratos?sslmode=disable&max_conns=16&max_idle_conns=16
       SECRETS_COOKIE: ${KRATOS_SECRETS_COOKIE:?}
       SECRETS_CIPHER: ${KRATOS_SECRETS_CIPHER:?}
       # Sign-in codes. KRATOS_SMTP_CONNECTION_URI, when set, gives Kratos an account of

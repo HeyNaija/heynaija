@@ -60,19 +60,28 @@ turn, and answers nothing itself.
 `DATABASE_POOL_MAX`, when set, still decides the pool; staging sets 10. Each API
 process holds 3 of its connections all the time: the job lock's (every process holds
 one, to ask for the lock or keep it), and the chess and Trivia listeners'. A pool opens
-connections only when they are needed, so the rest are open only under load.
+connections only when they are needed. Since [ADR 0040](0040-plan-queries-once.md) it
+keeps an idle one open for 10 minutes, so the rest stay open for 10 minutes after a
+busy spell.
 
 On production, with 4 API processes, at the very most:
 
 | Who | Connections |
 | --- | --: |
 | 4 API processes × 12 | 48 |
-| Kratos (Ory's default: 2 a core) | 16 |
+| Kratos (`max_conns` in its DSN, all kept open) | 16 |
 | The video worker, from its own server (its pool) | 20 |
 | Migrations, during a deploy | 1 to 2 |
 | Backups (the nightly dump, pgBackRest) | 1 to 3 |
 | `health-check.sh`, a person's `psql` | a few |
 | **In all** | **about 92** |
+
+Kratos's 16 are Ory's default (2 a core), but Ory keeps only one idle connection per
+core open by default. Under load Kratos then closed the rest after each query and
+opened new ones, 57 a second at 50 signed-in requests a second, each a new Postgres
+process with its own sign-in. Its DSN sets `max_conns=16&max_idle_conns=16` (7
+December 2026), so the 16 stay open; Postgres made no new connections for Kratos in
+the next load test. Changing the DSN restarts Kratos on the next deploy.
 
 `health-check.sh` emails at 80% of `max_connections` (ADR 0038): 160 of 200, so only
 a leak or a mistake sets it off. Blue/green PR 6 will run two copies of the API during
