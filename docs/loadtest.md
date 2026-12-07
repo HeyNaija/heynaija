@@ -900,6 +900,28 @@ Next.js and the API each stayed near 10%.
    community wait for each other: 129 joins a second into one community from
    10 connections at once on that seed, against about 925 a second spread over
    six.
+9. **Postgres planning the same queries again and again.** *Done (7 December
+   2026).* At 50 signed-in requests a second, Postgres used 3.35 cores, and most of
+   that was planning queries, not running them: 2.25 s of planning a second against
+   0.51 s of running. Loading a list of posts took 21 ms to plan and 3 ms to run, on
+   every call. Kratos also opened 57 new Postgres connections a second. Now the API
+   has Postgres plan each query it keeps sending once on each connection
+   ([ADR 0040](adr/0040-plan-queries-once.md)), and Kratos keeps its connections
+   open (#260). On these servers, from the same copy of the database, with 4 API
+   and 4 web processes:
+
+   | Signed-in pages | Before | After |
+   | --- | --: | --: |
+   | At 50 a second: p95 | 232 ms | 87 ms |
+   | At 50 a second: Postgres's CPU | 3.35 cores | 0.76 cores |
+   | At 50 a second: the whole server's CPU | 6.20 cores | 3.48 cores |
+   | At 50 a second: Postgres planning, a second | 2.25 s | 0.10 s |
+   | The ramp of 50, 70, 90 a second | 26% failed | none failed, p95 95 ms |
+   | The ramp of 110, 130, 150 a second | | 1 of about 13,000 failed at 110; past it at 130 |
+
+   At 110 a second the web app's 4 processes used about 3.4 cores, nearly all
+   they can, and the server's 8 cores were nearly full: Postgres 1.5, the API 1.2,
+   Kratos 0.5. The web app is now the limit (item 6).
 
 ## Cleaning up
 

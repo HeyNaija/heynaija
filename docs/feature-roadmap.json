@@ -539,6 +539,8 @@
         "apps/api/src/workers.test.ts",
         "docs/adr/0036-one-api-process-runs-the-jobs.md",
         "docs/adr/0039-several-api-processes.md",
+        "docs/adr/0040-plan-queries-once.md",
+        "packages/db/src/named-statements.ts",
         "docs/adr/0034-nginx-sends-the-api-its-requests.md",
         "infra/deploy/nginx/heynaija.conf.template"
       ],

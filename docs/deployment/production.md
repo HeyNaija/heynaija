@@ -149,6 +149,7 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `WEB_WORKER_HEAP_MB`, `WEB_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 web processes on this server. With more processes, raise `WEB_MEMORY` to at least `WEB_WORKERS` × (heap + 256 MB) |
 | `API_WORKERS` | `4` ([below](#several-api-processes)) |
 | `API_WORKER_HEAP_MB`, `API_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 API processes. With more processes, raise `API_MEMORY` to at least `API_WORKERS` × (heap + 256 MB) |
+| `DATABASE_NAMED_STATEMENTS` | leave unset (on): Postgres plans the queries the API keeps sending once on each connection ([below](#planning-queries-once)). `off` stops it |
 | `MIGRATE_LOCK_TIMEOUT_MS` | optional: how long a migration waits for a table lock before the migrate step retries and then fails the deploy (default 5000, `0` waits forever). Raise it if a needed `ALTER` on a busy table keeps timing out |
 
 Then check no `<…>` placeholder is left: `grep -n '^[^#]*<' .env` prints nothing.
@@ -520,3 +521,34 @@ step 3's `./deploy.sh` again. Postgres keeps its 200 connections.
 **Rolling back to a release from before this change** runs one API process with 20
 database connections, whatever `API_WORKERS` says, and restarts Postgres once more,
 back to 100 connections.
+
+## Planning queries once
+
+The API has Postgres plan each query it keeps sending once on each database
+connection, and keep the plan
+([ADR 0040](../adr/0040-plan-queries-once.md)). Before, Postgres planned every query
+afresh, and on the load-test server planning took more of its time than running the
+queries. Nothing needs setting: it is on unless `.env` says otherwise.
+
+It costs Postgres memory: each connection keeps its plans. In the load test of
+7 December 2026, with 4 API processes at 50 signed-in requests a second, Postgres's
+processes held about 0.8 GB more than without it (about 16 MB for each of the API's
+48 connections). An idle connection closes after 10 minutes, and each is replaced
+after 30.
+
+**To turn it off,** for example if Postgres runs short of memory:
+
+1. Add `DATABASE_NAMED_STATEMENTS=off` to `.env`.
+2. Deploy the same release again. Only the API restarts, as in any deploy:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)"
+   ```
+
+To turn it back on, delete that line and deploy again.
+
+**After a deploy whose migration adds a column,** the API's log may show
+`cached plan must not change result type` once or twice. That is a query of the old
+release that reads every column of the changed table, run between the migration and
+the new release's start. It fails once in each old process, then runs without a kept
+plan. Nothing needs doing.

@@ -60,7 +60,9 @@ turn, and answers nothing itself.
 `DATABASE_POOL_MAX`, when set, still decides the pool; staging sets 10. Each API
 process holds 3 of its connections all the time: the job lock's (every process holds
 one, to ask for the lock or keep it), and the chess and Trivia listeners'. A pool opens
-connections only when they are needed, so the rest are open only under load.
+connections only when they are needed. Since [ADR 0040](0040-plan-queries-once.md) it
+keeps an idle one open for 10 minutes, so the rest stay open for 10 minutes after a
+busy spell.
 
 On production, with 4 API processes, at the very most:
 
