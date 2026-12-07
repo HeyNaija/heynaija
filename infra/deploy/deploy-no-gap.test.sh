@@ -209,6 +209,11 @@ for ref in ${before:-} "$a" "$b"; do
   docker tag alpine:3 "$project-kratos:$(git -C "$seed" rev-parse "$ref:infra/kratos")"
   docker tag alpine:3 "$project-postgres:$(git -C "$seed" rev-parse "$ref:infra/postgres")"
 done
+# The proxy's image is nginx's own. When it is missing, deploy.sh pulls it with the
+# web app's and the API's images, which here exist only on this machine.
+proxy_image=$(sed -n '/^  proxy:$/,/^  [^ ]/s/^    image: *//p' "$repo_root/infra/deploy/compose.yml")
+[[ -n $proxy_image ]] || fail "compose.yml names no image for the proxy"
+docker pull -q "$proxy_image" > /dev/null
 
 cat > "$work/stand-ins.yml" <<'YAML'
 services:
