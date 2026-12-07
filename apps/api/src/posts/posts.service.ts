@@ -541,6 +541,12 @@ export const blockedEitherWay = (a: SQL | string, b: SQL | string) =>
 // Written out so the outer post is unambiguous inside subqueries.
 const outerId = sql`"posts"."id"`
 
+/**
+ * `posts.id` is one of `ids`, sent as one array, so the query's text is the same
+ * however many posts it reads and a connection plans it once (packages/db).
+ */
+const postIdIn = (ids: string[]) => sql<boolean>`${posts.id} = any(${sql.param(ids)}::uuid[])`
+
 // Has at least one image, or its video, that a reader can see, or a GIF.
 const withMedia = sql`(exists(select 1 from media m where m.post_id = ${outerId} and m.kind in ('post_image', 'post_video') and m.status = 'ready') or "posts"."gif_id" is not null)`
 
@@ -1052,7 +1058,7 @@ export class PostsService {
 
     const page = rows.slice(0, limit)
     const found = page.length
-      ? await this.select(viewerId, inArray(posts.id, page.map((e) => e.post_id)), { unmuted, limit: page.length })
+      ? await this.select(viewerId, postIdIn(page.map((e) => e.post_id)), { unmuted, limit: page.length })
       : []
     const byId = new Map(found.map((post) => [post.id, post]))
     // Only posts by members the viewer can see are shown, so for them being in
@@ -1120,7 +1126,7 @@ export class PostsService {
         ? this.select(
             viewerId,
             // Reported or marked since the minute's ranking was worked out: still never recommended.
-            and(inArray(posts.id, page.map((row) => row.id)), isNull(posts.adultLabel), sql`not ${heldForReports(sql`${posts.id}`)}`),
+            and(postIdIn(page.map((row) => row.id)), isNull(posts.adultLabel), sql`not ${heldForReports(sql`${posts.id}`)}`),
             { limit: page.length },
           )
         : [],
@@ -1458,8 +1464,8 @@ export class PostsService {
   async trending(viewerId: string | null, limit: number): Promise<PostView[]> {
     const ids = await this.trendingRanking.get()
     if (ids.length === 0) return []
-    return this.select(viewerId, inArray(posts.id, ids), {
-      order: [sql`array_position(array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[], "posts"."id")`],
+    return this.select(viewerId, postIdIn(ids), {
+      order: [sql`array_position(${sql.param(ids)}::uuid[], "posts"."id")`],
       limit,
     })
   }
@@ -1519,7 +1525,7 @@ export class PostsService {
 
     const [ancestors, replies, updates] = await Promise.all([
       ancestorIds.length
-        ? this.select(viewerId, inArray(posts.id, ancestorIds), { includeDeleted: true, withReplyContext: false })
+        ? this.select(viewerId, postIdIn(ancestorIds), { includeDeleted: true, withReplyContext: false })
         : Promise.resolve([]),
       this.replyPage(viewerId, id, REPLY_PAGE_SIZE, order),
       post.story?.number === 0 ? this.newestUpdates(viewerId, id, post.story.updates) : Promise.resolve([]),
@@ -1565,7 +1571,7 @@ export class PostsService {
       order by u.created_at, u.id
       limit ${limit + 1}`)
     const page = rows.rows.slice(0, limit)
-    const found = page.length ? await this.select(viewerId, inArray(posts.id, page.map((r) => r.id)), { withReplyContext: false, limit: page.length }) : []
+    const found = page.length ? await this.select(viewerId, postIdIn(page.map((r) => r.id)), { withReplyContext: false, limit: page.length }) : []
     const byId = new Map(found.map((p) => [p.id, p]))
     const last = page.at(-1)
     return {

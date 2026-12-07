@@ -25,6 +25,10 @@ x-api-env: &api-env
   # Three of each process's are held all the time: the job lock and the chess and
   # Trivia listeners (docs/adr/0039).
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+  # The queries the API keeps sending are prepared once on each connection, so
+  # Postgres plans them once (packages/db/src/named-statements.ts, docs/adr/0040).
+  # Unset is on; `off` stops it from the API's next start.
+  DATABASE_NAMED_STATEMENTS: ${DATABASE_NAMED_STATEMENTS:-}
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
   KRATOS_PUBLIC_URL: http://kratos:4433
   # Members' email addresses are kept by Kratos; the API asks its admin API, which
