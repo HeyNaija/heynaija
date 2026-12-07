@@ -42,8 +42,10 @@ test('Home opens on Discover, which ranks recent posts by its published rules an
   await expect(feeds.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
   await expect(discover.locator('article', { hasText: own })).toContainText(`You follow @${friend.handle}`)
   await expect(discover.locator('article', { hasText: unnoticed })).toContainText('New on HeyNaija')
-  // 5 points, then 3, then 1, posted at about the same time.
-  const order = await discover.locator('article').allInnerTexts()
+  // 5 points, then 3, then 1, posted at about the same time. Read as text content, not rendered
+  // text: a card far below the screen is not rendered (content-visibility: auto), so its
+  // innerText is empty, and other tests' posts can push the 1-point post that far down.
+  const order = await discover.locator('article').allTextContents()
   const at = (text: string) => order.findIndex((t) => t.includes(text))
   expect(at(shared)).toBeLessThan(at(own))
   expect(at(own)).toBeLessThan(at(unnoticed))
