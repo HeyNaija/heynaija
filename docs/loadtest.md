@@ -868,6 +868,18 @@ Next.js and the API each stayed near 10%.
    API calls per render are still to do.
 7. **One API process.** The same applies to NestJS. The rate limits are counted
    in Redis (17 October 2026), so more than one API process is now possible.
+   **Built and measured (6 December 2026).** The API image runs `API_WORKERS`
+   copies of the API on one port (`apps/api/src/workers.ts`), with Postgres
+   allowed 200 connections ([ADR 0039](adr/0039-several-api-processes.md#on-a-server-of-productions-size)).
+   On these servers, 4 processes against 1: Trivia questions were about a
+   quarter less late (4,000 players: p95 0.90 s against 1.17 s), with the API
+   using up to 3 cores. Signed-in pages at first got slower (at 50 a second,
+   p95 607 ms against 223 ms), because each process worked out Discover's
+   ranking itself. Now one process works out each minute and the others read it
+   from Redis ([ADR 0014](adr/0014-discover-and-top-replies.md#amendment-6-december-2026-one-api-process-works-out-each-minute)).
+   After that change, p95 at 50 a second was 250 ms with 4 processes and
+   219 ms with 1. At 70 a second, both failed: the server's 8 cores are the
+   limit there, with Postgres using about 4 of them.
 8. **The communities list's member counts.** *Done (4 December 2026).* The
    shell asks for the communities list on every page, and each call counted
    every community's memberships, joined to `members` to keep active members

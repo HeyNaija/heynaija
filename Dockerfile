@@ -33,7 +33,8 @@ COPY --from=api-bundle --chown=node:node /out /app
 USER node
 WORKDIR /app
 EXPOSE 4000
-CMD ["node", "dist/main.js"]
+# Runs API_WORKERS copies of main.js on one port (src/workers.ts); one when unset.
+CMD ["node", "dist/workers.js"]
 
 # --- Video worker: the API's code plus ffmpeg, running only the video queue consumer.
 # ffmpeg lives here and nowhere else, so the API image never decodes untrusted video.

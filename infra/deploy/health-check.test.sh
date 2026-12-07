@@ -5,6 +5,9 @@
 # BullMQ in apps/api/src/jobs/health-check-queues.test.ts. Needs bash 4+, python3,
 # curl, flock and envsubst (gettext-base): Linux, as on the servers.
 set -euo pipefail
+# No `| grep -q` in this file. grep -q stops reading at its first match; the command
+# before it can then fail on its next write ("Broken pipe"), and under pipefail that
+# fails the whole check now and then. `| grep ... > /dev/null` reads everything.
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 test_dir=$(mktemp -d)
 pids=()
@@ -173,7 +176,7 @@ expect_mails() { # expect_mails <main> [backup]
 expect_in() { # expect_in <n> <text>...: email n through the main account says each text
   local n=$1 text
   shift
-  for text in "$@"; do mail "$n" | grep -Fq -- "$text" || { mail "$n" >&2; fail "email $n does not say: $text"; }; done
+  for text in "$@"; do mail "$n" | grep -F -- "$text" > /dev/null || { mail "$n" >&2; fail "email $n does not say: $text"; }; done
 }
 
 # --- A service stops, and comes back ----------------------------------------------------
@@ -234,7 +237,7 @@ check 10 > /dev/null
 check 15 > /dev/null
 expect_mails 2
 expect_in 2 'Subject: HeyNaija test: 1 cleared' 'Still open:' '- The redis service keeps stopping' '- The video-worker service is not running'
-mail 2 | grep -q 'nothing else open' && fail "the subject says nothing else is open while two are"
+mail 2 | grep 'nothing else open' > /dev/null && fail "the subject says nothing else is open while two are"
 # The video worker is taken out of compose.yml (its profile turned off): forgotten, no email.
 export SERVICES='web api kratos postgres redis migrate kratos-migrate'
 check 20 > /dev/null
@@ -267,11 +270,11 @@ check 0 > /dev/null
 check 5 > /dev/null
 expect_mails 1
 expect_in 1 '- The disk at / is 80% full. The limit is 75%.'
-mail 1 | grep -q 'disk at /srv' && fail "a disk under its limit was emailed"
+mail 1 | grep 'disk at /srv' > /dev/null && fail "a disk under its limit was emailed"
 printf '/dev/sda1 100 70 30 70%% /\n' > "$test_dir/df"
 for minute in 10 15 20; do check "$minute" > /dev/null; done
 expect_mails 1 # 70% is under the limit but not yet back under 60%
-FAKE_NOW=$((t0 + 20 * 60)) bash "$deploy/health-check.sh" --show | grep -Fq 'The disk at / is 70% full: under the limit of 75%, but not yet back under 60%.' \
+FAKE_NOW=$((t0 + 20 * 60)) bash "$deploy/health-check.sh" --show | grep -F 'The disk at / is 70% full: under the limit of 75%, but not yet back under 60%.' > /dev/null \
   || fail "--show does not explain a disk between its two limits"
 printf '/dev/sda1 100 55 45 55%% /\n' > "$test_dir/df"
 check 25 > /dev/null
@@ -330,7 +333,7 @@ queues_at 20 7
 check 20 > /dev/null
 expect_mails 1
 expect_in 1 'Subject: HeyNaija test: 1 new problem' '- A job in the email queue has waited 20 minutes to start. The limit is 10 minutes.'
-mail 1 | grep -q keke && fail "a paused queue was emailed"
+mail 1 | grep keke > /dev/null && fail "a paused queue was emailed"
 # A worker takes it, and the next one straight after: nothing waits.
 queues_at 25 -
 check 25 > /dev/null
@@ -386,7 +389,7 @@ echo "$((t0 + 30 * 3600))" > "$deploy/.health-state/nightly-backup"
 check $((31 * 60)) > /dev/null
 expect_mails 1
 expect_in 1 '- No nightly backup of the continuous backup (continuous-backup.sh) has finished in the 31 hours since this check started watching. The limit is 30 hours.'
-mail 1 | grep -q 'backup.sh) finished' && fail "a recent nightly backup was emailed"
+mail 1 | grep 'backup.sh) finished' > /dev/null && fail "a recent nightly backup was emailed"
 echo "PASS: backups over 30 hours old, or never seen to finish"
 
 # --- nginx ------------------------------------------------------------------------------
@@ -475,7 +478,7 @@ expect_in 1 'X-Test-Rcpt: <owner@example.com> <second@example.com>' 'Subject: He
 server
 sed -i '/^ALERT_EMAIL=/d' "$deploy/.env"
 if check 0 > /dev/null 2>&1; then fail "it checked with no ALERT_EMAIL"; fi
-check 0 --show | grep -q '^ok    service:web' || fail "--show without ALERT_EMAIL"
+check 0 --show | grep '^ok    service:web' > /dev/null || fail "--show without ALERT_EMAIL"
 echo "PASS: mail goes through the backup when the main account fails, and is tried again when both fail"
 
 # --- --show, the lock, the video worker's server ---------------------------------------------
@@ -536,7 +539,7 @@ for file in compose.yml compose.worker.yml; do
     in_services && /^    restart:/ { print service, $2 }
   ' "$repo_root/infra/deploy/$file"
 done | sort -u > "$test_dir/restart"
-grep -v -e '^migrate ' -e '^kratos-migrate ' "$test_dir/restart" | grep -qv ' unless-stopped$' \
+grep -v -e '^migrate ' -e '^kratos-migrate ' "$test_dir/restart" | grep -v ' unless-stopped$' > /dev/null \
   && fail "a service that runs all the time is not restart: unless-stopped: $(cat "$test_dir/restart")"
 grep -qx 'migrate "no"' "$test_dir/restart" && grep -qx 'kratos-migrate on-failure' "$test_dir/restart" \
   || fail "migrate and kratos-migrate are no longer the services that run once: $(cat "$test_dir/restart")"

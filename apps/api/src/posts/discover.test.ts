@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
 import { blocks, communities, communityMemberships, follows, members, mutes, posts, reports } from '@heynaija/db'
 import { eq, ne, sql } from 'drizzle-orm'
+import { testRedisUrl } from '../jobs/testing.js'
+import { RedisSharedWork, type SharedWork } from '../shared-work.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { DISCOVER_RULES, decodeDiscoverCursor, encodeDiscoverCursor, keptMoment, minuteOf } from './discover.js'
 import { type DiscoverPage, InvalidCursorError, PostsService } from './posts.service.js'
@@ -429,6 +431,44 @@ test('a minute worked out again later counts only the likes and reposts up to it
 
   later(elsewhere)
   assert.deepEqual(entries(await elsewhere.discover(kemi, 10)), ['liked since (active)', 'liked before (active)'])
+})
+
+test('every API process reads the minute one of them worked out, and the trending list', { skip: testRedisUrl() ? false : 'needs REDIS_URL' }, async (t) => {
+  const liked = await post(ada, 'liked twice', 1)
+  await service.like(chi, liked)
+  await service.like(dayo, liked)
+  const quiet = await post(bayo, 'quiet', 1)
+  await settle()
+  const moment = minuteOf(Date.now() - 120_000)
+  await db.execute(sql`update likes set created_at = ${moment}::timestamptz - interval '1 second'`)
+
+  // Two processes sharing work through the tests' Redis, under keys of this run's own.
+  const run = randomUUID()
+  const worked = new Map<string, number>()
+  const apiProcess = async () => {
+    const redis = new RedisSharedWork(testRedisUrl()!)
+    t.after(() => redis.onModuleDestroy())
+    await redis.ready()
+    const shared: SharedWork = {
+      once: (key, keepMs, work) =>
+        redis.once(`${run}:${key}`, keepMs, () => {
+          worked.set(key, (worked.get(key) ?? 0) + 1)
+          return work()
+        }),
+    }
+    return new PostsService(db, undefined, undefined, undefined, undefined, shared)
+  }
+  const [a, b] = [await apiProcess(), await apiProcess()]
+
+  const first = await a.discover(null, 10, { at: moment })
+  assert.deepEqual(entries(first), ['liked twice (active)', 'quiet (recent)'])
+  assert.deepEqual(await a.trending(null, 5).then((p) => p.map((x) => x.text)), ['liked twice'])
+  // Meanwhile the quiet post gets busy. The other process reads the trending list the first worked out.
+  for (const m of [ada, eze, femi]) await service.like(m, quiet)
+  assert.deepEqual(entries(await b.discover(kemi, 10, { at: moment })), entries(first))
+  assert.deepEqual(await b.trending(null, 5).then((p) => p.map((x) => x.text)), ['liked twice'])
+  // Each was worked out once, by the first process.
+  assert.deepEqual([...worked.values()], [1, 1])
 })
 
 test('a page sends the rules it was ranked by', async () => {

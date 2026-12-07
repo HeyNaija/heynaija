@@ -20,13 +20,17 @@ is done.
 ## 1. The server
 
 netcup **RS 2000** (8 dedicated cores, 16 GB RAM, 256 GB NVMe) or larger, **Ubuntu
-26.04** (production runs 26.04.1; `setup-server.sh` also takes 24.04). `compose.yml`'s defaults are sized for it (Postgres's memory settings, 20
-database connections), and step 5 sets 4 web server processes (`WEB_WORKERS`),
-each rendering pages on its own core while the other cores serve Postgres, the
-API and Kratos. Dedicated cores matter: page rendering and Postgres are both
-CPU-bound. Memory is shared out by `compose.yml` too: Postgres's shared buffers
-take 4 GB, and the web container is limited to 4 GB, each web process's heap to
-768 MB (`WEB_MEMORY`, `WEB_WORKER_HEAP_MB`). Without those limits, the load test of
+26.04** (production runs 26.04.1; `setup-server.sh` also takes 24.04). `compose.yml`'s defaults are sized for it (Postgres's memory settings,
+200 database connections), and step 5 sets 4 web server processes (`WEB_WORKERS`)
+and 4 API processes (`API_WORKERS`), each on its own core while the other cores
+serve Postgres and Kratos. Only one API process runs the background jobs; each
+keeps up to 12 database connections, 48 in all
+([ADR 0039](../adr/0039-several-api-processes.md)). Dedicated cores matter: page
+rendering, the API and Postgres are all CPU-bound. Memory is shared out by
+`compose.yml` too: Postgres's shared buffers take 4 GB; the web container is
+limited to 4 GB, each web process's heap to 768 MB (`WEB_MEMORY`,
+`WEB_WORKER_HEAP_MB`); and the API container to 4 GB, each API process's heap to
+768 MB (`API_MEMORY`, `API_WORKER_HEAP_MB`). Without those limits, the load test of
 4 December 2026 grew the web processes to 7 GB and the kernel stopped a Postgres
 process ([loadtest.md](../loadtest.md#results-of-the-full-scale-run)). Postgres is also the last process
 the kernel picks if memory still runs out (`oom_score_adj`). Then, from your
@@ -140,9 +144,11 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `FCM_SERVICE_ACCOUNT` | optional: push to the Android app, production's own key of the Firebase project's service account ([app-push.md](app-push.md)) |
 | `ANDROID_CERT_SHA256` | leave unset: Play's signing certificate is in the code. Only for builds not from Play that should open heynaija.ng links ([app-links.md](app-links.md)) |
 | `HEYNAIJA_REVIEW_EMAIL`, `HEYNAIJA_REVIEW_CODE` | optional: the account Google Play's and Apple's reviewers sign in to, with a fixed code ([store-review.md](store-review.md)) |
-| `POSTGRES_*`, `DATABASE_POOL_MAX` | delete these lines: `compose.yml`'s defaults are sized for this 16 GB server |
+| `POSTGRES_*`, `DATABASE_POOL_MAX` | delete these lines: `compose.yml`'s defaults are sized for this 16 GB server (200 connections to Postgres; 12 for each API process when there are several) |
 | `WEB_WORKERS` | `4` |
 | `WEB_WORKER_HEAP_MB`, `WEB_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 web processes on this server. With more processes, raise `WEB_MEMORY` to at least `WEB_WORKERS` × (heap + 256 MB) |
+| `API_WORKERS` | `4` ([below](#several-api-processes)) |
+| `API_WORKER_HEAP_MB`, `API_MEMORY` | leave unset: `compose.yml`'s 768 MB a process and 4 GB in all fit 4 API processes. With more processes, raise `API_MEMORY` to at least `API_WORKERS` × (heap + 256 MB) |
 | `MIGRATE_LOCK_TIMEOUT_MS` | optional: how long a migration waits for a table lock before the migrate step retries and then fails the deploy (default 5000, `0` waits forever). Raise it if a needed `ALTER` on a busy table keeps timing out |
 
 Then check no `<…>` placeholder is left: `grep -n '^[^#]*<' .env` prints nothing.
@@ -449,3 +455,65 @@ for p in $(pgrep -f 'nginx: worker'); do grep 'open files' /proc/$p/limits; done
 ```
 
 To undo it: `sudo cp ~/nginx.conf.before-limits /etc/nginx/nginx.conf && sudo nginx -t && sudo systemctl reload nginx`.
+
+## Several API processes
+
+Production runs 4 API processes (`API_WORKERS=4`), so the API uses 4 of the
+server's 8 cores instead of one ([ADR 0039](../adr/0039-several-api-processes.md)).
+They share port 3101. One of them runs the background jobs; if it stops, another
+takes them over within about a second. Each keeps up to 12 database connections.
+Discover's ranking for each minute and the trending list are worked out by one
+process and shared with the others through Redis.
+
+Memory, measured in Docker on 6 December 2026:
+
+- Each API process: about 200 MB when idle, about 230 MB under load.
+- The first process, which only hands out connections: about 50 MB.
+- The API container with 4 processes: about 560 MB idle, about 700 MB under load.
+  Its limit is 4 GB (`API_MEMORY`), and each process's heap 768 MB
+  (`API_WORKER_HEAP_MB`). That leaves room for signed-in Discover at the load
+  test's size, which took one API process to 730 MB
+  ([ADR 0014](../adr/0014-discover-and-top-replies.md#measured)).
+- On the load-test server, with 1 million members and signed-in pages at the
+  server's limit: each of the 4 processes reached about 350 MB, and the container
+  about 1.2 GB.
+
+On a running server, as `heynaija`, in this order:
+
+1. **Merge the release to `main` and let Deploy production finish.** This deploy
+   restarts Postgres once, to raise its limit from 100 connections to 200. Requests
+   fail for the few seconds that takes. The API still runs one process, because
+   `.env` does not set `API_WORKERS` yet.
+2. **Check `.env` for old connection settings.** This should print nothing:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && grep -nE '^(POSTGRES_MAX_CONNECTIONS|DATABASE_POOL_MAX|API_)' .env
+   ```
+
+   If it prints a `POSTGRES_MAX_CONNECTIONS` or `DATABASE_POOL_MAX` line, delete
+   that line. Either one would replace the sizes above.
+3. **Add `API_WORKERS=4` to `.env`,** then deploy the same release again. Only the
+   API restarts, as in any deploy:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)"
+   ```
+
+4. **Check.** The first command prints
+   `API: 4 processes on one port, up to 12 database connections each (48 in all)`.
+   The second lists 5 `node` processes: the first process and the 4 that answer.
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && docker compose logs api | grep 'processes on one port'
+   ```
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && docker compose top api
+   ```
+
+**To go back to one process,** delete the `API_WORKERS` line from `.env` and run
+step 3's `./deploy.sh` again. Postgres keeps its 200 connections.
+
+**Rolling back to a release from before this change** runs one API process with 20
+database connections, whatever `API_WORKERS` says, and restarts Postgres once more,
+back to 100 connections.

@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { gunzip, gzip } from 'node:zlib'
 import { DISCOVER_RULES, MINUTE_MS, minuteOf } from './discover.js'
 
 // Discover in two parts (ADR 0014, amendment of 4 December 2026). Once a minute,
@@ -217,6 +220,85 @@ export function rank(shared: SharedRanking, reader: Reader | null, rules: Rules 
 
 /** How many minutes' rankings each API process keeps for later pages and reloads. */
 export const RANKINGS_KEPT = 10
+
+// A minute's rows are worked out by one API process and kept in Redis for the
+// others (docs/adr/0039, shared-work.ts). The key names the rules, so a release
+// with other rules never reads another's points. Raise ROWS_FORMAT when the
+// query or the packing below changes.
+const ROWS_FORMAT = 1
+const rulesTag = createHash('sha256').update(JSON.stringify(DISCOVER_RULES)).digest('hex').slice(0, 12)
+/** Where a minute's rows are kept for the other API processes. */
+export const sharedRowsKey = (asOf: string) => `hn:discover:rows:${ROWS_FORMAT}:${rulesTag}:${asOf}`
+/** As long as any process may still ask for that minute, and one minute more. */
+export const SHARED_ROWS_KEPT_MS = (RANKINGS_KEPT + 1) * MINUTE_MS
+
+type PackedRows = {
+  format: number
+  ids: string[]
+  /** Each author once, and for each row the place of its author in `authors`. */
+  authors: string[]
+  author: number[]
+  /** The same for communities; -1 for none. */
+  communities: string[]
+  community: number[]
+  hours: number[]
+  points: number[]
+  /** 1: someone took part; 2: the author is under 18. */
+  flags: number[]
+}
+
+const zip = promisify(gzip)
+const unzip = promisify(gunzip)
+
+/**
+ * A minute's rows, by column, each author and community written once, gzipped:
+ * about 1 MB at the load test's size. Numbers go through JSON
+ * unchanged, so the ranking read back is the one worked out.
+ */
+export async function packSharedRows(rows: readonly SharedRow[]): Promise<Buffer> {
+  const placeOf = (list: string[], places: Map<string, number>, value: string) => {
+    let place = places.get(value)
+    if (place === undefined) {
+      place = list.length
+      list.push(value)
+      places.set(value, place)
+    }
+    return place
+  }
+  const authors: string[] = []
+  const authorPlaces = new Map<string, number>()
+  const communities: string[] = []
+  const communityPlaces = new Map<string, number>()
+  const packed: PackedRows = {
+    format: ROWS_FORMAT,
+    ids: rows.map((row) => row.id),
+    authors,
+    author: rows.map((row) => placeOf(authors, authorPlaces, row.author_id)),
+    communities,
+    community: rows.map((row) => (row.community_id === null ? -1 : placeOf(communities, communityPlaces, row.community_id))),
+    hours: rows.map((row) => row.hours),
+    points: rows.map((row) => row.points),
+    flags: rows.map((row) => (row.took_part ? 1 : 0) | (row.minor ? 2 : 0)),
+  }
+  return zip(Buffer.from(JSON.stringify(packed)), { level: 1 })
+}
+
+export async function unpackSharedRows(data: Buffer): Promise<SharedRow[]> {
+  const packed = JSON.parse((await unzip(data)).toString()) as PackedRows
+  if (packed.format !== ROWS_FORMAT) throw new Error(`shared Discover rows in format ${packed.format}, not ${ROWS_FORMAT}`)
+  return packed.ids.map((id, i) => {
+    const community = packed.community[i]!
+    return {
+      id,
+      author_id: packed.authors[packed.author[i]!]!,
+      community_id: community < 0 ? null : packed.communities[community]!,
+      hours: packed.hours[i]!,
+      points: packed.points[i]!,
+      took_part: (packed.flags[i]! & 1) === 1,
+      minor: (packed.flags[i]! & 2) === 2,
+    }
+  })
+}
 
 /**
  * The shared rankings, one per minute, worked out when first asked for and kept

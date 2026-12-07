@@ -5,7 +5,10 @@
 [Amendment](#amendment-28-october-2026-discover-is-the-default)) and on
 4 December 2026 (the points that are the same for everyone are worked out once
 a minute, and each reader's own added on top; see
-[Amendment](#amendment-4-december-2026-the-shared-part-once-a-minute-the-readers-part-on-top)).
+[Amendment](#amendment-4-december-2026-the-shared-part-once-a-minute-the-readers-part-on-top)),
+and on 6 December 2026 (with several API processes, one works out each minute and
+the others read it; see
+[Amendment](#amendment-6-december-2026-one-api-process-works-out-each-minute)).
 Discover built 28 October 2026; Top not yet built ·
 **Amends:** the "Feeds in time order" promise in the charter
 (`apps/web/app/(main)/charter/page.tsx`) and the privacy policy, when Discover
@@ -502,6 +505,46 @@ compare with the ranking this change replaced.
 - Tests that write a post and expect it in Discover at once now move Discover's
   clock to the next minute (`discoverRankings.now`). The end-to-end test reloads
   Discover until the next minute's ranking has the new posts.
+
+## Amendment, 6 December 2026: one API process works out each minute
+
+### Why
+
+With several API processes on one server ([ADR 0039](0039-several-api-processes.md)),
+each process worked out each minute's shared ranking itself. On the load-test server,
+with 4 processes, they all started the same minute at the same moment. The query then
+took 8.5 s on average instead of 3.1 s, and Postgres spent 170 s on it in the run
+instead of 22 s. Signed-in pages were slower with 4 processes than with one.
+
+### Decision
+
+1. **One process works out each minute.** The first process to need a minute's
+   ranking claims it in Redis and runs the query. It keeps the result, the minute's
+   rows, in Redis for 11 minutes (`hn:discover:rows:<format>:<rules>:<minute>`). Any
+   other process that needs that minute meanwhile waits for the rows and reads them
+   (`apps/api/src/shared-work.ts`).
+2. **Each process still ranks the rows itself** and keeps its last 10 minutes in
+   memory, as the 4 December amendment says. Only the query is shared.
+3. **The key names the rules.** It holds a short hash of the rules and a format
+   number. A release with other rules or another query never reads rows worked out
+   by the release before.
+4. **Redis is never required.** If Redis is away, or no rows come within 30 seconds,
+   a process works the minute out itself, as one process always did. If the process
+   doing the work fails, its claim is let go and the next to look takes it on. If it
+   stops without letting go, the claim expires after 60 seconds.
+5. **Trending posts are shared the same way** (`hn:trending:1`, kept for a minute).
+   Each process still keeps the list for a minute, so a list can now be up to two
+   minutes old, not one.
+
+### What does not change
+
+- The rules, the points and the moments. Every process ranks a minute from the same
+  rows, so a later page served by another process now gets the same counts.
+- Nothing new about members is kept. For each post in the window the rows hold its
+  ID, its author's and community's IDs, its age in hours, its shared points, whether
+  anyone took part and whether its author is under 18: what each process already
+  held in memory. A minute's rows took about 1 MB at the load test's size, and
+  expire after 11 minutes.
 
 ## Consequences
 
