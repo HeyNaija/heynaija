@@ -333,7 +333,11 @@ services:
   kratos-migrate:
     image: oryd/kratos:v26.2.0
     environment: &kratos-env
-      DSN: postgres://heynaija:${POSTGRES_PASSWORD}@postgres:5432/kratos?sslmode=disable
+      # Kratos keeps all 16 of its database connections open. Ory's default keeps only
+      # one idle connection per core (8 on production), so under load Kratos closed the rest after
+      # each query and opened new ones: 57 a second at 50 signed-in requests a second in
+      # the load test of 7 December 2026, each a new Postgres process (ADR 0039).
+      DSN: postgres://heynaija:${POSTGRES_PASSWORD}@postgres:5432/kratos?sslmode=disable&max_conns=16&max_idle_conns=16
       SECRETS_COOKIE: ${KRATOS_SECRETS_COOKIE:?}
       SECRETS_CIPHER: ${KRATOS_SECRETS_CIPHER:?}
       # Sign-in codes. KRATOS_SMTP_CONNECTION_URI, when set, gives Kratos an account of
