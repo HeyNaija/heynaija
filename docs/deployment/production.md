@@ -484,14 +484,17 @@ On a running server, as `heynaija`, in this order:
    restarts Postgres once, to raise its limit from 100 connections to 200. Requests
    fail for the few seconds that takes. The API still runs one process, because
    `.env` does not set `API_WORKERS` yet.
-2. **Check `.env` for old connection settings.** This should print nothing:
+2. **Check `.env` for old connection and memory settings.** This should print
+   nothing:
 
    ```bash
-   cd /srv/heynaija/infra/deploy && grep -nE '^(POSTGRES_MAX_CONNECTIONS|DATABASE_POOL_MAX|API_)' .env
+   cd /srv/heynaija/infra/deploy && grep -nE '^(POSTGRES_MAX_CONNECTIONS|DATABASE_POOL_MAX|API_WORKERS|API_WORKER_HEAP_MB|API_MEMORY)=' .env
    ```
 
-   If it prints a `POSTGRES_MAX_CONNECTIONS` or `DATABASE_POOL_MAX` line, delete
-   that line. Either one would replace the sizes above.
+   Delete any line it prints. A `POSTGRES_MAX_CONNECTIONS` or `DATABASE_POOL_MAX`
+   line would replace the connection sizes above. An `API_WORKER_HEAP_MB` or
+   `API_MEMORY` line would replace the memory sizes above. An `API_WORKERS` line
+   is added again in step 3. The command leaves out `API_PORT=3101`, which stays.
 3. **Add `API_WORKERS=4` to `.env`,** then deploy the same release again. Only the
    API restarts, as in any deploy:
 
