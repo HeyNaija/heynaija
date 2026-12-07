@@ -16,8 +16,10 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 FROM deps AS build
 COPY . .
 # Next.js reads its proxy targets when it builds, so they are fixed here. These
-# are addresses on the deployment's private Docker network.
-ARG API_INTERNAL_URL=http://api:4000
+# are addresses on the deployment's private Docker network: the API is reached
+# through the proxy container, which sends each call to the copy that serves
+# (infra/deploy/compose.yml, docs/adr/0041).
+ARG API_INTERNAL_URL=http://proxy:4000
 ARG KRATOS_INTERNAL_URL=http://kratos:4433
 ENV API_INTERNAL_URL=$API_INTERNAL_URL KRATOS_INTERNAL_URL=$KRATOS_INTERNAL_URL NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build

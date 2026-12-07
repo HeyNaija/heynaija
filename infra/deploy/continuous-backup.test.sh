@@ -2,7 +2,7 @@
 # Continuous backup end to end (docs/adr/0037): the real Postgres image with
 # pgBackRest, MinIO over TLS standing in for R2, and the real continuous-backup.sh
 # and restore.sh --to, against a throwaway copy of the deployment. The web app, API
-# and Kratos are stand-ins that only start and stop.
+# (both copies, docs/adr/0041) and Kratos are stand-ins that only start and stop.
 # Needs Docker and bash 4 or newer; builds infra/postgres; about five minutes.
 # CI runs it when what it covers changes (.github/workflows/continuous-backup.yml).
 # On a Mac, from a Linux container that uses the Mac's Docker, with a folder Docker
@@ -49,6 +49,10 @@ services:
     ports: !reset []
     healthcheck: {test: ["CMD", "true"], interval: 1s}
   api: *standin
+  web-standin: *standin
+  api-standin: *standin
+  proxy:
+    ports: !reset []
   kratos:
     image: alpine:3
     command: ["sleep", "infinity"]
@@ -167,10 +171,16 @@ switch_and_wait
 pass "WAL sent, and a diff backup after the mistake; t1 is $t1"
 
 step "Restore to t1 on the live server"
+# A deploy that stopped half way, with the stand-in copy serving (docs/adr/0041): it
+# would go on writing to the databases being restored.
+docker compose up -d --wait --no-deps api-standin web-standin proxy
+docker compose exec -T proxy touch /run/heynaija-proxy/standin < /dev/null
 restore live "$t1" > "$work/out" || { cat "$work/out"; fail 'restore to t1'; }
+[[ -z $(docker compose ps -aq api-standin web-standin) ]] || fail 'the stand-in copies were left after the restore'
+docker compose exec -T proxy test ! -e /run/heynaija-proxy/standin < /dev/null || fail 'the proxy still sends requests to the stand-in'
 [[ $(notes) == before1,before2 ]] || fail "the app's database at t1 is '$(notes)'"
 [[ $(q kratos "select string_agg(note, ',' order by id) from pitr_check") == kbefore ]] || fail "Kratos's database at t1 is wrong"
-[[ $(docker compose ps --status running --services | sort | tr '\n' ' ') == 'api kratos postgres redis web ' ]] \
+[[ $(docker compose ps --status running --services | sort | tr '\n' ' ') == 'api kratos postgres proxy redis web ' ]] \
   || fail "not everything started again: $(docker compose ps --services --status running)"
 pass 'both databases as they were at t1, and the site started again'
 

@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Deploys with no failed request (docs/adr/0041): the real deploy.sh, compose.yml and
+# proxy container, deploying two releases in turn, ten times, while requests are sent
+# all through: pages, API reads and writes, slow requests and long-polls. None may fail.
+# The web app and the API are stand-ins that start, answer and stop as the real ones
+# do (a page asks the API through the proxy; on SIGTERM the API answers its long-polls
+# at once and finishes the requests under way, as apps/api/src/shutdown.ts does).
+# Postgres, Kratos and the migrations are stand-ins that only start and stop.
+# Needs Docker, bash 4 or newer, git and curl; about four minutes.
+# CI runs it when what it covers changes (.github/workflows/deploy-no-gap.yml).
+# On a Mac, from a Linux container that uses the Mac's Docker, on its network (the
+# ports are published on its 127.0.0.1), with a folder Docker can mount at the same path:
+#   docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:$PWD" -w "$PWD" \
+#     -e TMPDIR="$PWD/.deploy-no-gap-test" docker:cli sh -c \
+#     'apk add -q bash git curl coreutils && mkdir -p "$TMPDIR" && bash infra/deploy/deploy-no-gap.test.sh'
+# FROM=<folder> first deploys the release in that folder (its infra/deploy, infra/kratos
+# and infra/postgres), one from before the proxy container, then this one: the first
+# deploy with the proxy. At the end it rolls back to it. Requests may fail during those
+# two; the run says how many. For example, from the repository:
+#   mkdir /tmp/before && git archive <commit before the proxy> infra | tar -x -C /tmp/before
+set -euo pipefail
+repo_root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d)
+project=deploy-no-gap-test
+web_port=39180 api_port=39181
+deploys=${DEPLOYS:-10}
+real_docker=$(command -v docker)
+
+server="$work/server/infra/deploy"
+# Everything of the test project's, by compose's labels: the release from before
+# the proxy does not name the proxy's volume, so `down -v` alone can leave it, and
+# a run that was stopped can leave containers.
+tidy() {
+  "$real_docker" rm -f "$project-load" > /dev/null 2>&1 || true
+  "$real_docker" ps -aq --filter "label=com.docker.compose.project=$project" | xargs -r "$real_docker" rm -f > /dev/null 2>&1 || true
+  "$real_docker" volume ls -q --filter "label=com.docker.compose.project=$project" | xargs -r "$real_docker" volume rm -f > /dev/null 2>&1 || true
+  "$real_docker" network ls -q --filter "label=com.docker.compose.project=$project" | xargs -r "$real_docker" network rm > /dev/null 2>&1 || true
+}
+cleanup() {
+  (cd "$server" 2> /dev/null && docker compose --profile standin down -v --remove-orphans > /dev/null 2>&1) || true
+  tidy
+  "$real_docker" image ls --format '{{.Repository}}:{{.Tag}}' | grep "^$project-" | xargs -r "$real_docker" image rm > /dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+tidy
+
+step() { echo; echo "=== $*"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+pass() { echo "PASS: $*"; }
+
+# deploy.sh tidies the server's images as it goes: here that would be every unused
+# image on the machine running the test, so only those two commands are left out.
+mkdir -p "$work/bin"
+cat > "$work/bin/docker" <<SH
+#!/usr/bin/env bash
+case "\$1 \${2:-}" in 'image prune'|'image rm') exit 0 ;; esac
+exec "$real_docker" "\$@"
+SH
+chmod +x "$work/bin/docker"
+export PATH="$work/bin:$PATH"
+
+# --- The stand-ins for the web app and the API ------------------------------------------
+mkdir -p "$work/app" "$work/load"
+cat > "$work/app/app.mjs" <<'JS'
+// The web app (ROLE=web, port 3000) or the API (ROLE=api, port 4000), standing in.
+import http from 'node:http'
+const { ROLE: role, STANDIN_RELEASE: release, API_INTERNAL_URL: api } = process.env
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const polls = new Set()
+const server = http.createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://x').pathname
+  try {
+    if (path === '/healthz') return res.end('ok')
+    if (path.endsWith('/poll')) {
+      // A long-poll, answered at once when the process stops (drainRequests).
+      const answer = () => { polls.delete(answer); clearTimeout(timer); res.end(`${release} poll`) }
+      const timer = setTimeout(answer, 3000)
+      polls.add(answer)
+      return
+    }
+    if (path.endsWith('/slow')) await sleep(800)
+    if (req.method === 'POST') {
+      let bytes = 0
+      for await (const chunk of req) bytes += chunk.length
+      return res.end(`${release} ${bytes}`)
+    }
+    if (role === 'web' && !path.endsWith('/slow')) {
+      // A page asks the API, as the web app's server-rendered pages do.
+      const r = await fetch(`${api}/v1/release`)
+      res.statusCode = r.ok ? 200 : 502
+      return res.end(`${release} api ${await r.text()}`)
+    }
+    res.end(release)
+  } catch (err) {
+    res.statusCode = 500
+    res.end(`${release} ${err.cause?.code ?? err.message}`)
+  }
+})
+// Node loading the real app's code takes 1.4 to 1.8 s (docs/adr/0036).
+setTimeout(() => server.listen(role === 'web' ? 3000 : 4000), 1500)
+process.on('SIGTERM', () => {
+  for (const answer of polls) answer()
+  server.close(() => process.exit(0))
+  setInterval(() => server.closeIdleConnections(), 50)
+  setTimeout(() => process.exit(1), 8000).unref()
+})
+JS
+cat > "$work/app/Dockerfile" <<'DOCKERFILE'
+FROM node:22-alpine
+COPY app.mjs /app.mjs
+ARG ROLE
+ARG RELEASE
+ENV ROLE=$ROLE STANDIN_RELEASE=$RELEASE
+CMD ["node", "/app.mjs"]
+DOCKERFILE
+
+# The requests: loops that each send one request after another, through the ports the
+# server's nginx uses. On SIGTERM they finish the requests under way and report.
+cat > "$work/load/load.mjs" <<'JS'
+const { WEB: web, API: api } = process.env
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const kinds = [
+  ['page', 6, () => fetch(`${web}/`)],
+  ['slow page', 2, () => fetch(`${web}/slow`)],
+  ['api read', 6, () => fetch(`${api}/v1/release`)],
+  ['api write', 4, () => fetch(`${api}/v1/posts`, { method: 'POST', body: 'x'.repeat(2000) })],
+  ['api slow', 3, () => fetch(`${api}/v1/slow`)],
+  ['long-poll', 4, () => fetch(`${api}/v1/games/poll`)],
+]
+let stopping = false, sent = 0
+const failures = [], releases = {}
+async function loop(name, send) {
+  while (!stopping) {
+    let failure
+    try {
+      const r = await send()
+      const text = await r.text()
+      if (r.ok) releases[text.split(' ')[0]] = (releases[text.split(' ')[0]] ?? 0) + 1
+      else failure = `${r.status} ${text.slice(0, 100)}`
+    } catch (err) {
+      failure = `${err.cause?.code ?? err.message}`
+    }
+    sent++
+    if (failure) failures.push(`${new Date().toISOString()} ${name}: ${failure}`)
+    await sleep(40)
+  }
+}
+const loops = kinds.flatMap(([name, n, send]) => Array.from({ length: n }, () => loop(name, send)))
+process.on('SIGTERM', async () => {
+  stopping = true
+  await Promise.all(loops)
+  console.log(`requests ${sent}`)
+  console.log(`failed ${failures.length}`)
+  console.log(`releases ${Object.entries(releases).map(([k, v]) => `${k}=${v}`).join(' ')}`)
+  for (const f of failures.slice(0, 30)) console.log(`failure ${f}`)
+  process.exit(0)
+})
+JS
+printf 'FROM node:22-alpine\nCOPY load.mjs /load.mjs\nCMD ["node", "/load.mjs"]\n' > "$work/load/Dockerfile"
+docker build -q -t "$project-load" "$work/load" > /dev/null
+
+load_start() {
+  docker run -d --name "$project-load" --network host \
+    -e "WEB=http://127.0.0.1:$web_port" -e "API=http://127.0.0.1:$api_port" "$project-load" > /dev/null
+  sleep 3
+}
+# Stops the requests and prints what they found; `failed N` is the line to check.
+load_stop() {
+  docker stop -t 30 "$project-load" > /dev/null
+  docker logs "$project-load"
+  docker rm "$project-load" > /dev/null
+}
+
+# --- The releases: a Git history as the server sees it -------------------------------------
+seed="$work/seed"
+mkdir -p "$seed/infra"
+git init --quiet --initial-branch=main "$seed"
+git -C "$seed" config user.name 'No-gap test'
+git -C "$seed" config user.email 'no-gap-test@example.invalid'
+release() {
+  local name=$1
+  # nginx-check.sh compares the server's nginx site with the template: no nginx here.
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$seed/infra/deploy/nginx-check.sh"
+  rm -f "$seed/infra/deploy/.env"
+  printf '%s\n' "$name" > "$seed/release.txt"
+  git -C "$seed" add -A
+  git -C "$seed" commit --quiet -m "$name"
+  git -C "$seed" rev-parse HEAD
+}
+if [[ -n ${FROM:-} ]]; then
+  cp -R "$FROM/infra/deploy" "$FROM/infra/kratos" "$FROM/infra/postgres" "$seed/infra/"
+  before=$(release before)
+  rm -rf "$seed/infra/deploy" "$seed/infra/kratos" "$seed/infra/postgres"
+fi
+cp -R "$repo_root/infra/deploy" "$repo_root/infra/kratos" "$repo_root/infra/postgres" "$seed/infra/"
+a=$(release a)
+b=$(release b)
+git init --quiet --bare --initial-branch=main "$work/origin.git"
+git -C "$seed" push --quiet "$work/origin.git" main
+git clone --quiet --branch main "$work/origin.git" "$work/server"
+
+# Each release's images: the stand-ins, tagged as deploy.sh names them.
+for ref in ${before:-} "$a" "$b"; do
+  for app in api web; do
+    docker build -q --build-arg "ROLE=$app" --build-arg "RELEASE=$ref" -t "$project-$app:$ref" "$work/app" > /dev/null
+  done
+  docker pull -q alpine:3 > /dev/null
+  docker tag alpine:3 "$project-kratos:$(git -C "$seed" rev-parse "$ref:infra/kratos")"
+  docker tag alpine:3 "$project-postgres:$(git -C "$seed" rev-parse "$ref:infra/postgres")"
+done
+
+cat > "$work/stand-ins.yml" <<'YAML'
+services:
+  postgres:
+    image: alpine:3
+    command: ["sleep", "infinity"]
+    healthcheck: {test: ["CMD", "true"], interval: 1s}
+  kratos:
+    image: alpine:3
+    command: ["sleep", "infinity"]
+    healthcheck: {test: ["CMD", "true"], interval: 1s}
+  migrate: &oneoff
+    image: alpine:3
+    command: ["true"]
+  kratos-migrate: *oneoff
+YAML
+cat > "$server/.env" <<ENV
+COMPOSE_PROJECT_NAME=$project
+COMPOSE_FILE=compose.yml:$work/stand-ins.yml
+IMAGE_PREFIX=$project
+DEPLOY_BRANCH=main
+WEB_PORT=$web_port
+API_PORT=$api_port
+POSTGRES_PASSWORD=test-only
+REDIS_PASSWORD=test-only
+KRATOS_SECRETS_CIPHER=test-only-test-only-test-only-32
+KRATOS_SECRETS_COOKIE=test-only-test-only-test-only-32
+KRATOS_WEBHOOK_SECRET=test-only-test-only-test-only-32
+SITE_URL=https://test.invalid
+SMTP_CONNECTION_URI=smtp://mail.invalid:25/
+SMTP_FROM_ADDRESS=test@test.invalid
+S3_ENDPOINT=https://s3.invalid
+S3_ACCESS_KEY_ID=test-only
+S3_SECRET_ACCESS_KEY=test-only
+S3_MEDIA_BUCKET=media
+S3_UPLOADS_BUCKET=uploads
+ENV
+
+deploy() {
+  local started
+  started=$(date +%s)
+  bash "$server/deploy.sh" "$1" > "$work/deploy.log" 2>&1 || { cat "$work/deploy.log"; fail "deploying $1 failed"; }
+  echo "deployed ${1:0:7} in $(($(date +%s) - started)) s"
+}
+# The release that answers on the API's port, and on the web app's (whose page asks the API).
+serves() {
+  [[ $(curl -fsS --max-time 5 "http://127.0.0.1:$api_port/v1/release") == "$1" ]] \
+    && [[ $(curl -fsS --max-time 5 "http://127.0.0.1:$web_port/") == "$1 api $1" ]]
+}
+proxy_id() { (cd "$server" && docker compose ps -q proxy); }
+
+if [[ -n ${before:-} ]]; then
+  step "A release from before the proxy, then the first deploy with it, under requests"
+  deploy "$before"
+  serves "$before" || fail "the release from before the proxy does not answer"
+  load_start
+  deploy "$a"
+  load_stop | tee "$work/first.out"
+  serves "$a" || fail "the first deploy with the proxy does not answer"
+  pass "first deploy with the proxy: $(grep '^failed ' "$work/first.out") requests failed"
+else
+  step "The first deploy, on an empty server"
+  deploy "$a"
+  serves "$a" || fail "release a does not answer after the first deploy"
+fi
+proxy=$(proxy_id)
+
+step "$deploys deploys in a row, under requests"
+load_start
+ref=$a
+for ((i = 1; i <= deploys; i++)); do
+  if [[ $ref == "$a" ]]; then ref=$b; else ref=$a; fi
+  deploy "$ref"
+  serves "$ref" || fail "deploy $i: release ${ref:0:7} does not answer"
+  [[ $(proxy_id) == "$proxy" ]] || fail "deploy $i replaced the proxy"
+  [[ -z $(cd "$server" && docker compose ps -aq api-standin web-standin) ]] || fail "deploy $i left a stand-in"
+  sleep 2
+done
+load_stop | tee "$work/load.out"
+grep -qx 'failed 0' "$work/load.out" || fail "requests failed during the deploys (above)"
+requests=$(sed -n 's/^requests //p' "$work/load.out")
+((requests > 1000)) || fail "too few requests were sent to tell: $requests"
+grep -q "^releases .*${a}=.*${b}=\|^releases .*${b}=.*${a}=" "$work/load.out" || fail "the requests did not reach both releases"
+pass "$deploys deploys, $requests requests, none failed"
+
+if [[ -n ${before:-} ]]; then
+  step "Back to the release from before the proxy, under requests"
+  load_start
+  deploy "$before"
+  load_stop | tee "$work/rollback.out"
+  serves "$before" || fail "the release from before the proxy does not answer after the rollback"
+  [[ -z $(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=proxy) ]] \
+    || fail "the proxy is still running after the rollback"
+  pass "rollback to before the proxy: $(grep '^failed ' "$work/rollback.out") requests failed"
+fi
+echo
+echo "deploy-no-gap ok"

@@ -371,7 +371,8 @@ address is what keeps them off the internet.
 It also runs nginx in front of the stack, as production does
 ([ADR 0034](adr/0034-nginx-sends-the-api-its-requests.md)): on `LOADTEST_BIND:3100`
 it sends `/api/v1/` to the API (`127.0.0.1:3101`) and everything else to the web app
-(`127.0.0.1:3100`), with production's proxy settings (`loadtest/nginx/`) and the
+(`127.0.0.1:3100`), both through the proxy container as on production
+([ADR 0041](adr/0041-deploys-with-no-gap.md)), with production's proxy settings (`loadtest/nginx/`) and the
 limits of Ubuntu 26.04's default `nginx.conf`: one worker process per core, 768
 connections each. To try other limits, set `NGINX_WORKER_CONNECTIONS` and
 `NGINX_WORKER_RLIMIT_NOFILE` in `.env` and run the `up` command again. nginx runs
