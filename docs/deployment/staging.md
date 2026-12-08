@@ -997,6 +997,38 @@ about each problem, in `/srv/heynaija/infra/deploy`:
 A deploy also says when the nginx site differs from the template, after "Deployed".
 It does not stop the deploy.
 
+### The status file
+
+For the infrastructure page ([ADR 0042](../adr/0042-infrastructure-page.md)),
+`health-check.sh --status` writes `.health-state/status.json`. It holds what `--show`
+prints, with the number behind each line, and also:
+
+- each service's state, image, CPU (in cores) and memory;
+- the last five releases from `releases.log`;
+- the problems emailed and not over yet, with when each was emailed;
+- the continuous backup's summary, which `continuous-backup.sh` keeps after each
+  nightly run (`.health-state/continuous-backup.json`).
+
+It holds no value from `.env`. Like `--show`, it emails nothing and changes nothing
+the checks remember. For the nginx site, it repeats what the hourly check last found.
+A run takes a few seconds, most of it `docker stats`.
+
+To see it, as `heynaija` in `/srv/heynaija/infra/deploy`:
+
+```bash
+./health-check.sh --status && python3 -m json.tool .health-state/status.json
+```
+
+To keep it fresh, add a line under the checks' one (`crontab -e` as `heynaija`):
+
+```text
+* * * * * /srv/heynaija/infra/deploy/health-check.sh --status >> /home/heynaija/health.log 2>&1
+```
+
+It writes to `health.log` only when a run is skipped because the last one is still
+going. Nothing sends the file anywhere yet: the `status` container that sends it to
+the infrastructure page comes next.
+
 ## Day to day
 
 | Task                  | How                                                                                                                                          |

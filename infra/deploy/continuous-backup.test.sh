@@ -150,7 +150,10 @@ pass 'bucket made, and Postgres started'
 step 'The first nightly run makes the stanza, and a full backup since there is none'
 bash continuous-backup.sh > /dev/null
 pgbr info --output=json | grep -q '"type":"full"' || fail 'no full backup'
-pass 'full backup'
+# Its summary, kept for the status page (health-check.sh --status).
+grep -q '"type":"full"' .health-state/continuous-backup.json || fail 'the summary for the status page was not kept'
+[[ ! -e .health-state/continuous-backup.json.tmp ]] || fail 'the summary was left half written'
+pass 'full backup, and its summary kept'
 
 step 'Changes in both databases, then a mistake'
 q heynaija "create table pitr_check(id serial primary key, note text not null)" > /dev/null
