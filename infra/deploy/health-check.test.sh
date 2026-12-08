@@ -721,6 +721,14 @@ worker_check() {
 [[ -n $(worker_check "$repo_root/infra/deploy/compose.worker.yml") ]] || fail "no video worker health check found"
 diff <(worker_check "$repo_root/infra/deploy/compose.yml") <(worker_check "$repo_root/infra/deploy/compose.worker.yml") \
   || fail "the video worker's health check differs between compose.yml and compose.worker.yml"
+# The status container (docs/adr/0042) is the same in both files, but for the proxy's
+# volume: the video worker's server has no proxy.
+status_service() {
+  awk '/^  status:$/ { s = 1; print; next } s && /^ {0,2}[a-z#]/ { exit } s' "$1" | grep -v -e '^ *#' -e proxy-state
+}
+[[ $(status_service "$repo_root/infra/deploy/compose.yml" | wc -l) -gt 20 ]] || fail "no status service found in compose.yml"
+diff <(status_service "$repo_root/infra/deploy/compose.yml") <(status_service "$repo_root/infra/deploy/compose.worker.yml") \
+  || fail "the status service differs between compose.yml and compose.worker.yml"
 echo "PASS: every service that runs all the time restarts and has a health check"
 
 echo "All health-check tests passed."

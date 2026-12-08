@@ -86,6 +86,8 @@ jobs:
       # Every shell script can be stopped: each timeout has -k, and its command cannot
       # read the terminal (scripts/shell-scripts.test.mjs).
       - run: pnpm shell:test
+      # The status page's agent and the signing its Worker shares (docs/adr/0042).
+      - run: pnpm status-agent:test
       - run: pnpm migrations:check
       - run: pnpm migrations:test
       - run: pnpm db:check

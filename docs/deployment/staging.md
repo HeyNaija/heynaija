@@ -1026,8 +1026,60 @@ To keep it fresh, add a line under the checks' one (`crontab -e` as `heynaija`):
 ```
 
 It writes to `health.log` only when a run is skipped because the last one is still
-going. Nothing sends the file anywhere yet: the `status` container that sends it to
-the infrastructure page comes next.
+going. The `status` container sends it to the infrastructure page (below).
+
+### The status page
+
+The `status` container (`status/agent.mjs`, [ADR 0042](../adr/0042-infrastructure-page.md))
+sends the infrastructure page's Worker a signed report of this server every 10 seconds.
+It only sends: nothing listens on it, and it has no published port. A report holds:
+
+- the status file above;
+- the server's load, CPU and memory, from `/proc`;
+- which copy serves (main or stand-in) and whether the web app, the API and Kratos answer;
+- the requests the proxy passed on since the last report: how many, how many failed
+  (5xx), and the slowest 5%;
+- the deploy going on or last done, step by step, with the requests answered and
+  failed since it began.
+
+It holds no value from `.env`. It is given no password and no Docker socket. It reads
+`.health-state`, the proxy's volume and `/proc`, all read only, and runs with a
+read-only root, no capabilities, a quarter of a core and 64 MB.
+
+**Where the numbers come from:**
+
+- **The proxy counts its own requests** (`proxy/counts.js`, nginx's JavaScript): each
+  request it passes on, each 5xx, and how long each took, in shared memory. It writes
+  no log. A reload keeps the counts. A restarted proxy starts again from zero, and
+  the next report says so. Long-polls (Trivia rounds, chess games) count as requests,
+  but not toward the slowest 5%: they wait on purpose. The container asks for the
+  counts on the proxy's port 8081, which only Docker's network reaches.
+- **`deploy.sh` writes each step** to `.health-state/deploy-steps` as it starts it:
+  one line each, `<time in ms> <step> <release>`. The steps are `start`, `migrate`,
+  `standin-start`, `standin-check`, `to-standin`, `main-replace`, `main-check`,
+  `to-main`, `standin-stop`, `rest` and `done`. The first deploy with the proxy also
+  has `proxy-start`. A deploy that stops ends with `failed`. The container sends a
+  new step at once, without waiting for the next report.
+
+**To turn it on**, once the status page's Worker exists (its own guide will say how):
+
+1. In `.env`, set `STATUS_URL`, `STATUS_KEY` (`openssl rand -hex 32`, this server's
+   own) and `STATUS_ACCESS_CLIENT_ID` and `STATUS_ACCESS_CLIENT_SECRET` (this server's
+   Access service token), and add `status` to `COMPOSE_PROFILES`
+   (`COMPOSE_PROFILES=status`, or `video,status` where the video worker runs).
+2. Keep the status file fresh with the cron line above.
+3. Deploy. `deploy.sh` pulls the container's image and starts it.
+
+To see what it does, as `heynaija` in `/srv/heynaija/infra/deploy`:
+
+```bash
+docker compose logs --tail 20 status
+cat .health-state/deploy-steps
+```
+
+It logs a line when it starts, when sending fails, and when sending works again.
+With a setting missing, it logs what is missing once an hour and sends nothing: the
+page then shows this server as silent. A release that changes `status/` restarts it.
 
 ## Day to day
 

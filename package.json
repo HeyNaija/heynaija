@@ -15,6 +15,7 @@
     "migrations:check": "node --experimental-strip-types scripts/migrations.mjs",
     "migrations:test": "node --experimental-strip-types --test scripts/migrations.test.mjs",
     "shell:test": "node --test scripts/shell-scripts.test.mjs",
+    "status-agent:test": "node --test infra/deploy/status/agent.test.mjs",
     "db:check": "bash scripts/db-check.sh",
     "infra:env": "infra/scripts/gen-dev-env.sh",
     "infra:up": "docker compose --env-file .env -f infra/compose/docker-compose.dev.yml up -d --remove-orphans",

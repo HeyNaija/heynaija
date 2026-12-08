@@ -289,6 +289,53 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Sends the status page a signed report of this server every 10 seconds, and at once
+  # when a deploy moves on a step (status/agent.mjs, docs/adr/0042). Runs only where
+  # .env's COMPOSE_PROFILES includes `status`, with STATUS_URL and STATUS_KEY set
+  # (docs/deployment/staging.md, "The status page"). It only sends: nothing listens.
+  # It reads the status file and deploy.sh's steps (.health-state), which copy serves
+  # (proxy-state) and the server's /proc, all read only, and asks the proxy and Kratos
+  # whether they answer. It is given no password and no Docker socket. compose.worker.yml
+  # repeats this service for the video worker's server: change both.
+  status:
+    image: node:24.23-alpine
+    profiles: [status]
+    command: ["node", "/status/agent.mjs"]
+    environment:
+      STATUS_URL: ${STATUS_URL:-}
+      STATUS_KEY: ${STATUS_KEY:-}
+      STATUS_ACCESS_CLIENT_ID: ${STATUS_ACCESS_CLIENT_ID:-}
+      STATUS_ACCESS_CLIENT_SECRET: ${STATUS_ACCESS_CLIENT_SECRET:-}
+      STATUS_EVERY_S: ${STATUS_EVERY_S:-}
+      STATUS_SERVER: ${COMPOSE_PROJECT_NAME:-heynaija}
+      DEPLOY_ROLE: ${DEPLOY_ROLE:-}
+    # deploy.sh sets this to a hash of status/, so a release that changes the agent
+    # restarts it (the folder is mounted, and Node.js has the old file loaded).
+    labels:
+      heynaija.status-agent: ${STATUS_AGENT_INPUTS:-}
+    volumes:
+      - ./status:/status:ro
+      - ./.health-state:/state:ro
+      - proxy-state:/proxy-state:ro
+    user: node
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 32
+    # agent.mjs touches the file every second while it runs.
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/heartbeat -mmin -1 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+
   # Transcodes and scans uploaded videos. Runs only on a server whose .env sets
   # COMPOSE_PROFILES=video: deploy.sh then pulls its image with the others and `up`
   # starts it. Elsewhere nothing processes uploads, so leave it off only where the
