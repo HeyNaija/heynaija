@@ -109,6 +109,22 @@ In the last two, failed requests came back at once and were sent again, so the
 count is high for the time. The test's slow requests (0.8 s) lengthen the first
 deploy's gap; the real API stops in under 0.1 second.
 
+**On staging, 8 December 2026**, with the real web app and API:
+
+- **The first deploy with the proxy** (GitHub's deploy of #263): the old web app and
+  API stopped at 08:04:30.3 UTC, and the proxy was serving 1.0 second later. nginx
+  logged no error for HeyNaija's ports; no visitor came in that second. Kratos
+  restarted about ten seconds later.
+- **Ten deploys in a row** (by hand, `deploy.sh` with two commits that hold the same
+  code, so that every deploy replaced the main web app and API): 22 to 27 seconds
+  each. Signed-out requests were sent all through from outside, through Cloudflare
+  and the server's nginx, about 24 a second: pages, Discover and the feed. Of 7,728
+  requests none failed, and nginx logged no error and no 5xx answer for HeyNaija.
+- **Two connections reset by the web app** during the run, both GETs. The proxy sent
+  each again, as nginx does for a GET, and it got a 200. Neither came at a switch:
+  one as a deploy began, while the main copy served untouched, and one 29 seconds
+  after the last deploy. A POST reset that way would fail.
+
 Through the proxy, the API got the `Host`, `X-Real-IP` and `X-Forwarded-*` headers
 as sent, a header with an underscore, a 3 MB body, and its 6 kB cookie came back
 whole. A streamed page arrived part by part, with `X-Accel-Buffering: no` for the
@@ -122,8 +138,8 @@ server's nginx.
   or ports: the proxy restarts, about a second). A change to `proxy/nginx.conf` alone
   is a reload.
 - **The first deploy with this change** fails requests once, while the old web app
-  and API let go of the ports and the proxy starts: 2.7 s in the test, and likely
-  about a second on the servers, where the API stops in under 0.1 second. Kratos
+  and API let go of the ports and the proxy starts: 2.7 s in the test, and 1.0 s on
+  staging, where the API stops in under 0.1 second. Kratos
   restarts in the same deploy, because its webhook addresses change.
 - **Rolling back to a release from before this** removes the proxy first, and
   requests fail for a few seconds until that release's API and web app have
