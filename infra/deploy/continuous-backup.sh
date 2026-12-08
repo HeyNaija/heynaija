@@ -60,6 +60,16 @@ echo "$out"
 pgbackrest backup --type="$type"
 # When the last one finished, for health-check.sh: it emails if none has for 30 hours
 # (docs/adr/0038).
-mkdir -p "${HEALTH_STATE_DIR:-.health-state}"
-date +%s > "${HEALTH_STATE_DIR:-.health-state}/continuous-backup"
+state_dir=${HEALTH_STATE_DIR:-.health-state}
+mkdir -p "$state_dir"
+date +%s > "$state_dir/continuous-backup"
 pgbackrest info
+# What the backup holds now (each backup's times and size, the oldest WAL kept), for the
+# status page: health-check.sh --status passes it on (docs/adr/0042). Kept only when
+# pgBackRest could read the backup; a failure here does not fail the backup.
+if pgbackrest info --output=json > "$state_dir/continuous-backup.json.tmp" 2> /dev/null; then
+  mv "$state_dir/continuous-backup.json.tmp" "$state_dir/continuous-backup.json"
+else
+  rm -f "$state_dir/continuous-backup.json.tmp"
+  echo "Could not read the backup's summary for the status page (pgbackrest info --output=json)." >&2
+fi
