@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploys with no failed request (docs/adr/0041): the real deploy.sh, compose.yml and
 # proxy container, deploying two releases in turn, ten times, while requests are sent
-# all through: pages, API reads and writes, slow requests and long-polls. None may fail.
+# all through: pages, API reads and writes, slow requests and long-polls. None may fail,
+# and neither app may close an idle connection the proxy keeps: the proxy closes it first.
 # The web app and the API are stand-ins that start, answer and stop as the real ones
 # do (a page asks the API through the proxy; on SIGTERM the API answers its long-polls
 # at once and finishes the requests under way, as apps/api/src/shutdown.ts does).
@@ -68,8 +69,11 @@ import http from 'node:http'
 const { ROLE: role, STANDIN_RELEASE: release, API_INTERNAL_URL: api } = process.env
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const polls = new Set()
+// Idle connections this process closed itself; every answer says how many.
+let closedIdle = 0
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname
+  res.setHeader('x-closed-idle', String(closedIdle))
   try {
     if (path === '/healthz') return res.end('ok')
     if (path.endsWith('/poll')) {
@@ -97,6 +101,12 @@ const server = http.createServer(async (req, res) => {
     res.end(`${release} ${err.cause?.code ?? err.message}`)
   }
 })
+// Idle connections stay open as long as in the real apps: the web app's as long as
+// compose.yml's KEEP_ALIVE_TIMEOUT says (Next.js's standalone server reads it the same
+// way), the API's 72 s (Fastify's). Node.js closes one that idles longer itself.
+const keepAlive = Number.parseInt(process.env.KEEP_ALIVE_TIMEOUT, 10)
+server.keepAliveTimeout = role === 'api' ? 72_000 : keepAlive > 0 ? keepAlive : 5000
+server.on('timeout', (socket) => { closedIdle++; socket.destroy() })
 // Node loading the real app's code takes 1.4 to 1.8 s (docs/adr/0036).
 setTimeout(() => server.listen(role === 'web' ? 3000 : 4000), 1500)
 process.on('SIGTERM', () => {
@@ -128,7 +138,7 @@ const kinds = [
   ['api slow', 3, () => fetch(`${api}/v1/slow`)],
   ['long-poll', 4, () => fetch(`${api}/v1/games/poll`)],
 ]
-let stopping = false, sent = 0
+let stopping = false, sent = 0, closedIdle = 0
 const failures = [], releases = {}
 async function loop(name, send) {
   while (!stopping) {
@@ -136,6 +146,7 @@ async function loop(name, send) {
     try {
       const r = await send()
       const text = await r.text()
+      closedIdle = Math.max(closedIdle, Number(r.headers.get('x-closed-idle') ?? 0))
       if (r.ok) releases[text.split(' ')[0]] = (releases[text.split(' ')[0]] ?? 0) + 1
       else failure = `${r.status} ${text.slice(0, 100)}`
     } catch (err) {
@@ -152,6 +163,7 @@ process.on('SIGTERM', async () => {
   await Promise.all(loops)
   console.log(`requests ${sent}`)
   console.log(`failed ${failures.length}`)
+  console.log(`closed idle ${closedIdle}`)
   console.log(`releases ${Object.entries(releases).map(([k, v]) => `${k}=${v}`).join(' ')}`)
   for (const f of failures.slice(0, 30)) console.log(`failure ${f}`)
   process.exit(0)
@@ -298,6 +310,11 @@ requests=$(sed -n 's/^requests //p' "$work/load.out")
 ((requests > 1000)) || fail "too few requests were sent to tell: $requests"
 grep -q "^releases .*${a}=.*${b}=\|^releases .*${b}=.*${a}=" "$work/load.out" || fail "the requests did not reach both releases"
 pass "$deploys deploys, $requests requests, none failed"
+# An idle connection the web app or the API closes itself is one the proxy may send a
+# request on just then: a reset, and a POST fails (ADR 0041, decision 7). The proxy
+# lets go of idle connections first.
+grep -qx 'closed idle 0' "$work/load.out" || fail "the web app or the API closed idle connections the proxy kept (above)"
+pass "the proxy closed every idle connection itself"
 
 if [[ -n ${before:-} ]]; then
   step "Back to the release from before the proxy, under requests"

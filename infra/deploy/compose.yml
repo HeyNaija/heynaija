@@ -156,6 +156,10 @@ services:
       # the kernel killed a Postgres process (docs/loadtest.md). Every process
       # (workers.mjs and its copies) reads NODE_OPTIONS.
       NODE_OPTIONS: --max-old-space-size=${WEB_WORKER_HEAP_MB:-768}
+      # How long the web app keeps an idle connection open, in ms (Next.js's standalone
+      # server reads it; Node.js's own is 5 s). Above the proxy's 60 s, so the proxy
+      # always closes an idle connection first (proxy/nginx.conf, docs/adr/0041 decision 7).
+      KEEP_ALIVE_TIMEOUT: "72000"
       # Which release is running: a problem report on the ideas board says so.
       RELEASE: ${RELEASE:-latest}
       # More Android signing certificates than Play's, for links that open the app (apps/web/lib/app-links.ts). Normally unset.

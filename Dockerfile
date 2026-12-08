@@ -63,6 +63,10 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 # Runs WEB_WORKERS copies of server.js on one port (apps/web/workers.mjs).
 COPY --from=build --chown=node:node /repo/apps/web/workers.mjs ./apps/web/workers.mjs
+# compose.yml's KEEP_ALIVE_TIMEOUT keeps the proxy's connections to the web app safe
+# (docs/adr/0041, decision 7). Fails the build if a Next.js upgrade stops reading it.
+RUN grep -q 'process.env.KEEP_ALIVE_TIMEOUT' apps/web/server.js \
+  || { echo "apps/web/server.js no longer reads KEEP_ALIVE_TIMEOUT (docs/adr/0041, decision 7)" >&2; exit 1; }
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/workers.mjs"]
