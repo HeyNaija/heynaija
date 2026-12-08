@@ -13,7 +13,9 @@
 # server or a laptop first (docs/deployment/staging.md, "Rehearsing a restore").
 # The web, API and Kratos are stopped while it runs and started again afterwards, on
 # the release checked out here (the one deploy.sh last deployed). Starting them runs
-# that release's migrations again, so a backup made before them catches up.
+# that release's migrations again, so a backup made before them catches up. A
+# stand-in copy of the web app and the API left by a deploy is removed, and the proxy
+# sends requests to the main copy again (docs/adr/0041).
 set -euo pipefail
 cd "$(dirname "$0")"
 set -a; source .env; set +a
@@ -69,6 +71,14 @@ if ! docker image inspect $images >/dev/null 2>&1; then
   exit 1
 fi
 
+# The stand-in copies (docs/adr/0041): a deploy that stopped half way may have left
+# them serving, and they would go on writing to the databases being restored. The
+# proxy sends requests to the main copy again from when it next starts.
+standins_gone() {
+  docker compose rm -sf api-standin web-standin
+  docker compose run --rm --no-deps -T --entrypoint rm proxy -f /run/heynaija-proxy/standin < /dev/null
+}
+
 if [[ -z ${target:-} ]]; then
   if [[ $stamp == latest ]]; then
     stamp=$(rclone lsf --dirs-only "$BACKUP_DESTINATION" | sort | tail -1 | tr -d /)
@@ -81,6 +91,7 @@ if [[ -z ${target:-} ]]; then
   trap 'rm -rf "$work"' EXIT
   rclone copy --quiet "$BACKUP_DESTINATION/$stamp" "$work"
 
+  standins_gone
   docker compose stop web api kratos
   for db in heynaija kratos; do
     age --decrypt --identity "$identity" "$work/$db.dump.age" \
@@ -109,6 +120,7 @@ echo "rehearsal on another machine, which must never write to the backup ('rehea
 read -r -p "Type 'live' or 'rehearsal': " kind
 [[ $kind == live || $kind == rehearsal ]] || { echo "Stopped."; exit 1; }
 
+standins_gone
 docker compose stop
 # --delta keeps the files that already match, so a restore on this server is quicker.
 pgbackrest --delta "${recovery[@]}" restore

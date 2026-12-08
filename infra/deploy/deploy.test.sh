@@ -27,13 +27,39 @@ case "$*" in
   'image inspect '*-kratos:*) [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 && $# == 3 ]] ;;
   # The same for Postgres's image.
   'image inspect '*-postgres:*) [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 && $# == 3 ]] ;;
+  # The proxy's image (DEPLOY_TEST_HAVE_PROXY=0 before the first deploy with it).
+  'image inspect nginx:test-alpine') [[ ${DEPLOY_TEST_HAVE_PROXY:-1} == 1 ]] ;;
   'image inspect '*) exit 1 ;;
+  'compose config --images proxy') printf 'nginx:test-alpine\n' ;;
   # Which images: run_case checks the exact list.
   'compose pull --quiet '*)
     # Fail the first DEPLOY_TEST_PULL_FAILURES pulls, as a dropped connection would.
     (( $(grep -c '^docker compose pull ' "$DEPLOY_TEST_EVENTS") > ${DEPLOY_TEST_PULL_FAILURES:-0} )) ;;
   'compose config kratos') printf 'kratos config\n' ;;
-  'compose up -d --wait postgres redis'|'compose up -d --wait --no-deps api'|'compose up -d --wait --no-deps web') ;;
+  'compose up -d --wait postgres redis') ;;
+  # The proxy container (docs/adr/0041). DEPLOY_TEST_STATE holds what its volume would:
+  # `standin` while the stand-in copy serves, `config` for the file it loaded.
+  'compose ps -q --status running proxy') [[ ${DEPLOY_TEST_PROXY_RUNNING:-1} != 1 ]] || echo proxy-id ;;
+  'compose exec -T proxy test -f /run/heynaija-proxy/standin') [[ -e $DEPLOY_TEST_STATE/standin ]] ;;
+  'compose exec -T proxy touch /run/heynaija-proxy/standin'|'compose run --rm --no-deps -T --entrypoint touch proxy /run/heynaija-proxy/standin')
+    touch "$DEPLOY_TEST_STATE/standin" ;;
+  'compose exec -T proxy rm -f /run/heynaija-proxy/standin') rm -f "$DEPLOY_TEST_STATE/standin" ;;
+  'compose exec -T proxy cat /run/heynaija-proxy/config') cat "$DEPLOY_TEST_STATE/config" ;;
+  'compose exec -T proxy sh -c echo '*' > /run/heynaija-proxy/config')
+    loaded="$*"; loaded=${loaded#*echo }; printf '%s\n' "${loaded%% *}" > "$DEPLOY_TEST_STATE/config" ;;
+  'compose exec -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf'|'compose exec -T proxy nginx -s reload -c /etc/heynaija-proxy/nginx.conf') ;;
+  'compose run --rm --no-deps -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf') ;;
+  # A copy answers through the proxy unless DEPLOY_TEST_SILENT names it.
+  'compose exec -T proxy wget -q -T 5 -O /dev/null http://127.0.0.1:8080/copy/'*)
+    copy="$*"; copy=${copy#*/copy/}; [[ ${copy%%/*} != "${DEPLOY_TEST_SILENT:-}" ]] ;;
+  # A copy that does not start (DEPLOY_TEST_FAILS=standin or main).
+  'compose up -d --wait --no-deps api-standin web-standin') [[ ${DEPLOY_TEST_FAILS:-} != standin ]] ;;
+  'compose up -d --wait --no-deps api web') [[ ${DEPLOY_TEST_FAILS:-} != main ]] ;;
+  'compose up -d --wait --no-deps proxy'|'compose stop api web'|'compose rm -sf api-standin web-standin') ;;
+  # A rollback to a release from before the proxy finds the proxy's container.
+  'ps -aq --filter label=com.docker.compose.project=heynaija --filter label=com.docker.compose.service='*)
+    [[ $* != *=proxy ]] || echo proxy-id ;;
+  'rm -f proxy-id') ;;
   # A migration that fails (DEPLOY_TEST_MIGRATE_FAILS=1), as one that cannot get its table lock would.
   'compose run --rm --no-deps -T migrate') [[ ${DEPLOY_TEST_MIGRATE_FAILS:-} != 1 ]] ;;
   'compose up -d --remove-orphans --wait')
@@ -50,6 +76,11 @@ SH
 cat > "$test_dir/bin/curl" <<'SH'
 #!/usr/bin/env bash
 printf 'curl %s\n' "$*" >> "$DEPLOY_TEST_EVENTS"
+SH
+# Pauses are recorded, not waited for.
+cat > "$test_dir/bin/sleep" <<'SH'
+#!/usr/bin/env bash
+printf 'sleep %s\n' "$*" >> "$DEPLOY_TEST_EVENTS"
 SH
 # Stands in for the server's sshd, which runs the deploy key's forced command with
 # what the client asked for in SSH_ORIGINAL_COMMAND.
@@ -92,6 +123,9 @@ case ${DEPLOY_TEST_NGINX:-0} in
 esac
 SH
 
+mkdir -p "$seed/infra/deploy/proxy"
+cp "$repo_root/infra/deploy/compose.yml" "$seed/infra/deploy/compose.yml"
+cp "$repo_root/infra/deploy/proxy/nginx.conf" "$seed/infra/deploy/proxy/nginx.conf"
 for version in older newer; do
   cp "$repo_root/infra/deploy/deploy.sh" "$seed/infra/deploy/deploy.sh"
   printf '\nprintf "%s\\n" >> "$DEPLOY_TEST_EVENTS"\n' "$version" >> "$seed/infra/deploy/deploy.sh"
@@ -104,6 +138,17 @@ newer_ref=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse HEAD)
 older_ref=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse HEAD~1)
 "$DEPLOY_TEST_GIT" -C "$seed" push --quiet origin main
 "$DEPLOY_TEST_GIT" --git-dir="$test_dir/origin.git" symbolic-ref HEAD refs/heads/main
+
+# A release from before the proxy container (docs/adr/0041): no proxy in its
+# compose.yml, and a deploy.sh of its own.
+"$DEPLOY_TEST_GIT" -C "$seed" switch --quiet -c before-proxy
+grep -v '^  proxy:$' "$repo_root/infra/deploy/compose.yml" > "$seed/infra/deploy/compose.yml"
+printf '#!/usr/bin/env bash\nprintf "before-proxy\\n" >> "$DEPLOY_TEST_EVENTS"\n' > "$seed/infra/deploy/deploy.sh"
+"$DEPLOY_TEST_GIT" -C "$seed" add .
+"$DEPLOY_TEST_GIT" -C "$seed" commit --quiet -m before-proxy
+before_proxy_ref=$("$DEPLOY_TEST_GIT" -C "$seed" rev-parse HEAD)
+"$DEPLOY_TEST_GIT" -C "$seed" push --quiet origin before-proxy
+"$DEPLOY_TEST_GIT" -C "$seed" switch --quiet main
 
 # A commit on another branch, which the deploy key must not deploy.
 "$DEPLOY_TEST_GIT" -C "$seed" switch --quiet -c other
@@ -118,13 +163,41 @@ export PATH="$test_dir/bin:$PATH"
 export PULL_RETRY_SECONDS=0
 export DEPLOY_TEST_EXPECTED_HASH
 DEPLOY_TEST_EXPECTED_HASH=$(printf 'kratos config\n{}\n{}\n' | sha256sum | cut -c1-16)
+proxy_hash=$(sha256sum "$repo_root/infra/deploy/proxy/nginx.conf" | cut -c1-16)
+
+usual_steps=$(printf '%s\n' \
+  'docker compose up -d --wait postgres redis' \
+  'docker compose run --rm --no-deps -T migrate' \
+  'docker compose up -d --wait --no-deps api-standin web-standin' \
+  'answers standin' \
+  'docker compose exec -T proxy touch /run/heynaija-proxy/standin' \
+  'sleep 1' \
+  'docker compose up -d --wait --no-deps api web' \
+  'answers main' \
+  'docker compose exec -T proxy rm -f /run/heynaija-proxy/standin' \
+  'sleep 1' \
+  'docker compose rm -sf api-standin web-standin' \
+  'docker compose up -d --remove-orphans --wait')
+# The steps from the main copy's start on, the same in every case that gets there.
+main_steps=$(sed -n '/--no-deps api web$/,$p' <<< "$usual_steps")
+
+# What deploy.sh did, in order, with each check that a copy answers through the
+# proxy (its API and then its web app) written as one line.
+steps() {
+  grep -E '^(docker compose (up|run|stop|rm|exec -T proxy (touch|rm|nginx|sh|wget))|docker (ps|rm) |sleep 1$)' "$DEPLOY_TEST_EVENTS" \
+    | sed -E 's#^docker compose exec -T proxy wget .*/copy/([a-z]+)/api$#answers \1#; /\/copy\/[a-z]+\/web$/d'
+}
 
 prepare_case() {
   local name=$1 start_ref=$2
   case_dir="$test_dir/$name"
   mkdir -p "$case_dir/home"
-  export DEPLOY_TEST_REPO="$case_dir/repo" DEPLOY_TEST_EVENTS="$case_dir/events"
+  export DEPLOY_TEST_REPO="$case_dir/repo" DEPLOY_TEST_EVENTS="$case_dir/events" DEPLOY_TEST_STATE="$case_dir/proxy"
   : > "$DEPLOY_TEST_EVENTS"
+  # The proxy has loaded this release's file, and the main copy serves, unless the case says otherwise.
+  mkdir -p "$DEPLOY_TEST_STATE"
+  printf '%s\n' "${DEPLOY_TEST_LOADED:-$proxy_hash}" > "$DEPLOY_TEST_STATE/config"
+  [[ ${DEPLOY_TEST_STANDIN_SERVING:-} != 1 ]] || touch "$DEPLOY_TEST_STATE/standin"
   "$DEPLOY_TEST_GIT" clone --quiet "$test_dir/origin.git" "$DEPLOY_TEST_REPO"
   "$DEPLOY_TEST_GIT" -C "$DEPLOY_TEST_REPO" -c advice.detachedHead=false checkout --quiet --detach "$start_ref"
   printf 'IMAGE_PREFIX=ghcr.io/HeyNaija/heynaija\nDEPLOY_BRANCH=main\nBUILD=0\n%s' "${DEPLOY_TEST_ENV_EXTRA:-}" > "$DEPLOY_TEST_REPO/infra/deploy/.env"
@@ -185,21 +258,22 @@ run_case() {
   if [[ ${DEPLOY_TEST_ENV_EXTRA:-} == *COMPOSE_PROFILES=video* ]]; then
     worker_pull=' video-worker' worker_image=" ghcr.io/heynaija/heynaija-video-worker:$target_ref"
   fi
-  # Kratos's and Postgres's images are pulled only when the server does not have
-  # their tags already.
-  local kratos_pull=' kratos' postgres_pull=' postgres'
+  # Kratos's, Postgres's and the proxy's images are pulled only when the server does
+  # not have their tags already.
+  local kratos_pull=' kratos' postgres_pull=' postgres' proxy_pull=''
   [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 ]] && kratos_pull=''
   [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 ]] && postgres_pull=''
-  grep -Fxq "docker compose pull --quiet api web$kratos_pull$postgres_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
-  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE ghcr.io/heynaija/heynaija-postgres:$DEPLOY_TEST_POSTGRES_TREE$worker_image" "$DEPLOY_TEST_EVENTS"
-  # The migrations while the old release serves, then the API and the web app each
-  # on its own, so nothing runs while either is down; then the rest.
-  [[ $(grep -E '^docker compose (up|run) ' "$DEPLOY_TEST_EVENTS") == "$(printf '%s\n' \
-    'docker compose up -d --wait postgres redis' \
-    'docker compose run --rm --no-deps -T migrate' \
-    'docker compose up -d --wait --no-deps api' \
-    'docker compose up -d --wait --no-deps web' \
-    'docker compose up -d --remove-orphans --wait')" ]]
+  [[ ${DEPLOY_TEST_HAVE_PROXY:-1} == 1 ]] || proxy_pull=' proxy'
+  grep -Fxq "docker compose pull --quiet api web$kratos_pull$postgres_pull$proxy_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
+  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE ghcr.io/heynaija/heynaija-postgres:$DEPLOY_TEST_POSTGRES_TREE nginx:test-alpine$worker_image" "$DEPLOY_TEST_EVENTS"
+  # The migrations while the old release serves. Then the new release as the stand-in
+  # copy, which serves once it answers through the proxy, while the main copy is
+  # replaced; then the main copy serves again, and the stand-in goes. Then the rest.
+  # DEPLOY_TEST_STEPS gives other steps, for the cases below that need them.
+  [[ $(steps) == "${DEPLOY_TEST_STEPS:-$usual_steps}" ]] \
+    || { diff <(steps) <(printf '%s\n' "${DEPLOY_TEST_STEPS:-$usual_steps}"); return 1; }
+  [[ ! -e $DEPLOY_TEST_STATE/standin ]]
+  [[ $(cat "$DEPLOY_TEST_STATE/config") == "$proxy_hash" ]]
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
   # Then the installed nginx site is compared with the template, once.
   [[ $(grep -c '^nginx-check$' "$DEPLOY_TEST_EVENTS") == 1 ]]
@@ -322,6 +396,79 @@ fi
   'docker compose run --rm --no-deps -T migrate')" ]]
 ! grep -Fq "$newer_ref" "$test_dir/migration-fails/repo/infra/deploy/releases.log" 2>/dev/null
 echo "PASS: migration-fails"
+
+# The proxy container (docs/adr/0041). The first deploy with it, or a server where it
+# is not running: the stand-in starts, the proxy's volume is told to send requests to
+# it, the web app and the API from before let go of the ports, and the proxy starts.
+# Its file is checked before anything stops.
+DEPLOY_TEST_PROXY_RUNNING=0 DEPLOY_TEST_HAVE_PROXY=0 DEPLOY_TEST_LOADED=none DEPLOY_TEST_STEPS="$(printf '%s\n' \
+  'docker compose up -d --wait postgres redis' \
+  'docker compose run --rm --no-deps -T migrate' \
+  'docker compose run --rm --no-deps -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf' \
+  'docker compose up -d --wait --no-deps api-standin web-standin' \
+  'docker compose run --rm --no-deps -T --entrypoint touch proxy /run/heynaija-proxy/standin' \
+  'docker compose stop api web' \
+  'docker compose up -d --wait --no-deps proxy' \
+  "docker compose exec -T proxy sh -c echo $proxy_hash > /run/heynaija-proxy/config" \
+  'answers standin' \
+  "$main_steps")" run_case first-with-proxy "$older_ref" "$newer_ref" newer
+
+# A changed proxy/nginx.conf is checked and reloaded before the stand-in starts.
+DEPLOY_TEST_LOADED=an-older-file DEPLOY_TEST_STEPS="$(printf '%s\n' \
+  'docker compose up -d --wait postgres redis' \
+  'docker compose run --rm --no-deps -T migrate' \
+  'docker compose exec -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf' \
+  'docker compose exec -T proxy nginx -s reload -c /etc/heynaija-proxy/nginx.conf' \
+  "docker compose exec -T proxy sh -c echo $proxy_hash > /run/heynaija-proxy/config" \
+  "$(sed -n '3,$p' <<< "$usual_steps")")" run_case proxy-file-changed "$older_ref" "$newer_ref" newer
+
+# A deploy that stopped with the stand-in serving: it serves on while the main copy is
+# replaced, and is not replaced itself.
+DEPLOY_TEST_STANDIN_SERVING=1 DEPLOY_TEST_STEPS="$(printf '%s\n' \
+  'docker compose up -d --wait postgres redis' \
+  'docker compose run --rm --no-deps -T migrate' \
+  "$main_steps")" run_case standin-left-serving "$older_ref" "$newer_ref" newer
+
+# A stand-in that does not start, or does not answer through the proxy, is removed and
+# never serves: the main copy goes on serving, and the release is not recorded.
+for why in fails silent; do
+  name=standin-$why
+  if [[ $why == fails ]]; then export DEPLOY_TEST_FAILS=standin; else export DEPLOY_TEST_SILENT=standin; fi
+  if run_case "$name" "$older_ref" "$newer_ref" newer > "$test_dir/$name.out" 2>&1; then
+    echo "FAIL: deployed though the stand-in $why" >&2; exit 1
+  fi
+  unset DEPLOY_TEST_FAILS DEPLOY_TEST_SILENT
+  events="$test_dir/$name/events"
+  grep -Fq 'Nothing changed for members: the main copy still serves.' "$test_dir/$name.out"
+  grep -Fxq 'docker compose rm -sf api-standin web-standin' "$events"
+  ! grep -Eq '^docker compose (exec -T proxy touch|up -d --wait --no-deps api web$|up -d --remove-orphans)' "$events"
+  [[ ! -e $test_dir/$name/proxy/standin ]]
+  ! grep -Fq "$newer_ref" "$test_dir/$name/repo/infra/deploy/releases.log" 2>/dev/null
+  echo "PASS: $name-main-serves-on"
+done
+
+# A main copy that does not start leaves the stand-in serving, says so, and records nothing.
+if DEPLOY_TEST_FAILS=main run_case main-fails "$older_ref" "$newer_ref" newer > "$test_dir/main-fails.out" 2>&1; then
+  echo 'FAIL: deployed though the main copy did not start' >&2; exit 1
+fi
+grep -Fq 'The stand-in copy is serving members.' "$test_dir/main-fails.out"
+[[ -e $test_dir/main-fails/proxy/standin ]]
+! grep -Eq '^docker compose (rm -sf|up -d --remove-orphans)' "$test_dir/main-fails/events"
+! grep -Fq "$newer_ref" "$test_dir/main-fails/repo/infra/deploy/releases.log" 2>/dev/null
+echo "PASS: main-fails-standin-serves-on"
+
+# Back to a release from before the proxy: its web app and API hold the ports
+# themselves, so the proxy and any stand-in are removed first; then its deploy.sh runs.
+prepare_case rollback-before-proxy "$newer_ref"
+bash "$DEPLOY_TEST_REPO/infra/deploy/deploy.sh" "$before_proxy_ref" > "$test_dir/rollback-before-proxy/output" 2>&1 \
+  || { cat "$test_dir/rollback-before-proxy/output"; exit 1; }
+[[ $(grep -E '^(docker |before-proxy)' "$test_dir/rollback-before-proxy/events") == "$(printf '%s\n' \
+  'docker ps -aq --filter label=com.docker.compose.project=heynaija --filter label=com.docker.compose.service=proxy' \
+  'docker rm -f proxy-id' \
+  'docker ps -aq --filter label=com.docker.compose.project=heynaija --filter label=com.docker.compose.service=web-standin' \
+  'docker ps -aq --filter label=com.docker.compose.project=heynaija --filter label=com.docker.compose.service=api-standin' \
+  'before-proxy')" ]]
+echo "PASS: rollback-before-proxy"
 
 # Mail accounts' connection strings that parse are deployed; a password with an
 # unencoded `/` is refused before anything is pulled, saying what to do.

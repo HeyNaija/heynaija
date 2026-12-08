@@ -345,6 +345,20 @@ clip and a 1 GB file through this worker and Arachnid Shield. When clips start t
 queue, upgrade the server to an RS 2000 in netcup's control panel (it keeps the
 data), run step 4 again with `worker-env.sh 8` for its 8 cores, and deploy.
 
+## The proxy container
+
+From December 2026 a deploy fails no request: a proxy container of HeyNaija's
+holds ports 3100 and 3101, and a stand-in copy of the web app and the API serves
+while the main copy is replaced ([ADR 0041](../adr/0041-deploys-with-no-gap.md)).
+nginx needs no change. How it works, what the first deploy with it does, how to
+check it and how to roll back past it are in
+[staging.md](staging.md#the-proxy-container); the commands are the same on
+production.
+
+The first deploy with the proxy fails requests for about a second, while the old
+web app and API let go of the two ports and the proxy starts on them. Sign-in
+stops for a few seconds in the same deploy, while Kratos restarts.
+
 ## The API straight from nginx
 
 From December 2026 nginx sends `/api/v1/` straight to the API, on its own loopback
@@ -461,8 +475,10 @@ To undo it: `sudo cp ~/nginx.conf.before-limits /etc/nginx/nginx.conf && sudo ng
 
 Production runs 4 API processes (`API_WORKERS=4`), so the API uses 4 of the
 server's 8 cores instead of one ([ADR 0039](../adr/0039-several-api-processes.md)).
-They share port 3101. One of them runs the background jobs; if it stops, another
-takes them over within about a second. Each keeps up to 12 database connections.
+They share the API's port. One of them runs the background jobs; if it stops,
+another takes them over within about a second. Each keeps up to 12 database
+connections. During a deploy the stand-in copy's 4 processes keep up to 48 more,
+for the few seconds both copies run ([The proxy container](#the-proxy-container)).
 Discover's ranking for each minute and the trending list are worked out by one
 process and shared with the others through Redis.
 

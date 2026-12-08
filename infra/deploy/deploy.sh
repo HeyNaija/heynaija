@@ -26,6 +26,15 @@ export RELEASE
 # Bash keeps executing the script it started, even if checkout replaced it. Use
 # the requested release's instructions for manual upgrades and rollbacks too.
 if [[ $(sha256sum ./deploy.sh) != "$deploy_script_hash" ]]; then
+  # In a release from before the proxy container (docs/adr/0041), the web app and the
+  # API hold the loopback ports themselves. So the proxy and any stand-in copy go
+  # first, and the site is down until that release's API and web app have started.
+  if ! grep -q '^  proxy:$' compose.yml; then
+    for service in proxy web-standin api-standin; do
+      docker ps -aq --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-heynaija}" \
+        --filter "label=com.docker.compose.service=$service" | xargs -r docker rm -f > /dev/null
+    done
+  fi
   exec bash ./deploy.sh "$RELEASE"
 fi
 
@@ -79,8 +88,10 @@ if $worker_only; then
   pulled=(video-worker)
   images=("$prefix-video-worker:$RELEASE")
 else
-  pulled=(api web kratos postgres)
-  images=("$prefix-api:$RELEASE" "$prefix-web:$RELEASE" "$prefix-kratos:$KRATOS_RELEASE" "$prefix-postgres:$POSTGRES_RELEASE")
+  # The proxy's image is nginx's own, named in compose.yml.
+  proxy_image=$(docker compose config --images proxy)
+  pulled=(api web kratos postgres proxy)
+  images=("$prefix-api:$RELEASE" "$prefix-web:$RELEASE" "$prefix-kratos:$KRATOS_RELEASE" "$prefix-postgres:$POSTGRES_RELEASE" "$proxy_image")
   if [[ ",${COMPOSE_PROFILES:-}," == *,video,* ]]; then
     pulled+=(video-worker)
     images+=("$prefix-video-worker:$RELEASE")
@@ -92,16 +103,18 @@ elif [[ ${BUILD:-0} == 1 ]]; then
   echo "Building $RELEASE here"
   docker compose build
 else
-  # Kratos's and Postgres's images are pulled only when this server does not have
-  # their tag yet. A tag pushed again would be a copy that differs only in when it
-  # was built, and pulling that would make compose restart the service for nothing:
-  # for Kratos, sign-in stops for about 12 seconds (docs/adr/0036).
+  # Kratos's, Postgres's and the proxy's images are pulled only when this server does
+  # not have their tag yet. A tag pushed again would be a copy that differs only in
+  # when it was built, and pulling that would make compose restart the service for
+  # nothing: for Kratos, sign-in stops for about 12 seconds (docs/adr/0036), and for
+  # the proxy, the whole site for about a second.
   if ! $worker_only; then
     wanted=()
     for app in "${pulled[@]}"; do
       case $app in
         kratos) docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1 && continue ;;
         postgres) docker image inspect "$prefix-postgres:$POSTGRES_RELEASE" >/dev/null 2>&1 && continue ;;
+        proxy) docker image inspect "$proxy_image" >/dev/null 2>&1 && continue ;;
       esac
       wanted+=("$app")
     done
@@ -134,12 +147,12 @@ if ! $worker_only; then
   export KRATOS_INPUTS
 fi
 
-# Compose replaces a container by stopping the old one, then waits for whatever
-# the new one depends on before starting it, and that wait runs the one-off
-# migrate and kratos-migrate again. In one `up` the site was down for about 8
-# seconds; with the API's `up` and then the rest, still 4.5 seconds for the API
-# and then 3.2 for the web app (staging, 5 December 2026). So, in this order
-# (docs/adr/0036):
+# Compose replaces a container by stopping the old one and then starting the new one,
+# so requests failed in between: on production, 2.1 seconds for the API and 0.8 for
+# the web app (5 December 2026). Now the server's nginx sends every request to the
+# proxy container, which passes it on to the main copy of the web app and the API,
+# or during a deploy to a stand-in copy, and is not itself replaced (docs/adr/0041).
+# In this order:
 # 1. Postgres and Redis, which stay running unless their settings changed. A release
 #    that changes infra/postgres restarts Postgres, and the old release's requests
 #    fail for the few seconds that takes.
@@ -147,15 +160,94 @@ fi
 #    (scripts/migrations.mjs), so the old code works with them; a table lock they
 #    cannot get fails them within seconds (MIGRATE_LOCK_TIMEOUT_MS). One that
 #    fails stops the deploy here, with the old release still running.
-# 3. The API on its own, and then the web app, each with --no-deps: nothing runs
-#    between stopping the old container and starting the new one.
-# 4. Everything else: Kratos if it changed, the video worker, and anything no
+# 3. The new release as the stand-in copy. Once it answers through the proxy, the
+#    proxy sends it every new request, and the old main copy finishes those it has.
+# 4. The new release as the main copy: compose stops the old one, which is sent
+#    nothing now, and starts the new one. Once that answers through the proxy, the
+#    proxy sends it every new request, and the stand-in finishes its own and goes.
+# 5. Everything else: Kratos if it changed, the video worker, and anything no
 #    longer in compose.yml. --wait returns once every service is healthy, or fails.
+# The stand-in copies are in a profile of their own, which is never turned on, so
+# only a command that names them starts or stops them.
+
+# A command in the proxy's container.
+in_proxy() { docker compose exec -T proxy "$@" < /dev/null; }
+# Which copy the proxy sends requests to: `main`, or `standin` while it serves.
+serving() {
+  if in_proxy test -f /run/heynaija-proxy/standin; then echo standin; else echo main; fi
+}
+# Whether a copy's web app and API both answer through the proxy, waiting up to 30
+# seconds: the proxy finds a new container's address within a second or two.
+answers() {
+  local tries
+  for ((tries = 0; tries < 60; tries++)); do
+    in_proxy wget -q -T 5 -O /dev/null "http://127.0.0.1:8080/copy/$1/api" \
+      && in_proxy wget -q -T 5 -O /dev/null "http://127.0.0.1:8080/copy/$1/web" \
+      && return 0
+    sleep 0.5
+  done
+  return 1
+}
+# Sends every new request to a copy. A request the proxy had already passed to the
+# other copy may still be connecting to it; the pause lets it arrive before that
+# copy is stopped, which then answers it before it exits.
+serve() {
+  if [[ $1 == standin ]]; then
+    in_proxy touch /run/heynaija-proxy/standin
+  else
+    in_proxy rm -f /run/heynaija-proxy/standin
+  fi
+  sleep 1
+}
+# The proxy notes which proxy/nginx.conf it loaded.
+loaded() { in_proxy sh -c "echo $proxy_config > /run/heynaija-proxy/config"; }
+
 if ! $worker_only; then
+  proxy_config=$(sha256sum proxy/nginx.conf | cut -c1-16)
   docker compose up -d --wait postgres redis
   docker compose run --rm --no-deps -T migrate
-  docker compose up -d --wait --no-deps api
-  docker compose up -d --wait --no-deps web
+
+  if [[ -z $(docker compose ps -q --status running proxy) ]]; then
+    # No proxy running: the first deploy with it, or a new server, or the proxy was
+    # stopped. The web app and the API from before it may hold its ports, so they
+    # stop first, and requests fail until the proxy has started (about a second),
+    # sending them to the stand-in. Its file is checked before anything stops.
+    docker compose run --rm --no-deps -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf < /dev/null
+    docker compose up -d --wait --no-deps api-standin web-standin
+    docker compose run --rm --no-deps -T --entrypoint touch proxy /run/heynaija-proxy/standin < /dev/null
+    docker compose stop api web
+    docker compose up -d --wait --no-deps proxy
+    loaded
+    answers standin || { echo "The stand-in copy of $RELEASE does not answer through the proxy."; exit 1; }
+  else
+    # A changed proxy/nginx.conf is checked, then loaded by a reload: nginx's new
+    # processes take new requests, and the old ones finish theirs.
+    if [[ $(in_proxy cat /run/heynaija-proxy/config 2> /dev/null || true) != "$proxy_config" ]]; then
+      in_proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf
+      in_proxy nginx -s reload -c /etc/heynaija-proxy/nginx.conf
+      loaded
+    fi
+    # A deploy that stopped after step 3 left the stand-in serving: it goes on serving
+    # while the main copy is replaced.
+    if [[ $(serving) == main ]]; then
+      if ! docker compose up -d --wait --no-deps api-standin web-standin || ! answers standin; then
+        docker compose rm -sf api-standin web-standin
+        echo "The stand-in copy of $RELEASE did not start, or does not answer through the proxy."
+        echo "Nothing changed for members: the main copy still serves."
+        exit 1
+      fi
+      serve standin
+    fi
+  fi
+
+  if ! docker compose up -d --wait --no-deps api web || ! answers main; then
+    echo "The main copy of $RELEASE did not start, or does not answer through the proxy."
+    echo "The stand-in copy is serving members. Deploy again once it is fixed: the stand-in"
+    echo "goes on serving until the main copy answers (docs/deployment/staging.md, \"Day to day\")."
+    exit 1
+  fi
+  serve main
+  docker compose rm -sf api-standin web-standin
 fi
 docker compose up -d --remove-orphans --wait
 

@@ -1,7 +1,8 @@
 # HeyNaija on one server: staging (shared with Koinovera) or production.
 # Everything runs on a private Docker network. The only published ports are the
 # web app's and the API's, on 127.0.0.1, for the server's nginx to proxy to
-# (nginx/heynaija.conf.template).
+# (nginx/heynaija.conf.template). The proxy container holds them and passes each
+# request to the copy of the web app and the API that serves (docs/adr/0041).
 # Settings and secrets come from infra/deploy/.env (see .env.example and
 # docs/deployment/). Deploy with ./deploy.sh or the GitHub workflows, not by hand.
 #
@@ -123,17 +124,18 @@ x-api-env: &api-env
   S3_MEDIA_BUCKET: ${S3_MEDIA_BUCKET:?}
 
 services:
-  web:
+  # The web app's main copy. The proxy sends it requests; during a deploy the
+  # stand-in copy below serves while this one is replaced (docs/adr/0041).
+  web: &web
     # Built by GitHub Actions and pulled from its registry; `build` is for local use.
     image: ${IMAGE_PREFIX:-heynaija}-web:${RELEASE:-latest}
     build:
       context: ../..
       target: web
-    ports:
-      # Loopback only: nginx on the host is the way in.
-      - "127.0.0.1:${WEB_PORT:-3100}:3000"
     environment:
-      API_INTERNAL_URL: http://api:4000
+      # The API that serves, through the proxy (the web app's image is built with the
+      # same address: Dockerfile).
+      API_INTERNAL_URL: http://proxy:4000
       KRATOS_INTERNAL_URL: http://kratos:4433
       # Absolute links in link previews (apps/web/lib/previews.ts).
       WEB_PUBLIC_URL: ${SITE_URL:?}
@@ -161,7 +163,7 @@ services:
     # /healthz answers without asking the API (apps/web/app/healthz/route.ts), so
     # "unhealthy" means the web app itself does not answer. health-check.sh emails
     # when it is (docs/adr/0038).
-    healthcheck:
+    healthcheck: &web-healthcheck
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
       timeout: 5s
@@ -181,16 +183,14 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  api:
+  # The API's main copy, like the web app's. nginx sends it /api/v1/ through the
+  # proxy (docs/adr/0034). The API trusts X-Real-IP for rate limits because only
+  # nginx, the web app and Kratos, through the proxy, can reach it.
+  api: &api
     image: ${IMAGE_PREFIX:-heynaija}-api:${RELEASE:-latest}
     build:
       context: ../..
       target: api
-    ports:
-      # Loopback only, like the web app's: nginx sends /api/v1/ here directly
-      # (docs/adr/0034). The API trusts X-Real-IP for rate limits because only
-      # nginx and the web app, which nginx fronts, can reach it.
-      - "127.0.0.1:${API_PORT:-3101}:4000"
     environment:
       <<: *api-env
       # Copies of the API sharing its port, each answering requests on its own core
@@ -206,7 +206,7 @@ services:
       # which took one process to 730 MB at the load test's size (docs/adr/0014). Every
       # process (workers.ts and its copies) reads it.
       NODE_OPTIONS: --max-old-space-size=${API_WORKER_HEAP_MB:-768}
-    healthcheck:
+    healthcheck: &api-healthcheck
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
       timeout: 5s
@@ -231,6 +231,55 @@ services:
     # container), never Postgres. Fits 4 processes of 768 MB heap plus what Node.js
     # keeps outside it. Size it as API_WORKERS × (API_WORKER_HEAP_MB + 256 MB).
     mem_limit: ${API_MEMORY:-4g}
+    restart: unless-stopped
+    logging: *logging
+
+  # The stand-in copies: the release being deployed runs here and serves while
+  # deploy.sh replaces the main copy, then they are stopped and removed (docs/adr/0041).
+  # The same as the main copy in every setting. Their profile is never turned on, so
+  # compose starts them only when deploy.sh names them, and `docker compose stop`,
+  # `ps` and `config --services` leave them out. Name them to see them.
+  web-standin:
+    <<: *web
+    profiles: [standin]
+    healthcheck: *web-healthcheck
+    restart: unless-stopped
+  api-standin:
+    <<: *api
+    profiles: [standin]
+    healthcheck: *api-healthcheck
+    restart: unless-stopped
+
+  # Holds the web app's and the API's loopback ports and sends each request to the
+  # copy that serves: the main one, or the stand-in during a deploy. A file in the
+  # proxy-state volume says which (proxy/nginx.conf). The proxy is not replaced on a
+  # deploy, so the server's nginx never loses it. A change to this service (its image,
+  # its ports) restarts it, and requests fail for about a second; a change to
+  # proxy/nginx.conf does not (deploy.sh reloads it).
+  proxy:
+    image: nginx:1.30.8-alpine
+    command: ["nginx", "-c", "/etc/heynaija-proxy/nginx.conf", "-g", "daemon off;"]
+    environment:
+      # The image's start-up scripts say what they do to its own default site, unused here.
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+    ports:
+      # Loopback only: nginx on the host is the way in.
+      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+      - "127.0.0.1:${API_PORT:-3101}:4000"
+    volumes:
+      # The folder, not the file: a release's checkout replaces the file, and a
+      # single-file mount would go on showing the old one.
+      - ./proxy:/etc/heynaija-proxy:ro
+      - proxy-state:/run/heynaija-proxy
+    ulimits:
+      nofile: 65536
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+      start_interval: 1s
     restart: unless-stopped
     logging: *logging
 
@@ -429,8 +478,10 @@ services:
       # Postgres's own default is 100. Each API process may open DATABASE_POOL_MAX
       # (12 each with several processes, 20 with one), Kratos up to 2 a core, the
       # video worker up to 20, and migrations, backups and health-check.sh a few
-      # more (docs/adr/0039). health-check.sh emails at 80% of this. Changing it
-      # restarts Postgres on the next deploy.
+      # more (docs/adr/0039). During a deploy the stand-in API's processes open
+      # as many again as the main copy's, for a few seconds (docs/adr/0041).
+      # health-check.sh emails at 80% of this. Changing it restarts Postgres on
+      # the next deploy.
       - -c
       - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
       # Continuous backup (docs/adr/0037). Each finished WAL file (Postgres's record
@@ -541,6 +592,8 @@ volumes:
   postgres-data:
   redis-data:
   video-scratch:
+  # Which copy the proxy sends requests to (proxy/nginx.conf). Kept when the proxy is replaced.
+  proxy-state:
 
 configs:
   # Kratos for a real domain over https. Rendered here so the site address and
@@ -610,12 +663,14 @@ configs:
             # Email and handle go with "Email me a code" in one step (infra/kratos/kratos.yml).
             enable_legacy_one_step: true
             # Invite-only signup: see the comments in infra/compose/docker-compose.dev.yml.
+            # Kratos calls the API through the proxy (proxy:4000), so its calls reach the
+            # copy that serves, also during a deploy (docs/adr/0041).
             after:
               code:
                 hooks: &signup-hooks
                   - hook: web_hook
                     config:
-                      url: http://api:4000/internal/kratos/registration
+                      url: http://proxy:4000/internal/kratos/registration
                       method: POST
                       body: file:///etc/config/kratos/invite-check.jsonnet
                       auth: &webhook-auth
@@ -628,7 +683,7 @@ configs:
                         parse: true
                   - hook: web_hook
                     config:
-                      url: http://api:4000/internal/kratos/registered
+                      url: http://proxy:4000/internal/kratos/registered
                       method: POST
                       body: file:///etc/config/kratos/invite-check.jsonnet
                       auth:
@@ -658,7 +713,7 @@ configs:
                 hooks:
                   - hook: web_hook
                     config:
-                      url: http://api:4000/internal/kratos/settings
+                      url: http://proxy:4000/internal/kratos/settings
                       method: POST
                       body: file:///etc/config/kratos/handle-change.jsonnet
                       auth: *webhook-auth
@@ -697,7 +752,7 @@ configs:
         delivery_strategy: ${KRATOS_COURIER_DELIVERY:-http}
         http:
           request_config:
-            url: http://api:4000/internal/kratos/courier
+            url: http://proxy:4000/internal/kratos/courier
             method: POST
             body: file:///etc/config/kratos/courier.jsonnet
             auth: *webhook-auth
