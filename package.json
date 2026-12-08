@@ -4,7 +4,7 @@
   "license": "AGPL-3.0-or-later",
   "packageManager": "pnpm@10.27.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "governance:generate": "node --experimental-strip-types scripts/governance.mjs",
@@ -43,7 +43,7 @@
     "demo:clean": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api demo:clean"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
+    "@types/node": "^24.19.4",
     "typescript": "^5.9.3"
   }
 }
