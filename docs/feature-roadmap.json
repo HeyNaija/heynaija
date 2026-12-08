@@ -581,6 +581,9 @@
         "infra/deploy/health-check.sh",
         "infra/deploy/health-check.test.sh",
         "infra/deploy/nginx-check.sh",
+        "infra/deploy/status/agent.mjs",
+        "infra/deploy/status/agent.test.mjs",
+        "infra/deploy/proxy/counts.js",
         "infra/deploy/compose.yml",
         "apps/api/src/video/heartbeat.ts",
         "infra/deploy/backup.sh",
@@ -590,7 +593,7 @@
         "docs/safety/abuse-material-scanning.md"
       ],
       "caveat": "Each server can check itself every 5 minutes and email a person, but whether that is set up on staging and production is not recorded yet. Page speed, error rates and CPU are not watched, and who responds needs confirming.",
-      "notes": "The owner set up UptimeRobot monitors on 25 Oct 2026, after the 23 Oct nginx outage: heynaija.ng, its /login and /search, and staging.heynaija.ng, with a public status page. The repository does not record them. Since December 2026 (ADR 0038), every long-running service has a health check, and health-check.sh emails ALERT_EMAIL once when a problem starts and once when it is over: a service stopped or unhealthy, a disk over 75% full, database connections over 80%, a job waiting over 10 minutes (a sign-in code over 60 seconds), a backup over 30 hours old, or an nginx site that is not the template's. It sends with curl through the API's mail accounts, so it works while the API is down, and pings a healthchecks.io check so silence is noticed. Its tests run in CI. ADR 0042 (8 Dec 2026) plans an infrastructure page: a public view at status.heynaija.ng and an owner view behind Cloudflare Access, fed by signed reports from each server. Its first part, health-check.sh --status, writes the status file the reports will carry; nothing sends it yet."
+      "notes": "The owner set up UptimeRobot monitors on 25 Oct 2026, after the 23 Oct nginx outage: heynaija.ng, its /login and /search, and staging.heynaija.ng, with a public status page. The repository does not record them. Since December 2026 (ADR 0038), every long-running service has a health check, and health-check.sh emails ALERT_EMAIL once when a problem starts and once when it is over: a service stopped or unhealthy, a disk over 75% full, database connections over 80%, a job waiting over 10 minutes (a sign-in code over 60 seconds), a backup over 30 hours old, or an nginx site that is not the template's. It sends with curl through the API's mail accounts, so it works while the API is down, and pings a healthchecks.io check so silence is noticed. Its tests run in CI. ADR 0042 (8 Dec 2026) plans an infrastructure page: a public view at status.heynaija.ng and an owner view behind Cloudflare Access, fed by signed reports from each server. Its first part, health-check.sh --status, writes the status file the reports carry. The second adds the status container, which sends a signed report every 10 seconds and each deploy step at once, with the proxy's own request counts (njs, no log lines) and deploy.sh's steps; it runs only where COMPOSE_PROFILES includes status, and the Worker that receives the reports comes next."
     },
     {
       "id": "constrained-mobile",

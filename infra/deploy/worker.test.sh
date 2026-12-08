@@ -171,6 +171,26 @@ if WORKER_ENV_SOURCE="$test_dir/no-tunnel.env" bash "$deploy/worker-env.sh" > /d
 fi
 echo "PASS: worker-env"
 
+# The status page's agent (docs/adr/0042): it runs on the worker's server only where
+# production keeps a key for that server, and then with that key and Access token,
+# never production's own.
+! grep -Eq '^(COMPOSE_PROFILES|STATUS_[A-Z_]+)=' "$test_dir/worker.env"
+{ cat "$test_dir/production.env"
+  printf '%s\n' COMPOSE_PROFILES=status STATUS_URL=https://ops.example.invalid/report STATUS_EVERY_S=5 \
+    STATUS_KEY=not-for-the-worker STATUS_ACCESS_CLIENT_ID=not-for-the-worker STATUS_ACCESS_CLIENT_SECRET=not-for-the-worker \
+    VIDEO_WORKER_STATUS_KEY=worker-key VIDEO_WORKER_STATUS_ACCESS_CLIENT_ID=worker-id \
+    VIDEO_WORKER_STATUS_ACCESS_CLIENT_SECRET=worker-secret
+} > "$test_dir/production-status.env"
+WORKER_ENV_SOURCE="$test_dir/production-status.env" bash "$deploy/worker-env.sh" > "$test_dir/worker-status.env"
+for line in COMPOSE_PROFILES=status STATUS_KEY=worker-key STATUS_ACCESS_CLIENT_ID=worker-id \
+  STATUS_ACCESS_CLIENT_SECRET=worker-secret STATUS_URL=https://ops.example.invalid/report STATUS_EVERY_S=5; do
+  grep -Fxq "$line" "$test_dir/worker-status.env" || { echo "FAIL: worker.env lacks $line" >&2; cat "$test_dir/worker-status.env"; exit 1; }
+done
+! grep -Fq not-for-the-worker "$test_dir/worker-status.env"
+! grep -q '^VIDEO_WORKER_STATUS' "$test_dir/worker-status.env"
+[[ -z $(grep -oE '^[A-Z0-9_]+=' "$test_dir/worker-status.env" | sort | uniq -d) ]]
+echo "PASS: worker-env-status"
+
 # --- The compose files ---------------------------------------------------------
 
 # The worker's environment is the same list in both files.
@@ -201,6 +221,18 @@ jq -e '.services["video-worker"] | .cpus == 4 and .read_only == true and .cap_dr
 # Scratch on a disk volume, not a tmpfs that counts against the memory limit (ADR 0021 section 5).
 jq -e '.services["video-worker"] | (.tmpfs // [] | length) == 0 and ([.volumes[] | select(.type == "volume" and .target == "/tmp")] | length) == 1' "$test_dir/worker.json" > /dev/null
 echo "PASS: worker-compose"
+
+# With the status key, the status container runs beside the worker, named for this
+# server, with no ports, no proxy (there is none here) and a read-only root.
+printf 'RELEASE=0123abc\n' >> "$test_dir/worker-status.env"
+config -f "$deploy/compose.worker.yml" --env-file "$test_dir/worker-status.env" > "$test_dir/worker-status.json"
+[[ $(jq -r '.services | keys | join(" ")' "$test_dir/worker-status.json") == 'status video-worker' ]]
+jq -e '.services.status.environment | .STATUS_SERVER == "heynaija-video-worker" and .STATUS_KEY == "worker-key" and .STATUS_URL == "https://ops.example.invalid/report"' \
+  "$test_dir/worker-status.json" > /dev/null
+jq -e '.services.status | .read_only == true and .cap_drop == ["ALL"] and (.ports // [] | length) == 0 and .restart == "unless-stopped"
+  and ([.volumes[] | select(.read_only != true)] | length) == 0 and ([.volumes[] | select(.source == "proxy-state")] | length) == 0' \
+  "$test_dir/worker-status.json" > /dev/null
+echo "PASS: worker-compose-status"
 
 # Production: Postgres and Redis published on the link's address with
 # compose.tunnel.yml, and on nothing without it.

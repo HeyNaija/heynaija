@@ -4,7 +4,7 @@
 **Related:** [ADR 0037](0037-continuous-backup.md) (continuous backup),
 [ADR 0038](0038-health-checks-and-alerts.md) (health checks and alerts),
 [ADR 0041](0041-deploys-with-no-gap.md) (the proxy and the stand-in copy),
-[deployment/staging.md](../deployment/staging.md) ("The status file")
+[deployment/staging.md](../deployment/staging.md) ("The status file", "The status page")
 
 ## Context
 
@@ -81,8 +81,21 @@ Nothing new listens on any server. Each server sends out, over HTTPS:
    nothing the checks remember.
 2. **The `status` container** reads that file every 10 seconds, with the server's load
    from `/proc`, which copy serves, whether the web app, API and Kratos answer, the
-   proxy's request times, and `deploy.sh`'s steps. It signs a report and sends it
+   proxy's request counts, and `deploy.sh`'s steps. It signs a report and sends it
    to the Worker. It has no database password, no Redis password and no Docker socket.
+   - **The proxy counts its own requests** with nginx's JavaScript module (njs), which
+     is in nginx's image: each request, each 5xx, and how long each took, in 15 time
+     buckets in shared memory. It writes no log line, and a reload keeps the counts.
+     The container asks for them on the proxy's port 8081, which only Docker's network
+     reaches, and works out the slowest 5% from the buckets. Long-polls count as
+     requests but not toward the slowest 5%, since they wait on purpose. The plan was
+     for the proxy to send the container its log lines, but Node.js cannot receive
+     nginx's syslog over a Unix socket, and a log line per request costs more than a
+     count.
+   - **`deploy.sh` writes each step** to `.health-state/deploy-steps` as it starts it,
+     with the time in ms. The container sends a new step at once. The time comes from
+     bash's own clock: `date +%s%3N` on Ubuntu 26.04 (uutils 0.10) does not zero-pad
+     the milliseconds, so they can go backwards.
 3. **The Worker** also reads GitHub's API with a read-only token, and asks each
    site's `/healthz` once a minute from outside.
 
@@ -114,6 +127,19 @@ their own.
 - **One more cron line and, from PR 2, a container on each server:** the status file
   every minute, and the `status` container, held to 64 MB and a quarter of a core.
   `docker stats` in the status file takes about 2 seconds a minute.
+- **The proxy runs a little JavaScript on every request** (the count), and loads njs
+  for it. Measured on 8 December 2026 with `ab`, through a proxy held to one core:
+  about 62,000 requests a second with the count and 96,000 without, so about 6 µs of
+  CPU per request, with the same p99 (under 1 ms). At 1,000 requests a second that is
+  under 1% of a core. njs's QuickJS engine was about 7% faster, not enough to change
+  engine. A proxy that cannot load njs does not start; `deploy.sh` checks the file
+  with `nginx -t` before loading it, as for any change to the proxy's file. Reloads
+  were tried both ways: from the file before PR 2 to this one (the counts start), and
+  back (port 8081 goes, and the counts start again from zero after).
+- **`deploy-no-gap.test.sh` runs the `status` container too,** reporting to a stand-in
+  Worker that checks each signature. On 8 December 2026: 10 deploys and 66,081
+  requests, none failed; 82 reports, all taken; every step at the Worker within 988 ms
+  of being written; the container at 28 MiB.
 - **A problem's start time is now remembered.** `.health-state/alerts` keeps when each
   problem was emailed, as a third number on its `alert:` line. Lines from before have
   none, and still clear as before.
