@@ -153,8 +153,10 @@ services:
       # Each web process's JavaScript heap, in MB. Without it Node.js lets each one
       # grow to about 4 GB before collecting hard: in the load test of 4 December
       # 2026 the 4 processes reached 7 GB in all, the server ran out of memory and
-      # the kernel killed a Postgres process (docs/loadtest.md). Every process
-      # (workers.mjs and its copies) reads NODE_OPTIONS.
+      # the kernel killed a Postgres process (docs/loadtest.md). That growth was
+      # most likely finished pages kept in memory on Node.js 22, which Node.js 24
+      # stops (docs/loadtest.md, item 10); the limit stays as the backstop. Every
+      # process (workers.mjs and its copies) reads NODE_OPTIONS.
       NODE_OPTIONS: --max-old-space-size=${WEB_WORKER_HEAP_MB:-768}
       # Which release is running: a problem report on the ideas board says so.
       RELEASE: ${RELEASE:-latest}

@@ -9,7 +9,7 @@ working beside other people and agents on a shared machine.
 
 ## What you need
 
-- Node 22 or newer
+- Node 24 or newer
 - pnpm 10
 - Docker
 

@@ -57,7 +57,7 @@ architecture and lists every known limitation.
 
 ## Run it locally
 
-You need Node 22 or newer, pnpm 10 and Docker.
+You need Node 24 or newer, pnpm 10 and Docker.
 
 ```bash
 pnpm install

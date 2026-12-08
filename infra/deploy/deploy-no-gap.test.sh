@@ -107,7 +107,7 @@ process.on('SIGTERM', () => {
 })
 JS
 cat > "$work/app/Dockerfile" <<'DOCKERFILE'
-FROM node:22-alpine
+FROM node:24-alpine
 COPY app.mjs /app.mjs
 ARG ROLE
 ARG RELEASE
@@ -157,7 +157,7 @@ process.on('SIGTERM', async () => {
   process.exit(0)
 })
 JS
-printf 'FROM node:22-alpine\nCOPY load.mjs /load.mjs\nCMD ["node", "/load.mjs"]\n' > "$work/load/Dockerfile"
+printf 'FROM node:24-alpine\nCOPY load.mjs /load.mjs\nCMD ["node", "/load.mjs"]\n' > "$work/load/Dockerfile"
 docker build -q -t "$project-load" "$work/load" > /dev/null
 
 load_start() {

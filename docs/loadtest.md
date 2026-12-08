@@ -745,7 +745,8 @@ again with those limits, on a fresh copy of the data: the web app peaked at
 2.8 GB in the signed-in ramp and 3.8 GB in the signed-out one (where it had gone
 on to 7 GB), no web process was stopped or restarted, and the kernel stopped
 nothing. The capacity was the same: 50 a second each, with p95 263 ms signed in
-and 86 ms signed out.
+and 86 ms signed out. Why the processes grew was found on 8 December 2026: they
+kept the pages they had rendered, which Node.js 24 stops ([item 10](#the-likely-first-bottlenecks)).
 
 The raw results (k6 logs, `docker stats` every 10 s, the top queries and the
 app's errors for each run) are not in the repository: they stay with whoever
@@ -923,6 +924,61 @@ Next.js and the API each stayed near 10%.
    At 110 a second the web app's 4 processes used about 3.4 cores, nearly all
    they can, and the server's 8 cores were nearly full: Postgres 1.5, the API 1.2,
    Kratos 0.5. The web app is now the limit (item 6).
+
+10. **Web processes keeping the pages they rendered.** *Fixed (8 December 2026)
+    by moving to Node.js 24.* Under heavy load on Node.js 22, a web process kept
+    every page it had finished, and grew until it ran out of its 768 MB heap. It is
+    most likely also why the processes grew to about 1.8 GB each in the full-scale
+    run above. The cause is upstream, in two parts:
+    - React's server renderer, inside Next.js, ends every page by aborting an
+      `AbortController` with a new `Error` ("This render completed successfully").
+      That `Error` keeps the frames of its stack until something reads `stack`, and
+      one frame holds the `setImmediate` callback the page finished in
+      ([react/react#37289](https://github.com/react/react/pull/37289), not merged).
+    - On Node.js 22, a `setImmediate` callback that has run still holds its
+      AsyncLocalStorage store, which is that page's state. It also stays linked to
+      the other callbacks of the same tick, each with another page's state
+      ([nodejs/node#66129](https://github.com/nodejs/node/issues/66129)). Node.js
+      24.20.0 fixed this ([nodejs/node#53443](https://github.com/nodejs/node/pull/53443));
+      22.x did not get the fix.
+
+    On a busy process every tick runs callbacks of several pages, so each finished
+    page keeps the pages that were in progress with it, and those keep the next
+    ones. A connection to the API opened during one page keeps that page, so it
+    keeps the whole chain after it for as long as the connection is open. Heap
+    snapshots of a growing process showed about 900 finished requests kept this
+    way, with their API responses.
+
+    The images and CI now run Node.js 24.23. React's `Error` still keeps one
+    callback, but on Node.js 24 that callback no longer holds a page, so nothing
+    builds up. On Node.js 22, reading the `stack` of each abort reason once also
+    broke the chain, in the same test.
+
+    Measured on a laptop with the production images (4 web processes, 768 MB heap
+    each) behind the proxy container (nginx 1.30.8), 10 minutes of about 280 to
+    380 signed-out requests a second: pages (`/`, `/p/<id>`, `/u/<handle>`,
+    `/c/<slug>`), API reads, and a POST every fourth page. "Heap" is the heap
+    still in use after a full garbage collection.
+
+    | Proxy to the web app | Node.js 22 | Node.js 24 |
+    | --- | --- | --- |
+    | As on `staging`: up to 1,000 requests a connection | One process at a time grew by about 5 MB a second, to its heap limit in about 4 minutes. The other three stayed at 60–90 MB. | 54–83 MB from the first minute to the last. The busiest process took 46% more requests than the least busy, at 93% of its event loop on average. |
+    | As in #266: up to 100 requests a connection | All 4 grew without levelling off: 60–80 MB at 1 minute, 278–436 MB at 10 minutes | 51–84 MB from the first minute to the last. All 4 took about the same number of requests, at 91–92% of their event loops on average. |
+    | Pages, with 100 a connection: p50 / p90 / p99 | 121 / 282 / 546 ms, 284 requests a second | 82 / 214 / 546 ms, 336 requests a second |
+
+    **Why the proxy's setting changed which process grew.** On Node.js 22 a process
+    grew only while its event loop was busy all the time: then every tick mixed
+    several pages. With up to 1,000 requests a connection, the proxy opens new
+    connections less often, and Node.js's cluster spreads only new connections over
+    the processes. So the load stays uneven. In the run that measured it, the
+    process that grew was at 100% of its event loop, while the others were at
+    85–94%. Its growth made garbage collection take more of its time, which kept it
+    at 100%, until it ran out of heap. With 100 requests a connection, new
+    connections spread the load evenly. All 4 processes were near 95%, and all
+    grew, more slowly.
+
+    Run this load again before the web image moves to another Node.js major
+    version or a new major version of Next.js.
 
 ## Cleaning up
 

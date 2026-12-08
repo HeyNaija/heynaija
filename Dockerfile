@@ -1,6 +1,6 @@
 # One Dockerfile for both apps: `--target api` or `--target web`.
 # Debian rather than Alpine: sharp and Next ship glibc builds first.
-FROM node:22.23-bookworm-slim AS base
+FROM node:24.23-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable
 WORKDIR /repo
@@ -55,7 +55,7 @@ USER node
 CMD ["node", "dist/video/worker-main.js"]
 
 # --- Web app: Next.js's standalone server and its static files ---
-FROM node:22.23-bookworm-slim AS web
+FROM node:24.23-bookworm-slim AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
