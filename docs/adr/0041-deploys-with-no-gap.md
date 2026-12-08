@@ -44,8 +44,9 @@ What any fix has to work with:
    otherwise to the main copy. nginx looks for the file on every request, so a
    switch needs no reload and closes no connection. The main copy is an nginx
    upstream that follows the container's address when it is replaced (`resolve`),
-   and keeps connections to the API open, as the server's nginx does. The stand-in's
-   address is looked up only when a request goes to it.
+   and keeps connections to the web app and the API open, as the server's nginx
+   does to the API (decision 7). The stand-in's address is looked up only when a
+   request goes to it.
 4. **A deploy, in order** (`deploy.sh`):
    1. Postgres and Redis, then the migrations, while the old release serves (as
       before).
@@ -69,6 +70,46 @@ What any fix has to work with:
      copy.
    - A `proxy/nginx.conf` with a mistake fails the deploy before anything changes
      (`nginx -t`). A changed one is loaded with a reload, only when it changed.
+7. **The web app keeps an idle connection open longer than the proxy does,** as the
+   API does. Added 8 December 2026, after the first staging test:
+   - Since nginx 1.29.7, nginx keeps connections to every upstream open unless told
+     otherwise, so the proxy kept idle connections to the web app for up to 60
+     seconds. Node.js closes an idle connection after 5 seconds (6 with its own
+     margin). When the proxy sent a request on a connection just as the web app
+     closed it, the web app closed it with the request unread, and the proxy got a
+     reset (`recv() failed (104: Connection reset by peer)`). nginx sends a GET again,
+     so the member saw nothing, but a POST failed with 502. A busy web process closes
+     late, so the busier the web app, the more often it happened.
+   - The web app now keeps an idle connection for 72 seconds (`KEEP_ALIVE_TIMEOUT` in
+     `compose.yml`, which Next.js's standalone server reads). That is above the
+     proxy's 60, so the proxy always closes an idle connection first, as with the API
+     (72 s, Fastify's). `proxy/nginx.conf` says so for the web app (`keepalive 64`,
+     an empty `Connection` header) instead of leaving it to nginx's default. The web
+     image's build fails if Next.js stops reading `KEEP_ALIVE_TIMEOUT` (`Dockerfile`).
+   - The proxy closes a connection to the web app after 100 requests
+     (`keepalive_requests`; nginx's default is 1,000). With the default, a web process
+     ran out of heap in both 5-minute runs below, after about 4.5 minutes, while its
+     connections carried hundreds of requests each. The other three processes stayed
+     at about 300 MB. With 100, memory grew evenly over the 4 processes, and none ran
+     out.
+   - Measured locally with staging's web image and proxy settings: signed-out pages,
+     API reads, and a POST to the web app every fourth page, for 5 minutes each.
+     - Before, with 4 web processes: 92,236 requests, 8 resets, and 4 of 17,308
+       POSTs failed with 502.
+     - Before, with 1 web process: 48,008 requests, 1 reset, and 1 of 8,981 POSTs
+       failed with 502.
+     - In packet captures, every reset was a request sent on a connection the web
+       app had answered on before, after it had been idle for several seconds (6.0 to
+       6.2 in the clearest runs). None was on a new connection.
+     - After, with 4 web processes: 75,332 requests and 14,107 POSTs. No reset, and
+       none failed. In the packet capture, the web app closed no connection itself.
+   - A new connection for each request (`Connection: close`, as nginx did before
+     1.29.7) also stopped the resets, but it cost more. In four paired runs on the
+     same load, the web app used 13% to 71% more CPU a page, and the median page
+     took 21 to 98 ms longer. With `keepalive_requests 100`, the proxy opens one new
+     connection per 100 requests instead.
+   - `deploy-no-gap.test.sh` fails if the web app or the API closes an idle
+     connection the proxy keeps.
 
 ### Why not the other ways
 
