@@ -84,8 +84,9 @@ December 2026), so the 16 stay open; Postgres made no new connections for Kratos
 the next load test. Changing the DSN restarts Kratos on the next deploy.
 
 `health-check.sh` emails at 80% of `max_connections` (ADR 0038): 160 of 200, so only
-a leak or a mistake sets it off. Blue/green PR 6 will run two copies of the API during
-a deploy, adding up to 48 more for a few seconds: about 140, still under 160.
+a leak or a mistake sets it off. A deploy runs two copies of the API for a few
+seconds ([ADR 0041](0041-deploys-with-no-gap.md)), adding up to 48 more: about 140,
+still under 160.
 
 Raising `max_connections` restarts Postgres, so the first deploy with this change
 restarts it once, on staging and on production. Requests fail for the few seconds

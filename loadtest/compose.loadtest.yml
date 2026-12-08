@@ -10,7 +10,8 @@
 #   - Email goes to Mailpit, so sessions.mjs can read sign-in codes.
 #   - Postgres, the Kratos admin API and Mailpit are published on loopback, for
 #     the seed and session scripts run on the server. The web app (3100) and the
-#     API (3101) are on loopback too, as in production.
+#     API (3101) are on loopback too, through the proxy container, as in
+#     production (docs/adr/0041).
 #   - nginx stands in for production's: it answers on LOADTEST_BIND:3100, the
 #     server's address on the private network, for the load-generator machine,
 #     and sends /api/v1/ to the API and the rest to the web app, as production's
@@ -21,7 +22,7 @@ name: heynaija-loadtest
 
 services:
   # On the host's network, like production's nginx, so it reaches the web app and
-  # the API through their loopback ports. Its limits are Ubuntu's defaults
+  # the API through the proxy container's loopback ports. Its limits are Ubuntu's defaults
   # (768 connections per worker process, one process per core) unless .env sets
   # NGINX_WORKER_CONNECTIONS and NGINX_WORKER_RLIMIT_NOFILE.
   nginx:
@@ -42,6 +43,8 @@ services:
       web:
         condition: service_started
       api:
+        condition: service_healthy
+      proxy:
         condition: service_healthy
     restart: unless-stopped
 

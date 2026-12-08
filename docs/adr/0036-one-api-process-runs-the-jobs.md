@@ -199,7 +199,8 @@ behaviour put back, and so does `deploy.test.sh` with the old order.
   a waiver) holds up writes to that table while it builds. Before, the API was down
   while migrations ran.
 - **A deploy still has two short gaps,** the API's and then the web app's. No gap
-  at all needs two copies of each behind a proxy, which builds on this.
+  at all needs two copies of each behind a proxy, which builds on this (built:
+  [ADR 0041](0041-deploys-with-no-gap.md)).
 - **Rolling back to a release from before this** runs jobs in every process again,
   as before; with one process that changes nothing.
 - **A Kratos tag already in the registry is never rebuilt.** To rebuild Kratos on a

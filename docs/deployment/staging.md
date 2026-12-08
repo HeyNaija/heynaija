@@ -10,10 +10,12 @@ Browser ── Cloudflare (TLS, cache, CSAM scanning) ──> Contabo server :44
    ├── staging.koinovera.com …                  ──> Koinovera (127.0.0.1:3001, :8000, :4433)
    └── staging.heynaija.ng
          ├── /media/*   ──> R2 media bucket (media-staging.heynaija.ng)
-         ├── /api/v1/*  ──> 127.0.0.1:3101, HeyNaija's API (docs/adr/0034)
-         └── the rest   ──> 127.0.0.1:3100, HeyNaija's web app ──> api, kratos, postgres, redis
-                                              (a private Docker network; only the web app
-                                               and the API are published, on loopback)
+         ├── /api/v1/*  ──> 127.0.0.1:3101 ─┐
+         └── the rest   ──> 127.0.0.1:3100 ─┴─> HeyNaija's proxy container (docs/adr/0041)
+                                                  ├── 3101 ──> the API (docs/adr/0034)
+                                                  └── 3100 ──> the web app ──> the API, kratos
+                              (a private Docker network, with postgres and redis; only
+                               the proxy's two ports are published, on loopback)
 ```
 
 **How a deploy happens:** a push to the `staging` branch runs CI; if it passes,
@@ -214,13 +216,57 @@ first, as above, then deploy the older release. The older release stops
 publishing the API's port, and the new site would answer `502` for every
 `/api/v1` request from then on.
 
+## The proxy container
+
+From December 2026 a deploy fails no request
+([ADR 0041](../adr/0041-deploys-with-no-gap.md)). The server's nginx sends
+requests to the same two ports as before, but a proxy container of HeyNaija's
+holds them now, and passes each request to one of two copies of the web app and
+the API:
+
+- **the main copy** (`web`, `api`), which normally serves;
+- **the stand-in copy** (`web-standin`, `api-standin`), which runs only during a
+  deploy and serves while the main copy is replaced.
+
+A deploy starts the new release as the stand-in. Once it answers, the proxy sends
+it every new request, and the main copy finishes the requests it has. Then the main
+copy is replaced with the new release, the proxy sends requests to it again, and
+the stand-in is removed. Commands keep their names: `docker compose exec api`
+and `docker compose logs api` reach the main copy.
+
+The server's nginx needs no change for this: the ports are the same.
+
+**The first deploy with the proxy** (the one that brings it) fails requests once,
+for about a second: the old web app and API let go of the two ports, and then the
+proxy starts on them. Kratos also restarts in that deploy, because it now calls the
+API through the proxy, so sign-in stops for a few seconds. Afterwards, these show
+the proxy running and both ports answering through it:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose ps proxy
+```
+
+```bash
+curl -fsS http://127.0.0.1:3101/healthz && curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/healthz
+```
+
+The first prints the proxy as `Up` and `(healthy)`. The second prints
+`{"ok":true}` and then `200`.
+
+**Rolling back to a release from before the proxy:** `deploy.sh` removes the proxy
+first, because that release's web app and API hold the ports themselves. Requests
+fail for a few seconds, until they have started.
+
 ## How HeyNaija stays out of Koinovera's way
 
 - **Ports.** Two ports are published on the host, both on loopback for nginx: the
-  web app on `127.0.0.1:3100` (`WEB_PORT`) and the API on `127.0.0.1:3101`
-  (`API_PORT`), which nginx sends `/api/v1/` to. Postgres, Redis and Kratos
+  web app's on `127.0.0.1:3100` (`WEB_PORT`) and the API's on `127.0.0.1:3101`
+  (`API_PORT`), which nginx sends `/api/v1/` to. HeyNaija's proxy container holds
+  both and passes each request to the web app or the API
+  ([The proxy container](#the-proxy-container)). Postgres, Redis and Kratos
   publish nothing; their ports exist only inside HeyNaija's own Docker network, so
-  they cannot clash with Koinovera's Kratos on 4433 or anything else.
+  they cannot clash with Koinovera's Kratos on 4433 or anything else. Nothing of
+  HeyNaija's touches the server's nginx except its own site file.
 - **Feature flags.** Set `APP_ENV=staging` in the server's `.env` (the template says
   `production`, the safe default). Without it staging runs with production's
   defaults: new features are off until an admin turns them on
@@ -956,24 +1002,28 @@ It does not stop the deploy.
 | Task                  | How                                                                                                                                          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deploy                | Push or merge to `staging`                                                                                                                   |
-| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx) |
+| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx); to one from before the proxy, see [The proxy container](#the-proxy-container) |
 | Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
 | Health                | `./health-check.sh --show` in `/srv/heynaija/infra/deploy`; what its emails mean: [section 8](#8-health-checks-and-alerts)                  |
-| Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |
+| Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`, `proxy`). During a deploy the stand-in's are under `api-standin` and `web-standin`, until it is removed |
+| A deploy stopped half way | `docker compose ps api-standin web-standin` shows whether the stand-in still runs. If it does, it is serving members: deploy again, and the deploy puts the main copy back |
 | Invite people         | `docker compose exec api node dist/cli/create-invite.js --uses 5 --days 14`                                                              |
 | Change the nginx site | edit `infra/deploy/nginx/heynaija.conf.template`, deploy, then `sudo ./install-nginx.sh`                                                     |
 | Gists (LiveKit)       | its own server: [livekit.md](livekit.md); turning Gists on here is its step 5                                                                |
 | Push to the app       | `FCM_SERVICE_ACCOUNT` in `.env`: [app-push.md](app-push.md)                                                                                  |
 | Links open the apps   | production only: [app-links.md](app-links.md)                                                                                                |
 
-A deploy runs the migrations while the old release still serves. Then it replaces
-the API on its own, while the web app keeps serving pages, then the web app, then
-anything else that changed. Kratos restarts only when `infra/kratos` changed.
-Expected: the API is down for about 3 seconds and the web app for under one.
-The old API's log ends with `stopped in … ms`, and the new one says `this API
-process runs the background jobs`: only one API process runs them, the one
-holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
+A deploy runs the migrations while the old release still serves. Then it starts
+the new release as the stand-in copy, which serves while the main copy is replaced
+([The proxy container](#the-proxy-container)), then anything else that changed.
+Kratos restarts only when `infra/kratos` or its settings changed. No request should
+fail. A deploy takes a few seconds longer than before, because the new release
+starts twice. The old API's log ends with `stopped in … ms`, and the new one says
+`this API process runs the background jobs`: only one API process runs them, the
+one holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
+During a deploy the lock goes from the old main copy to the stand-in and then to
+the new main copy, so jobs pause for about a second twice.
 With `API_WORKERS` above 1, the log starts with `API: 4 processes on one port`,
 each process says `stopped in … ms`, one says it runs the background jobs and the
 others that another one does ([ADR 0039](../adr/0039-several-api-processes.md)).

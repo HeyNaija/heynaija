@@ -35,7 +35,9 @@ limit. They chose nginx.
 - **The API's port is published on loopback**, like the web app's:
   `127.0.0.1:${API_PORT:-3101}` (`infra/deploy/compose.yml`). 3101 is free on both
   servers: Koinovera uses 3001, 8000 and 4433 on staging, and nothing else runs on
-  production.
+  production. Since [ADR 0041](0041-deploys-with-no-gap.md), HeyNaija's proxy
+  container holds both ports and passes requests on to the API and the web app;
+  nginx is unchanged.
 - **An `upstream heynaija_api` with `keepalive 32`**, HTTP/1.1 and an empty
   `Connection` header, so nginx reuses connections to the API. The name starts with
   `heynaija_` because upstream names are shared by every site in one nginx.
@@ -66,7 +68,8 @@ needs more: path parameters are IDs, slugs, handles, hashtags and base64url sign
   (`apps/api/src/rate-limit.ts`). nginx sets it on every request from
   `CF-Connecting-IP`, trusted only from Cloudflare, so a caller's own value never
   reaches the API.
-- **Only nginx and the web app reach the API.** Its port is bound to `127.0.0.1`, so
+- **Only nginx and the web app reach the API** (through the proxy container, since
+  [ADR 0041](0041-deploys-with-no-gap.md)). Its port is bound to `127.0.0.1`, so
   the internet cannot reach it, and Docker's published ports skipping `ufw` does not
   matter. Processes on the server itself can reach it, as they could already reach
   the web app's port, which forwards whatever `X-Real-IP` it is given.
@@ -78,7 +81,8 @@ needs more: path parameters are IDs, slugs, handles, hashtags and base64url sign
 ## Consequences
 
 - **The 256-per-process cap is gone** for browsers and the apps. The web app's own
-  server-side calls to the API go straight to `http://api:4000` as before.
+  server-side calls to the API go straight to `http://api:4000` as before (to
+  `http://proxy:4000` since [ADR 0041](0041-deploys-with-no-gap.md)).
 - **nginx's own limit is now the one that matters.** Ubuntu's default `nginx.conf`
   allows 768 connections per worker process, one process per core, and each request
   in flight to the API holds two: Cloudflare's and nginx's own. See "nginx's

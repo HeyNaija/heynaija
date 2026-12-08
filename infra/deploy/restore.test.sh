@@ -34,6 +34,8 @@ case "$*" in
   'compose config --images') printf '%s\n' "$IMAGE_PREFIX-api:$RELEASE" "$IMAGE_PREFIX-web:$RELEASE" "$IMAGE_PREFIX-kratos:$KRATOS_RELEASE" "$IMAGE_PREFIX-postgres:$POSTGRES_RELEASE" ;;
   'image inspect '*) [[ -z ${IMAGES_MISSING:-} ]] ;;
   'compose stop web api kratos') ;;
+  'compose rm -sf api-standin web-standin') ;;
+  'compose run --rm --no-deps -T --entrypoint rm proxy -f /run/heynaija-proxy/standin') ;;
   'compose exec -T postgres pg_restore '*) cat > /dev/null ;;
   'compose up -d --wait')
     printf 'up RELEASE=%s KRATOS_RELEASE=%s POSTGRES_RELEASE=%s KRATOS_INPUTS=%s IMAGE_PREFIX=%s\n' \
@@ -73,17 +75,22 @@ grep -Fq 'rclone copy --quiet remote:bucket/test/2026-11-29T0315 ' "$EVENTS" || 
 [[ $(grep -c ' pg_restore ' "$EVENTS") == 2 ]] || fail 'both databases were not restored'
 (( $(line_of 'docker image inspect') < $(line_of 'rclone copy') )) || fail 'the images were checked after the backup was fetched'
 (( $(line_of 'docker compose stop') < $(line_of ' pg_restore ') )) || fail 'the services were not stopped before restoring'
+# A stand-in copy a deploy left running would write to the databases being restored
+# (docs/adr/0041): it goes first, and the proxy sends requests to the main copy again.
+(( $(line_of 'docker compose rm -sf api-standin web-standin') < $(line_of ' pg_restore ') )) || fail 'the stand-in copies were not removed before restoring'
+(( $(line_of 'docker compose run --rm --no-deps -T --entrypoint rm proxy -f /run/heynaija-proxy/standin') < $(line_of 'docker compose up') )) \
+  || fail 'the proxy was not sent back to the main copy'
 (( $(line_of ' pg_restore ') < $(line_of 'docker compose up') )) || fail 'the services were started before restoring'
 
 # Without the release's images on the server, nothing is fetched, stopped or replaced.
 if out=$(IMAGES_MISSING=1 restore_answering restore); then fail 'restored without the images'; fi
 [[ $out == *"Deploy that release first (./deploy.sh $release)"* ]] || fail "no way forward given: $out"
-! grep -Eq 'rclone copy|compose stop|pg_restore|compose up' "$EVENTS" || fail 'touched the databases without the images'
+! grep -Eq 'rclone copy|compose stop|compose rm|compose run|pg_restore|compose up' "$EVENTS" || fail 'touched the databases without the images'
 
 # Any answer but `restore` stops before anything changes.
 if out=$(restore_answering yes); then fail 'restored without the answer restore'; fi
 [[ $out == *'Stopped.'* ]] || fail "did not say it stopped: $out"
-! grep -Eq 'rclone copy|compose stop|pg_restore|compose up' "$EVENTS" || fail 'touched the databases after another answer'
+! grep -Eq 'rclone copy|compose stop|compose rm|compose run|pg_restore|compose up' "$EVENTS" || fail 'touched the databases after another answer'
 
 # The continuous backup (restore.sh --to). What it does with real Postgres and
 # pgBackRest is continuous-backup.test.sh's; here, what it refuses before touching
