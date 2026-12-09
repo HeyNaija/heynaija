@@ -14,5 +14,6 @@
     "resolveJsonModule": true,
     "types": []
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/page/client.ts", "src/page/browser-env.d.ts"]
 }

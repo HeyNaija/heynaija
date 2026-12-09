@@ -38,8 +38,8 @@ Taken by the owner on 8 December 2026, from the plan's recommendations.
 
 - **It looks like Argo CD's application tree,** in HeyNaija's colours. It reads left to
   right, the way a request travels: Cloudflare, nginx, the proxy, the main copy and
-  the stand-in copy, then Kratos, Postgres and Redis, then the backups and the video
-  worker. Each box has a health mark and a release mark. Clicking one says what it
+  the stand-in copy, then Kratos, Postgres, Redis and LiveKit (added 9 December 2026),
+  then the backups and the video worker. Each box has a health mark and a release mark. Clicking one says what it
   does, in plain words.
 - **It shows each blue/green deploy,** step by step, as it happens, and can replay the
   last one at its recorded pace.
@@ -111,8 +111,9 @@ Nothing new listens on any server. Each server sends out, over HTTPS:
    Worker also reads GitHub's API with a read-only token: the deploy workflows' runs
    at most every 15 seconds, and the rest every minute. Each answer is asked for again
    with its ETag, so one that has not changed does not count against the token. And
-   a Cron Trigger asks each site's `/healthz` once a minute, from outside. The public
-   data is kept for 10 seconds in each Cloudflare data centre.
+   a Cron Trigger asks each site's `/healthz` once a minute, from outside, and each
+   LiveKit server's address. The public data and page are kept for 10 seconds in each
+   Cloudflare data centre, or 2 seconds while a server deploys.
 
 Each server has its own key (`STATUS_KEY` in its `.env`, and the same key as a Worker
 secret). A report is signed with HMAC-SHA256 over the server's name, the time, a
@@ -120,6 +121,29 @@ number that only goes up, and the body. The Worker refuses a report from an unkn
 server, with a wrong signature, a time more than 60 seconds off, a number it has seen,
 or a body over 64 KB. Reports also need an Access service token, so a stranger is
 refused before the Worker runs. None of these keys goes into GitHub.
+
+### The page, as built (PR 4)
+
+- **The Worker sends the whole page,** with the numbers of that moment, so it reads
+  without JavaScript. The same code draws it in the Worker and in the browser
+  (`infra/status-page/src/page/`). The public page is made from the public view only;
+  a test fills every owner-only field of a report with a marker, and finds none in
+  the page.
+- **The script asks for `/data` again** every 10 seconds while the tab is on screen,
+  and every 2 seconds while a server deploys. **Pause updates** stops it (WCAG 2.2.2).
+  The page names what is not working, not only that something is.
+- **A deploy shows as 8 steps,** each made of the steps `deploy.sh` writes. From them
+  the page works out which copy answers, which release each copy runs, and when the
+  database is changing. **Replay last deploy** plays them at their recorded pace.
+- **The page runs only its own files:** a Content-Security-Policy with no inline
+  script or style and no other site. The script, styles and font are static assets.
+- **Every sentence about a part was checked against the repository** on 9 December
+  2026. Claims the repository does not back were left out: that Cloudflare turns away
+  attacks, that it caches videos, and how long the stand-in runs.
+- **LiveKit gets a box,** checked only from outside: its address answers `OK`. An agent
+  on the LiveKit servers can come later.
+- **Colours:** `--faint` is under 3:1 against the light backgrounds, so state marks
+  and lines use `--muted`; `--warm` is used for marks only, never for text.
 
 ### Read-only
 
@@ -180,3 +204,9 @@ their own.
   it as under 1 ms, against the 10 ms the plan allows.
 - **$5 a month** for Workers Paid, and a few cents more in a busy month.
 - **A Cloudflare outage takes the page down,** and heynaija.ng with it.
+- **LiveKit's box knows only whether its address answers,** not whether rooms work or
+  how busy it is.
+- **The tree is wide** (six columns). Under 60% it would be too small to read, so on a
+  phone it scrolls sideways, and "What each part does" lists every part in words.
+- **The page's text about each part is written by hand** (`src/page/parts.ts`). A
+  change to a part needs a change to its words there.

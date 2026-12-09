@@ -14,12 +14,18 @@ export interface Server {
   workflow: Workflow
   /** Its site, asked from outside once a minute. The video worker's server has none. */
   site: string | null
+  /**
+   * The LiveKit server its Gists use (docs/deployment/livekit.md): a server of its own,
+   * not behind Cloudflare and with no status container, so the Worker only asks it from
+   * outside, once a minute. LiveKit answers "OK" at `/`.
+   */
+  livekit: string | null
 }
 
 export const SERVERS: readonly Server[] = [
-  { name: 'production', role: 'app', branch: 'main', workflow: 'production', site: 'https://heynaija.ng' },
-  { name: 'video-worker', role: 'video-worker', branch: 'main', workflow: 'production', site: null },
-  { name: 'staging', role: 'app', branch: 'staging', workflow: 'staging', site: 'https://staging.heynaija.ng' },
+  { name: 'production', role: 'app', branch: 'main', workflow: 'production', site: 'https://heynaija.ng', livekit: 'https://rtc.heynaija.ng' },
+  { name: 'video-worker', role: 'video-worker', branch: 'main', workflow: 'production', site: null, livekit: null },
+  { name: 'staging', role: 'app', branch: 'staging', workflow: 'staging', site: 'https://staging.heynaija.ng', livekit: 'https://rtc-staging.heynaija.ng' },
 ]
 
 export const WORKFLOW_FILES: Record<Workflow, string> = {

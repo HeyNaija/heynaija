@@ -5,7 +5,7 @@ import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/worker'
-import { OPS, accessToken, clearOutside, fetchWorker, ownerData, publishAccessKeys, sampleReport, send, serverIn, stubOutside } from './helpers'
+import { OPS, accessToken, clearOutside, fetchWorker, forgetPublicData, ownerData, publicData, publishAccessKeys, sampleReport, send, serverIn, stubOutside } from './helpers'
 
 let now = Date.parse('2027-01-04T10:00:05Z')
 const at = (ms: number) => {
@@ -188,5 +188,26 @@ describe('the outside checks', () => {
     later(60_000)
     await cron()
     expect(serverIn(await ownerData(), 'production').outside).toMatchObject({ ok: false, status: null, ms: null, error: 'could not connect' })
+  })
+
+  it("ask each LiveKit server once a minute, apart from its site", async () => {
+    at(Date.parse('2027-01-21T12:00:00Z'))
+    const { answer, asked } = await import('./helpers')
+    answer(async (url) => {
+      if (url.hostname === 'rtc-staging.heynaija.ng') throw new TypeError('connection refused')
+      return undefined
+    })
+    await cron()
+    expect(asked.filter((url) => url.startsWith('https://rtc')).sort()).toEqual(['https://rtc-staging.heynaija.ng/', 'https://rtc.heynaija.ng/'])
+    const owner = await ownerData()
+    expect(serverIn(owner, 'production').livekit).toMatchObject({ site: 'https://rtc.heynaija.ng', outside: { ok: true, status: 200, error: null } })
+    expect(serverIn(owner, 'staging').livekit).toMatchObject({ site: 'https://rtc-staging.heynaija.ng', outside: { ok: false, error: 'could not connect' } })
+    expect(serverIn(owner, 'staging').outside).toMatchObject({ ok: true })
+    expect(serverIn(owner, 'video-worker').livekit).toBe(null)
+
+    await forgetPublicData()
+    const everyone = await publicData()
+    expect(serverIn(everyone, 'production').livekit).toEqual({ site: 'https://rtc.heynaija.ng', outside: { at: Date.parse('2027-01-21T12:00:00Z'), ok: true } })
+    expect(serverIn(everyone, 'staging').livekit?.outside?.ok).toBe(false)
   })
 })

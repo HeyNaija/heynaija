@@ -4,21 +4,29 @@
 //   POST /ingest          each server's signed report (infra/deploy/status/agent.mjs).
 //                         Access checks the server's service token first; the Worker
 //                         then checks the signature, the time and seq with sign.mjs.
+//   GET  /                the page (src/page), with the owner's numbers too.
 //   GET  /data            the owner's view, for a person Access let in (access.ts).
 //   GET  /history?server=production&hours=24
 //                         that server's one-minute points, up to 7 days (168 hours).
 //
 // status.heynaija.ng, for everyone:
-//   GET  /data            the public view (views.ts, publicView), kept in each Cloudflare
-//                         data centre's cache for 10 seconds.
+//   GET  /?app=staging    the page (src/page), made from the public view only.
+//   GET  /data            the public view (views.ts, publicView).
+//                         Both are kept in each Cloudflare data centre's cache for 10
+//                         seconds, or 2 seconds while a server deploys.
 //   Nothing else: the report address and the owner's data are not there.
+//
+// The page's script, styles and font are static files in public/ (build.mjs), served by
+// Cloudflare before the Worker is asked, on both addresses.
 //
 // Once a minute (Cron Trigger) it asks each site's /healthz from outside, and hands
 // the answers to the Durable Object, which also asks GitHub then.
 
 import { MAX_BODY_BYTES, check } from '../../deploy/status/sign.mjs'
 import { accessIdentity } from './access'
-import { askSite } from './outside'
+import { askLiveKit, askSite } from './outside'
+import { deploying } from './page/model'
+import { pageResponse } from './page/serve'
 import { SERVERS, serverKeys } from './servers'
 
 export { StatusStore } from './store'
@@ -26,8 +34,9 @@ export { StatusStore } from './store'
 // Only the handlers and the Durable Object's class may be exported here: Cloudflare's
 // runtime refuses a main module that exports anything else.
 
-/** How long a data centre keeps the public data. */
+/** How long a data centre keeps the public data and page: shorter while a server deploys. */
 const PUBLIC_CACHE_S = 10
+const DEPLOYING_CACHE_S = 2
 const MAX_HISTORY_HOURS = 168
 
 /** What sign.mjs's check gives (a JavaScript file, so said here). */
@@ -101,10 +110,11 @@ async function ingest(request: Request, env: Env, ctx: ExecutionContext): Promis
 
 async function owner(request: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (url.pathname === '/ingest') return ingest(request, env, ctx)
-  if (url.pathname !== '/data' && url.pathname !== '/history') return say('Not found.', 404)
-  if (request.method !== 'GET') return say('Only GET here.', 405, { allow: 'GET' })
+  if (url.pathname !== '/' && url.pathname !== '/data' && url.pathname !== '/history') return say('Not found.', 404)
+  if (request.method !== 'GET' && request.method !== 'HEAD') return say('Only GET here.', 405, { allow: 'GET, HEAD' })
   const who = await accessIdentity(request, env)
   if (!who.ok) return say(`Refused: ${who.reason}.`, who.status)
+  if (url.pathname === '/') return pageResponse(await store(env).ownerData(), url.searchParams.get('app'))
   if (url.pathname === '/data') return json(await store(env).ownerData())
   const server = url.searchParams.get('server') ?? ''
   if (!SERVERS.some((s) => s.name === server)) return say('No such server.', 404)
@@ -115,16 +125,17 @@ async function owner(request: Request, url: URL, env: Env, ctx: ExecutionContext
 
 async function everyone(request: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return say('Only GET here.', 405, { allow: 'GET, HEAD' })
-  if (url.pathname === '/data') {
-    const key = new Request(`https://${env.PUBLIC_HOST}/data`)
-    const kept = await caches.default.match(key)
-    if (kept) return kept
-    const fresh = json(await store(env).publicData(), { 'cache-control': `public, max-age=${PUBLIC_CACHE_S}` })
-    ctx.waitUntil(caches.default.put(key, fresh.clone()))
-    return fresh
-  }
-  if (url.pathname === '/') return say("HeyNaija's status page is being built. What it will show is at /data.", 200)
-  return say('Not found.', 404)
+  if (url.pathname !== '/data' && url.pathname !== '/') return say('Not found.', 404)
+  // One cached copy of the data, and one of the page for each application.
+  const app = url.searchParams.get('app') === 'staging' ? 'staging' : 'production'
+  const key = new Request(url.pathname === '/data' ? `https://${env.PUBLIC_HOST}/data` : `https://${env.PUBLIC_HOST}/?app=${app}`)
+  const kept = await caches.default.match(key)
+  if (kept) return kept
+  const data = await store(env).publicData()
+  const cache = { 'cache-control': `public, max-age=${deploying(data) ? DEPLOYING_CACHE_S : PUBLIC_CACHE_S}` }
+  const fresh = url.pathname === '/data' ? json(data, cache) : pageResponse(data, app, cache)
+  ctx.waitUntil(caches.default.put(key, fresh.clone()))
+  return fresh
 }
 
 export default {
@@ -146,7 +157,9 @@ export default {
   },
 
   async scheduled(_controller, env): Promise<void> {
-    const outside = await Promise.all(SERVERS.flatMap((s) => (s.site ? [askSite(s.name, s.site)] : [])))
+    const outside = await Promise.all(
+      SERVERS.flatMap((s) => [...(s.site ? [askSite(s.name, s.site)] : []), ...(s.livekit ? [askLiveKit(s.name, s.livekit)] : [])]),
+    )
     await store(env).minute({ now: Date.now(), outside })
   },
 } satisfies ExportedHandler<Env>
