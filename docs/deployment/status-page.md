@@ -103,7 +103,9 @@ wrong key shows there at once.
 - whether the web app, the API and Kratos answer;
 - each box's health level (`ok`, `warn` or `bad`), from `health-check.sh`'s checks;
 - when the backups last moved;
-- its last 5 deploys, step by step, with the requests answered and failed.
+- its last 5 deploys, step by step, with the requests answered and failed. The agent
+  counts these in memory. When it restarts, the Worker keeps the counts of a deploy
+  that had finished. A deploy it was following when it restarted shows "—".
 
 It also has the deploy workflows' runs and jobs, and what staging has that production
 lacks.
