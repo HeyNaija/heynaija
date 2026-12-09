@@ -53,6 +53,7 @@ for (const { colorScheme, javaScriptEnabled, label } of readingModes) {
       const publicText = await page.locator('main').innerText()
       expect(publicText).not.toMatch(/apps\/api|NoScanner|IDENTITY_KEY_SECRET/)
       await expect(page.getByRole('link', { name: 'developer version' })).toHaveAttribute('href', 'https://github.com/HeyNaija/heynaija/blob/main/docs/FEATURE_ROADMAP.md')
+      await expect(page.getByRole('navigation', { name: 'More about HeyNaija' }).getByRole('link', { name: 'How HeyNaija runs', exact: true })).toHaveAttribute('href', 'https://status.heynaija.ng')
       await page.screenshot({ path: test.info().outputPath(`progress-${colorScheme}.png`) })
       await page.getByRole('navigation', { name: 'Roadmap priorities' }).getByRole('link', { name: /^P2/ }).click()
       await expect(page).toHaveURL(/#p2$/)
