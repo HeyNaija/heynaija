@@ -257,6 +257,58 @@ The first prints the proxy as `Up` and `(healthy)`. The second prints
 first, because that release's web app and API hold the ports themselves. Requests
 fail for a few seconds, until they have started.
 
+### Visitors' pages kept for 30 seconds
+
+From December 2026 the proxy keeps a public page drawn for a visitor (someone who
+is not signed in) for 30 seconds, and gives the same page to the next visitors
+([ADR 0043](../adr/0043-visitors-pages-kept-30-seconds.md)). Members' requests
+always reach the web app. The web app says which pages may be kept
+(`KEPT_PAGES` in `apps/web/lib/page-cache.ts`).
+
+Each page a visitor asks for has an `X-HeyNaija-Cache` header:
+
+- `MISS`: drawn now. A page the web app does not let the proxy keep says `MISS`
+  every time.
+- `HIT`: a kept page.
+- `EXPIRED`: out of date, so drawn again for this request.
+- `UPDATING`: out of date, and being drawn again for another request; this one got
+  the kept page.
+
+A member's request has no such header. To see it work, run this twice. The first
+prints `MISS`, the second `HIT`:
+
+```bash
+curl -s -o /dev/null -D - http://127.0.0.1:3100/about | grep -i x-heynaija-cache
+```
+
+**Deploys.** Before each switch between the main copy and the stand-in, `deploy.sh`
+asks the proxy for a new set of pages. So after a deploy no visitor gets a page
+from the release before. The web app's `PAGE_CACHE_FORGET_URL` (in `compose.yml`,
+not `.env`) is where it tells the proxy to forget a page that failed while it was
+drawn.
+
+**The first deploy with this change** reloads the proxy instead of restarting it,
+and fails no request.
+
+**The brake.** To stop keeping pages at once, for every page:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy touch /run/heynaija-proxy/no-kept-pages
+```
+
+From the next request on, every request reaches the web app, as before this
+change. The file stays through deploys and restarts. To keep pages again:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy rm -f /run/heynaija-proxy/no-kept-pages
+```
+
+To drop every kept page once, and keep new ones from then on:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy wget -q -O - --post-data '' http://127.0.0.1:8080/pages/new-set
+```
+
 ## How HeyNaija stays out of Koinovera's way
 
 - **Ports.** Two ports are published on the host, both on loopback for nginx: the

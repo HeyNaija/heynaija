@@ -71,7 +71,7 @@ or on the named host.
 | Run | The number it gives | What it hits first |
 | --- | --- | --- |
 | `k6/journeys.js` | Signed-in requests a second | Page rendering and Postgres |
-| `k6/visitors.js` | Signed-out visits a second | Page rendering: signed-out pages are not cached anywhere yet, so every visit is a full render |
+| `k6/visitors.js` | Signed-out visits a second | Page rendering, for the visits the proxy does not answer from a kept page: it keeps each visitor's page for 30 seconds ([ADR 0043](adr/0043-visitors-pages-kept-30-seconds.md)) |
 | `k6/signins.js` | Sign-ins a minute | Kratos (its flows, codes and sessions live in the same Postgres) and its email sender, which sends one email at a time |
 | `k6/trivia.js` | Players in one Trivia round | The API and Postgres: every waiting player is woken at once, several times per question, and each wake reads the whole round |
 
@@ -866,8 +866,25 @@ Next.js and the API each stayed near 10%.
    | 4 | ~53 | 226 ms | the whole machine, at 100% |
 
    At the limit, page rendering used about 45% of the machine's CPU, Postgres
-   about 40%, Kratos 8% and the API 7%. Caching shared parts of pages and fewer
-   API calls per render are still to do.
+   about 40%, Kratos 8% and the API 7%. Fewer API calls per render is still to do.
+
+   **Visitors' pages kept: done (9 December 2026).** The proxy container keeps
+   each page drawn for a visitor for 30 seconds, and gives it to the next visitors
+   ([ADR 0043](adr/0043-visitors-pages-kept-30-seconds.md)). Members' pages are
+   drawn as before. Measured on a Mac with `visitors.js` (10 s climbs, 20 s
+   holds): the production web build with one web process, the API, the proxy
+   and k6 all on the Mac, with the local database (56 posts, 22 people and 9
+   communities in the mix).
+
+   | The proxy | Held: no failures, p95 under 300 ms | Above that |
+   | --- | --- | --- |
+   | As on `staging`, keeping nothing | 40 a second, p95 39 ms | 80: no failures, but p95 735 ms. 160: 47% failed |
+   | Keeping visitors' pages | 640 a second, p95 240 ms (the highest step run) | not reached |
+
+   At 160 a second, 94% of visits got a kept page. The local data has few pages,
+   so most visits share one. The full-scale run's 500 posts spread visits more
+   thinly, so fewer would get a kept page there. That is not measured yet: run
+   `visitors.js` again on the rented servers, through port 3100 as before.
 7. **One API process.** The same applies to NestJS. The rate limits are counted
    in Redis (17 October 2026), so more than one API process is now possible.
    **Built and measured (6 December 2026).** The API image runs `API_WORKERS`

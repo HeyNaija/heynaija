@@ -3,6 +3,9 @@
 # proxy container, deploying two releases in turn, ten times, while requests are sent
 # all through: pages, API reads and writes, slow requests and long-polls. None may fail,
 # and neither app may close an idle connection the proxy keeps: the proxy closes it first.
+# Visitors' pages are kept by the proxy for 30 seconds (docs/adr/0043): no request may
+# get a page drawn by a copy older than one that already answered an earlier request,
+# a member never gets a kept page, and a visitor never gets a member's.
 # The status container runs too (docs/adr/0042), as on the servers, and reports to a
 # stand-in for the status page's Worker: every report must be signed right, and each
 # deploy step must reach it within 2 seconds.
@@ -72,6 +75,8 @@ import http from 'node:http'
 const { ROLE: role, STANDIN_RELEASE: release, API_INTERNAL_URL: api } = process.env
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const polls = new Set()
+// When this copy started: every page says, so the requests can tell copies apart.
+const started = String(Date.now())
 // Idle connections this process closed itself; every answer says how many.
 let closedIdle = 0
 const server = http.createServer(async (req, res) => {
@@ -93,7 +98,13 @@ const server = http.createServer(async (req, res) => {
       return res.end(`${release} ${bytes}`)
     }
     if (role === 'web' && !path.endsWith('/slow')) {
-      // A page asks the API, as the web app's server-rendered pages do.
+      // A page asks the API, as the web app's server-rendered pages do. Like the web
+      // app, it marks a page drawn for a visitor (no session cookie) as one the proxy
+      // may keep (apps/web/lib/page-cache.ts).
+      const member = /(?:^|;\s*)hn_session=/.test(req.headers.cookie ?? '')
+      if (!member) res.setHeader('x-heynaija-cacheable', 'signed-out')
+      res.setHeader('x-drawn-for', member ? 'member' : 'visitor')
+      res.setHeader('x-started', started)
       const r = await fetch(`${api}/v1/release`)
       res.statusCode = r.ok ? 200 : 502
       return res.end(`${release} api ${await r.text()}`)
@@ -133,8 +144,10 @@ DOCKERFILE
 cat > "$work/load/load.mjs" <<'JS'
 const { WEB: web, API: api } = process.env
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const member = { headers: { cookie: 'hn_session=test-member' } }
 const kinds = [
-  ['page', 6, () => fetch(`${web}/`)],
+  ['page', 6, () => fetch(`${web}/`, member)],
+  ['visitor page', 4, () => fetch(`${web}/`)],
   ['slow page', 2, () => fetch(`${web}/slow`)],
   ['api read', 6, () => fetch(`${api}/v1/release`)],
   ['api write', 4, () => fetch(`${api}/v1/posts`, { method: 'POST', body: 'x'.repeat(2000) })],
@@ -143,15 +156,25 @@ const kinds = [
 ]
 let stopping = false, sent = 0, closedIdle = 0
 const failures = [], releases = {}
+// Every page answered: when it was asked for and answered, the copy that drew it, for
+// whom, and whether the proxy gave out a kept copy.
+const pages = []
 async function loop(name, send) {
   while (!stopping) {
     let failure
     try {
+      const sentAt = performance.now()
       const r = await send()
       const text = await r.text()
       closedIdle = Math.max(closedIdle, Number(r.headers.get('x-closed-idle') ?? 0))
       if (r.ok) releases[text.split(' ')[0]] = (releases[text.split(' ')[0]] ?? 0) + 1
       else failure = `${r.status} ${text.slice(0, 100)}`
+      if (r.ok && name.endsWith('page') && r.headers.has('x-started')) {
+        pages.push({
+          name, sentAt, answeredAt: performance.now(), started: Number(r.headers.get('x-started')),
+          drawnFor: r.headers.get('x-drawn-for'), cache: r.headers.get('x-heynaija-cache'),
+        })
+      }
     } catch (err) {
       failure = `${err.cause?.code ?? err.message}`
     }
@@ -161,12 +184,33 @@ async function loop(name, send) {
   }
 }
 const loops = kinds.flatMap(([name, n, send]) => Array.from({ length: n }, () => loop(name, send)))
+// Pages that went back: drawn by a copy that started before the copy that drew a page
+// already answered when this one was asked for. The proxy picks the copy as each request
+// arrives and only ever moves to a newer one, so with nothing kept this cannot happen;
+// a kept page from the copy before would.
+function wentBack() {
+  const answered = [...pages].sort((x, y) => x.answeredAt - y.answeredAt)
+  let newest = 0, i = 0, back = []
+  for (const p of [...pages].sort((x, y) => x.sentAt - y.sentAt)) {
+    while (i < answered.length && answered[i].answeredAt < p.sentAt) newest = Math.max(newest, answered[i++].started)
+    if (p.started < newest) back.push(`${p.name} ${p.cache ?? '-'} drawn by the copy started ${p.started}, after one started ${newest} had answered`)
+  }
+  return back
+}
 process.on('SIGTERM', async () => {
   stopping = true
   await Promise.all(loops)
+  const visitors = pages.filter((p) => p.name === 'visitor page')
+  const members = pages.filter((p) => p.name === 'page')
+  const back = wentBack()
   console.log(`requests ${sent}`)
   console.log(`failed ${failures.length}`)
   console.log(`closed idle ${closedIdle}`)
+  console.log(`visitor pages ${visitors.length}, kept ${visitors.filter((p) => p.cache === 'HIT' || p.cache === 'UPDATING').length}`)
+  console.log(`member pages ${members.length}, kept ${members.filter((p) => p.cache).length}`)
+  console.log(`drawn for someone else ${pages.filter((p) => p.drawnFor !== (p.name === 'page' ? 'member' : 'visitor')).length}`)
+  console.log(`went back ${back.length}`)
+  for (const b of back.slice(0, 10)) console.log(`back ${b}`)
   console.log(`releases ${Object.entries(releases).map(([k, v]) => `${k}=${v}`).join(' ')}`)
   for (const f of failures.slice(0, 30)) console.log(`failure ${f}`)
   process.exit(0)
@@ -408,6 +452,15 @@ requests=$(sed -n 's/^requests //p' "$work/load.out")
 ((requests > 1000)) || fail "too few requests were sent to tell: $requests"
 grep -q "^releases .*${a}=.*${b}=\|^releases .*${b}=.*${a}=" "$work/load.out" || fail "the requests did not reach both releases"
 pass "$deploys deploys, $requests requests, none failed"
+# Visitors' pages kept by the proxy (docs/adr/0043): many given out, none to a member,
+# none drawn for someone else, and none from a copy older than one already seen.
+grep -qx 'member pages [0-9]*, kept 0' "$work/load.out" || fail "a member got a page the proxy kept"
+grep -qx 'drawn for someone else 0' "$work/load.out" || fail "a page drawn for a member went to a visitor, or the other way round"
+grep -qx 'went back 0' "$work/load.out" || fail "a page came from an older copy after a newer one had answered (above)"
+visitor_line=$(grep '^visitor pages ' "$work/load.out")
+[[ $visitor_line =~ ^visitor\ pages\ ([0-9]+),\ kept\ ([0-9]+)$ ]] && ((BASH_REMATCH[2] * 2 > BASH_REMATCH[1])) \
+  || fail "the proxy kept too few visitors' pages: $visitor_line"
+pass "pages: $visitor_line; members' never kept, none went back to an older copy"
 # An idle connection the web app or the API closes itself is one the proxy may send a
 # request on just then: a reset, and a POST fails (ADR 0041, decision 7). The proxy
 # lets go of idle connections first.

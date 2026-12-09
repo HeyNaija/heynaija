@@ -129,8 +129,9 @@ What any fix has to work with:
   give both addresses while one stops, so some of the web app's and Kratos's calls
   would reach the copy that is stopping.
 - **HAProxy**, which can switch without a reload: its cache is too small for
-  signed-out pages (scaling plan PR 7), which will be cached in this proxy, and
-  nginx is what we run already.
+  signed-out pages, which are kept in this proxy
+  ([ADR 0043](0043-visitors-pages-kept-30-seconds.md)), and nginx is what we run
+  already.
 
 ## Measured
 

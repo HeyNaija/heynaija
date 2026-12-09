@@ -74,6 +74,10 @@ jobs:
         run: bash infra/deploy/restore.test.sh
       - name: Test the health check and its alert emails (one when a limit is crossed, one when it clears)
         run: bash infra/deploy/health-check.test.sh
+      # The proxy keeps visitors' pages for 30 seconds (docs/adr/0043): members never
+      # get one, visitors never get a member's. The real proxy, about a minute.
+      - name: Test the proxy's kept pages (visitors' only, never a member's)
+        run: bash infra/deploy/page-cache.test.sh
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
