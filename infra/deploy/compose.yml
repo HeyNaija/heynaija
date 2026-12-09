@@ -162,6 +162,10 @@ services:
       # server reads it; Node.js's own is 5 s). Above the proxy's 60 s, so the proxy
       # always closes an idle connection first (proxy/nginx.conf, docs/adr/0041 decision 7).
       KEEP_ALIVE_TIMEOUT: "72000"
+      # The proxy keeps visitors' pages for 30 seconds. A visitor's page that failed while
+      # it was drawn is forgotten there, so no other visitor gets it (apps/web/lib/page-cache.ts,
+      # docs/adr/0043).
+      PAGE_CACHE_FORGET_URL: http://proxy:8081/pages/forget
       # Which release is running: a problem report on the ideas board says so.
       RELEASE: ${RELEASE:-latest}
       # More Android signing certificates than Play's, for links that open the app (apps/web/lib/app-links.ts). Normally unset.
