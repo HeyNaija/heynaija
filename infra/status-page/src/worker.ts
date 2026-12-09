@@ -13,7 +13,8 @@
 //   GET  /?app=staging    the page (src/page), made from the public view only.
 //   GET  /data            the public view (views.ts, publicView).
 //                         Both are kept in each Cloudflare data centre's cache for 10
-//                         seconds, or 2 seconds while a server deploys.
+//                         seconds, or 2 seconds while a server deploys. Browsers keep
+//                         neither: they ask again each time, and that copy answers.
 //   Nothing else: the report address and the owner's data are not there.
 //
 // The page's script, styles and font are static files in public/ (build.mjs), served by
@@ -152,6 +153,12 @@ export default {
     if (ownerHost) {
       res.headers.set('x-robots-tag', 'noindex, nofollow')
       res.headers.set('cache-control', 'no-store')
+    } else {
+      // The data centre's copy (everyone()) answers browsers, so they need keep nothing.
+      // A copy read back from that cache carries the zone's Browser Cache TTL (4 hours
+      // by default) in place of the time it was stored with, and browsers that kept it
+      // showed hours-old data. So the header is set here, on every answer.
+      res.headers.set('cache-control', 'no-cache')
     }
     return res
   },

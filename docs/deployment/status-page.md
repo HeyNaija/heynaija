@@ -24,13 +24,18 @@ repository.
 | `GET ops.heynaija.ng/` | The page, with the owner's numbers too. Only for a person Access let in |
 | `GET ops.heynaija.ng/data` | The owner's view, as JSON. Only for a person Access let in |
 | `GET ops.heynaija.ng/history?server=production&hours=24` | One point a minute for that server, up to 168 hours (7 days) |
-| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds, or 2 while a server deploys |
+| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds, or 2 while a server deploys. Browsers keep nothing (`Cache-Control: no-cache`) |
 | `GET status.heynaija.ng/` | The page, made from the public view only. `?app=staging` shows staging. Kept like `/data`, one copy per application |
 | `/app.js`, `/app.css`, `/fonts/…`, `/brand/…` | The page's script, styles, font and logo, on both addresses. Cloudflare serves them without asking the Worker |
 
 Anything else is "Not found". `status.heynaija.ng` never answers the report address or
 the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` and
 `Cache-Control: no-store`.
+
+The Worker sets the browser's `Cache-Control` itself. A copy that Cloudflare hands back
+from its cache carries the zone's **Browser Cache TTL** (4 hours by default) in place of
+the 10 seconds it was stored with. Before this, browsers kept the public data for hours,
+and the page stopped moving.
 
 Once a minute, a Cron Trigger asks `https://heynaija.ng/healthz` and
 `https://staging.heynaija.ng/healthz` from outside, and the Worker asks GitHub again.
