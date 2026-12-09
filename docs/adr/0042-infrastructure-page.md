@@ -113,7 +113,9 @@ Nothing new listens on any server. Each server sends out, over HTTPS:
    with its ETag, so one that has not changed does not count against the token. And
    a Cron Trigger asks each site's `/healthz` once a minute, from outside, and each
    LiveKit server's address. The public data and page are kept for 10 seconds in each
-   Cloudflare data centre, or 2 seconds while a server deploys.
+   Cloudflare data centre, or 2 seconds while a server deploys. Browsers are told to
+   keep neither (`no-cache`): a copy read back from Cloudflare's cache carries the
+   zone's browser cache time, 4 hours by default, and pages stopped moving.
 
 Each server has its own key (`STATUS_KEY` in its `.env`, and the same key as a Worker
 secret). A report is signed with HMAC-SHA256 over the server's name, the time, a

@@ -87,14 +87,20 @@ function schedule(): void {
 async function refresh(): Promise<void> {
   if (document.visibilityState !== 'visible' || paused) return
   try {
-    const res = await fetch('/data', { redirect: 'manual', headers: { accept: 'application/json' } })
+    // `no-cache`: never answer from the browser's own copy. Before the Worker said so,
+    // public answers could tell a browser to keep them for 4 hours (worker.ts).
+    const res = await fetch('/data', { cache: 'no-cache', redirect: 'manual', headers: { accept: 'application/json' } })
     if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
       problem = 'Your sign-in has ended: reload the page to sign in again.'
     } else if (!res.ok) {
       problem = `Could not refresh (${res.status}). The numbers below are from before.`
     } else {
-      data = (await res.json()) as PublicData | OwnerData
-      views = viewsOf(data)
+      const next = (await res.json()) as PublicData | OwnerData
+      // An older copy than the one on screen would take the page back in time.
+      if (next.at >= data.at) {
+        data = next
+        views = viewsOf(data)
+      }
       problem = null
     }
   } catch {
