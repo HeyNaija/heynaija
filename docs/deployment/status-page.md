@@ -21,10 +21,12 @@ repository.
 | Request | Answer |
 |---|---|
 | `POST ops.heynaija.ng/ingest` | Takes a server's signed report. Access first checks the server's service token. The Worker then checks the signature, the time and `seq` ("How a report is checked") |
+| `GET ops.heynaija.ng/` | The page, with the owner's numbers too. Only for a person Access let in |
 | `GET ops.heynaija.ng/data` | The owner's view, as JSON. Only for a person Access let in |
 | `GET ops.heynaija.ng/history?server=production&hours=24` | One point a minute for that server, up to 168 hours (7 days) |
-| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds |
-| `GET status.heynaija.ng/` | A short line for now. The page itself comes in PR 4 |
+| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds, or 2 while a server deploys |
+| `GET status.heynaija.ng/` | The page, made from the public view only. `?app=staging` shows staging. Kept like `/data`, one copy per application |
+| `/app.js`, `/app.css`, `/fonts/…`, `/brand/…` | The page's script, styles, font and logo, on both addresses. Cloudflare serves them without asking the Worker |
 
 Anything else is "Not found". `status.heynaija.ng` never answers the report address or
 the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` and
@@ -32,6 +34,40 @@ the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` 
 
 Once a minute, a Cron Trigger asks `https://heynaija.ng/healthz` and
 `https://staging.heynaija.ng/healthz` from outside, and the Worker asks GitHub again.
+It also asks production's LiveKit server, which carries the sound in Gists:
+`https://rtc.heynaija.ng/`. LiveKit answers `OK` there. Nothing runs on the LiveKit
+server for the page yet, so the page knows only whether it answers. Staging has no
+LiveKit server for now (taken down to save cost), so the page shows staging's LiveKit
+as off, not as down. If it comes back, set staging's `livekit` in `src/servers.ts`.
+
+## The page
+
+The Worker sends the whole page with the numbers of that moment, so it reads without
+JavaScript. Its script (`src/page/client.ts`) then:
+
+- asks for `/data` again every 10 seconds while the tab is on screen, and every 2
+  seconds while a server deploys; **Pause updates** stops it;
+- switches between production and staging without a reload;
+- opens a box's details panel (Esc closes it);
+- zooms the tree, and fits it to the screen;
+- plays the last deploy again at its recorded pace (**Replay last deploy**);
+- shows the theme button: a moon in the light theme, a sun in the dark one.
+
+The page follows the device's light or dark setting. The theme button switches to the
+other theme. The choice is kept in that browser only, under `hn-theme` as in the web
+app, and `theme.js` applies it in `<head>` before the page is drawn. Switching back to
+the device's own theme forgets the choice. Without JavaScript the button is hidden and
+the page follows the device.
+
+The same code (`src/page/model.ts` and `render.ts`) draws the page in the Worker and in
+the browser. The page runs only its own files: its Content-Security-Policy allows no
+inline script or style and no other site. `build.mjs` builds the scripts and the styles
+into `public/`, and stops if the two dark themes in `style.css` differ; `pnpm test` and `wrangler deploy` run it first. The words for each box
+are in `src/page/parts.ts`: when a part changes, change its words there.
+
+Several people behind one network address share the rate-limiting rule's 30 requests
+in 10 seconds. If more than five of them watch a deploy at once, some refreshes are
+refused, and the page says it could not refresh.
 
 ## How a report is checked
 
@@ -96,8 +132,13 @@ In the Cloudflare dashboard, open **heynaija.ng → DNS → Records**.
 
 ### 2. Move to Workers Paid
 
-In the Cloudflare dashboard, open **Workers & Pages → Plans**, and choose **Workers
-Paid** ($5 a month). The public view needs it ("Costs").
+In the Cloudflare dashboard, open **Workers & Pages**. On the right, beside **Usage**,
+click **Upgrade**, and choose **Workers Paid** ($5 a month). The public view needs it
+("Costs"). While **Requests today** shows a limit of 100,000, the account is still on
+the Free plan.
+
+Do not use **Create application** here: step 4 makes the Worker. Leave the page's
+**Cloudflare Access** switch off: step 5 puts Access on `ops.heynaija.ng` alone.
 
 ### 3. Sign Wrangler in, on your Mac
 
@@ -170,10 +211,18 @@ Open **heynaija.ng → Security → WAF → Rate limiting rules**, and create a 
 Cloudflare's guide: [rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/).
 
 - **Name:** status page.
-- **If incoming requests match:** Hostname equals `status.heynaija.ng`.
+- **If incoming requests match:** URI Path equals `/data`. The expression is
+  `(http.request.uri.path eq "/data")`.
 - **With the same characteristics:** IP.
 - **When rate exceeds:** 30 requests per 10 seconds.
 - **Then take action:** Block, for 10 seconds.
+
+On the Free plan a rule can match only the path, not the hostname. So the rule also
+counts `/data` on `ops.heynaija.ng`, where the owner's page asks once every 10
+seconds, far under the limit. `heynaija.ng` and `staging.heynaija.ng` have no `/data`
+page, so members are not affected. Other paths on `status.heynaija.ng` are not
+limited. Each still counts as a Worker request, at $0.30 for each million past the
+10 million included.
 
 The Free plan has one such rule. If another rule already uses it, tell the person
 looking after the page before replacing it.
@@ -249,7 +298,10 @@ On each server, as `heynaija`, in `/srv/heynaija/infra/deploy`. Staging first.
    ```
 
 4. Deploy: **Actions → Deploy staging → Run workflow**, or **Deploy production → Run
-   workflow**.
+   workflow**. Not `./deploy.sh <commit>` on the server: the first deploy with
+   `status` needs an image the server does not have yet, so `deploy.sh` pulls every
+   image again, and the server keeps no login to GitHub's registry (only the
+   workflow logs in). It stops with `unauthorized`.
 
 [staging.md](staging.md), "The status page", says what the container sends and how to
 see its log.
@@ -283,7 +335,10 @@ see its log.
    ```
 
    Some answers are `429`.
-6. After a day, open **Workers & Pages → heynaija-status → Metrics**. **CPU time**
+6. Open `https://status.heynaija.ng` in a private window. The page shows production's
+   tree. **staging** shows staging's. Open `https://ops.heynaija.ng`, signed in: the
+   same page, with **Numbers to watch**.
+7. After a day, open **Workers & Pages → heynaija-status → Metrics**. **CPU time**
    should stay under 10 ms a request.
 
 ## Day to day

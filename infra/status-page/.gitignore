@@ -3,3 +3,8 @@ src/worker-configuration.d.ts
 # wrangler dev's local state, and secrets for it.
 .wrangler/
 .dev.vars
+public/app.js
+public/theme.js
+public/app.css
+public/fonts/
+public/brand/
