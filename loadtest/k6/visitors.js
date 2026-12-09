@@ -1,7 +1,8 @@
 // k6 load test: people who are not signed in, as when a post goes round WhatsApp
 // and X. Every iteration is ONE request to the web app with no session cookie, so
-// iterations per second = signed-out visits a second. Today these pages are not
-// cached anywhere (docs/loadtest.md), so each visit is a full render.
+// iterations per second = signed-out visits a second. The proxy container keeps
+// each visitor's page for 30 seconds (docs/adr/0043), so a visit is a full render
+// only when no visitor asked for that page in the last 30 seconds.
 //
 //   k6 run -e PROFILE=smoke k6/visitors.js                     # 2 visits/s for 30s
 //   k6 run -e PROFILE=ramp -e BASE_URL=http://10.0.0.5:3100 k6/visitors.js
