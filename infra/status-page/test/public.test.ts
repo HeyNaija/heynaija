@@ -177,22 +177,44 @@ describe('the public view', () => {
   })
 
   it('is kept 10 seconds in each data centre, 2 seconds while a server deploys', async () => {
+    const kept = async (path: string) => (await caches.default.match(new Request(`${STATUS}${path}`)))?.headers.get('cache-control')
     const report = sampleReport('staging')
     const deploy = report.deploy as Record<string, any>
     const started = Date.now() + 60_000
     await send('staging', { ...report, deploy: { ...deploy, startedAt: started, steps: [{ at: started, step: 'start' }], finished: false, ok: null } })
-    expect((await fetchWorker(`${STATUS}/data`)).headers.get('cache-control')).toBe('public, max-age=2')
-    expect((await fetchWorker(`${STATUS}/`)).headers.get('cache-control')).toBe('public, max-age=2')
+    await fetchWorker(`${STATUS}/data`)
+    await fetchWorker(`${STATUS}/`)
+    expect(await kept('/data')).toBe('public, max-age=2')
+    expect(await kept('/?app=production')).toBe('public, max-age=2')
     await forgetPublicData()
     await send('staging', { ...report, deploy: { ...deploy, startedAt: started, steps: [{ at: started, step: 'start' }, { at: started + 40_000, step: 'done' }], finished: true, ok: true } })
     const res = await fetchWorker(`${STATUS}/data`)
-    expect(res.headers.get('cache-control')).toBe('public, max-age=10')
+    expect(await kept('/data')).toBe('public, max-age=10')
     const first = await res.json<{ at: number }>()
     await new Promise((resolve) => setTimeout(resolve, 30))
     const again = await publicData()
     expect(again.at).toBe(first.at)
     await forgetPublicData()
     expect((await publicData()).at).toBeGreaterThan(first.at)
+  })
+
+  it('tells browsers to keep nothing, even when the kept copy says 4 hours', async () => {
+    await send('staging', sampleReport('staging'))
+    for (const path of ['/data', '/', '/?app=staging']) {
+      const fresh = await fetchWorker(`${STATUS}${path}`)
+      expect(fresh.headers.get('cache-control')).toBe('no-cache')
+      const again = await fetchWorker(`${STATUS}${path}`)
+      expect(again.headers.get('cache-control')).toBe('no-cache')
+    }
+    // Cloudflare hands a kept copy back with the zone's Browser Cache TTL (4 hours by
+    // default), not the time it was stored with. Seen on status.heynaija.ng, 2026-12-09.
+    const key = new Request(`${STATUS}/data`)
+    const copy = await caches.default.match(key)
+    const body = await copy!.text()
+    await caches.default.put(key, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=14400' } }))
+    const res = await fetchWorker(`${STATUS}/data`)
+    expect(await res.text()).toBe(body)
+    expect(res.headers.get('cache-control')).toBe('no-cache')
   })
 })
 

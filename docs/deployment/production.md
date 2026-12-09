@@ -369,6 +369,12 @@ The first deploy with the proxy fails requests for about a second, while the old
 web app and API let go of the two ports and the proxy starts on them. Sign-in
 stops for a few seconds in the same deploy, while Kratos restarts.
 
+The proxy also keeps visitors' pages for 30 seconds
+([ADR 0043](../adr/0043-visitors-pages-kept-30-seconds.md)). How to check it, and
+the brake that stops it at once, are in
+[staging.md](staging.md#visitors-pages-kept-for-30-seconds); the commands are the
+same on production.
+
 ## The API straight from nginx
 
 From December 2026 nginx sends `/api/v1/` straight to the API, on its own loopback

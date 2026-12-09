@@ -85,6 +85,12 @@ other agents on this machine. Do not stop it, reset it or wipe
 - **Docs follow code.** If a change alters behaviour described in README,
   `docs/development.md`, `docs/operations.md`, PRODUCT.md, an ADR's limitations
   or `docs/e2e.md`, update that text in the same change.
+- **Pages visitors see** are kept by the proxy for 30 seconds and shared between
+  visitors, for the pages listed in `KEPT_PAGES` (`apps/web/lib/page-cache.ts`,
+  ADR 0043). A page on that list must be the same for every visitor: nothing per
+  request (a nonce or a token), and nothing read from a cookie or header apart
+  from what the proxy's key holds. Add a new public page to the list only when
+  that holds.
 - **Design:** tokens and primitives are in `apps/web/app/globals.css`; icons
   come only from `apps/web/app/ui/icons.tsx`. Keep the palette, no gradients, no
   new colours (PLAN.md §6). Must work at 320px wide.

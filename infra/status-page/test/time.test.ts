@@ -167,6 +167,34 @@ describe('deploys', () => {
     expect(production.deploys[0].startedAt).toBe(now)
     expect(production.deploys.every((d: { startedAt: number }, i: number, all: { startedAt: number }[]) => i === 0 || all[i - 1]!.startedAt > d.startedAt)).toBe(true)
   })
+
+  it('keeps the requests of a finished deploy when a restarted agent sends it again without them', async () => {
+    at(Date.parse('2027-01-20T13:00:00Z'))
+    const deploy = (startedAt: number, finished: boolean, requests: { answered: number; failed: number; proxyRestarted: boolean } | null) => ({
+      release: 'abcdef1234567890abcdef1234567890abcdef12',
+      startedAt,
+      steps: [{ at: startedAt, step: 'start' }, ...(finished ? [{ at: startedAt + 36_000, step: 'done' }] : [])],
+      finished,
+      ok: finished ? true : null,
+      requests,
+    })
+    const counted = { answered: 7, failed: 0, proxyRestarted: false }
+    const first = now
+    await send('staging', sampleReport('staging', { deploy: deploy(first, true, counted) }))
+    later(2 * 3600_000)
+    // The agent restarted: it reads the same deploy from deploy-steps, but its counts are gone.
+    await send('staging', sampleReport('staging', { deploy: deploy(first, true, null) }))
+    expect(serverIn(await ownerData(), 'staging').deploys[0].requests).toEqual(counted)
+
+    // A deploy still running when the agent restarted keeps no part-way counts.
+    const second = now
+    await send('staging', sampleReport('staging', { deploy: deploy(second, false, { answered: 3, failed: 0, proxyRestarted: false }) }))
+    later(10_000)
+    await send('staging', sampleReport('staging', { deploy: deploy(second, true, null) }))
+    const staging = serverIn(await ownerData(), 'staging')
+    expect(staging.deploys[0].requests).toBeNull()
+    expect(staging.deploys[1].requests).toEqual(counted)
+  })
 })
 
 describe('the outside checks', () => {

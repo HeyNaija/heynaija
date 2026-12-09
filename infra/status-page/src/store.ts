@@ -104,11 +104,15 @@ export class StatusStore extends DurableObject<Env> {
   }
 
   #keepDeploy(server: string, value: unknown): void {
-    const deploy = cleanDeploy(value)
-    if (!deploy) return
+    const sent = cleanDeploy(value)
+    if (!sent) return
     const list = this.#deploys.get(server) ?? []
-    const same = list[0]?.startedAt === deploy.startedAt
-    if (same && JSON.stringify(list[0]) === JSON.stringify(deploy)) return
+    const before = list.find((d) => d.startedAt === sent.startedAt)
+    // The agent counts a deploy's requests in memory. Restarted, it sends the last deploy
+    // again with none, and that copy must not wipe the counts of one that had finished.
+    // The counts of one still running stay unknown: they would stop part way through.
+    const deploy = sent.requests === null && before?.finished && before.requests ? { ...sent, requests: before.requests } : sent
+    if (before && JSON.stringify(before) === JSON.stringify(deploy)) return
     this.#sql.exec(
       'INSERT INTO deploys (server, started_at, deploy) VALUES (?, ?, ?) ON CONFLICT (server, started_at) DO UPDATE SET deploy = excluded.deploy',
       server, deploy.startedAt, JSON.stringify(deploy),
