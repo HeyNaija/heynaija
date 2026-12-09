@@ -9,6 +9,13 @@ server (ADR 0017 section 2, one server per environment); the same `infra/livekit
 runs there with its own `.env`. This repository does not record that server being
 set up yet.
 
+**Staging's LiveKit server is down for now.** It was taken down to save cost (the
+owner said so on 9 December 2026). Until it comes back, Gists on staging have no
+sound, and the status page shows staging's LiveKit as off. To hide Gists there, set
+the `gists` feature flag to off on staging (section 5). This page stays as the way to
+set the server up again; then give staging its LiveKit address again in
+`infra/status-page/src/servers.ts`.
+
 Everything for the server is in [`infra/livekit/`](../../infra/livekit): the Compose
 file with both configs, `.env.example`, `gen-env.sh` and `setup-server.sh`. The
 server holds nothing worth backing up: its config is in the repo and its keys can

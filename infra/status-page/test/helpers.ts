@@ -179,6 +179,7 @@ export function stubOutside(): void {
     }
     if (url.hostname === TEAM && url.pathname === '/cdn-cgi/access/certs') return Response.json(jwks)
     if (url.pathname === '/healthz') return new Response('ok')
+    if (url.hostname.startsWith('rtc') && url.pathname === '/') return new Response('OK')
     return new Response('not stubbed', { status: 599 })
   })
 }
@@ -249,7 +250,7 @@ export async function publicData(): Promise<Record<string, any>> {
 
 export const serverIn = (data: Record<string, any>, name: string) => data.servers.find((s: { name: string }) => s.name === name)
 
-/** Drops the public data this data centre keeps, so the next ask reaches the object. */
+/** Drops the public data and pages this data centre keeps, so the next ask reaches the object. */
 export async function forgetPublicData(): Promise<void> {
-  await caches.default.delete(new Request(`${STATUS}/data`))
+  for (const path of ['/data', '/?app=production', '/?app=staging']) await caches.default.delete(new Request(`${STATUS}${path}`))
 }

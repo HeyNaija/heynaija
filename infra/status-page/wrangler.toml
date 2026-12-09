@@ -24,6 +24,15 @@ routes = [
   { pattern = "ops.heynaija.ng", custom_domain = true },
 ]
 
+# The page's script, styles and font (build.mjs writes them; public/_headers adds
+# headers). Cloudflare serves a file that exists without asking the Worker, on both
+# addresses; every other path goes to the Worker.
+[assets]
+directory = "./public"
+
+[build]
+command = "node build.mjs"
+
 # Once a minute: ask each site whether it answers, keep a minute of history, read GitHub.
 [triggers]
 crons = ["* * * * *"]

@@ -5,7 +5,7 @@ import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/worker'
-import { OPS, accessToken, clearOutside, fetchWorker, ownerData, publishAccessKeys, sampleReport, send, serverIn, stubOutside } from './helpers'
+import { OPS, accessToken, clearOutside, fetchWorker, forgetPublicData, ownerData, publicData, publishAccessKeys, sampleReport, send, serverIn, stubOutside } from './helpers'
 
 let now = Date.parse('2027-01-04T10:00:05Z')
 const at = (ms: number) => {
@@ -188,5 +188,31 @@ describe('the outside checks', () => {
     later(60_000)
     await cron()
     expect(serverIn(await ownerData(), 'production').outside).toMatchObject({ ok: false, status: null, ms: null, error: 'could not connect' })
+  })
+
+  it("ask each LiveKit server once a minute, apart from its site", async () => {
+    at(Date.parse('2027-01-21T12:00:00Z'))
+    const { answer, asked } = await import('./helpers')
+    answer(async (url) => {
+      if (url.hostname === 'rtc.heynaija.ng') throw new TypeError('connection refused')
+      return undefined
+    })
+    await cron()
+    // Staging has no LiveKit server (taken down 9 December 2026), so only production's is asked.
+    expect(asked.filter((url) => url.startsWith('https://rtc'))).toEqual(['https://rtc.heynaija.ng/'])
+    const owner = await ownerData()
+    expect(serverIn(owner, 'production').livekit).toMatchObject({ site: 'https://rtc.heynaija.ng', outside: { ok: false, error: 'could not connect' } })
+    expect(serverIn(owner, 'production').outside).toMatchObject({ ok: true })
+    expect(serverIn(owner, 'staging').livekit).toBe(null)
+    expect(serverIn(owner, 'video-worker').livekit).toBe(null)
+
+    clearOutside()
+    stubOutside()
+    later(60_000)
+    await cron()
+    await forgetPublicData()
+    const everyone = await publicData()
+    expect(serverIn(everyone, 'production').livekit).toEqual({ site: 'https://rtc.heynaija.ng', outside: { at: Date.parse('2027-01-21T12:01:00Z'), ok: true } })
+    expect(serverIn(everyone, 'staging').livekit).toBe(null)
   })
 })

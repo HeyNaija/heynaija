@@ -21,10 +21,12 @@ repository.
 | Request | Answer |
 |---|---|
 | `POST ops.heynaija.ng/ingest` | Takes a server's signed report. Access first checks the server's service token. The Worker then checks the signature, the time and `seq` ("How a report is checked") |
+| `GET ops.heynaija.ng/` | The page, with the owner's numbers too. Only for a person Access let in |
 | `GET ops.heynaija.ng/data` | The owner's view, as JSON. Only for a person Access let in |
 | `GET ops.heynaija.ng/history?server=production&hours=24` | One point a minute for that server, up to 168 hours (7 days) |
-| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds |
-| `GET status.heynaija.ng/` | A short line for now. The page itself comes in PR 4 |
+| `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds, or 2 while a server deploys |
+| `GET status.heynaija.ng/` | The page, made from the public view only. `?app=staging` shows staging. Kept like `/data`, one copy per application |
+| `/app.js`, `/app.css`, `/fonts/…` | The page's script, styles and font, on both addresses. Cloudflare serves them without asking the Worker |
 
 Anything else is "Not found". `status.heynaija.ng` never answers the report address or
 the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` and
@@ -32,6 +34,33 @@ the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` 
 
 Once a minute, a Cron Trigger asks `https://heynaija.ng/healthz` and
 `https://staging.heynaija.ng/healthz` from outside, and the Worker asks GitHub again.
+It also asks production's LiveKit server, which carries the sound in Gists:
+`https://rtc.heynaija.ng/`. LiveKit answers `OK` there. Nothing runs on the LiveKit
+server for the page yet, so the page knows only whether it answers. Staging has no
+LiveKit server for now (taken down to save cost), so the page shows staging's LiveKit
+as off, not as down. If it comes back, set staging's `livekit` in `src/servers.ts`.
+
+## The page
+
+The Worker sends the whole page with the numbers of that moment, so it reads without
+JavaScript. Its script (`src/page/client.ts`) then:
+
+- asks for `/data` again every 10 seconds while the tab is on screen, and every 2
+  seconds while a server deploys; **Pause updates** stops it;
+- switches between production and staging without a reload;
+- opens a box's details panel (Esc closes it);
+- zooms the tree, and fits it to the screen;
+- plays the last deploy again at its recorded pace (**Replay last deploy**).
+
+The same code (`src/page/model.ts` and `render.ts`) draws the page in the Worker and in
+the browser. The page runs only its own files: its Content-Security-Policy allows no
+inline script or style and no other site. `build.mjs` builds the script and the styles
+into `public/`; `pnpm test` and `wrangler deploy` run it first. The words for each box
+are in `src/page/parts.ts`: when a part changes, change its words there.
+
+Several people behind one network address share the rate-limiting rule's 30 requests
+in 10 seconds. If more than five of them watch a deploy at once, some refreshes are
+refused, and the page says it could not refresh.
 
 ## How a report is checked
 
@@ -299,7 +328,10 @@ see its log.
    ```
 
    Some answers are `429`.
-6. After a day, open **Workers & Pages → heynaija-status → Metrics**. **CPU time**
+6. Open `https://status.heynaija.ng` in a private window. The page shows production's
+   tree. **staging** shows staging's. Open `https://ops.heynaija.ng`, signed in: the
+   same page, with **Numbers to watch**.
+7. After a day, open **Workers & Pages → heynaija-status → Metrics**. **CPU time**
    should stay under 10 ms a request.
 
 ## Day to day

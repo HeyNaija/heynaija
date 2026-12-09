@@ -11,6 +11,7 @@
 
 import type { Deploy } from './history'
 import type { GitHubSummary, Job, Run, WorkflowRuns } from './github'
+import { livekitKey } from './outside'
 import { SERVERS, type Server } from './servers'
 import { COMMIT, IMAGE, ISO_TIME, NAME, epochS, list, obj, oneOf, str, type Json } from './read'
 
@@ -74,6 +75,8 @@ export interface OwnerServer {
   servingSince: number | null
   release: Release | null
   outside: Outside | null
+  /** Its LiveKit server (Gists), asked from outside; null where there is none. */
+  livekit: { site: string; outside: Outside | null } | null
   refused: Refused | null
   /** The last deploys, newest first. */
   deploys: Deploy[]
@@ -143,6 +146,7 @@ export function ownerView(input: {
         servingSince: last?.servingSince ?? null,
         release: release(server, last?.report ?? null, github),
         outside: outside.get(server.name) ?? null,
+        livekit: server.livekit ? { site: server.livekit, outside: outside.get(livekitKey(server.name)) ?? null } : null,
         refused: refused.get(server.name) ?? null,
         deploys: deploys.get(server.name) ?? [],
         report: last?.report ?? null,
@@ -164,6 +168,8 @@ export interface PublicServer {
   heard: Heard
   /** Whether the site answered the Worker's last outside check. */
   outside: { at: number; ok: boolean } | null
+  /** Its LiveKit server (Gists), and whether it answered the Worker's last outside check. */
+  livekit: { site: string; outside: { at: number; ok: boolean } | null } | null
   serving: 'main' | 'standin' | null
   servingSince: number | null
   release: Release | null
@@ -299,6 +305,9 @@ function publicServer(server: OwnerServer): PublicServer {
     site: server.site,
     heard: { state: server.heard.state, at: server.heard.at, ageS: server.heard.ageS },
     outside: server.outside ? { at: server.outside.at, ok: server.outside.ok } : null,
+    livekit: server.livekit
+      ? { site: server.livekit.site, outside: server.livekit.outside ? { at: server.livekit.outside.at, ok: server.livekit.outside.ok } : null }
+      : null,
     serving: server.serving,
     servingSince: server.servingSince,
     release: publicRelease(server.release),

@@ -96,9 +96,10 @@ jobs:
       - run: pnpm test
       - run: pnpm audit --prod --audit-level high
 
-  # The status page's Worker (infra/status-page, ADR 0042): its types, and its tests in
-  # Cloudflare's own runtime. It is a workspace of its own, so no other job installs
-  # Wrangler and the runtime (over 100 MB).
+  # The status page's Worker (infra/status-page, ADR 0042): its types, its tests in
+  # Cloudflare's own runtime, and a deploy that stops before uploading (the page's
+  # files built, the Worker bundled). It is a workspace of its own, so no other job
+  # installs Wrangler and the runtime (over 100 MB).
   status-page:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -116,6 +117,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/status-page"
 
   # Browser end-to-end tests (docs/e2e.md): the dev stack from Docker Compose, a
   # production build of the API and web app on this runner, Playwright in Chromium.

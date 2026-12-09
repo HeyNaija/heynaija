@@ -70,7 +70,7 @@ const runs = (w: string) => [
 /** Every field the public view may have. A new one must be added here on purpose. */
 const ALLOWED = new Set([
   'version', 'view', 'at',
-  ...['name', 'role', 'site', 'heard.state', 'heard.at', 'heard.ageS', 'outside', 'outside.at', 'outside.ok', 'serving', 'servingSince',
+  ...['name', 'role', 'site', 'heard.state', 'heard.at', 'heard.ageS', 'outside', 'outside.at', 'outside.ok', 'livekit', 'livekit.site', 'livekit.outside', 'livekit.outside.at', 'livekit.outside.ok', 'serving', 'servingSince',
     'release', 'release.commit', 'release.since', 'release.upToDate', 'release.branchHead', 'release.by', 'release.run', 'release.run.number', 'release.run.url', 'release.run.title', 'release.run.pull',
     'releases[]', 'releases[].at', 'releases[].commit',
     'services[]', 'services[].service', 'services[].state', 'services[].health', 'services[].image',
@@ -109,6 +109,21 @@ describe('the public view', () => {
     for (const word of ['expiresAt', 'rateRemaining', 'refused', 'keySet', '"report"', '"seq"', '"ms"', '"error"', 'github-test-token', '2027-12-08']) {
       expect(text).not.toContain(word)
     }
+
+    // The page made from it holds none of them either, nor the owner's parts.
+    for (const app of ['production', 'staging']) {
+      const page = await (await fetchWorker(`${STATUS}/?app=${app}`)).text()
+      expect(page).toContain('How HeyNaija runs')
+      expect(page).not.toContain(MARK)
+      for (const n of NUMBERS) expect(page).not.toContain(String(n))
+      for (const word of ['expiresAt', 'rateRemaining', 'refused', 'keySet', '"report"', 'github-test-token', 'owner only', 'Numbers to watch', 'requests/s', ' cores', 'memory ']) {
+        expect(page).not.toContain(word)
+      }
+    }
+    // The owner's page has them.
+    const ownerPage = await (await fetchWorker(`${OPS}/?app=staging`, { headers: { 'Cf-Access-Jwt-Assertion': await accessToken() } })).text()
+    expect(ownerPage).toContain(MARK)
+    expect(ownerPage).toContain('Numbers to watch')
   })
 
   it('has only the fields on its allow-list', async () => {
@@ -161,8 +176,15 @@ describe('the public view', () => {
     expect(staging.releases).toEqual([])
   })
 
-  it('is kept 10 seconds in each data centre', async () => {
-    await send('staging', sampleReport('staging'))
+  it('is kept 10 seconds in each data centre, 2 seconds while a server deploys', async () => {
+    const report = sampleReport('staging')
+    const deploy = report.deploy as Record<string, any>
+    const started = Date.now() + 60_000
+    await send('staging', { ...report, deploy: { ...deploy, startedAt: started, steps: [{ at: started, step: 'start' }], finished: false, ok: null } })
+    expect((await fetchWorker(`${STATUS}/data`)).headers.get('cache-control')).toBe('public, max-age=2')
+    expect((await fetchWorker(`${STATUS}/`)).headers.get('cache-control')).toBe('public, max-age=2')
+    await forgetPublicData()
+    await send('staging', { ...report, deploy: { ...deploy, startedAt: started, steps: [{ at: started, step: 'start' }, { at: started + 40_000, step: 'done' }], finished: true, ok: true } })
     const res = await fetchWorker(`${STATUS}/data`)
     expect(res.headers.get('cache-control')).toBe('public, max-age=10')
     const first = await res.json<{ at: number }>()
@@ -188,6 +210,7 @@ describe('status.heynaija.ng', () => {
 
   it('is the only other address answered: any other host is not found', async () => {
     expect((await fetchWorker('https://heynaija-status.example.workers.dev/data')).status).toBe(404)
-    expect((await fetchWorker(`${OPS}/`)).status).toBe(404)
+    expect((await fetchWorker('https://heynaija-status.example.workers.dev/')).status).toBe(404)
+    expect((await fetchWorker(`${OPS}/anything`)).status).toBe(404)
   })
 })

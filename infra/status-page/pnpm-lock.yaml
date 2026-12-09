@@ -11,6 +11,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.2
         version: 1.10.2(vitest@5.1.2(vite@8.4.2(esbuild@0.28.2)))
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
