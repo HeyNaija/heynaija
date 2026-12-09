@@ -12,3 +12,5 @@ infra/deploy/.env
 infra/deploy/certs
 docs/design
 *.log
+# The status page's Worker is deployed with Wrangler, never in an image (docs/adr/0042).
+infra/status-page

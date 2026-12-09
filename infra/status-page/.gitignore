@@ -1,0 +1,5 @@
+# Written by `pnpm types` (wrangler types) from wrangler.toml.
+src/worker-configuration.d.ts
+# wrangler dev's local state, and secrets for it.
+.wrangler/
+.dev.vars

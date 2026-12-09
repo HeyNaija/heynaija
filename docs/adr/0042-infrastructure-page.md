@@ -4,7 +4,8 @@
 **Related:** [ADR 0037](0037-continuous-backup.md) (continuous backup),
 [ADR 0038](0038-health-checks-and-alerts.md) (health checks and alerts),
 [ADR 0041](0041-deploys-with-no-gap.md) (the proxy and the stand-in copy),
-[deployment/staging.md](../deployment/staging.md) ("The status file", "The status page")
+[deployment/staging.md](../deployment/staging.md) ("The status file", "The status page"),
+[deployment/status-page.md](../deployment/status-page.md) (the Worker, and setting it up)
 
 ## Context
 
@@ -56,7 +57,8 @@ Taken by the owner on 8 December 2026, from the plan's recommendations.
   the owner lists. It adds what would help an attacker: live load, page times, queue
   waits, database connections, disk fill, and the text of open problems. The Worker
   also checks Access's own token, so the owner data stays private if Access is ever
-  switched off by mistake.
+  switched off by mistake. Only a person gets it: the servers' service tokens can
+  send reports and nothing else.
 - **Not members only.** The sign-in cookie belongs to heynaija.ng alone, so
   `status.heynaija.ng` never gets it. A page inside the app would need Kratos, on our
   server, so it would go down with the server. The app links to the public page from
@@ -96,8 +98,21 @@ Nothing new listens on any server. Each server sends out, over HTTPS:
      with the time in ms. The container sends a new step at once. The time comes from
      bash's own clock: `date +%s%3N` on Ubuntu 26.04 (uutils 0.10) does not zero-pad
      the milliseconds, so they can go backwards.
-3. **The Worker** also reads GitHub's API with a read-only token, and asks each
-   site's `/healthz` once a minute from outside.
+3. **The Worker** (`infra/status-page/`) takes the reports at
+   `ops.heynaija.ng/ingest`, and keeps what it knows in one Durable Object, backed
+   by SQLite:
+   - each server's last report, and the highest `seq` taken from it, on disk, so a
+     copied report is refused even after the object restarts;
+   - one point a minute for each server, for 7 days;
+   - each server's last 20 deploys, step by step, for the replay;
+   - how many reports were refused, and why.
+
+   A server is "late" after 30 seconds without a report, and "silent" after 90. The
+   Worker also reads GitHub's API with a read-only token: the deploy workflows' runs
+   at most every 15 seconds, and the rest every minute. Each answer is asked for again
+   with its ETag, so one that has not changed does not count against the token. And
+   a Cron Trigger asks each site's `/healthz` once a minute, from outside. The public
+   data is kept for 10 seconds in each Cloudflare data centre.
 
 Each server has its own key (`STATUS_KEY` in its `.env`, and the same key as a Worker
 secret). A report is signed with HMAC-SHA256 over the server's name, the time, a
@@ -147,5 +162,21 @@ their own.
   stays in `.health-state/` on the server, and only the owner view shows it whole.
 - **On staging, the server's numbers include Koinovera's and Copyyt's.** The status
   file's per-service CPU and memory are ours alone; the whole server's load is not.
+- **The Worker is deployed by hand,** from the owner's Mac with Wrangler, not by
+  GitHub. Its keys are Worker secrets. `deployment/status-page.md` has the steps.
+- **Its tests run in Cloudflare's own runtime** (workerd, with
+  `@cloudflare/vitest-plugin`), in a CI job of their own. The Worker is a pnpm
+  workspace of its own, with its own lockfile, so no other job and no image fetches
+  Wrangler and the runtime (over 100 MB). The plan named
+  `@cloudflare/vitest-pool-workers`; Cloudflare has since renamed it.
+- **A minute's slowest 5% is an upper bound.** A report carries its own 10 seconds'
+  p95, not the counts behind it, so the minute keeps the slowest of its reports'.
+- **"By hand" means none of the workflow's last 10 runs deployed that release.** A
+  server left on a release older than those looks the same.
+- **What the Durable Object costs.** Reports every 10 seconds from three servers keep
+  it awake all day. Even if every second is billed, that is about 324,000 GB-s a
+  month, under the 400,000 Workers Paid includes. To check in Cloudflare's dashboard
+  after the first week. So is the CPU per report: in local runs the runtime measured
+  it as under 1 ms, against the 10 ms the plan allows.
 - **$5 a month** for Workers Paid, and a few cents more in a busy month.
 - **A Cloudflare outage takes the page down,** and heynaija.ng with it.
