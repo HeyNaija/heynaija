@@ -434,13 +434,22 @@ export function appView(data: PublicData | OwnerData, app: AppName): AppView {
       line: live && phase.pg === 'prog' ? 'adding to the database…' : null,
     }),
     redis: box('redis', worst(boxes.redis, boxes.queues, serviceState(server, 'redis'))),
-    livekit: box('livekit', lkOk === null ? 'unknown' : lkOk ? 'ok' : 'bad', {
-      chips: [{ text: 'own server' }],
-      now: [
-        ['Address', livekit ? livekit.site.replace(/^https:\/\//, '') : '—'],
-        ['From outside', livekit?.outside ? `${lkOk ? 'answered' : 'did not answer'} ${since(livekit.outside.at, pub.at)}` : 'not asked yet'],
-      ],
-    }),
+    // An application with no LiveKit server (staging, since 9 December 2026) shows it off:
+    // Gists have no sound there, and nothing is down.
+    livekit:
+      server && !livekit
+        ? box('livekit', 'idle', {
+            line: `no server for ${app}`,
+            chips: [{ text: 'off' }],
+            now: [['Now', `${app} has no LiveKit server, so its Gists have no sound`]],
+          })
+        : box('livekit', lkOk === null ? 'unknown' : lkOk ? 'ok' : 'bad', {
+            chips: [{ text: 'own server' }],
+            now: [
+              ['Address', livekit ? livekit.site.replace(/^https:\/\//, '') : '—'],
+              ['From outside', livekit?.outside ? `${lkOk ? 'answered' : 'did not answer'} ${since(livekit.outside.at, pub.at)}` : 'not asked yet'],
+            ],
+          }),
     cbk: box('cbk', worst(boxes['continuous-backup']), {
       chips: [{ text: 'every minute' }],
       now: [['Last change sent', backups?.walSentAt ? since(backups.walSentAt * 1000, pub.at) : '—']],

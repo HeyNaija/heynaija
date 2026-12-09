@@ -141,7 +141,9 @@ refused before the Worker runs. None of these keys goes into GitHub.
   2026. Claims the repository does not back were left out: that Cloudflare turns away
   attacks, that it caches videos, and how long the stand-in runs.
 - **LiveKit gets a box,** checked only from outside: its address answers `OK`. An agent
-  on the LiveKit servers can come later.
+  on the LiveKit servers can come later. Staging's LiveKit server was taken down to
+  save cost (9 December 2026), so staging's box shows LiveKit as off, and nothing is
+  counted as down.
 - **Colours:** `--faint` is under 3:1 against the light backgrounds, so state marks
   and lines use `--muted`; `--warm` is used for marks only, never for text.
 

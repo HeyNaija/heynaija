@@ -60,7 +60,8 @@ describe('the public page', () => {
     expect(CSP).toContain("script-src 'self'")
     expect(CSP).not.toContain('unsafe')
     expect(html).not.toMatch(/<style|\sstyle=|\son[a-z]+=/i)
-    const scripts = [...html.matchAll(/<script[^>]*>/g)].map((m) => m[0])
+    // Any script element, in any case.
+    const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])
     expect(scripts).toEqual(['<script src="/app.js" defer>', '<script type="application/json" id="status-data">'])
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
   })
@@ -68,7 +69,7 @@ describe('the public page', () => {
   it("gives the script the same public data as /data, and nothing can end its element", async () => {
     await send('staging', sampleReport('staging'))
     const { html } = await page(`${STATUS}/`)
-    const json = /<script type="application\/json" id="status-data">(.*?)<\/script>/s.exec(html)?.[1] ?? ''
+    const json = /<script type="application\/json" id="status-data">(.*?)<\/script\s*>/is.exec(html)?.[1] ?? ''
     expect(json).not.toContain('<')
     const embedded = JSON.parse(json) as { data: PublicData; app: string }
     expect(embedded.app).toBe('production')
@@ -83,7 +84,7 @@ describe('the public page', () => {
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;')
     const doc = renderDocument({ data, app: 'staging', views: { staging: v, production: appView(data, 'production') } })
-    expect(doc.match(/<\/script>/g)?.length).toBe(2)
+    expect(doc.match(/<\/script\s*>/gi)?.length).toBe(2)
   })
 })
 
@@ -180,17 +181,28 @@ describe('a deploy, step by step', () => {
 
 describe('the boxes', () => {
   it("names what is down: LiveKit when it does not answer from outside", async () => {
-    await send('staging', sampleReport('staging'))
+    await send('production', sampleReport('production'))
     await forgetPublicData()
     const data = (await publicData()) as PublicData
-    const staging = data.servers.find((s) => s.name === 'staging')!
-    staging.livekit!.outside = { at: Date.now(), ok: false }
-    const v = appView(data, 'staging')
+    const production = data.servers.find((s) => s.name === 'production')!
+    production.livekit!.outside = { at: Date.now(), ok: false }
+    const v = appView(data, 'production')
     expect(v.boxes.livekit.state).toBe('bad')
     expect(v.health).toBe('bad')
     expect(v.trouble.bad).toEqual(['LiveKit'])
-    staging.livekit!.outside = { at: Date.now(), ok: true }
-    expect(appView(data, 'staging').boxes.livekit.state).toBe('ok')
+    production.livekit!.outside = { at: Date.now(), ok: true }
+    expect(appView(data, 'production').boxes.livekit.state).toBe('ok')
+  })
+
+  it("shows LiveKit off where there is no LiveKit server (staging), and nothing down", async () => {
+    await send('staging', sampleReport('staging'))
+    await forgetPublicData()
+    const v = appView((await publicData()) as PublicData, 'staging')
+    expect(v.boxes.livekit.state).toBe('idle')
+    expect(v.boxes.livekit.line).toBe('no server for staging')
+    expect(v.trouble.bad).not.toContain('LiveKit')
+    const { html } = await page(`${STATUS}/?app=staging`)
+    expect(html).toContain('staging has no LiveKit server, so its Gists have no sound')
   })
 
   it("draws production's video worker from its own server, and staging's from staging's", async () => {

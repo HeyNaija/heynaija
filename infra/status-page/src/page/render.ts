@@ -215,6 +215,7 @@ function edgeKind(v: AppView, edge: Edge): EdgeKind {
     return edge.to === 'standin' && !standinOn ? 'idle' : 'uses'
   }
   if (edge.from === 'standin' && !standinOn) return 'idle'
+  if (v.boxes[edge.to].state === 'idle') return 'idle'
   return 'uses'
 }
 

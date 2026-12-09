@@ -34,10 +34,11 @@ the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` 
 
 Once a minute, a Cron Trigger asks `https://heynaija.ng/healthz` and
 `https://staging.heynaija.ng/healthz` from outside, and the Worker asks GitHub again.
-It also asks each LiveKit server, which carries the sound in Gists:
-`https://rtc.heynaija.ng/` and `https://rtc-staging.heynaija.ng/`. LiveKit answers
-`OK` there. Nothing runs on the LiveKit servers for the page yet, so the page knows only
-whether they answer.
+It also asks production's LiveKit server, which carries the sound in Gists:
+`https://rtc.heynaija.ng/`. LiveKit answers `OK` there. Nothing runs on the LiveKit
+server for the page yet, so the page knows only whether it answers. Staging has no
+LiveKit server for now (taken down to save cost), so the page shows staging's LiveKit
+as off, not as down. If it comes back, set staging's `livekit` in `src/servers.ts`.
 
 ## The page
 
