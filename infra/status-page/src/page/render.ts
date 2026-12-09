@@ -324,13 +324,24 @@ function scriptJson(value: unknown): string {
 
 /**
  * The web app's wordmark (apps/web/app/ui/logo.tsx), copied into public/brand by
- * build.mjs. The page follows the device's light or dark setting, so the pale
- * lettering is chosen the same way, with no script. Its size is set here so nothing
- * moves when it loads.
+ * build.mjs: dark-green lettering, and pale lettering for the dark theme. The theme
+ * (style.css) shows one and hides the other, so it works with no script. Both load
+ * lazily, so a browser fetches only the one it shows. Their size is set here so
+ * nothing moves when one loads.
  */
 const WORDMARK =
-  '<picture><source srcset="/brand/heynaija-wordmark-dark.webp" media="(prefers-color-scheme: dark)">' +
-  '<img class="wordmark" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44"></picture>'
+  '<img class="wordmark only-light" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44" loading="lazy">' +
+  '<img class="wordmark only-dark" src="/brand/heynaija-wordmark-dark.webp" alt="HeyNaija" width="132" height="44" loading="lazy">'
+
+/** Lucide's Moon and Sun, as the web app's theme switch uses (apps/web/app/ui/theme-switch.tsx). */
+const LUCIDE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+const MOON = `<svg class="only-light" ${LUCIDE}><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>`
+const SUN = `<svg class="only-dark" ${LUCIDE}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`
+/**
+ * One button that switches to the other theme: a moon in the light theme, a sun in
+ * the dark. client.ts shows it and names it; without the script it stays hidden.
+ */
+const THEME_BUTTON = `<button class="theme-btn" type="button" id="theme" aria-label="Switch theme" title="Switch theme" hidden>${MOON}${SUN}</button>`
 
 export function renderDocument(input: PageInput): string {
   const owner = input.data.view === 'owner'
@@ -345,6 +356,7 @@ export function renderDocument(input: PageInput): string {
 <title>How HeyNaija runs${owner ? ' (owner)' : ''}</title>
 <meta name="description" content="What runs HeyNaija, whether each part is healthy, and each deploy, live.">
 ${owner ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/app.css">
 <link rel="icon" href="/brand/heynaija-mark.svg" type="image/svg+xml">
 <script src="/app.js" defer></script>
@@ -361,7 +373,7 @@ ${owner ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<link rel="p
   <main id="main">
     <div class="topbar">
       <h1 class="crumbs">How HeyNaija runs / <b id="crumb">${r.crumb}</b></h1>
-      <span class="updates"><span class="muted" id="updated">${r.updated}</span><button class="link-btn" type="button" id="pause" aria-pressed="false" hidden>Pause updates</button></span>
+      <span class="updates"><span class="muted" id="updated">${r.updated}</span><button class="link-btn" type="button" id="pause" aria-pressed="false" hidden>Pause updates</button>${THEME_BUTTON}</span>
     </div>
     <div class="actions">
       <button class="pill primary" type="button" id="replay" hidden${v.deploy && !v.deploy.running ? '' : ' disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg><span>Replay last deploy</span></button>

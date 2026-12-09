@@ -44,9 +44,10 @@ describe('the public page', () => {
     expect(html).toMatch(/<button class="pill primary" type="button" id="replay" hidden/)
     expect(html).toMatch(/id="zoom" hidden/)
     expect(html).toMatch(/id="pause" aria-pressed="false" hidden/)
-    // The web app's wordmark, with its pale lettering where the device is dark.
-    expect(html).toContain('<img class="wordmark" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44">')
-    expect(html).toContain('<source srcset="/brand/heynaija-wordmark-dark.webp" media="(prefers-color-scheme: dark)">')
+    expect(html).toMatch(/<button class="theme-btn" type="button" id="theme" [^>]*hidden>/)
+    // The web app's wordmark, and its pale lettering for the dark theme: the theme shows one.
+    expect(html).toContain('<img class="wordmark only-light" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44" loading="lazy">')
+    expect(html).toContain('<img class="wordmark only-dark" src="/brand/heynaija-wordmark-dark.webp" alt="HeyNaija" width="132" height="44" loading="lazy">')
     expect(html).toContain('<link rel="icon" href="/brand/heynaija-mark.svg" type="image/svg+xml">')
   })
 
@@ -66,7 +67,7 @@ describe('the public page', () => {
     expect(html).not.toMatch(/<style|\sstyle=|\son[a-z]+=/i)
     // Any script element, in any case.
     const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])
-    expect(scripts).toEqual(['<script src="/app.js" defer>', '<script type="application/json" id="status-data">'])
+    expect(scripts).toEqual(['<script src="/theme.js">', '<script src="/app.js" defer>', '<script type="application/json" id="status-data">'])
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
   })
 
@@ -88,7 +89,8 @@ describe('the public page', () => {
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;')
     const doc = renderDocument({ data, app: 'staging', views: { staging: v, production: appView(data, 'production') } })
-    expect(doc.match(/<\/script\s*>/gi)?.length).toBe(2)
+    // Only the page's three script elements end: theme.js, app.js and the data.
+    expect(doc.match(/<\/script\s*>/gi)?.length).toBe(3)
   })
 })
 
