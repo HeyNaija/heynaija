@@ -52,6 +52,11 @@ case "$*" in
     loaded="$*"; loaded=${loaded#*echo }; printf '%s\n' "${loaded%% *}" > "$DEPLOY_TEST_STATE/config" ;;
   'compose exec -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf'|'compose exec -T proxy nginx -s reload -c /etc/heynaija-proxy/nginx.conf') ;;
   'compose run --rm --no-deps -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf') ;;
+  # A new set of visitors' pages before each switch (docs/adr/0043). The first
+  # DEPLOY_TEST_NEW_SET_FAILURES tries fail, as an old nginx process just after a
+  # reload would answer.
+  'compose exec -T proxy wget -q -T 5 -O /dev/null --post-data  http://127.0.0.1:8080/pages/new-set')
+    (( $(grep -c '/pages/new-set$' "$DEPLOY_TEST_EVENTS") > ${DEPLOY_TEST_NEW_SET_FAILURES:-0} )) ;;
   # A copy answers through the proxy unless DEPLOY_TEST_SILENT names it.
   'compose exec -T proxy wget -q -T 5 -O /dev/null http://127.0.0.1:8080/copy/'*)
     copy="$*"; copy=${copy#*/copy/}; [[ ${copy%%/*} != "${DEPLOY_TEST_SILENT:-}" ]] ;;
@@ -130,7 +135,8 @@ SH
 
 mkdir -p "$seed/infra/deploy/proxy" "$seed/infra/deploy/status"
 cp "$repo_root/infra/deploy/compose.yml" "$seed/infra/deploy/compose.yml"
-cp "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" "$seed/infra/deploy/proxy/"
+cp "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" "$repo_root/infra/deploy/proxy/pages.js" \
+  "$seed/infra/deploy/proxy/"
 cp "$repo_root/infra/deploy/status/agent.mjs" "$repo_root/infra/deploy/status/sign.mjs" "$seed/infra/deploy/status/"
 for version in older newer; do
   cp "$repo_root/infra/deploy/deploy.sh" "$seed/infra/deploy/deploy.sh"
@@ -169,7 +175,8 @@ export PATH="$test_dir/bin:$PATH"
 export PULL_RETRY_SECONDS=0
 export DEPLOY_TEST_EXPECTED_HASH
 DEPLOY_TEST_EXPECTED_HASH=$(printf 'kratos config\n{}\n{}\n' | sha256sum | cut -c1-16)
-proxy_hash=$(cat "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" | sha256sum | cut -c1-16)
+proxy_hash=$(cat "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" \
+  "$repo_root/infra/deploy/proxy/pages.js" | sha256sum | cut -c1-16)
 export DEPLOY_TEST_STATUS_HASH
 DEPLOY_TEST_STATUS_HASH=$(cat "$repo_root/infra/deploy/status/agent.mjs" "$repo_root/infra/deploy/status/sign.mjs" | sha256sum | cut -c1-16)
 
@@ -178,10 +185,12 @@ usual_steps=$(printf '%s\n' \
   'docker compose run --rm --no-deps -T migrate' \
   'docker compose up -d --wait --no-deps api-standin web-standin' \
   'answers standin' \
+  'new set' \
   'docker compose exec -T proxy touch /run/heynaija-proxy/standin' \
   'sleep 1' \
   'docker compose up -d --wait --no-deps api web' \
   'answers main' \
+  'new set' \
   'docker compose exec -T proxy rm -f /run/heynaija-proxy/standin' \
   'sleep 1' \
   'docker compose rm -sf api-standin web-standin' \
@@ -204,10 +213,12 @@ deploy_steps() {
 }
 
 # What deploy.sh did, in order, with each check that a copy answers through the
-# proxy (its API and then its web app) written as one line.
+# proxy (its API and then its web app) written as one line, and each new set of
+# visitors' pages as `new set`.
 steps() {
   grep -E '^(docker compose (up|run|stop|rm|exec -T proxy (touch|rm|nginx|sh|wget))|docker (ps|rm) |sleep 1$)' "$DEPLOY_TEST_EVENTS" \
-    | sed -E 's#^docker compose exec -T proxy wget .*/copy/([a-z]+)/api$#answers \1#; /\/copy\/[a-z]+\/web$/d'
+    | sed -E 's#^docker compose exec -T proxy wget .*/copy/([a-z]+)/api$#answers \1#; /\/copy\/[a-z]+\/web$/d
+      s#^docker compose exec -T proxy wget .*/pages/new-set$#new set#'
 }
 
 prepare_case() {
@@ -501,6 +512,25 @@ for why in fails silent; do
   fi
   echo "PASS: $name-main-serves-on"
 done
+
+# Before each switch the proxy starts a new set of visitors' pages (docs/adr/0043).
+# Just after a reload an old nginx process may answer that it does not know the
+# address: it is tried again. A proxy that never starts one is not switched, so the
+# main copy goes on serving, and the release is not recorded.
+DEPLOY_TEST_NEW_SET_FAILURES=3 DEPLOY_TEST_STEPS="$(awk '$0 == "new set" && !done { print; print; print; done = 1 } 1' <<< "$usual_steps")" \
+  run_case new-set-retried "$older_ref" "$newer_ref" newer
+[[ $(grep -c '/pages/new-set$' "$test_dir/new-set-retried/events") == 5 ]]
+echo "PASS: new-set-retried-count"
+if DEPLOY_TEST_NEW_SET_FAILURES=99 run_case new-set-fails "$older_ref" "$newer_ref" newer > "$test_dir/new-set-fails.out" 2>&1; then
+  echo 'FAIL: deployed though the proxy did not start a new set of pages' >&2; exit 1
+fi
+grep -Fq "The proxy did not start a new set of visitors' pages, so it still sends requests to the main copy." "$test_dir/new-set-fails.out"
+[[ $(grep -c '/pages/new-set$' "$test_dir/new-set-fails/events") == 20 ]]
+[[ ! -e $test_dir/new-set-fails/proxy/standin ]]
+! grep -Eq '^docker compose (exec -T proxy touch|up -d --wait --no-deps api web$|up -d --remove-orphans)' "$test_dir/new-set-fails/events"
+! grep -Fq "$newer_ref" "$test_dir/new-set-fails/repo/infra/deploy/releases.log" 2>/dev/null
+[[ $(deploy_steps "$test_dir/new-set-fails" "$newer_ref") == 'start migrate standin-start standin-check to-standin failed' ]]
+echo "PASS: new-set-fails-main-serves-on"
 
 # A main copy that does not start leaves the stand-in serving, says so, and records nothing.
 if DEPLOY_TEST_FAILS=main run_case main-fails "$older_ref" "$newer_ref" newer > "$test_dir/main-fails.out" 2>&1; then

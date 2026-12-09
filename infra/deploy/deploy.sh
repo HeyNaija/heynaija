@@ -219,7 +219,23 @@ answers() {
 # Sends every new request to a copy. A request the proxy had already passed to the
 # other copy may still be connecting to it; the pause lets it arrive before that
 # copy is stopped, which then answers it before it exits.
+# First the proxy starts a new set of visitors' pages (docs/adr/0043). It keeps
+# each page for 30 seconds, under a key that holds the set and the copy that drew
+# it, so from the switch on it gives out only pages drawn by the copy now serving,
+# which runs this release. Without the new set, the new main copy could be given
+# pages the old main copy drew under 30 seconds before the switch to the stand-in.
+# Just after a reload, an old nginx process may answer instead and not know the
+# address yet, so it is tried for up to 10 seconds.
+new_set() {
+  local tries
+  for ((tries = 0; tries < 20; tries++)); do
+    in_proxy wget -q -T 5 -O /dev/null --post-data '' http://127.0.0.1:8080/pages/new-set && return 0
+    sleep 0.5
+  done
+  return 1
+}
 serve() {
+  new_set || { echo "The proxy did not start a new set of visitors' pages, so it still sends requests to the $(serving) copy."; exit 1; }
   if [[ $1 == standin ]]; then
     in_proxy touch /run/heynaija-proxy/standin
   else
@@ -227,11 +243,11 @@ serve() {
   fi
   sleep 1
 }
-# The proxy notes which proxy/nginx.conf and counts.js it loaded.
+# The proxy notes which proxy/nginx.conf, counts.js and pages.js it loaded.
 loaded() { in_proxy sh -c "echo $proxy_config > /run/heynaija-proxy/config"; }
 
 if ! $worker_only; then
-  proxy_config=$(cat proxy/nginx.conf proxy/counts.js | sha256sum | cut -c1-16)
+  proxy_config=$(cat proxy/nginx.conf proxy/counts.js proxy/pages.js | sha256sum | cut -c1-16)
   docker compose up -d --wait postgres redis
   step migrate
   docker compose run --rm --no-deps -T migrate
@@ -253,8 +269,9 @@ if ! $worker_only; then
     step standin-check
     answers standin || { echo "The stand-in copy of $RELEASE does not answer through the proxy."; exit 1; }
   else
-    # A changed proxy/nginx.conf is checked, then loaded by a reload: nginx's new
-    # processes take new requests, and the old ones finish theirs.
+    # A changed proxy/nginx.conf (or one of its .js files) is checked, then loaded
+    # by a reload: nginx's new processes take new requests, and the old ones finish
+    # theirs. Pages it keeps for visitors survive a reload.
     if [[ $(in_proxy cat /run/heynaija-proxy/config 2> /dev/null || true) != "$proxy_config" ]]; then
       in_proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf
       in_proxy nginx -s reload -c /etc/heynaija-proxy/nginx.conf
