@@ -26,7 +26,7 @@ repository.
 | `GET ops.heynaija.ng/history?server=production&hours=24` | One point a minute for that server, up to 168 hours (7 days) |
 | `GET status.heynaija.ng/data` | The public view, as JSON. Each Cloudflare data centre keeps it for 10 seconds, or 2 while a server deploys |
 | `GET status.heynaija.ng/` | The page, made from the public view only. `?app=staging` shows staging. Kept like `/data`, one copy per application |
-| `/app.js`, `/app.css`, `/fonts/…` | The page's script, styles and font, on both addresses. Cloudflare serves them without asking the Worker |
+| `/app.js`, `/app.css`, `/fonts/…`, `/brand/…` | The page's script, styles, font and logo, on both addresses. Cloudflare serves them without asking the Worker |
 
 Anything else is "Not found". `status.heynaija.ng` never answers the report address or
 the owner's data. Every answer on `ops.heynaija.ng` has `X-Robots-Tag: noindex` and
@@ -50,12 +50,19 @@ JavaScript. Its script (`src/page/client.ts`) then:
 - switches between production and staging without a reload;
 - opens a box's details panel (Esc closes it);
 - zooms the tree, and fits it to the screen;
-- plays the last deploy again at its recorded pace (**Replay last deploy**).
+- plays the last deploy again at its recorded pace (**Replay last deploy**);
+- shows the theme button: a moon in the light theme, a sun in the dark one.
+
+The page follows the device's light or dark setting. The theme button switches to the
+other theme. The choice is kept in that browser only, under `hn-theme` as in the web
+app, and `theme.js` applies it in `<head>` before the page is drawn. Switching back to
+the device's own theme forgets the choice. Without JavaScript the button is hidden and
+the page follows the device.
 
 The same code (`src/page/model.ts` and `render.ts`) draws the page in the Worker and in
 the browser. The page runs only its own files: its Content-Security-Policy allows no
-inline script or style and no other site. `build.mjs` builds the script and the styles
-into `public/`; `pnpm test` and `wrangler deploy` run it first. The words for each box
+inline script or style and no other site. `build.mjs` builds the scripts and the styles
+into `public/`, and stops if the two dark themes in `style.css` differ; `pnpm test` and `wrangler deploy` run it first. The words for each box
 are in `src/page/parts.ts`: when a part changes, change its words there.
 
 Several people behind one network address share the rate-limiting rule's 30 requests

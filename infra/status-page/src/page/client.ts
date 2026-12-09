@@ -119,6 +119,48 @@ pause.addEventListener('click', () => {
   else void refresh()
 })
 
+/**
+ * The theme button. theme.js applies a kept choice before the page is drawn; this
+ * switches to the other theme and keeps it in this browser, under the web app's own
+ * key. Switching back to what the device uses forgets the choice, so the page
+ * follows the device again.
+ */
+const THEME_KEY = 'hn-theme'
+const deviceDark = matchMedia('(prefers-color-scheme: dark)')
+const themeButton = $('theme') as HTMLButtonElement
+const shownTheme = (): 'light' | 'dark' => {
+  const chosen = document.documentElement.dataset.theme
+  return chosen === 'light' || chosen === 'dark' ? chosen : deviceDark.matches ? 'dark' : 'light'
+}
+function useTheme(chosen: 'light' | 'dark' | null) {
+  if (chosen) document.documentElement.dataset.theme = chosen
+  else delete document.documentElement.dataset.theme
+  nameThemeButton()
+}
+function nameThemeButton() {
+  const name = `Use the ${shownTheme() === 'dark' ? 'light' : 'dark'} theme`
+  themeButton.setAttribute('aria-label', name)
+  themeButton.title = name
+}
+themeButton.addEventListener('click', () => {
+  const next = shownTheme() === 'dark' ? 'light' : 'dark'
+  const chosen = next === (deviceDark.matches ? 'dark' : 'light') ? null : next
+  try {
+    if (chosen) localStorage.setItem(THEME_KEY, chosen)
+    else localStorage.removeItem(THEME_KEY)
+  } catch {
+    // No storage (some private windows): the theme still changes on this page.
+  }
+  useTheme(chosen)
+})
+// Another tab of the page switched it, or the device changed its own setting.
+window.addEventListener('storage', (event) => {
+  if (event.key === THEME_KEY || event.key === null) useTheme(event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : null)
+})
+deviceDark.addEventListener('change', nameThemeButton)
+nameThemeButton()
+themeButton.hidden = false
+
 // "Updated 12 s ago" keeps counting between refreshes.
 window.setInterval(() => {
   if (!problem) put('updated', regions({ data, views, app }).updated ?? '')

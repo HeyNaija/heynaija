@@ -132,11 +132,17 @@ refused before the Worker runs. None of these keys goes into GitHub.
 - **The script asks for `/data` again** every 10 seconds while the tab is on screen,
   and every 2 seconds while a server deploys. **Pause updates** stops it (WCAG 2.2.2).
   The page names what is not working, not only that something is.
+- **The page follows the device's light or dark setting.** One theme button switches
+  to the other theme, and the browser keeps that choice (as the web app's `hn-theme`).
+  A small script in `<head>` applies it before the page is drawn; the CSP allows no
+  inline script, so it is a file of its own, `theme.js`. Choosing the device's own
+  theme forgets the choice.
 - **A deploy shows as 8 steps,** each made of the steps `deploy.sh` writes. From them
   the page works out which copy answers, which release each copy runs, and when the
   database is changing. **Replay last deploy** plays them at their recorded pace.
 - **The page runs only its own files:** a Content-Security-Policy with no inline
-  script or style and no other site. The script, styles and font are static assets.
+  script or style and no other site. The script, styles, font and logo are static assets,
+  the font and logo copied from the web app's own.
 - **Every sentence about a part was checked against the repository** on 9 December
   2026. Claims the repository does not back were left out: that Cloudflare turns away
   attacks, that it caches videos, and how long the stand-in runs.

@@ -5,6 +5,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "noEmit": true
   },
-  "include": ["src/page/client.ts", "src/page/browser-env.d.ts"],
+  "include": ["src/page/client.ts", "src/page/theme.ts", "src/page/browser-env.d.ts"],
   "exclude": []
 }

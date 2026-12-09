@@ -4,5 +4,5 @@
     "types": ["@cloudflare/vitest-plugin/types"]
   },
   "include": ["./**/*.ts", "../src/**/*.ts"],
-  "exclude": ["../src/page/client.ts", "../src/page/browser-env.d.ts"]
+  "exclude": ["../src/page/client.ts", "../src/page/theme.ts", "../src/page/browser-env.d.ts"]
 }
