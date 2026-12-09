@@ -124,8 +124,13 @@ In the Cloudflare dashboard, open **heynaija.ng → DNS → Records**.
 
 ### 2. Move to Workers Paid
 
-In the Cloudflare dashboard, open **Workers & Pages → Plans**, and choose **Workers
-Paid** ($5 a month). The public view needs it ("Costs").
+In the Cloudflare dashboard, open **Workers & Pages**. On the right, beside **Usage**,
+click **Upgrade**, and choose **Workers Paid** ($5 a month). The public view needs it
+("Costs"). While **Requests today** shows a limit of 100,000, the account is still on
+the Free plan.
+
+Do not use **Create application** here: step 4 makes the Worker. Leave the page's
+**Cloudflare Access** switch off: step 5 puts Access on `ops.heynaija.ng` alone.
 
 ### 3. Sign Wrangler in, on your Mac
 
@@ -198,10 +203,18 @@ Open **heynaija.ng → Security → WAF → Rate limiting rules**, and create a 
 Cloudflare's guide: [rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/).
 
 - **Name:** status page.
-- **If incoming requests match:** Hostname equals `status.heynaija.ng`.
+- **If incoming requests match:** URI Path equals `/data`. The expression is
+  `(http.request.uri.path eq "/data")`.
 - **With the same characteristics:** IP.
 - **When rate exceeds:** 30 requests per 10 seconds.
 - **Then take action:** Block, for 10 seconds.
+
+On the Free plan a rule can match only the path, not the hostname. So the rule also
+counts `/data` on `ops.heynaija.ng`, where the owner's page asks once every 10
+seconds, far under the limit. `heynaija.ng` and `staging.heynaija.ng` have no `/data`
+page, so members are not affected. Other paths on `status.heynaija.ng` are not
+limited. Each still counts as a Worker request, at $0.30 for each million past the
+10 million included.
 
 The Free plan has one such rule. If another rule already uses it, tell the person
 looking after the page before replacing it.
@@ -277,7 +290,10 @@ On each server, as `heynaija`, in `/srv/heynaija/infra/deploy`. Staging first.
    ```
 
 4. Deploy: **Actions → Deploy staging → Run workflow**, or **Deploy production → Run
-   workflow**.
+   workflow**. Not `./deploy.sh <commit>` on the server: the first deploy with
+   `status` needs an image the server does not have yet, so `deploy.sh` pulls every
+   image again, and the server keeps no login to GitHub's registry (only the
+   workflow logs in). It stops with `unauthorized`.
 
 [staging.md](staging.md), "The status page", says what the container sends and how to
 see its log.
