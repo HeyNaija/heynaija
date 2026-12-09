@@ -44,6 +44,10 @@ describe('the public page', () => {
     expect(html).toMatch(/<button class="pill primary" type="button" id="replay" hidden/)
     expect(html).toMatch(/id="zoom" hidden/)
     expect(html).toMatch(/id="pause" aria-pressed="false" hidden/)
+    // The web app's wordmark, with its pale lettering where the device is dark.
+    expect(html).toContain('<img class="wordmark" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44">')
+    expect(html).toContain('<source srcset="/brand/heynaija-wordmark-dark.webp" media="(prefers-color-scheme: dark)">')
+    expect(html).toContain('<link rel="icon" href="/brand/heynaija-mark.svg" type="image/svg+xml">')
   })
 
   it('shows production by default, and caches each application apart', async () => {

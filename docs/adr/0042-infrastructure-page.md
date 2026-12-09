@@ -136,7 +136,8 @@ refused before the Worker runs. None of these keys goes into GitHub.
   the page works out which copy answers, which release each copy runs, and when the
   database is changing. **Replay last deploy** plays them at their recorded pace.
 - **The page runs only its own files:** a Content-Security-Policy with no inline
-  script or style and no other site. The script, styles and font are static assets.
+  script or style and no other site. The script, styles, font and logo are static assets,
+  the font and logo copied from the web app's own.
 - **Every sentence about a part was checked against the repository** on 9 December
   2026. Claims the repository does not back were left out: that Cloudflare turns away
   attacks, that it caches videos, and how long the stand-in runs.

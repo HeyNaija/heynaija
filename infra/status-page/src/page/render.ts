@@ -322,6 +322,16 @@ function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
+/**
+ * The web app's wordmark (apps/web/app/ui/logo.tsx), copied into public/brand by
+ * build.mjs. The page follows the device's light or dark setting, so the pale
+ * lettering is chosen the same way, with no script. Its size is set here so nothing
+ * moves when it loads.
+ */
+const WORDMARK =
+  '<picture><source srcset="/brand/heynaija-wordmark-dark.webp" media="(prefers-color-scheme: dark)">' +
+  '<img class="wordmark" src="/brand/heynaija-wordmark.webp" alt="HeyNaija" width="132" height="44"></picture>'
+
 export function renderDocument(input: PageInput): string {
   const owner = input.data.view === 'owner'
   const r = regions(input)
@@ -336,13 +346,14 @@ export function renderDocument(input: PageInput): string {
 <meta name="description" content="What runs HeyNaija, whether each part is healthy, and each deploy, live.">
 ${owner ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/brand/heynaija-mark.svg" type="image/svg+xml">
 <script src="/app.js" defer></script>
 </head>
 <body class="${owner ? 'owner' : 'public'}">
 <a class="skip" href="#main">Skip to the page</a>
 <div class="shell">
   <aside class="side" aria-label="Applications">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">HN</span><div><b>HeyNaija</b><span>How HeyNaija runs</span></div></div>
+    <div class="brand">${WORDMARK}<span>How HeyNaija runs</span></div>
     <nav aria-label="Applications"><h2 class="side-h">Applications</h2><div class="apps" id="apps">${r.apps}</div></nav>
     <div class="filters"><h2 class="side-h">Parts of <span id="crumb-side">${r.crumb}</span></h2><ul class="counts" id="counts">${r.counts}</ul></div>
     <p class="side-note">${owner ? 'The owner view, behind Cloudflare Access: it adds the servers\' numbers.' : 'Health, releases and deploys, for everyone. The servers\' own numbers stay private.'}</p>
