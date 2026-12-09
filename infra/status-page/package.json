@@ -1,0 +1,22 @@
+{
+  "name": "@heynaija/status-page",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "types": "wrangler types --env-interface Env src/worker-configuration.d.ts > /dev/null",
+    "typecheck": "pnpm types && tsc --noEmit && tsc -p test --noEmit",
+    "test": "vitest run",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.2",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.170.0"
+  }
+}

@@ -1061,7 +1061,7 @@ read-only root, no capabilities, a quarter of a core and 64 MB.
   has `proxy-start`. A deploy that stops ends with `failed`. The container sends a
   new step at once, without waiting for the next report.
 
-**To turn it on**, once the status page's Worker exists (its own guide will say how):
+**To turn it on**, once the status page's Worker is set up ([status-page.md](status-page.md), steps 1 to 8):
 
 1. In `.env`, set `STATUS_URL`, `STATUS_KEY` (`openssl rand -hex 32`, this server's
    own) and `STATUS_ACCESS_CLIENT_ID` and `STATUS_ACCESS_CLIENT_SECRET` (this server's

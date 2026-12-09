@@ -1,0 +1,44 @@
+# The status page's Worker (docs/adr/0042, docs/deployment/status-page.md). It takes
+# each server's signed reports, reads GitHub, asks each site whether it answers, and
+# serves two views of it all: the public one on status.heynaija.ng, and the owner's on
+# ops.heynaija.ng, behind Cloudflare Access.
+#
+# Deployed by hand from the owner's Mac: `pnpm exec wrangler deploy` in this folder.
+# Its secrets are put with `wrangler secret put` (docs/deployment/status-page.md), never
+# written here: STATUS_KEY_STAGING, STATUS_KEY_PRODUCTION, STATUS_KEY_VIDEO_WORKER,
+# GITHUB_TOKEN, ACCESS_TEAM_DOMAIN and ACCESS_AUD.
+
+name = "heynaija-status"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+# Wrangler sends Cloudflare no usage data from this project.
+send_metrics = false
+
+# Only the two addresses below. A workers.dev address, or a preview one, would reach the
+# owner's view without passing Access (the Worker still checks Access's token).
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "status.heynaija.ng", custom_domain = true },
+  { pattern = "ops.heynaija.ng", custom_domain = true },
+]
+
+# Once a minute: ask each site whether it answers, keep a minute of history, read GitHub.
+[triggers]
+crons = ["* * * * *"]
+
+# One object keeps everything: the latest report from each server, a week of minutes,
+# the last deploys, and GitHub's answers.
+[[durable_objects.bindings]]
+name = "STATUS"
+class_name = "StatusStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["StatusStore"]
+
+[vars]
+PUBLIC_HOST = "status.heynaija.ng"
+OWNER_HOST = "ops.heynaija.ng"
+GITHUB_REPO = "HeyNaija/heynaija"

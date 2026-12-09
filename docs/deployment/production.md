@@ -135,7 +135,7 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `S3_UPLOADS_BUCKET` / `S3_MEDIA_BUCKET` | `heynaija-uploads` / `heynaija-media` |
 | `BACKUP_DESTINATION` | `r2backup:heynaija-backups/production` |
 | `IMAGE_PREFIX` | `ghcr.io/heynaija/heynaija`, lower case, as for staging |
-| `COMPOSE_PROFILES` | Unset, or `status` once the status page is set up (staging's "The status page"): production's video worker runs on a server of its own (section 7), not here |
+| `COMPOSE_PROFILES` | Unset, or `status` once the status page is set up ([status-page.md](status-page.md)): production's video worker runs on a server of its own (section 7), not here |
 | `S3_*`, `SMTP_*`, `BACKUP_AGE_RECIPIENT` | as for staging, with production's tokens and keys |
 | `KRATOS_SMTP_CONNECTION_URI`, `SMTP_BACKUP_CONNECTION_URI` | both ZeptoMail's connection string (section 3): the API sends the sign-in codes through it, with Resend as their backup ([ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)), and through it what Resend fails to send of the rest. Unset, codes go through `SMTP_CONNECTION_URI` and the API's other emails have no backup. To move the codes back to Resend, delete `KRATOS_SMTP_CONNECTION_URI` and deploy again |
 | `SIGN_IN_CODES_PER_MINUTE` | leave unset: 600. The most sign-in emails sent in a minute; more wait their turn ([ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)) |
