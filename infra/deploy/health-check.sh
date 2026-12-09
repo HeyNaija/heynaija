@@ -7,6 +7,12 @@
 #   ./health-check.sh               check, and email what changed since the last check
 #   ./health-check.sh --show        print what it finds now; emails nothing and remembers nothing
 #   ./health-check.sh --test-email  send a test email to ALERT_EMAIL
+#   ./health-check.sh --status      write what it finds now to .health-state/status.json, with
+#                                   each service's CPU and memory, the last releases and the
+#                                   continuous backup's summary, for the status page
+#                                   (docs/adr/0042). Emails nothing and remembers nothing. From
+#                                   cron every minute:
+#   * * * * *  /srv/heynaija/infra/deploy/health-check.sh --status >> /home/heynaija/health.log 2>&1
 #
 # What it checks. The limits are the scaling plan's "Numbers to watch": a problem starts
 # over the "act" limit, and is over once the number is back under the "look into it" one.
@@ -43,7 +49,8 @@ case ${1:-} in
   '') ;;
   --show) mode=show ;;
   --test-email) mode=test-email ;;
-  *) echo "usage: health-check.sh [--show | --test-email]" >&2; exit 2 ;;
+  --status) mode=status ;;
+  *) echo "usage: health-check.sh [--show | --test-email | --status]" >&2; exit 2 ;;
 esac
 
 state_dir=${HEALTH_STATE_DIR:-.health-state}
@@ -109,7 +116,7 @@ send_mail() { # send_mail <subject> <file with the body>
   return 1
 }
 
-if [[ $mode != show && -z ${ALERT_EMAIL:-} ]]; then
+if [[ ($mode == check || $mode == test-email) && -z ${ALERT_EMAIL:-} ]]; then
   echo "$(stamp): ALERT_EMAIL is not set in .env, so health-check.sh cannot email anyone (docs/deployment/staging.md, \"Health checks and alerts\")." >&2
   exit 1
 fi
@@ -124,13 +131,18 @@ if [[ $mode == test-email ]]; then
 fi
 
 # Only one check at a time: a check stuck on Docker must not have others pile up behind it.
+# The status file has a lock of its own, so writing it never makes a check skip.
 if [[ $mode == check ]]; then
   exec 9> "$state_dir/lock"
   flock -n 9 || { echo "$(stamp): the previous check is still running; skipped"; exit 0; }
+elif [[ $mode == status ]]; then
+  exec 9> "$state_dir/status.lock"
+  flock -n 9 || { echo "$(stamp): the previous status file is still being written; skipped"; exit 0; }
 fi
 
-# What was remembered: `alert:<key>` is whether it was emailed as a problem and how many
-# checks in a row have seen it change since; `msg:<key>` what it last said.
+# What was remembered: `alert:<key>` is whether it was emailed as a problem, how many
+# checks in a row have seen it change since, and when it was emailed as a problem;
+# `msg:<key>` what it last said.
 declare -A state=() keep=()
 if [[ -f $state_file ]]; then
   while read -r key value; do [[ -n $key ]] && state[$key]=$value; done < "$state_file"
@@ -142,8 +154,13 @@ for key in "${!state[@]}"; do keep[$key]=${state[$key]}; done
 # that could not look (Docker down) reports nothing, and its keys stay as they were.
 # `done_family` marks a check that looked at everything it covers, so an alert for
 # something no longer there (a service taken out of compose.yml) is forgotten.
-declare -A level=() needs=() text=() done_family=()
+declare -A level=() needs=() text=() done_family=() value=()
 report() { level[$1]=$2; needs[$1]=$3; text[$1]=$4; }
+# For the status file: the number behind a key's sentence, as a JSON object; the lines
+# `docker compose ps` gave; and each queue's wait in seconds, or `paused`.
+number() { value[$1]=$2; }
+epoch_or_null() { if [[ $1 =~ ^[1-9][0-9]*$ ]]; then echo "$1"; else echo null; fi; }
+ps_lines='' queue_rows=()
 
 # --- Docker and the services -----------------------------------------------------------
 
@@ -159,11 +176,12 @@ done_family[docker]=1
 check_services() {
   local services lines svc name state health code found worst sentence
   services=$(timeout -k 5 30 docker compose config --services 2> /dev/null) || return 0
-  lines=$(timeout -k 5 30 docker compose ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2> /dev/null) || return 0
+  lines=$(timeout -k 5 30 docker compose ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}|{{.Name}}|{{.Image}}' 2> /dev/null) || return 0
+  ps_lines=$lines
   for svc in $services; do
     [[ " $one_off " == *" $svc "* ]] && continue
     found=false worst=ok sentence="The $svc service is running."
-    while IFS='|' read -r name state health code; do
+    while IFS='|' read -r name state health code _; do
       [[ $name == "$svc" ]] || continue
       found=true
       case $state in
@@ -198,6 +216,7 @@ check_disks() {
     elif ((pct > 60)); then lvl=warn sentence="The disk at $mount is $pct% full: under the limit of 75%, but not yet back under 60%."
     fi
     report "disk:$mount" "$lvl" 2 "$sentence"
+    number "disk:$mount" "{\"percent\":$pct}"
   done < <(df -P "${paths[@]}" 2> /dev/null | awk 'NR > 1 { print $6, $5 }' | sort -u)
   done_family[disk]=1
 }
@@ -222,6 +241,7 @@ check_postgres() {
     lvl=warn sentence="$total of $max database connections are in use: under the limit of $limit, but not yet back under $((max * 60 / 100))."
   fi
   report db-connections "$lvl" 2 "$sentence"
+  number db-connections "{\"inUse\":$total,\"max\":$max}"
   done_family[db-connections]=1
 
   # Postgres keeps trying to send each WAL file until it is stored, so a failure newer
@@ -237,6 +257,7 @@ check_postgres() {
       ((archived > 0)) && sentence="Postgres is sending its changes to the continuous backup: the last went at $(at "$archived")."
       report wal ok 2 "$sentence"
     fi
+    number wal "{\"lastSentAt\":$(epoch_or_null "$archived"),\"lastFailedAt\":$(epoch_or_null "$failed")}"
   fi
   done_family[wal]=1
 }
@@ -275,7 +296,10 @@ check_queues() {
   while read -r queue head added due paused; do
     [[ -n $queue ]] || continue
     # A paused queue's jobs are meant to wait.
-    [[ $paused == 1 ]] && continue
+    if [[ $paused == 1 ]]; then
+      queue_rows+=("$queue paused")
+      continue
+    fi
     waited=0
     if [[ $head != - ]]; then
       if [[ $queue == sign-in-mail && $added =~ ^[0-9]+$ ]]; then
@@ -313,6 +337,8 @@ check_queues() {
       fi
     fi
     report "queue:$queue" "$lvl" 2 "$sentence"
+    number "queue:$queue" "{\"waitedS\":$waited}"
+    queue_rows+=("$queue $waited")
   done <<< "$out"
   # Queues that are gone forget the job they had next in line.
   for key in "${!keep[@]}"; do
@@ -324,7 +350,7 @@ check_queues() {
 # --- Backups ----------------------------------------------------------------------------
 
 check_backup() { # check_backup <key> <file backup.sh or continuous-backup.sh writes> <what, for the email>
-  local key=$1 file=$state_dir/$2 what=$3 last age lvl sentence since
+  local key=$1 file=$state_dir/$2 what=$3 last='' age lvl sentence since
   if [[ -s $file ]] && last=$(< "$file") && [[ $last =~ ^[0-9]+$ ]]; then
     age=$((now - last))
     unset 'keep[since:$key]'
@@ -343,6 +369,8 @@ check_backup() { # check_backup <key> <file backup.sh or continuous-backup.sh wr
   elif ((age > 26 * 3600)); then lvl=warn sentence="${sentence%.}: under the limit of 30 hours, but not yet back under 26."
   fi
   report "$key" "$lvl" 1 "$sentence"
+  [[ $last =~ ^[0-9]+$ ]] || last=''
+  number "$key" "{\"ageS\":$age,\"finishedAt\":$(epoch_or_null "$last")}"
 }
 
 check_backups() {
@@ -361,7 +389,8 @@ check_nginx() {
   read -r last result <<< "${state[nginx:checked]:-0 unknown}"
   [[ $last =~ ^[0-9]+$ ]] || last=0
   # It fetches Cloudflare's addresses to render the template, so once an hour is enough.
-  if [[ $mode == show ]] || ((now - last >= 3600)); then
+  # The status file, every minute, says what the last hourly check found.
+  if [[ $mode == show ]] || { [[ $mode == check ]] && ((now - last >= 3600)); }; then
     out=$(mktemp)
     bash nginx-check.sh > "$out" 2>&1 || status=$?
     case $status in
@@ -398,6 +427,134 @@ fi
 
 mapfile -t keys < <(printf '%s\n' "${!level[@]}" | sort)
 
+# --- The status file (--status) -------------------------------------------------------------
+
+# For the status page (docs/adr/0042): what --show prints, with the numbers behind it, as
+# JSON. The status container sends it on (docs/deployment/staging.md, "The status file").
+# It holds no value from .env: only what Docker, the disks, Postgres and Redis say, and
+# the files deploy.sh and the backups write.
+
+# A JSON string. Sentences, names and paths are escaped; other control characters dropped.
+json_str() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\t'/\\t}
+  [[ $s == *[[:cntrl:]]* ]] && s=$(printf '%s' "$s" | tr -d '\000-\037\177')
+  printf '"%s"' "$s"
+}
+
+write_status() {
+  local tmp=$state_dir/status.json.tmp sep key svc st health code name image rest running=() line
+  local cpu mem queue waited at commit alerted streak opened info='null' info_file=$state_dir/continuous-backup.json
+  declare -A cpu_of=() mem_of=()
+  # CPU (as cores) and memory (MiB) of this project's running containers only: on
+  # staging, Docker also runs other projects'. docker stats takes about 2 seconds.
+  while IFS='|' read -r svc st health code name image rest; do
+    [[ $st == running && -n $name ]] && running+=("$name")
+  done <<< "$ps_lines"
+  if ((${#running[@]})); then
+    while read -r name cpu mem; do
+      [[ -n $name ]] || continue
+      cpu_of[$name]=$cpu mem_of[$name]=$mem
+    done < <(timeout -k 5 20 docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}' "${running[@]}" 2> /dev/null |
+      awk -F'|' '
+        function mib(v,  n, u) {
+          n = v + 0; u = v; sub(/^[0-9.]+/, "", u)
+          if (v !~ /^[0-9.]+[A-Za-z]+$/) return "null"
+          if (u == "B") return sprintf("%d", n / 1048576 + 0.5)
+          if (u == "KiB") return sprintf("%d", n / 1024 + 0.5)
+          if (u == "kB") return sprintf("%d", n * 1000 / 1048576 + 0.5)
+          if (u == "MiB") return sprintf("%d", n + 0.5)
+          if (u == "MB") return sprintf("%d", n * 1000000 / 1048576 + 0.5)
+          if (u == "GiB") return sprintf("%d", n * 1024 + 0.5)
+          if (u == "GB") return sprintf("%d", n * 1000000000 / 1048576 + 0.5)
+          return "null"
+        }
+        {
+          cpu = ($2 ~ /^[0-9.]+%$/) ? sprintf("%.2f", ($2 + 0) / 100) : "null"
+          split($3, m, " / ")
+          print $1, cpu, mib(m[1])
+        }' || true)
+  fi
+  # The continuous backup's summary (`pgbackrest info --output=json`), as
+  # continuous-backup.sh keeps it after each nightly run.
+  if [[ -s $info_file ]] && (($(wc -c < "$info_file") < 262144)); then
+    info=$(< "$info_file")
+    [[ $info =~ ^[[:space:]]*\[ && $info =~ \][[:space:]]*$ ]] || info='null'
+  fi
+
+  {
+    printf '{"version":1,"server":%s,"role":%s,"at":%s,"docker":%s,\n' "$(json_str "$server")" \
+      "$(if $worker_only; then json_str video-worker; else json_str app; fi)" "$now" "$docker_up"
+
+    # Every check --show prints: its level (ok, warn or bad), its sentence, its number.
+    printf '"checks":['
+    sep=''
+    for key in "${keys[@]}"; do
+      printf '%s\n{"key":%s,"level":%s,"text":%s,"value":%s}' "$sep" "$(json_str "$key")" \
+        "$(json_str "${level[$key]}")" "$(json_str "${text[$key]}")" "${value[$key]:-null}"
+      sep=','
+    done
+
+    printf '],\n"services":['
+    sep=''
+    while IFS='|' read -r svc st health code name image rest; do
+      [[ -n $svc ]] || continue
+      [[ $code =~ ^-?[0-9]+$ ]] || code=null
+      [[ -n $name ]] || name=-
+      printf '%s\n{"service":%s,"state":%s,"health":%s,"exitCode":%s,"image":%s,"cpu":%s,"memMiB":%s}' "$sep" \
+        "$(json_str "$svc")" "$(json_str "$st")" "$(json_str "$health")" "$code" "$(json_str "${image##*/}")" \
+        "${cpu_of[$name]:-null}" "${mem_of[$name]:-null}"
+      sep=','
+    done <<< "$ps_lines"
+
+    # Each queue's oldest waiting job, in seconds; a paused queue's jobs are meant to wait.
+    printf '],\n"queues":['
+    sep=''
+    for line in "${queue_rows[@]}"; do
+      read -r queue waited <<< "$line"
+      if [[ $waited == paused ]]; then
+        printf '%s\n{"name":%s,"paused":true,"waitedS":null}' "$sep" "$(json_str "$queue")"
+      else
+        printf '%s\n{"name":%s,"paused":false,"waitedS":%s}' "$sep" "$(json_str "$queue")" "$waited"
+      fi
+      sep=','
+    done
+
+    # The last five releases deploy.sh wrote, newest last.
+    printf '],\n"releases":['
+    sep=''
+    if [[ -f releases.log ]]; then
+      while read -r at commit; do
+        [[ $at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ && $commit =~ ^[0-9a-f]{7,40}$ ]] || continue
+        printf '%s\n{"at":"%s","commit":"%s"}' "$sep" "$at" "$commit"
+        sep=','
+      done < <(tail -n 5 releases.log)
+    fi
+
+    # The problems emailed and not over yet, as the last check left them.
+    printf '],\n"openProblems":['
+    sep=''
+    for key in $(printf '%s\n' "${!state[@]}" | sed -n 's/^alert://p' | sort); do
+      read -r alerted streak opened <<< "${state[alert:$key]}"
+      [[ $alerted == 1 ]] || continue
+      printf '%s\n{"key":%s,"since":%s,"text":%s}' "$sep" "$(json_str "$key")" "$(epoch_or_null "${opened:-}")" \
+        "$(json_str "${state[msg:$key]:-}")"
+      sep=','
+    done
+
+    printf '],\n"continuousBackup":%s,\n"tookS":%s}\n' "$info" "$SECONDS"
+  } > "$tmp"
+  mv "$tmp" "$state_dir/status.json"
+}
+
+if [[ $mode == status ]]; then
+  write_status
+  exit 0
+fi
+
 if [[ $mode == show ]]; then
   echo "HeyNaija $server ($(hostname)), $(at "$now"):"
   for key in "${keys[@]}"; do printf '%-5s %-24s %s\n' "${level[$key]}" "$key" "${text[$key]}"; done
@@ -411,17 +568,20 @@ fi
 
 started=() ended=() ongoing=()
 for key in "${keys[@]}"; do
-  read -r alerted streak <<< "${state[alert:$key]:-0 0}"
+  # Alerts remembered before the time was kept have none.
+  read -r alerted streak opened <<< "${state[alert:$key]:-0 0}"
   [[ $alerted =~ ^[01]$ && $streak =~ ^[0-9]+$ ]] || alerted=0 streak=0
+  [[ ${opened:-} =~ ^[0-9]+$ ]] || opened=''
   need=${needs[$key]}
   if ((alerted)); then
     if [[ ${level[$key]} == ok ]]; then streak=$((streak + 1)); else streak=0; fi
-    if ((streak >= need)); then ended+=("$key") alerted=0 streak=0; else ongoing+=("$key"); fi
+    if ((streak >= need)); then ended+=("$key") alerted=0 streak=0 opened=''; else ongoing+=("$key"); fi
   else
+    opened=''
     if [[ ${level[$key]} == bad ]]; then streak=$((streak + 1)); else streak=0; fi
-    if ((streak >= need)); then started+=("$key") alerted=1 streak=0; fi
+    if ((streak >= need)); then started+=("$key") alerted=1 streak=0 opened=$now; fi
   fi
-  if ((alerted || streak)); then keep[alert:$key]="$alerted $streak"; else unset 'keep[alert:$key]'; fi
+  if ((alerted || streak)); then keep[alert:$key]="$alerted $streak${opened:+ $opened}"; else unset 'keep[alert:$key]'; fi
   if ((alerted)); then keep[msg:$key]=${text[$key]}; else unset 'keep[msg:$key]'; fi
 done
 # Alerts this check did not measure: forgotten if what they were about is gone, kept

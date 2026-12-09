@@ -3,6 +3,9 @@
 # proxy container, deploying two releases in turn, ten times, while requests are sent
 # all through: pages, API reads and writes, slow requests and long-polls. None may fail,
 # and neither app may close an idle connection the proxy keeps: the proxy closes it first.
+# The status container runs too (docs/adr/0042), as on the servers, and reports to a
+# stand-in for the status page's Worker: every report must be signed right, and each
+# deploy step must reach it within 2 seconds.
 # The web app and the API are stand-ins that start, answer and stop as the real ones
 # do (a page asks the API through the proxy; on SIGTERM the API answers its long-polls
 # at once and finishes the requests under way, as apps/api/src/shutdown.ts does).
@@ -227,6 +230,89 @@ proxy_image=$(sed -n '/^  proxy:$/,/^  [^ ]/s/^    image: *//p' "$repo_root/infr
 [[ -n $proxy_image ]] || fail "compose.yml names no image for the proxy"
 docker pull -q "$proxy_image" > /dev/null
 
+# The status container's image is Node.js's own, pulled the same way. Its reports go to
+# a stand-in for the status page's Worker, on the compose network, which checks each one
+# with status/sign.mjs as the Worker does and keeps what the test looks at.
+status_image=$(sed -n '/^  status:$/,/^  [^ ]/s/^    image: *//p' "$repo_root/infra/deploy/compose.yml")
+[[ -n $status_image ]] || fail "compose.yml names no image for the status container"
+docker pull -q "$status_image" > /dev/null
+status_key=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+mkdir -p "$work/worker"
+cp "$repo_root/infra/deploy/status/sign.mjs" "$work/worker/sign.mjs"
+cat > "$work/worker/worker.mjs" <<'JS'
+import { createServer } from 'node:http'
+import { check } from './sign.mjs'
+const keys = { [process.env.SERVER]: process.env.KEY }
+let lastSeq
+let reports = 0
+let standin = 0
+const refused = []
+// Each deploy seen, by its start: when each step was first received, and its requests.
+const deploys = new Map()
+function take(r, receivedAt) {
+  reports++
+  if (r.serving === 'standin') standin++
+  const d = r.deploy
+  if (!d) return
+  const key = `${d.release} ${d.startedAt}`
+  if (!deploys.has(key)) deploys.set(key, { release: d.release, startedAt: d.startedAt, steps: new Map() })
+  const seen = deploys.get(key)
+  for (const { step, at } of d.steps) if (!seen.steps.has(step)) seen.steps.set(step, receivedAt - at)
+  seen.ok = d.ok
+  seen.requests = d.requests
+}
+// One `name value` per line, for the test's grep: the deploys that started after `since`.
+function summary(since) {
+  const list = [...deploys.values()].filter((d) => d.startedAt >= since)
+  const late = []
+  let slowest = 0
+  for (const d of list) {
+    for (const [step, ms] of d.steps) {
+      slowest = Math.max(slowest, ms)
+      if (ms > 2000) late.push(`late ${d.release.slice(0, 7)} ${step} ${ms} ms`)
+    }
+  }
+  const counted = list.filter((d) => d.ok === true && d.requests && d.requests.answered !== null)
+  return [
+    `reports ${reports}`,
+    `refused ${refused.length}${refused.length ? ` (${[...new Set(refused)].join(', ')})` : ''}`,
+    `standin ${standin}`,
+    `deploys ${list.length}`,
+    `done ${list.filter((d) => d.ok === true).length}`,
+    `slowest ${slowest}`,
+    `counted ${counted.length}`,
+    `answered-least ${counted.length ? Math.min(...counted.map((d) => d.requests.answered)) : 0}`,
+    `failed-most ${counted.length ? Math.max(...counted.map((d) => d.requests.failed)) : 0}`,
+    ...late,
+  ].join('\n') + '\n'
+}
+createServer((req, res) => {
+  const chunks = []
+  req.on('data', (c) => chunks.push(c))
+  req.on('end', async () => {
+    const body = Buffer.concat(chunks).toString('utf8')
+    const url = new URL(req.url, 'http://x')
+    if (req.method === 'POST' && url.pathname === '/report') {
+      const receivedAt = Date.now()
+      const result = await check({ headers: new Headers(req.headers), body, keys, lastSeq, now: Math.floor(receivedAt / 1000) })
+      if (!result.ok) {
+        refused.push(result.reason)
+        res.statusCode = 401
+        return res.end()
+      }
+      lastSeq = result.seq
+      take(JSON.parse(body), receivedAt)
+      return res.end()
+    }
+    if (url.pathname === '/summary') return res.end(summary(Number(url.searchParams.get('since') || 0)))
+    res.statusCode = 404
+    res.end()
+  })
+}).listen(8787)
+JS
+printf 'FROM %s\nCOPY sign.mjs worker.mjs /worker/\nCMD ["node", "/worker/worker.mjs"]\n' "$status_image" > "$work/worker/Dockerfile"
+docker build -q -t "$project-worker" "$work/worker" > /dev/null
+
 cat > "$work/stand-ins.yml" <<'YAML'
 services:
   postgres:
@@ -241,6 +327,11 @@ services:
     image: alpine:3
     command: ["true"]
   kratos-migrate: *oneoff
+YAML
+cat >> "$work/stand-ins.yml" <<YAML
+  status-worker:
+    image: $project-worker
+    environment: {SERVER: $project, KEY: $status_key}
 YAML
 cat > "$server/.env" <<ENV
 COMPOSE_PROJECT_NAME=$project
@@ -262,6 +353,9 @@ S3_ACCESS_KEY_ID=test-only
 S3_SECRET_ACCESS_KEY=test-only
 S3_MEDIA_BUCKET=media
 S3_UPLOADS_BUCKET=uploads
+COMPOSE_PROFILES=status
+STATUS_URL=http://status-worker:8787/report
+STATUS_KEY=$status_key
 ENV
 
 deploy() {
@@ -276,6 +370,7 @@ serves() {
     && [[ $(curl -fsS --max-time 5 "http://127.0.0.1:$web_port/") == "$1 api $1" ]]
 }
 proxy_id() { (cd "$server" && docker compose ps -q proxy); }
+status_id() { (cd "$server" && docker compose ps -q status); }
 
 if [[ -n ${before:-} ]]; then
   step "A release from before the proxy, then the first deploy with it, under requests"
@@ -292,8 +387,11 @@ else
   serves "$a" || fail "release a does not answer after the first deploy"
 fi
 proxy=$(proxy_id)
+agent=$(status_id)
+[[ -n $agent ]] || fail "the status container is not running after the first deploy"
 
 step "$deploys deploys in a row, under requests"
+loop_started=$(($(date +%s) * 1000))
 load_start
 ref=$a
 for ((i = 1; i <= deploys; i++)); do
@@ -315,6 +413,26 @@ pass "$deploys deploys, $requests requests, none failed"
 # lets go of idle connections first.
 grep -qx 'closed idle 0' "$work/load.out" || fail "the web app or the API closed idle connections the proxy kept (above)"
 pass "the proxy closed every idle connection itself"
+
+# The status container: every report signed right, every step of every deploy at the
+# Worker within 2 seconds, the stand-in seen serving, and each deploy's requests counted
+# by the proxy with none failed, as the requests themselves found.
+summary=$(docker exec "$(cd "$server" && docker compose ps -q status-worker)" wget -q -O - "http://127.0.0.1:8787/summary?since=$loop_started")
+echo "$summary"
+grep -qx 'refused 0' <<< "$summary" || fail "the stand-in Worker refused reports"
+grep -qx "deploys $deploys" <<< "$summary" && grep -qx "done $deploys" <<< "$summary" && grep -qx "counted $deploys" <<< "$summary" \
+  || fail "the stand-in Worker did not see each of the $deploys deploys through to done, with its requests"
+! grep -q '^late ' <<< "$summary" || fail "deploy steps reached the stand-in Worker more than 2 seconds late"
+(($(sed -n 's/^standin //p' <<< "$summary") > 0)) || fail "no report said the stand-in copy was serving"
+(($(sed -n 's/^answered-least //p' <<< "$summary") > 0)) || fail "a deploy's requests were not counted"
+grep -qx 'failed-most 0' <<< "$summary" || fail "the proxy counted failed requests during a deploy"
+# Never replaced (its files did not change), never restarted, never out of memory.
+[[ $(status_id) == "$agent" ]] || fail "a deploy replaced the status container"
+[[ $(docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.State.Health.Status}}' "$agent") == '0 false healthy' ]] \
+  || fail "the status container restarted or is not healthy: $(docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.State.Health.Status}}' "$agent")"
+# The proxy logged nothing about the status container's port.
+! docker logs "$proxy" 2>&1 | grep -q ':8081' || fail "the proxy logged errors for the status container's requests: $(docker logs "$proxy" 2>&1 | grep ':8081' | head -5)"
+pass "status reports: $(sed -n 's/^reports //p' <<< "$summary") signed, steps at most $(sed -n 's/^slowest //p' <<< "$summary") ms late, agent using $(docker stats --no-stream --format '{{.MemUsage}}' "$agent" | cut -d/ -f1)"
 
 if [[ -n ${before:-} ]]; then
   step "Back to the release from before the proxy, under requests"

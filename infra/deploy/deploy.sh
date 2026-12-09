@@ -38,6 +38,22 @@ if [[ $(sha256sum ./deploy.sh) != "$deploy_script_hash" ]]; then
   exec bash ./deploy.sh "$RELEASE"
 fi
 
+# Each step, with its time in ms, for the status page (docs/adr/0042): the status
+# container sends each one as it is written, so the page shows the deploy as it goes.
+# A new deploy replaces the file whole, so it is never seen empty; one that stops
+# leaves its steps, then `failed`. The time comes from bash's own clock: Ubuntu
+# 26.04's date (uutils 0.10) does not zero-pad %3N, so its milliseconds can go back.
+steps_file=${HEALTH_STATE_DIR:-.health-state}/deploy-steps
+mkdir -p "$(dirname "$steps_file")"
+step_line() {
+  local now=${EPOCHREALTIME//[!0-9]/}
+  printf '%s %s %s\n' "${now:0:13}" "$1" "$RELEASE"
+}
+step() { step_line "$1" >> "$steps_file"; }
+step_line start > "$steps_file.new"
+mv "$steps_file.new" "$steps_file"
+trap 'if (($? != 0)); then step failed; fi' EXIT
+
 # The mail accounts' connection strings must read as URLs: Kratos and the API parse
 # them, and a password with an unencoded `/`, `?`, `#` or `@` breaks that. Kratos
 # then gives up on every sign-in code while the page says one was sent, and the API
@@ -74,6 +90,13 @@ POSTGRES_RELEASE=$(git rev-parse HEAD:infra/postgres)
 export POSTGRES_RELEASE
 
 prefix=${IMAGE_PREFIX:-heynaija}
+# The status container runs where COMPOSE_PROFILES includes `status` (docs/adr/0042).
+# Its image is Node.js's own, named in the compose file. It is labelled with a hash of
+# status/, so a release that changes the agent restarts it.
+status_on=false
+[[ ",${COMPOSE_PROFILES:-}," == *,status,* ]] && status_on=true
+STATUS_AGENT_INPUTS=$(cat status/agent.mjs status/sign.mjs | sha256sum | cut -c1-16)
+export STATUS_AGENT_INPUTS
 # A server whose .env sets DEPLOY_ROLE=video-worker runs production's video worker
 # and nothing else (compose.worker.yml, which COMPOSE_FILE in the same .env makes
 # compose use; docs/deployment/production.md, section 7). Production's own deploy
@@ -97,6 +120,11 @@ else
     images+=("$prefix-video-worker:$RELEASE")
   fi
 fi
+if $status_on; then
+  status_image=$(docker compose config --images status)
+  pulled+=(status)
+  images+=("$status_image")
+fi
 if docker image inspect "${images[@]}" >/dev/null 2>&1; then
   echo "Using the images already on this server for $RELEASE"
 elif [[ ${BUILD:-0} == 1 ]]; then
@@ -107,19 +135,19 @@ else
   # not have their tag yet. A tag pushed again would be a copy that differs only in
   # when it was built, and pulling that would make compose restart the service for
   # nothing: for Kratos, sign-in stops for about 12 seconds (docs/adr/0036), and for
-  # the proxy, the whole site for about a second.
-  if ! $worker_only; then
-    wanted=()
-    for app in "${pulled[@]}"; do
-      case $app in
-        kratos) docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1 && continue ;;
-        postgres) docker image inspect "$prefix-postgres:$POSTGRES_RELEASE" >/dev/null 2>&1 && continue ;;
-        proxy) docker image inspect "$proxy_image" >/dev/null 2>&1 && continue ;;
-      esac
-      wanted+=("$app")
-    done
-    pulled=("${wanted[@]}")
-  fi
+  # the proxy, the whole site for about a second. The status container's image is
+  # Node.js's own, pulled again only when compose.yml names another.
+  wanted=()
+  for app in "${pulled[@]}"; do
+    case $app in
+      kratos) docker image inspect "$prefix-kratos:$KRATOS_RELEASE" >/dev/null 2>&1 && continue ;;
+      postgres) docker image inspect "$prefix-postgres:$POSTGRES_RELEASE" >/dev/null 2>&1 && continue ;;
+      proxy) docker image inspect "$proxy_image" >/dev/null 2>&1 && continue ;;
+      status) docker image inspect "$status_image" >/dev/null 2>&1 && continue ;;
+    esac
+    wanted+=("$app")
+  done
+  pulled=("${wanted[@]}")
   # A pull fails for two reasons: the build job has not pushed this release yet, or
   # the registry could not be reached (a dropped connection, a brief outage). Only
   # waiting tells them apart, so try a few times before giving up.
@@ -199,12 +227,13 @@ serve() {
   fi
   sleep 1
 }
-# The proxy notes which proxy/nginx.conf it loaded.
+# The proxy notes which proxy/nginx.conf and counts.js it loaded.
 loaded() { in_proxy sh -c "echo $proxy_config > /run/heynaija-proxy/config"; }
 
 if ! $worker_only; then
-  proxy_config=$(sha256sum proxy/nginx.conf | cut -c1-16)
+  proxy_config=$(cat proxy/nginx.conf proxy/counts.js | sha256sum | cut -c1-16)
   docker compose up -d --wait postgres redis
+  step migrate
   docker compose run --rm --no-deps -T migrate
 
   if [[ -z $(docker compose ps -q --status running proxy) ]]; then
@@ -213,11 +242,15 @@ if ! $worker_only; then
     # stop first, and requests fail until the proxy has started (about a second),
     # sending them to the stand-in. Its file is checked before anything stops.
     docker compose run --rm --no-deps -T proxy nginx -t -q -c /etc/heynaija-proxy/nginx.conf < /dev/null
+    step standin-start
     docker compose up -d --wait --no-deps api-standin web-standin
+    step to-standin
     docker compose run --rm --no-deps -T --entrypoint touch proxy /run/heynaija-proxy/standin < /dev/null
     docker compose stop api web
+    step proxy-start
     docker compose up -d --wait --no-deps proxy
     loaded
+    step standin-check
     answers standin || { echo "The stand-in copy of $RELEASE does not answer through the proxy."; exit 1; }
   else
     # A changed proxy/nginx.conf is checked, then loaded by a reload: nginx's new
@@ -230,25 +263,31 @@ if ! $worker_only; then
     # A deploy that stopped after step 3 left the stand-in serving: it goes on serving
     # while the main copy is replaced.
     if [[ $(serving) == main ]]; then
-      if ! docker compose up -d --wait --no-deps api-standin web-standin || ! answers standin; then
+      step standin-start
+      if ! docker compose up -d --wait --no-deps api-standin web-standin || ! { step standin-check; answers standin; }; then
         docker compose rm -sf api-standin web-standin
         echo "The stand-in copy of $RELEASE did not start, or does not answer through the proxy."
         echo "Nothing changed for members: the main copy still serves."
         exit 1
       fi
+      step to-standin
       serve standin
     fi
   fi
 
-  if ! docker compose up -d --wait --no-deps api web || ! answers main; then
+  step main-replace
+  if ! docker compose up -d --wait --no-deps api web || ! { step main-check; answers main; }; then
     echo "The main copy of $RELEASE did not start, or does not answer through the proxy."
     echo "The stand-in copy is serving members. Deploy again once it is fixed: the stand-in"
     echo "goes on serving until the main copy answers (docs/deployment/staging.md, \"Day to day\")."
     exit 1
   fi
+  step to-main
   serve main
+  step standin-stop
   docker compose rm -sf api-standin web-standin
 fi
+step rest
 docker compose up -d --remove-orphans --wait
 
 # The web app end to end (web, API, database), on its loopback port, and the
@@ -262,6 +301,9 @@ if ! $worker_only; then
 fi
 
 echo "$(date -u +%FT%TZ) $RELEASE" >> releases.log
+# Deployed: what follows (the nginx comparison, removing old images) does not change that.
+step done
+trap - EXIT
 echo "Deployed $RELEASE. Earlier releases: tail releases.log"
 
 # Deploys never install nginx: install-nginx.sh does, with sudo. So say when the site

@@ -29,8 +29,11 @@ case "$*" in
   'image inspect '*-postgres:*) [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 && $# == 3 ]] ;;
   # The proxy's image (DEPLOY_TEST_HAVE_PROXY=0 before the first deploy with it).
   'image inspect nginx:test-alpine') [[ ${DEPLOY_TEST_HAVE_PROXY:-1} == 1 ]] ;;
+  # The status container's image (where COMPOSE_PROFILES includes `status`).
+  'image inspect node:test-alpine') [[ ${DEPLOY_TEST_HAVE_STATUS:-} == 1 ]] ;;
   'image inspect '*) exit 1 ;;
   'compose config --images proxy') printf 'nginx:test-alpine\n' ;;
+  'compose config --images status') printf 'node:test-alpine\n' ;;
   # Which images: run_case checks the exact list.
   'compose pull --quiet '*)
     # Fail the first DEPLOY_TEST_PULL_FAILURES pulls, as a dropped connection would.
@@ -63,6 +66,8 @@ case "$*" in
   # A migration that fails (DEPLOY_TEST_MIGRATE_FAILS=1), as one that cannot get its table lock would.
   'compose run --rm --no-deps -T migrate') [[ ${DEPLOY_TEST_MIGRATE_FAILS:-} != 1 ]] ;;
   'compose up -d --remove-orphans --wait')
+    # The status container is labelled with its files' hash, on every server.
+    [[ ${STATUS_AGENT_INPUTS:-} == "$DEPLOY_TEST_STATUS_HASH" ]] || exit 1
     # The video worker's own server runs no Kratos (DEPLOY_ROLE, from its .env).
     [[ ${DEPLOY_ROLE:-} == video-worker ]] \
       || [[ "$KRATOS_INPUTS" == "$DEPLOY_TEST_EXPECTED_HASH" && "$KRATOS_RELEASE" == "$DEPLOY_TEST_KRATOS_TREE" \
@@ -123,9 +128,10 @@ case ${DEPLOY_TEST_NGINX:-0} in
 esac
 SH
 
-mkdir -p "$seed/infra/deploy/proxy"
+mkdir -p "$seed/infra/deploy/proxy" "$seed/infra/deploy/status"
 cp "$repo_root/infra/deploy/compose.yml" "$seed/infra/deploy/compose.yml"
-cp "$repo_root/infra/deploy/proxy/nginx.conf" "$seed/infra/deploy/proxy/nginx.conf"
+cp "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" "$seed/infra/deploy/proxy/"
+cp "$repo_root/infra/deploy/status/agent.mjs" "$repo_root/infra/deploy/status/sign.mjs" "$seed/infra/deploy/status/"
 for version in older newer; do
   cp "$repo_root/infra/deploy/deploy.sh" "$seed/infra/deploy/deploy.sh"
   printf '\nprintf "%s\\n" >> "$DEPLOY_TEST_EVENTS"\n' "$version" >> "$seed/infra/deploy/deploy.sh"
@@ -163,7 +169,9 @@ export PATH="$test_dir/bin:$PATH"
 export PULL_RETRY_SECONDS=0
 export DEPLOY_TEST_EXPECTED_HASH
 DEPLOY_TEST_EXPECTED_HASH=$(printf 'kratos config\n{}\n{}\n' | sha256sum | cut -c1-16)
-proxy_hash=$(sha256sum "$repo_root/infra/deploy/proxy/nginx.conf" | cut -c1-16)
+proxy_hash=$(cat "$repo_root/infra/deploy/proxy/nginx.conf" "$repo_root/infra/deploy/proxy/counts.js" | sha256sum | cut -c1-16)
+export DEPLOY_TEST_STATUS_HASH
+DEPLOY_TEST_STATUS_HASH=$(cat "$repo_root/infra/deploy/status/agent.mjs" "$repo_root/infra/deploy/status/sign.mjs" | sha256sum | cut -c1-16)
 
 usual_steps=$(printf '%s\n' \
   'docker compose up -d --wait postgres redis' \
@@ -180,6 +188,20 @@ usual_steps=$(printf '%s\n' \
   'docker compose up -d --remove-orphans --wait')
 # The steps from the main copy's start on, the same in every case that gets there.
 main_steps=$(sed -n '/--no-deps api web$/,$p' <<< "$usual_steps")
+
+# The steps deploy.sh wrote for the status page (docs/adr/0042), as one line of names.
+# Each line of the file is `<ms> <step> <release>`, in time order, for this release.
+usual_deploy_steps='start migrate standin-start standin-check to-standin main-replace main-check to-main standin-stop rest done'
+deploy_steps() {
+  local case_dir=$1 release=$2
+  awk -v release="$release" '
+    NF != 3 || length($1) != 13 || $1 !~ /^[0-9]+$/ || $3 != release || (NR > 1 && $1 + 0 < last + 0) {
+      print "bad line: " $0; bad = 1; exit 1
+    }
+    { last = $1; names = names (NR > 1 ? " " : "") $2 }
+    END { if (!bad) print names }
+  ' "$case_dir/repo/infra/deploy/.health-state/deploy-steps"
+}
 
 # What deploy.sh did, in order, with each check that a copy answers through the
 # proxy (its API and then its web app) written as one line.
@@ -253,10 +275,17 @@ run_case() {
 
   grep -Fxq "$expected_version" "$DEPLOY_TEST_EVENTS"
   [[ $(grep -Ec '^(older|newer)$' "$DEPLOY_TEST_EVENTS") == 1 ]]
-  # The video worker's image too, where the server runs it (COMPOSE_PROFILES=video).
-  local worker_pull='' worker_image=''
-  if [[ ${DEPLOY_TEST_ENV_EXTRA:-} == *COMPOSE_PROFILES=video* ]]; then
-    worker_pull=' video-worker' worker_image=" ghcr.io/heynaija/heynaija-video-worker:$target_ref"
+  # The video worker's image too, where the server runs it (COMPOSE_PROFILES=video),
+  # and the status container's (`status`), unless the server has that already.
+  local worker_pull='' worker_image='' status_pull='' status_image=''
+  if [[ ${DEPLOY_TEST_ENV_EXTRA:-} =~ COMPOSE_PROFILES=([a-z,]*) ]]; then
+    if [[ ,${BASH_REMATCH[1]}, == *,video,* ]]; then
+      worker_pull=' video-worker' worker_image=" ghcr.io/heynaija/heynaija-video-worker:$target_ref"
+    fi
+    if [[ ,${BASH_REMATCH[1]}, == *,status,* ]]; then
+      status_image=' node:test-alpine'
+      [[ ${DEPLOY_TEST_HAVE_STATUS:-} == 1 ]] || status_pull=' status'
+    fi
   fi
   # Kratos's, Postgres's and the proxy's images are pulled only when the server does
   # not have their tags already.
@@ -264,8 +293,8 @@ run_case() {
   [[ ${DEPLOY_TEST_HAVE_KRATOS:-} == 1 ]] && kratos_pull=''
   [[ ${DEPLOY_TEST_HAVE_POSTGRES:-} == 1 ]] && postgres_pull=''
   [[ ${DEPLOY_TEST_HAVE_PROXY:-1} == 1 ]] || proxy_pull=' proxy'
-  grep -Fxq "docker compose pull --quiet api web$kratos_pull$postgres_pull$proxy_pull$worker_pull" "$DEPLOY_TEST_EVENTS"
-  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE ghcr.io/heynaija/heynaija-postgres:$DEPLOY_TEST_POSTGRES_TREE nginx:test-alpine$worker_image" "$DEPLOY_TEST_EVENTS"
+  grep -Fxq "docker compose pull --quiet api web$kratos_pull$postgres_pull$proxy_pull$worker_pull$status_pull" "$DEPLOY_TEST_EVENTS"
+  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-api:$target_ref ghcr.io/heynaija/heynaija-web:$target_ref ghcr.io/heynaija/heynaija-kratos:$DEPLOY_TEST_KRATOS_TREE ghcr.io/heynaija/heynaija-postgres:$DEPLOY_TEST_POSTGRES_TREE nginx:test-alpine$worker_image$status_image" "$DEPLOY_TEST_EVENTS"
   # The migrations while the old release serves. Then the new release as the stand-in
   # copy, which serves once it answers through the proxy, while the main copy is
   # replaced; then the main copy serves again, and the stand-in goes. Then the rest.
@@ -274,6 +303,9 @@ run_case() {
     || { diff <(steps) <(printf '%s\n' "${DEPLOY_TEST_STEPS:-$usual_steps}"); return 1; }
   [[ ! -e $DEPLOY_TEST_STATE/standin ]]
   [[ $(cat "$DEPLOY_TEST_STATE/config") == "$proxy_hash" ]]
+  # Each step, written as it starts; DEPLOY_TEST_DEPLOY_STEPS for the cases that differ.
+  [[ $(deploy_steps "$case_dir" "$target_ref") == "${DEPLOY_TEST_DEPLOY_STEPS:-$usual_deploy_steps}" ]] \
+    || { cat "$case_dir/repo/infra/deploy/.health-state/deploy-steps" >&2; return 1; }
   grep -Fq "$target_ref" "$DEPLOY_TEST_REPO/infra/deploy/releases.log"
   # Then the installed nginx site is compared with the template, once.
   [[ $(grep -c '^nginx-check$' "$DEPLOY_TEST_EVENTS") == 1 ]]
@@ -294,6 +326,14 @@ DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=other\n' run_case no-video-worker "$new
 ! grep -Fq video-worker "$test_dir/no-video-worker/events"
 echo "PASS: no-video-worker-image"
 
+# A server that runs the status container (COMPOSE_PROFILES=status) pulls Node.js's
+# image with the others, unless it has that tag already.
+DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=status\n' run_case status-agent "$older_ref" "$newer_ref" newer
+DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=video,status\n' run_case status-agent-and-video "$older_ref" "$newer_ref" newer
+DEPLOY_TEST_HAVE_STATUS=1 DEPLOY_TEST_ENV_EXTRA=$'COMPOSE_PROFILES=status\n' run_case status-agent-image-here "$older_ref" "$newer_ref" newer
+! grep -Eq '^docker compose pull .* status$|node:test-alpine' "$test_dir/no-video-worker/events"
+echo "PASS: status-image-only-with-its-profile"
+
 # A server that has this Kratos image already does not pull it again, so compose
 # leaves Kratos running; one that runs the video worker still pulls that.
 DEPLOY_TEST_HAVE_KRATOS=1 run_case kratos-already-here "$older_ref" "$newer_ref" newer
@@ -309,7 +349,7 @@ DEPLOY_TEST_HAVE_KRATOS=1 DEPLOY_TEST_HAVE_POSTGRES=1 run_case kratos-and-postgr
 run_worker_case() {
   local name=$1 target_ref=$2 how=${3:-} host=${4-test-host}
   local case_dir
-  DEPLOY_TEST_ENV_EXTRA=$'DEPLOY_ROLE=video-worker\nCOMPOSE_FILE=compose.worker.yml\n' prepare_case "$name" "$older_ref"
+  DEPLOY_TEST_ENV_EXTRA=$'DEPLOY_ROLE=video-worker\nCOMPOSE_FILE=compose.worker.yml\n'"${DEPLOY_TEST_WORKER_EXTRA:-}" prepare_case "$name" "$older_ref"
   if [[ -n $how ]]; then
     awk '
       /^      - name: Deploy the video worker / { deploy = 1 }
@@ -332,8 +372,13 @@ run_worker_case() {
     bash "$DEPLOY_TEST_REPO/infra/deploy/deploy.sh" "$target_ref" > "$case_dir/output" 2>&1 \
       || { cat "$case_dir/output"; return 1; }
   fi
-  grep -Fxq 'docker compose pull --quiet video-worker' "$DEPLOY_TEST_EVENTS"
-  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-video-worker:$target_ref" "$DEPLOY_TEST_EVENTS"
+  local status_pull='' status_image=''
+  if [[ ${DEPLOY_TEST_WORKER_EXTRA:-} == *COMPOSE_PROFILES=status* ]]; then
+    status_pull=' status' status_image=' node:test-alpine'
+  fi
+  grep -Fxq "docker compose pull --quiet video-worker$status_pull" "$DEPLOY_TEST_EVENTS"
+  grep -Fxq "docker image inspect ghcr.io/heynaija/heynaija-video-worker:$target_ref$status_image" "$DEPLOY_TEST_EVENTS"
+  [[ $(deploy_steps "$case_dir" "$target_ref") == 'start rest done' ]]
   [[ $(grep -E '^docker compose (up|run) ' "$DEPLOY_TEST_EVENTS") == 'docker compose up -d --remove-orphans --wait' ]]
   ! grep -Eq '^(curl |docker compose config kratos)' "$DEPLOY_TEST_EVENTS"
   ! grep -Eq '^docker image ls .*-(api|web|kratos|postgres)$' "$DEPLOY_TEST_EVENTS"
@@ -344,6 +389,7 @@ run_worker_case() {
 run_worker_case worker-server "$newer_ref"
 run_worker_case worker-server-workflow "$newer_ref" deploy-production.yml
 run_worker_case worker-server-not-set-up "$newer_ref" deploy-production.yml ''
+DEPLOY_TEST_WORKER_EXTRA=$'COMPOSE_PROFILES=status\n' run_worker_case worker-server-status "$newer_ref"
 
 # GitHub skips a job when any job before it was skipped, unless the job has a
 # condition of its own, and production skips check and images whenever staging's
@@ -383,6 +429,7 @@ if DEPLOY_TEST_PULL_FAILURES=99 run_case pull-gives-up "$newer_ref" "$newer_ref"
 fi
 [[ $(grep -c '^docker compose pull ' "$test_dir/pull-gives-up/events") == 4 ]]
 grep -Fq 'after 4 tries' "$test_dir/gives-up.out"
+[[ $(deploy_steps "$test_dir/pull-gives-up" "$newer_ref") == 'start failed' ]]
 ! grep -Eq '^docker compose (up|run) ' "$test_dir/pull-gives-up/events"
 echo "PASS: pull-gives-up"
 
@@ -395,6 +442,7 @@ fi
   'docker compose up -d --wait postgres redis' \
   'docker compose run --rm --no-deps -T migrate')" ]]
 ! grep -Fq "$newer_ref" "$test_dir/migration-fails/repo/infra/deploy/releases.log" 2>/dev/null
+[[ $(deploy_steps "$test_dir/migration-fails" "$newer_ref") == 'start migrate failed' ]]
 echo "PASS: migration-fails"
 
 # The proxy container (docs/adr/0041). The first deploy with it, or a server where it
@@ -411,7 +459,8 @@ DEPLOY_TEST_PROXY_RUNNING=0 DEPLOY_TEST_HAVE_PROXY=0 DEPLOY_TEST_LOADED=none DEP
   'docker compose up -d --wait --no-deps proxy' \
   "docker compose exec -T proxy sh -c echo $proxy_hash > /run/heynaija-proxy/config" \
   'answers standin' \
-  "$main_steps")" run_case first-with-proxy "$older_ref" "$newer_ref" newer
+  "$main_steps")" DEPLOY_TEST_DEPLOY_STEPS='start migrate standin-start to-standin proxy-start standin-check main-replace main-check to-main standin-stop rest done' \
+  run_case first-with-proxy "$older_ref" "$newer_ref" newer
 
 # A changed proxy/nginx.conf is checked and reloaded before the stand-in starts.
 DEPLOY_TEST_LOADED=an-older-file DEPLOY_TEST_STEPS="$(printf '%s\n' \
@@ -427,7 +476,8 @@ DEPLOY_TEST_LOADED=an-older-file DEPLOY_TEST_STEPS="$(printf '%s\n' \
 DEPLOY_TEST_STANDIN_SERVING=1 DEPLOY_TEST_STEPS="$(printf '%s\n' \
   'docker compose up -d --wait postgres redis' \
   'docker compose run --rm --no-deps -T migrate' \
-  "$main_steps")" run_case standin-left-serving "$older_ref" "$newer_ref" newer
+  "$main_steps")" DEPLOY_TEST_DEPLOY_STEPS='start migrate main-replace main-check to-main standin-stop rest done' \
+  run_case standin-left-serving "$older_ref" "$newer_ref" newer
 
 # A stand-in that does not start, or does not answer through the proxy, is removed and
 # never serves: the main copy goes on serving, and the release is not recorded.
@@ -444,6 +494,11 @@ for why in fails silent; do
   ! grep -Eq '^docker compose (exec -T proxy touch|up -d --wait --no-deps api web$|up -d --remove-orphans)' "$events"
   [[ ! -e $test_dir/$name/proxy/standin ]]
   ! grep -Fq "$newer_ref" "$test_dir/$name/repo/infra/deploy/releases.log" 2>/dev/null
+  if [[ $why == fails ]]; then
+    [[ $(deploy_steps "$test_dir/$name" "$newer_ref") == 'start migrate standin-start failed' ]]
+  else
+    [[ $(deploy_steps "$test_dir/$name" "$newer_ref") == 'start migrate standin-start standin-check failed' ]]
+  fi
   echo "PASS: $name-main-serves-on"
 done
 
@@ -455,6 +510,7 @@ grep -Fq 'The stand-in copy is serving members.' "$test_dir/main-fails.out"
 [[ -e $test_dir/main-fails/proxy/standin ]]
 ! grep -Eq '^docker compose (rm -sf|up -d --remove-orphans)' "$test_dir/main-fails/events"
 ! grep -Fq "$newer_ref" "$test_dir/main-fails/repo/infra/deploy/releases.log" 2>/dev/null
+[[ $(deploy_steps "$test_dir/main-fails" "$newer_ref") == 'start migrate standin-start standin-check to-standin main-replace failed' ]]
 echo "PASS: main-fails-standin-serves-on"
 
 # Back to a release from before the proxy: its web app and API hold the ports
@@ -480,6 +536,7 @@ for bad in 'smtps://emailapikey:wSs/VR+6==@smtp.zeptomail.com:465/' 'smtps://ema
   fi
   grep -Fq 'KRATOS_SMTP_CONNECTION_URI in .env is not a valid smtp:// or smtps:// address' "$test_dir/mail.out"
   ! grep -Eq '^docker compose (pull|up|run) ' "$test_dir/mail-settings-unencoded/events"
+  [[ $(deploy_steps "$test_dir/mail-settings-unencoded" "$newer_ref") == 'start failed' ]]
   rm -rf "$test_dir/mail-settings-unencoded"
 done
 echo "PASS: mail-settings-unencoded"

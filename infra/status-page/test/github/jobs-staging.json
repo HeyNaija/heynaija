@@ -1,0 +1,65 @@
+{
+  "total_count": 6,
+  "jobs": [
+    {
+      "id": 147884126175,
+      "run_id": 48181148138,
+      "name": "check / check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-08T22:53:34Z",
+      "completed_at": "2026-12-08T22:59:44Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147884126175"
+    },
+    {
+      "id": 147884126742,
+      "run_id": 48181148138,
+      "name": "check / e2e",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-08T22:53:34Z",
+      "completed_at": "2026-12-08T23:12:19Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147884126742"
+    },
+    {
+      "id": 147884128772,
+      "run_id": 48181148138,
+      "name": "check / images",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-08T22:53:33Z",
+      "completed_at": "2026-12-08T22:53:32Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147884128772"
+    },
+    {
+      "id": 147895301832,
+      "run_id": 48181148138,
+      "name": "images / build",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-08T23:12:21Z",
+      "completed_at": "2026-12-08T23:16:30Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147895301832"
+    },
+    {
+      "id": 147897775061,
+      "run_id": 48181148138,
+      "name": "Deploy to staging",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-08T23:16:36Z",
+      "completed_at": "2026-12-08T23:17:29Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147897775061"
+    },
+    {
+      "id": 147898350497,
+      "run_id": 48181148138,
+      "name": "Mark the images as running on staging",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-08T23:17:32Z",
+      "completed_at": "2026-12-08T23:18:01Z",
+      "html_url": "https://github.com/HeyNaija/heynaija/actions/runs/48181148138/job/147898350497"
+    }
+  ]
+}

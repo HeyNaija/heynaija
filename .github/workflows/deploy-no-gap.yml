@@ -10,6 +10,7 @@ on:
       - infra/deploy/compose.yml
       - infra/deploy/deploy.sh
       - infra/deploy/proxy/**
+      - infra/deploy/status/**
       - infra/deploy/deploy-no-gap.test.sh
       - .github/workflows/deploy-no-gap.yml
   workflow_dispatch:

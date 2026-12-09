@@ -135,7 +135,7 @@ check its key (staging step 5), run `./gen-env.sh`, and edit `.env`:
 | `S3_UPLOADS_BUCKET` / `S3_MEDIA_BUCKET` | `heynaija-uploads` / `heynaija-media` |
 | `BACKUP_DESTINATION` | `r2backup:heynaija-backups/production` |
 | `IMAGE_PREFIX` | `ghcr.io/heynaija/heynaija`, lower case, as for staging |
-| `COMPOSE_PROFILES` | Unset: production's video worker runs on a server of its own (section 7), not here |
+| `COMPOSE_PROFILES` | Unset, or `status` once the status page is set up ([status-page.md](status-page.md)): production's video worker runs on a server of its own (section 7), not here |
 | `S3_*`, `SMTP_*`, `BACKUP_AGE_RECIPIENT` | as for staging, with production's tokens and keys |
 | `KRATOS_SMTP_CONNECTION_URI`, `SMTP_BACKUP_CONNECTION_URI` | both ZeptoMail's connection string (section 3): the API sends the sign-in codes through it, with Resend as their backup ([ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)), and through it what Resend fails to send of the rest. Unset, codes go through `SMTP_CONNECTION_URI` and the API's other emails have no backup. To move the codes back to Resend, delete `KRATOS_SMTP_CONNECTION_URI` and deploy again |
 | `SIGN_IN_CODES_PER_MINUTE` | leave unset: 600. The most sign-in emails sent in a minute; more wait their turn ([ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)) |
@@ -339,6 +339,16 @@ down, so that a broken link can never stop Postgres starting.
    ```text
    */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
    ```
+
+8. **The status page** ([ADR 0042](../adr/0042-infrastructure-page.md)). The worker's
+   server runs its own `status` container, which reports this server alone (staging's
+   "The status page"). Its key and Access service token live in **production's**
+   `.env`, as `VIDEO_WORKER_STATUS_KEY` (`openssl rand -hex 32`, never production's
+   own) and `VIDEO_WORKER_STATUS_ACCESS_CLIENT_ID` and `_SECRET`. Run step 4 again:
+   with the key set, `worker-env.sh` writes them into the worker's `.env` as
+   `STATUS_KEY` and `STATUS_ACCESS_CLIENT_*`, and adds `COMPOSE_PROFILES=status`. Add
+   the status file's cron line on the worker's server too (staging's "The status
+   file"), then deploy. Its reports name it `video-worker`.
 
 Before video opens in production, ADR 0021's launch gate also needs a 3-minute 4K
 clip and a 1 GB file through this worker and Arachnid Shield. When clips start to

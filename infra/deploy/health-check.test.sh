@@ -3,7 +3,7 @@
 # two small SMTP servers (Python) stand in for the main and the backup mail accounts,
 # so the real curl sends real email. The queue script's Lua is tested against real
 # BullMQ in apps/api/src/jobs/health-check-queues.test.ts. Needs bash 4+, python3,
-# curl, flock and envsubst (gettext-base): Linux, as on the servers.
+# curl, flock, envsubst (gettext-base) and jq: Linux, as on the servers.
 set -euo pipefail
 # No `| grep -q` in this file. grep -q stops reading at its first match; the command
 # before it can then fail on its next write ("Broken pipe"), and under pipefail that
@@ -25,7 +25,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # --- Stand-ins ---------------------------------------------------------------------
 
 # Docker answers from files in the test folder: ps (compose ps lines), pg (the psql
-# row), queues (one line per queue, as health-check.sh's Lua script returns them).
+# row), queues (one line per queue, as health-check.sh's Lua script returns them),
+# stats (docker stats lines).
 # With READS_INPUT set, `compose exec` first reads its input to the end, as the real
 # one passes on what is typed.
 cat > "$test_dir/bin/docker" <<'SH'
@@ -41,6 +42,7 @@ case "$*" in
   'compose exec -T postgres psql '*) [[ -z ${PG_FAILS:-} ]] && cat "$TEST_DIR/pg" ;;
   'compose exec -T redis sh -c '*--scan*) awk '{ print "bull:" $1 ":meta" }' "$TEST_DIR/queues" ;;
   'compose exec -T redis sh -c '*EVAL*) cat "$TEST_DIR/queues" ;;
+  'stats --no-stream --format '*) cat "$TEST_DIR/stats" ;;
   *) echo "Unexpected Docker call: $*" >&2; exit 1 ;;
 esac
 SH
@@ -508,6 +510,161 @@ grep -q 'postgres\|redis' "$EVENTS" && fail "the worker's server asked for Postg
 unset SERVICES
 echo "PASS: --show, one check at a time, and the video worker's own server"
 
+# --- The status file (--status) ---------------------------------------------------------------
+
+status_json=$deploy/.health-state/status.json
+status_has() { # status_has <jq expression that must be true>
+  jq -e "$1" "$status_json" > /dev/null || { cat "$status_json" >&2; fail "status.json is not right: $1"; }
+}
+# What compose ps gives with the container's name and image, as --status asks for them.
+ps6() {
+  cat << PS
+web|${1:-running}|${2:-healthy}|${3:-0}|heynaija-test-web-1|ghcr.io/heynaija/heynaija-web:abc1234
+api|running|healthy|0|heynaija-test-api-1|ghcr.io/heynaija/heynaija-api:abc1234
+kratos|running|healthy|0|heynaija-test-kratos-1|ghcr.io/heynaija/heynaija-kratos:def5678
+postgres|running|healthy|0|heynaija-test-postgres-1|ghcr.io/heynaija/heynaija-postgres:aaa1111
+redis|running|healthy|0|heynaija-test-redis-1|redis:7-alpine
+migrate|exited||0|heynaija-test-migrate-1|ghcr.io/heynaija/heynaija-api:abc1234
+kratos-migrate|exited||0|heynaija-test-kratos-migrate-1|oryd/kratos:v26.2.0
+PS
+}
+
+# Every secret in .env holds a marker; none may reach the status file.
+markers=(POSTGRES_PASSWORD REDIS_PASSWORD KRATOS_SECRET_COOKIE KRATOS_SECRET_CIPHER CONTINUOUS_BACKUP_KEY_ID
+  CONTINUOUS_BACKUP_SECRET CONTINUOUS_BACKUP_PASSPHRASE BACKUP_AGE_RECIPIENT STATUS_KEY STATUS_ACCESS_CLIENT_SECRET)
+marker_env=()
+for name in "${markers[@]}"; do marker_env+=("$name=marker-$name-7f3a"); done
+server BACKUP_DESTINATION=r2backup:marker-destination-7f3a CONTINUOUS_BACKUP_BUCKET=marker-bucket-7f3a "${marker_env[@]}"
+ps6 exited '' 137 > "$test_dir/ps"
+cat > "$test_dir/stats" << 'STATS'
+heynaija-test-api-1|101.00%|1.5GiB / 15.62GiB
+heynaija-test-kratos-1|0.20%|40MiB / 15.62GiB
+heynaija-test-postgres-1|3.00%|512000KiB / 15.62GiB
+heynaija-test-redis-1|--|-- / --
+STATS
+# A disk whose path needs escaping in JSON.
+printf '/dev/sda1 100 50 50 50%% /\n/dev/sdc1 100 10 90 10%% /mnt/we"ird\\path\n' > "$test_dir/df"
+printf 'sign-in-mail 31 %s - 0\nkeke 4 1 - 1\n' $(((t0 + 6 * 60) * 1000 - 2000)) > "$test_dir/queues"
+mkdir -p "$deploy/.health-state"
+echo $((t0 - 3600)) > "$deploy/.health-state/nightly-backup"
+echo $((t0 - 7200)) > "$deploy/.health-state/continuous-backup"
+echo '[{"backup":[{"type":"full","timestamp":{"start":1796000000,"stop":1796000900}}],"name":"heynaija"}]' \
+  > "$deploy/.health-state/continuous-backup.json"
+c=0123456789abcdef0123456789abcdef0123456
+{
+  for n in 1 2 3; do echo "2026-12-0${n}T10:00:00Z ${c}${n}"; done
+  echo "2026-12-04T10:00:00Z not-a-commit"
+  for n in 5 6; do echo "2026-12-0${n}T10:00:00Z ${c}${n}"; done
+} > "$deploy/releases.log"
+# The web service stops and is emailed; it is still stopped when the status file is written.
+check 0 > /dev/null
+check 5 > /dev/null
+expect_mails 1
+grep -qx "alert:service:web 1 0 $((t0 + 300))" "$deploy/.health-state/alerts" \
+  || fail "the alert does not remember when it was emailed: $(cat "$deploy/.health-state/alerts")"
+cp "$deploy/.health-state/alerts" "$test_dir/alerts-before"
+: > "$EVENTS"
+out=$(check 6 --status)
+[[ -z $out ]] || fail "--status printed: $out"
+jq -e . "$status_json" > /dev/null || fail "status.json is not JSON: $(cat "$status_json")"
+[[ ! -e $status_json.tmp ]] || fail "status.json.tmp was left behind"
+expect_mails 1
+cmp -s "$test_dir/alerts-before" "$deploy/.health-state/alerts" || fail "--status changed what the checks remember"
+grep -q 'ping.example.com' "$EVENTS" && fail "--status pinged HEALTH_PING_URL"
+for value in "${marker_env[@]#*=}" marker-destination-7f3a marker-bucket-7f3a 'p%2Fss%40word' backup-key ping.example.com; do
+  grep -F -- "$value" "$status_json" > /dev/null && fail "status.json holds a value from .env: $value"
+done
+# Every check --show prints, at the same level.
+diff <(check 6 --show | awk '$1 ~ /^(ok|warn|bad)$/ { print $1, $2 }' | sort) \
+  <(jq -r '.checks[] | "\(.level) \(.key)"' "$status_json" | sort) || fail "--status and --show disagree"
+status_has '.version == 1 and .server == "test" and .role == "app" and .docker == true'
+status_has ".at == $((t0 + 360)) and (.tookS | type) == \"number\""
+status_has '.checks[] | select(.key == "service:web") | .level == "bad" and .text == "The web service is stopped (exited, exit code 137)." and .value == null'
+status_has '.checks[] | select(.key == "disk:/") | .value == {"percent": 50}'
+status_has '.checks[] | select(.key == "disk:/mnt/we\"ird\\path") | .text == "The disk at /mnt/we\"ird\\path is 10% full."'
+status_has '.checks[] | select(.key == "db-connections") | .value == {"inUse": 12, "max": 100}'
+status_has ".checks[] | select(.key == \"wal\") | .value == {\"lastSentAt\": $t0, \"lastFailedAt\": null}"
+status_has '.checks[] | select(.key == "queue:sign-in-mail") | .value == {"waitedS": 2}'
+status_has ".checks[] | select(.key == \"backup-nightly\") | .value == {\"ageS\": $((3600 + 360)), \"finishedAt\": $((t0 - 3600))}"
+status_has '.queues == [{"name": "sign-in-mail", "paused": false, "waitedS": 2}, {"name": "keke", "paused": true, "waitedS": null}]'
+status_has '[.services[].service] == ["web", "api", "kratos", "postgres", "redis", "migrate", "kratos-migrate"]'
+status_has '.services[] | select(.service == "web") | .state == "exited" and .exitCode == 137 and .image == "heynaija-web:abc1234" and .cpu == null'
+status_has '.services[] | select(.service == "api") | .cpu == 1.01 and .memMiB == 1536 and .health == "healthy"'
+status_has '.services[] | select(.service == "postgres") | .cpu == 0.03 and .memMiB == 500'
+status_has '.services[] | select(.service == "redis") | .cpu == null and .memMiB == null and .image == "redis:7-alpine"'
+status_has '.services[] | select(.service == "kratos-migrate") | .image == "kratos:v26.2.0"'
+status_has "[.releases[].commit] == [\"${c}2\", \"${c}3\", \"${c}5\", \"${c}6\"] and .releases[-1].at == \"2026-12-06T10:00:00Z\""
+status_has ".openProblems == [{\"key\": \"service:web\", \"since\": $((t0 + 300)), \"text\": \"The web service is stopped (exited, exit code 137).\"}]"
+status_has '.continuousBackup[0].backup[0].type == "full"'
+# docker stats was asked about this project's running containers only.
+grep '^docker stats ' "$EVENTS" | grep 'heynaija-test-api-1' | grep -v 'migrate\|heynaija-test-web-1' > /dev/null \
+  || fail "docker stats was not asked about the running containers alone: $(grep '^docker stats' "$EVENTS")"
+echo "PASS: --status writes every check, the services, queues, releases, open problems and backups as JSON, and nothing from .env"
+
+# A summary that is not JSON is left out; no ALERT_EMAIL is needed; alerts from before
+# the time was kept have none.
+echo 'pgbackrest: error' > "$deploy/.health-state/continuous-backup.json"
+sed -i '/^ALERT_EMAIL=/d' "$deploy/.env"
+sed -i "s/^alert:service:web 1 0 .*/alert:service:web 1 0/" "$deploy/.health-state/alerts"
+check 7 --status > /dev/null || fail "--status needs ALERT_EMAIL"
+status_has '.continuousBackup == null'
+status_has '.openProblems[0].since == null and .openProblems[0].key == "service:web"'
+echo "ALERT_EMAIL=owner@example.com" >> "$deploy/.env"
+ps6 > "$test_dir/ps"
+: > "$test_dir/queues"
+check 10 > /dev/null
+check 15 > /dev/null
+expect_mails 2
+expect_in 2 'Subject: HeyNaija test: 1 cleared, nothing else open'
+echo "PASS: --status without a summary or ALERT_EMAIL; an alert from before still clears"
+
+# One status file at a time, apart from the checks: a check running does not stop it.
+server
+ps6 > "$test_dir/ps"
+: > "$test_dir/stats"
+mkdir -p "$deploy/.health-state"
+exec 8> "$deploy/.health-state/status.lock"
+flock 8
+[[ $(check 0 --status) == *'the previous status file is still being written; skipped' ]] || fail "two status runs ran together"
+[[ ! -e $status_json ]] || fail "a skipped run wrote the status file"
+exec 8>&-
+exec 8> "$deploy/.health-state/lock"
+flock 8
+check 0 --status > /dev/null
+[[ -s $status_json ]] || fail "a check running stopped the status file"
+exec 8>&-
+echo "PASS: --status runs one at a time, and alongside a check"
+
+# nginx: the status file says what the hourly check found, without checking again.
+server SITE_ADDRESS=test.heynaija.ng
+mkdir -p "$deploy/.health-state"
+echo "nginx:checked $t0 differs" > "$deploy/.health-state/alerts"
+check 1 --status > /dev/null
+grep -q cloudflare "$EVENTS" && fail "--status rendered the nginx template"
+status_has '.checks[] | select(.key == "nginx") | .level == "bad"'
+echo "nginx:checked $t0 same" > "$deploy/.health-state/alerts"
+check 2 --status > /dev/null
+status_has '.checks[] | select(.key == "nginx") | .level == "ok"'
+echo "PASS: --status repeats the hourly nginx check's answer"
+
+# Docker down, and the video worker's own server.
+server
+export DOCKER_DOWN=1
+check 0 --status > /dev/null
+unset DOCKER_DOWN
+status_has '.docker == false and .services == [] and .queues == []'
+status_has '.checks[] | select(.key == "docker") | .level == "bad"'
+server DEPLOY_ROLE=video-worker COMPOSE_FILE=compose.worker.yml
+export SERVICES=video-worker
+echo 'video-worker|running|healthy|0|heynaija-test-video-worker-1|ghcr.io/heynaija/heynaija-video-worker:abc1234' > "$test_dir/ps"
+echo 'heynaija-test-video-worker-1|50.00%|300MiB / 3.8GiB' > "$test_dir/stats"
+check 0 --status > /dev/null
+unset SERVICES
+status_has '.role == "video-worker" and ([.checks[].key] == ["disk:/", "docker", "service:video-worker"])'
+status_has '.services == [{"service": "video-worker", "state": "running", "health": "healthy", "exitCode": 0, "image": "heynaija-video-worker:abc1234", "cpu": 0.5, "memMiB": 300}]'
+grep -q 'postgres\|redis' "$EVENTS" && fail "--status on the worker's server asked for Postgres or Redis"
+echo "PASS: --status with Docker down, and on the video worker's server"
+
 # --- By hand, in a terminal ------------------------------------------------------------------
 
 # On staging (6 December 2026), --show typed in a terminal never finished, and Ctrl-C did
@@ -564,6 +721,14 @@ worker_check() {
 [[ -n $(worker_check "$repo_root/infra/deploy/compose.worker.yml") ]] || fail "no video worker health check found"
 diff <(worker_check "$repo_root/infra/deploy/compose.yml") <(worker_check "$repo_root/infra/deploy/compose.worker.yml") \
   || fail "the video worker's health check differs between compose.yml and compose.worker.yml"
+# The status container (docs/adr/0042) is the same in both files, but for the proxy's
+# volume: the video worker's server has no proxy.
+status_service() {
+  awk '/^  status:$/ { s = 1; print; next } s && /^ {0,2}[a-z#]/ { exit } s' "$1" | grep -v -e '^ *#' -e proxy-state
+}
+[[ $(status_service "$repo_root/infra/deploy/compose.yml" | wc -l) -gt 20 ]] || fail "no status service found in compose.yml"
+diff <(status_service "$repo_root/infra/deploy/compose.yml") <(status_service "$repo_root/infra/deploy/compose.worker.yml") \
+  || fail "the status service differs between compose.yml and compose.worker.yml"
 echo "PASS: every service that runs all the time restarts and has a health check"
 
 echo "All health-check tests passed."
