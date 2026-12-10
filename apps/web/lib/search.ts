@@ -1,5 +1,7 @@
-// What search engines are told: robots.txt (app/robots.ts) and the sitemap
-// (app/sitemap.ts). Kept free of Next so that tests/search.test.mjs can load it.
+// What search engines are told: robots.txt (app/robots.ts) and the sitemap, an
+// index (app/sitemap.xml/route.ts) of the sitemaps at /sitemap/<id>.xml
+// (app/sitemap/[file]/route.ts). Kept free of Next so that tests/search.test.mjs
+// can load it.
 
 import type { MetadataRoute } from 'next'
 
@@ -56,7 +58,7 @@ export function robotsFor(origin: URL): MetadataRoute.Robots {
 /**
  * The site's own pages in the sitemap: open to everyone, in search, and there
  * whatever the flags say. Flagged pages (the election guide, Keke's sources) are
- * added by app/sitemap.ts when the API says they are open.
+ * added by lib/sitemap.ts when the API says they are open.
  */
 export const SITEMAP_PAGES = [
   '/',
@@ -78,3 +80,44 @@ export const SITEMAP_PAGES = [
   '/ideas',
   '/progress',
 ] as const
+
+/**
+ * How many pages of posts and of profiles the API lists for the sitemap (GET
+ * /v1/sitemap, docs/adr/0045). Each page holds at most 50,000 addresses, the most
+ * one sitemap may hold.
+ */
+export type SitemapPages = { posts: number; profiles: number }
+
+/** One sitemap: the site's own pages, or a page of the API's posts or profiles. */
+export type SitemapPart = { kind: 'pages' } | { kind: 'posts' | 'profiles'; page: number }
+
+const pageIds = (kind: 'posts' | 'profiles', pages: number) => Array.from({ length: pages }, (_, i) => `${kind}-${i + 1}`)
+
+/**
+ * The sitemaps the index names, each served at /sitemap/<id>.xml: the site's own
+ * pages first, then the posts' pages, then the profiles'.
+ */
+export const sitemapIds = (pages: SitemapPages): string[] => ['pages', ...pageIds('posts', pages.posts), ...pageIds('profiles', pages.profiles)]
+
+/** Which sitemap an id names; null for one the site never names. */
+export function sitemapPart(id: string): SitemapPart | null {
+  if (id === 'pages') return { kind: 'pages' }
+  const page = /^(posts|profiles)-([1-9][0-9]{0,5})$/.exec(id)
+  return page ? { kind: page[1] as 'posts' | 'profiles', page: Number(page[2]) } : null
+}
+
+const escapeXml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+/** A sitemap: each address, with when it last changed where that is known. */
+export function urlSet(entries: readonly { url: string; lastModified?: string }[]): string {
+  const urls = entries.map(
+    (entry) => `<url>\n<loc>${escapeXml(entry.url)}</loc>\n${entry.lastModified ? `<lastmod>${escapeXml(entry.lastModified)}</lastmod>\n` : ''}</url>\n`,
+  )
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('')}</urlset>\n`
+}
+
+/** /sitemap.xml for the site at `origin`: a sitemap index naming each of `ids`. */
+export function sitemapIndex(origin: URL, ids: readonly string[]): string {
+  const sitemaps = ids.map((id) => `<sitemap>\n<loc>${escapeXml(new URL(`/sitemap/${id}.xml`, origin).toString())}</loc>\n</sitemap>\n`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemaps.join('')}</sitemapindex>\n`
+}

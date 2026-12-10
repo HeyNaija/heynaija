@@ -478,7 +478,7 @@ const pollExpiresAt = (expiresIn: PollInput['expiresIn']): Date | null => {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000)
 }
 
-const topLevel = sql`${posts.replyParentId} is null and ${posts.gistId} is null`
+export const topLevel = sql`${posts.replyParentId} is null and ${posts.gistId} is null`
 // The top-level posts lists show: a story once, as its newest update (docs/adr/0024).
 const inFeeds = sql`${topLevel} and not ${posts.superseded}`
 
@@ -511,6 +511,16 @@ export const postAllowed = (viewerId: string | null, label: SQL, authorId: SQL):
   viewerId
     ? adultContentAllowed(viewerId, label, authorId)
     : sql<boolean>`(${adultContentAllowed(null, label, authorId)} and ${reachesViewer(null, authorId)})`
+
+/**
+ * A post a signed-out visitor may open, as `select` decides with no viewer outside
+ * a Gist: live, by an active member, not marked sensitive (a sensitive
+ * community's posts all carry its mark) and not a minor's. Written against the
+ * `posts` row and its author's `members` row. For what the site tells everyone
+ * alike, such as the sitemap.
+ */
+export const openToVisitors = sql<boolean>`(${visibleAuthor(null, sql`${posts.authorId}`, sql`${members.active}`)} and ${shown}
+  and ${posts.gistId} is null and ${postAllowed(null, sql`${posts.adultLabel}`, sql`${posts.authorId}`)})`
 
 /**
  * Whether a marked post's media waits behind a cover for `viewerId` (see

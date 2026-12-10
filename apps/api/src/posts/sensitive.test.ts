@@ -5,6 +5,7 @@ import { ageAssurances, follows, members, posts } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { LabelNotAllowedError } from '../governance/adult-content.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
+import { SitemapService } from '../sitemap/sitemap.service.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { ParentNotFoundError, PostsService, QuotedPostNotFoundError } from './posts.service.js'
 
@@ -79,6 +80,14 @@ test('a marked post is in no list, search or page for anyone who is not an adult
     assert.equal(await s.thread(viewer, marked), null, `${who}: its page`)
     assert.equal(await s.replies(viewer, marked), null, `${who}: its replies`)
   }
+})
+
+test('the sitemap names no marked post, nor a profile with only marked posts', async () => {
+  const { plain } = await pair()
+  await service().create(bayo, `${SECRET} only this`, { sensitive: true })
+  const sitemap = new SitemapService(db)
+  assert.deepEqual((await sitemap.posts(1))!.map((p) => p.id), [plain], 'not the marked one beside it')
+  assert.deepEqual((await sitemap.profiles(1))!.map((p) => p.handle), ['ada'])
 })
 
 test('an adult sees it with its pictures covered; its author and an adult who chose so see them straight away', async () => {
