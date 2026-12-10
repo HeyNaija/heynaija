@@ -14,12 +14,9 @@ type Props = PageProps<'/sources/[source]'>
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const source = await getSource((await params).source)
   if (!source) return { robots: { index: false } }
-  return {
-    title: `${source.title}: contents`,
-    description: `The contents of HeyNaija’s copy of the ${source.title}. Each entry opens the exact words of that section or part.`,
-    alternates: { canonical: sourceHref(source.id) },
-    ...(await sitePicturePreview()),
-  }
+  const title = `${source.title}: contents`
+  const description = `The contents of HeyNaija’s copy of the ${source.title}. Each entry opens the exact words of that section or part.`
+  return { title, description, ...(await sitePicturePreview('sources', { title, description, url: sourceHref(source.id) })) }
 }
 
 /**

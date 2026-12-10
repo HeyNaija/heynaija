@@ -1,11 +1,17 @@
 import type { Metadata } from 'next'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { DotsIcon, FlagIcon } from '@/app/ui/icons'
 import { ContactEmail, PolicyPage } from '@/app/ui/policy-page'
 
-export const metadata: Metadata = {
+const pageMetadata = {
   title: 'Child safety standards',
   description: 'HeyNaija does not allow child sexual abuse and exploitation. How we find it, remove it and report it, and how to reach us.',
+} satisfies Metadata
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = pageMetadata
+  return { ...pageMetadata, ...(await sitePicturePreview('child-safety', { title, description, url: '/child-safety' })) }
 }
 
 /**

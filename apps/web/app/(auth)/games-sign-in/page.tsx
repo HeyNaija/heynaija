@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { AuthPage, linkClass } from '@/app/ui/auth-page'
 import { signInUrl } from '@/lib/auth/server'
 import { gamesReturnPath } from '@/lib/games-gate'
-import { defaultPreviewImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { PAGE_COPY, pageCardImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
 
 type Props = PageProps<'/games-sign-in'>
 
@@ -13,19 +13,22 @@ type Props = PageProps<'/games-sign-in'>
 // the same for every Games address, so a link pasted into WhatsApp or X (whose
 // preview fetchers are signed out) says what Games is and nothing about the round or game.
 
-const title = 'Games on HeyNaija'
-const description = 'Chess, Trivia and more with other HeyNaija members. Sign in to play.'
+/** Which game's picture a Games address previews with: its game's, from the address alone. */
+const gameCard = (to: string | null) => (to?.startsWith('/games/chess') ? 'chess' : to?.startsWith('/games/trivia') ? 'trivia' : 'games')
 
 // Built per request, so the picture's address is the site's, not the build machine's.
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const to = gamesReturnPath((await searchParams).to)
+  const card = gameCard(to)
+  const image = pageCardImage(card)
+  const words = { title: PAGE_COPY[card].title, description: PAGE_COPY[card].line }
   return {
-    title: { absolute: title },
-    description,
+    title: { absolute: words.title },
+    description: words.description,
     // Every Games address shows this page to someone signed out, so none belongs in search results.
     robots: { index: false },
-    openGraph: { ...siteOpenGraph, type: 'website', title, description, url: to ?? undefined, images: [defaultPreviewImage] },
-    twitter: { card: 'summary_large_image' },
+    openGraph: { ...siteOpenGraph, type: 'website', ...words, url: to ?? undefined, images: [image] },
+    twitter: { card: 'summary_large_image', ...words, images: [image] },
   }
 }
 

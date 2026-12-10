@@ -8,7 +8,7 @@ import { JoinForm } from './join-form'
 // Invite links are this page, so its preview reads as the invitation it is. Built
 // per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'Join', ...(await sitePicturePreview('You’re invited to HeyNaija')) }
+  return { title: 'Join', ...(await sitePicturePreview('join')) }
 }
 
 export default function JoinPage({ searchParams }: PageProps<'/join'>) {

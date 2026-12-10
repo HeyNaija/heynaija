@@ -1,8 +1,12 @@
 import type { Metadata } from 'next'
+import { PAGE_COPY } from '@/lib/previews'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { ContactEmail, PolicyPage } from '@/app/ui/policy-page'
 
-export const metadata: Metadata = { title: 'Rules' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'Rules', description: PAGE_COPY['rules'].line, ...(await sitePicturePreview('rules', { url: '/rules' })) }
+}
 
 export default function RulesPage() {
   return (

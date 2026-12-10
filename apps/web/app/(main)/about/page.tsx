@@ -9,7 +9,7 @@ const description = 'Why HeyNaija exists: a Nigeria-first discussion network, bu
 
 // Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'About', description, ...(await sitePicturePreview('About HeyNaija')) }
+  return { title: 'About', description, ...(await sitePicturePreview('about', { description, url: '/about' })) }
 }
 
 const principles = [

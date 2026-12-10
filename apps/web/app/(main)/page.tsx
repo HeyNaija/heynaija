@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { BOT_ONLY } from '@/lib/automated'
 import { cookies } from 'next/headers'
+import { connection } from 'next/server'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
@@ -27,13 +28,15 @@ import {
 import { getLogoutUrl } from '@/lib/auth/server'
 import { discoverPeriod } from '@/lib/discover'
 import { FEED_COOKIE, type HomeFeed, homeFeed } from '@/lib/home-feed'
+import { siteOrigin } from '@/lib/previews'
 import { sitePicturePreview } from '@/lib/previews-server'
+import { jsonLd, siteStructuredData } from '@/lib/structured-data'
 import { composerOffersMark } from '@/lib/sensitive'
 import { gifSearchNames } from '@/lib/gif/settings'
 
 // The address people share most. Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return sitePicturePreview()
+  return sitePicturePreview('home', { title: 'HeyNaija', description: 'Real people. Real conversations. A social network for Nigerians at home and abroad.', url: '/' })
 }
 
 export default function HomePage({ searchParams }: PageProps<'/'>) {
@@ -42,6 +45,9 @@ export default function HomePage({ searchParams }: PageProps<'/'>) {
   // their own and do not wait for the posts; only the posts get a skeleton.
   return (
     <div className="home-feed">
+      <Suspense fallback={null}>
+        <SiteData />
+      </Suspense>
       <Suspense fallback={<HeaderSpace />}>
         <HomeHeader searchParams={searchParams} />
       </Suspense>
@@ -50,6 +56,12 @@ export default function HomePage({ searchParams }: PageProps<'/'>) {
       </Suspense>
     </div>
   )
+}
+
+/** The site's name for search engines (lib/structured-data.ts). Per request: the build does not know the site's address. */
+async function SiteData() {
+  await connection()
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteStructuredData(siteOrigin)) }} />
 }
 
 const one = (value: string | string[] | undefined) => (typeof value === 'string' ? value : undefined)
