@@ -115,7 +115,8 @@ test('a post marked sensitive: covered for an adult until Show, never shown sign
     await mine.getByLabel('Post options').click()
     await expect(mine.getByRole('button', { name: 'Mark as sensitive' })).toBeVisible()
     await page2.goto(`/p/${id}`)
-    await expect(page2.getByText(text)).toBeVisible()
+    // In the post: the page's title carries its words too now, as X's does.
+    await expect(page2.locator(`#post-${id}`).getByText(text)).toBeVisible()
     // Its picture is back on the public path, for everyone, and loads there.
     const publicPicture = page2.locator(`#post-${id}`).getByRole('img', { name: alt })
     await pictureFrom(page2, publicPicture, new RegExp(`^/media/posts/${mediaId}/640\\.webp$`))
@@ -190,7 +191,7 @@ test('a community its moderator marks sensitive: adults find it with pictures co
     await page.getByRole('button', { name: 'Remove sensitive mark' }).click()
     await expect(page.getByText('Public community')).toBeVisible()
     await minor.page.goto(`/p/${id}`)
-    await expect(minor.page.getByText(text)).toBeVisible()
+    await expect(minor.page.locator(`#post-${id}`).getByText(text)).toBeVisible()
   } finally {
     await visitor.close()
     await mod.context.close()
