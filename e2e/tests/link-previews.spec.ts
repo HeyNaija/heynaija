@@ -23,6 +23,8 @@ type Tags = {
   data: (type: string) => Record<string, unknown> | undefined
 }
 
+const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+
 /** A page as a link-preview fetcher reads it: the tags must be inside <head>. */
 async function read(request: APIRequestContext, path: string, headers: Record<string, string> = FETCHER): Promise<Tags> {
   const res = await request.get(path, { headers })
@@ -37,8 +39,8 @@ async function read(request: APIRequestContext, path: string, headers: Record<st
   return {
     html,
     title: found(/<title>([^<]*)<\/title>/),
-    meta: (key) => found(new RegExp(`<meta (?:property|name)="${key.replace(/[.:]/g, '\\$&')}" content="([^"]*)"`)),
-    link: (rel) => found(new RegExp(`<link rel="${rel}" href="([^"]*)"`)),
+    meta: (key) => found(new RegExp(`<meta (?:property|name)="${escapeRegExp(key)}" content="([^"]*)"`)),
+    link: (rel) => found(new RegExp(`<link rel="${escapeRegExp(rel)}" href="([^"]*)"`)),
     data: (type) => data.find((d) => d['@type'] === type),
   }
 }
