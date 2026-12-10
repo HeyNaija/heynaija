@@ -75,7 +75,8 @@ and iMessage, and only from a plain MP4 file.
    address and allow large image previews. `robots.txt` lets search engines in
    only on `https://heynaija.ng`, read from `WEB_PUBLIC_URL`; staging and local
    copies keep them out but let the preview fetchers in. The sitemap lists the
-   site's pages, every community and each section of Keke's sources.
+   site's pages, every community and each section of Keke's sources (ADR 0045
+   adds posts and profiles).
 8. **More fetchers read the tags in `<head>`.** Telegram, Bluesky, Mastodon,
    Pinterest, Embedly, Iframely and Snapchat join Next.js's own list
    (`HTML_LIMITED_BOTS`), and the proxy's `$heynaija_preview_bot` map stays equal
@@ -105,5 +106,5 @@ and iMessage, and only from a plain MP4 file.
 - `sharp` is a dependency of the web app as well as the API.
 - The fonts are read from `apps/web/app/fonts/` at run time;
   `outputFileTracingIncludes` puts them in the standalone build.
-- Posts and profiles are not in the sitemap yet: that needs a list from the API.
-  Search engines find them through the links on the pages that are.
+- Posts and profiles were not in the sitemap at first: that needed a list from the
+  API. [ADR 0045](0045-sitemap-of-posts-and-profiles.md) adds them.
