@@ -1,9 +1,13 @@
 import type { Metadata } from 'next'
+import { PAGE_COPY } from '@/lib/previews'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { Placeholder, PolicyPage } from '@/app/ui/policy-page'
 import { CONSTITUTION, OWNERSHIP_MILESTONES, TRANSITION_EXPLANATION } from '@/lib/governance'
 
-export const metadata: Metadata = { title: 'Charter' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'Charter', description: PAGE_COPY['charter'].line, ...(await sitePicturePreview('charter', { url: '/charter' })) }
+}
 
 export default function CharterPage() {
   return (

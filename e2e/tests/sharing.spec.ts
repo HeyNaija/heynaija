@@ -228,20 +228,19 @@ test('a post link previews its author and text where WhatsApp reads it', async (
   expect(meta('og:title')).toBe(`@${author.handle} on HeyNaija`)
   expect(meta('og:description')).toBe(text.replace(/\s+/g, ' '))
   expect(meta('og:url')).toMatch(new RegExp(`^https?://[^/]+/p/${id}$`))
-  // No photo on the post, so the site's own picture, as an absolute URL.
-  expect(meta('og:image')).toMatch(/^https?:\/\/[^/]+\/brand\/community-conversation\.jpg$/)
+  // A picture of the post, as an absolute URL (link-previews.spec.ts checks the picture).
+  expect(meta('og:image')).toMatch(new RegExp(`^https?://[^/]+/preview/p/${id}\\.jpg\\?v=[0-9a-z]+$`))
 })
 
-// The addresses invite messages carry. None has a picture of its own, so each shows
-// the site's, added per request: the build does not know the site's address
-// (apps/web/lib/previews-server.ts).
-for (const path of ['/', '/join?code=HN-AAAA-BBBB-CCCC', '/about', '/progress', '/ideas', '/about/discover']) {
-  test(`a link to ${path} previews with the site's picture`, async ({ request }) => {
+// The addresses invite messages carry. Each shows the picture of its page, added per
+// request: the build does not know the site's address (apps/web/lib/previews-server.ts).
+for (const [path, card] of [['/', 'home'], ['/join?code=HN-AAAA-BBBB-CCCC', 'join'], ['/about', 'about'], ['/progress', 'progress'], ['/ideas', 'ideas'], ['/about/discover', 'about']] as const) {
+  test(`a link to ${path} previews with the picture of its page`, async ({ request }) => {
     const res = await request.get(path, { headers: { 'user-agent': 'WhatsApp/2.24.1.6 A' } })
     expect(res.ok()).toBe(true)
     const [head = ''] = (await res.text()).split('</head>')
     const meta = (key: string) => head.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1]
-    expect(meta('og:image')).toMatch(/^https?:\/\/[^/]+\/brand\/community-conversation\.jpg$/)
+    expect(meta('og:image')).toMatch(new RegExp(`^https?://[^/]+/preview/page/${card}\\.jpg\\?v=\\d+$`))
     // The large card is the one that shows it on X.
     expect(meta('twitter:card')).toBe('summary_large_image')
     // An invite link reads as an invitation, not as the name of a form.

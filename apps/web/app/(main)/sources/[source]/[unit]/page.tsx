@@ -16,13 +16,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { source, unit } = await params
   const page = await getSourceUnit(source, unit)
   if (!page) return { robots: { index: false } }
-  return {
-    title: `${unitHeading(page.unit)} · ${page.source.title}`,
-    description: excerpt(page.unit.text, 150),
-    // The API finds "254c" as well as "254C"; both are one page.
-    alternates: { canonical: unitHref(page.source.id, page.unit.slug) },
-    ...(await sitePicturePreview()),
-  }
+  const title = `${unitHeading(page.unit)} · ${page.source.title}`
+  const description = excerpt(page.unit.text, 150)
+  // The API finds "254c" as well as "254C"; both are one page.
+  return { title, description, ...(await sitePicturePreview('sources', { title, description, url: unitHref(page.source.id, page.unit.slug) })) }
 }
 
 /**

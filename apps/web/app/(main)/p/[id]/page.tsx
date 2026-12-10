@@ -7,7 +7,8 @@ import { ThreadConversation } from '@/app/ui/thread-conversation'
 import { renderThreadRow } from '@/app/ui/thread-row'
 import { IdeaPanel } from '@/app/ui/idea-panel'
 import { getIdea, getReplies, getStoryUpdates, getThread, getViewer, type Post } from '@/lib/api'
-import { defaultPreviewImage, postPreview, siteOpenGraph } from '@/lib/previews'
+import { defaultPreviewImage, postDescription, postImage, postShareTitle, postTitle, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { jsonLd, postStructuredData } from '@/lib/structured-data'
 import type { ReplyOrder } from '@/lib/thread-state'
 import { ChevronIcon } from '@/app/ui/icons'
 import { ThreadAuthorProvider } from '@/app/ui/thread-author'
@@ -50,19 +51,41 @@ async function allUpdates(id: string): Promise<Post[]> {
  */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
-  const post = (await getThread(id))?.post
-  if (!post || post.deleted) {
-    return { title: 'Post', robots: { index: false }, openGraph: { ...siteOpenGraph, type: 'website', images: [defaultPreviewImage] } }
+  const thread = await getThread(id)
+  const post = thread?.post
+  if (!thread || !post || post.deleted) {
+    return {
+      title: 'Post',
+      robots: { index: false },
+      openGraph: { ...siteOpenGraph, type: 'website', images: [defaultPreviewImage] },
+      twitter: { card: 'summary_large_image' },
+    }
   }
 
-  const title = `@${post.authorHandle} on HeyNaija`
-  const { description, image } = postPreview(post)
+  const parent = thread.ancestors.find((p) => p.id === post.replyParentId && !p.deleted)
+  const replyingTo = parent?.authorHandle ?? null
+  const url = `/p/${post.id}`
+  const title = postShareTitle(post)
+  const description = postDescription(post, replyingTo)
+  const image = postImage(post, replyingTo)
 
   return {
-    title: { absolute: title },
+    // The tab and search results carry the words, as X's do; previews put them under the name.
+    title: { absolute: postTitle(post) },
     description,
-    openGraph: { ...siteOpenGraph, type: 'article', url: `/p/${post.id}`, publishedTime: post.createdAt, images: [image] },
-    twitter: { card: 'summary_large_image' },
+    alternates: { canonical: url },
+    robots: { index: true, follow: true, 'max-image-preview': 'large' },
+    openGraph: {
+      ...siteOpenGraph,
+      type: 'article',
+      url,
+      title,
+      description,
+      publishedTime: post.createdAt,
+      authors: [`/u/${post.authorHandle}`],
+      images: [image],
+    },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
   }
 }
 
@@ -131,9 +154,15 @@ async function ThreadView({ params, searchParams }: Props) {
     </>
   ) : undefined
 
+  // For search engines: the post, its author and the replies shown under it (lib/structured-data.ts).
+  const structured = thread.post.deleted
+    ? null
+    : postStructuredData(thread.post, siteOrigin, { replies: replies.filter((reply) => !reply.unavailable) })
+
   return (
     <ThreadAuthorProvider authorId={original?.authorId ?? null}>
     <div className={`thread-view flex flex-col${parent ? ' has-chain' : ''}`}>
+      {structured ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} /> : null}
       <BackToFeed className="self-start text-sm font-medium text-muted hover:text-ink hover:underline" />
 
       {idea ? <IdeaPanel idea={idea} member={viewer.state === 'member'} /> : null}

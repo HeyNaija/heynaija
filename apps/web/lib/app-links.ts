@@ -91,6 +91,11 @@ export const PAGES = {
   '/p/[id]': 'app',
   '/p/[id]/quote': 'app',
   '/p/[id]/votes': 'browser',
+  // The pictures link previews show (lib/preview-cards/): files, not pages.
+  '/preview/c/[file]': 'website',
+  '/preview/p/[file]': 'website',
+  '/preview/page/[file]': 'website',
+  '/preview/u/[file]': 'website',
   '/privacy': 'browser',
   '/progress': 'browser',
   '/report': 'browser',
@@ -117,8 +122,11 @@ export const PAGES = {
   '/.well-known/assetlinks.json': 'website',
 } as const satisfies Record<string, Opens>
 
-/** Addresses on the site that are not pages (next.config.ts rewrites, and Next's own files): never the app's. */
-export const NOT_PAGES = ['/api/*', '/kratos/*', '/media/*', '/_next/*'] as const
+/**
+ * Addresses on the site that are not pages (next.config.ts rewrites, Next's own
+ * files, and what search engines read: app/robots.ts, app/sitemap.ts): never the app's.
+ */
+export const NOT_PAGES = ['/api/*', '/kratos/*', '/media/*', '/_next/*', '/robots.txt', '/sitemap.xml'] as const
 
 /** A page's folder path as a pattern both phones read: `*` for each `[param]`. */
 const pattern = (page: string) => page.replace(/\[[^\]]+\]/g, '*')

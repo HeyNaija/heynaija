@@ -15,7 +15,7 @@ const description = 'Suggest what HeyNaija should do next or report what is not 
 
 // Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'Ideas and problems', description, ...(await sitePicturePreview()) }
+  return { title: 'Ideas and problems', description, ...(await sitePicturePreview('ideas', { description, url: '/ideas' })) }
 }
 
 const one = (value: string | string[] | undefined) => (typeof value === 'string' ? value : undefined)

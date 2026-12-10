@@ -49,7 +49,7 @@ The site serves two files for it:
 - `/.well-known/apple-app-site-association` (iOS, Universal Links). Names the iOS
   app (team `P6YA592CLG`, bundle `ng.heynaija.app`). It gives the app every page
   (`/*`) except the `website` pages and the addresses that are not pages (`/api`,
-  `/kratos`, `/media`, `/_next`). It is the same on every server and needs no
+  `/kratos`, `/media`, `/_next`, `/robots.txt`, `/sitemap.xml`). It is the same on every server and needs no
   setting. Apple's CDN fetches it when the app is installed or updated, and keeps it
   for up to a day.
 - `/.well-known/assetlinks.json` (Android, App Links). Names the Android app and
