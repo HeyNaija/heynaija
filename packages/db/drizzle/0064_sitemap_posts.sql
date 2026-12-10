@@ -1,0 +1,2 @@
+-- allow-breaking: building this blocks new posts while it runs, 0.3 s for a million posts when measured (ADR 0045); the sitemap reads its pages of posts from it.
+CREATE INDEX "posts_sitemap_idx" ON "posts" USING btree ("created_at","id") WHERE reply_parent_id is null and gist_id is null and deleted_at is null and removed_at is null and hidden_by_host_at is null and adult_label is null;

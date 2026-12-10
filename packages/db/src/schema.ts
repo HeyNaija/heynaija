@@ -399,6 +399,12 @@ export const posts = pgTable(
     index('posts_quote_idx').on(t.quotePostId).where(sql`quote_post_id is not null`),
     index('posts_gist_created_idx').on(t.gistId, t.createdAt, t.id).where(sql`gist_id is not null`),
     index('posts_story_created_idx').on(t.storyId, t.createdAt, t.id).where(sql`story_id is not null`),
+    // The sitemap's posts, by key (apps/api/src/sitemap, ADR 0045): top-level, live
+    // and unmarked. Holding only those, a page of the sitemap reads its own rows in
+    // order, however many posts and members there are.
+    index('posts_sitemap_idx')
+      .on(t.createdAt, t.id)
+      .where(sql`reply_parent_id is null and gist_id is null and deleted_at is null and removed_at is null and hidden_by_host_at is null and adult_label is null`),
     check('posts_gist_reply_check', sql`${t.gistId} is null or ${t.quotePostId} is null`),
     check('posts_reply_audience_check', sql.raw(`reply_audience in (${REPLY_AUDIENCES.map((value) => `'${value}'`).join(', ')})`)),
     check('posts_adult_label_check', sql.raw(`adult_label in (${POST_ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
