@@ -12,7 +12,7 @@ import { newMember } from '../lib/members.ts'
 test.describe.configure({ mode: 'serial' })
 
 test('signed out, a Games address asks to sign in, then comes back to it', async ({ page }) => {
-  for (const path of ['/games', '/games/keno', '/games/chess?tab=leaderboard']) {
+  for (const [path, title] of [['/games', 'Games on HeyNaija'], ['/games/keno', 'Games on HeyNaija'], ['/games/chess?tab=leaderboard', 'Chess on HeyNaija']] as const) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: 'Sign in to play' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Nothing here' })).toHaveCount(0)
@@ -21,10 +21,11 @@ test('signed out, a Games address asks to sign in, then comes back to it', async
     expect(`${back.pathname}${back.search}`, path).toBe(path)
     // The address stays the one in the link.
     expect(new URL(page.url()).pathname).toBe(path.split('?')[0])
+    // What WhatsApp or X shows for a link to a Games page: what the game is, nothing about the page.
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title)
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/preview\/page\/(games|chess)\.jpg\?v=\d+$/)
   }
-  // What WhatsApp or X shows for a link to any Games page: what Games is, nothing about the page.
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Games on HeyNaija')
 })
 
 test('a member the games flag is off for is told it is not open to them, with a 404 from the API and no Games link', async ({ browser }) => {
