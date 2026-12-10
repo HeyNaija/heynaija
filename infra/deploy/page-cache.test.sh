@@ -121,6 +121,9 @@ for ((i = 0; i < 50; i++)); do
   sleep 0.2
 done
 curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/healthz" || { docker logs "$project-proxy"; echo "the proxy does not answer" >&2; exit 1; }
+# nginx looks up `web` after it starts (`resolve` in nginx.conf), so the first tries
+# above can find no address yet and log "no live upstreams". Errors count from here.
+logs_from=$(docker logs "$project-proxy" 2>&1 | wc -l)
 
 # get <path> [curl options]: one line, "<X-HeyNaija-Cache or -> <status> <body's first line>".
 get() {
@@ -304,7 +307,7 @@ step "The proxy still counts its requests, kept pages too"
 counts=$(in_proxy wget -q -O - http://127.0.0.1:8081/counts)
 web_requests=$(sed -n 's/.*"web":{"requests":\([0-9]*\).*/\1/p' <<< "$counts")
 ((web_requests > 100)) && pass "$web_requests web requests counted" || fail "the counts look wrong: $counts"
-errors=$(docker logs "$project-proxy" 2>&1 | grep -E '\[(error|crit|alert|emerg)\]' || true)
+errors=$(docker logs "$project-proxy" 2>&1 | tail -n +"$((logs_from + 1))" | grep -E '\[(error|crit|alert|emerg)\]' || true)
 [[ -z $errors ]] && pass "the proxy logged no error" || fail "the proxy logged errors: $(head -5 <<< "$errors")"
 
 echo
