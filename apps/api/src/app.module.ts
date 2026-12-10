@@ -81,6 +81,8 @@ import { PlatformModule } from './platform.module.js'
 import { appPushSender } from './push/app-push-sender.js'
 import { APP_PUSH_SENDER, PUSH_SENDER, webPushSender } from './push/push-sender.js'
 import { SearchController } from './search/search.controller.js'
+import { SitemapController } from './sitemap/sitemap.controller.js'
+import { SitemapService } from './sitemap/sitemap.service.js'
 import { DB, ENV } from './tokens.js'
 import { TopicsController } from './topics/topics.controller.js'
 import { TopicsService } from './topics/topics.service.js'
@@ -100,7 +102,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule, DiscoveryModule],
-  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController],
+  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController, SitemapController],
   providers: [
     // Background jobs run in the one API process holding this lock (docs/adr/0036); main.ts starts it.
     {
@@ -139,6 +141,7 @@ class HealthController {
     MembersService,
     CommunitiesService,
     TopicsService,
+    SitemapService,
     IdeasService,
     NotificationsService,
     { provide: EMAIL_JOBS, useClass: BullEmailJobs },
