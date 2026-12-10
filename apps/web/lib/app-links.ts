@@ -107,6 +107,9 @@ export const PAGES = {
   '/settings/delete/scheduled': 'browser',
   '/settings/export': 'website',
   '/signup': 'website',
+  // What search engines read (lib/search.ts): the sitemap's index and its sitemaps.
+  '/sitemap.xml': 'website',
+  '/sitemap/[file]': 'website',
   // Keke's sources: the documents Keke quotes, and a page for each section it links to.
   '/sources': 'browser',
   '/sources/[source]': 'browser',
@@ -123,10 +126,10 @@ export const PAGES = {
 } as const satisfies Record<string, Opens>
 
 /**
- * Addresses on the site that are not pages (next.config.ts rewrites, Next's own
- * files, and what search engines read: app/robots.ts, app/sitemap.ts): never the app's.
+ * Addresses on the site that are not pages (next.config.ts rewrites, and Next's
+ * own files, app/robots.ts among them): never the app's.
  */
-export const NOT_PAGES = ['/api/*', '/kratos/*', '/media/*', '/_next/*', '/robots.txt', '/sitemap.xml'] as const
+export const NOT_PAGES = ['/api/*', '/kratos/*', '/media/*', '/_next/*', '/robots.txt'] as const
 
 /** A page's folder path as a pattern both phones read: `*` for each `[param]`. */
 const pattern = (page: string) => page.replace(/\[[^\]]+\]/g, '*')
