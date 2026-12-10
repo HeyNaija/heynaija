@@ -87,6 +87,32 @@ async function expectNoPicture(request: APIRequestContext, address: string | und
 
 const idOf = async (article: Locator) => (await article.getAttribute('id'))!.replace(/^post-/, '')
 
+/** The addresses a sitemap or sitemap index names. */
+const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => decode(m[1]!))
+
+/**
+ * The sitemap's lists of posts and profiles are kept for an hour (SITEMAP_KEPT_MS,
+ * ADR 0045), so a new post shows in them only when the API keeps them for seconds:
+ * CI starts it with SITEMAP_KEPT_MS=2000 and sets E2E_SITEMAP_KEPT_MS to match.
+ * Against a dev API: `SITEMAP_KEPT_MS=2000 pnpm dev:api`, then
+ * `E2E_SITEMAP_KEPT_MS=2000 pnpm e2e link-previews`.
+ */
+const sitemapKeptMs = Number(process.env.E2E_SITEMAP_KEPT_MS ?? 0)
+
+/** Every post and profile the sitemaps name, by path. */
+async function everythingListed(request: APIRequestContext): Promise<Set<string>> {
+  const sitemaps = locs(await (await request.get('/sitemap.xml')).text()).map(pathOf).filter((path) => !path.endsWith('/pages.xml'))
+  const listed = new Set<string>()
+  for (const sitemap of sitemaps) {
+    const res = await request.get(sitemap)
+    // A page past the last: the lists were worked out again between the two requests.
+    if (res.status() === 404) continue
+    expect(res.status(), sitemap).toBe(200)
+    for (const address of locs(await res.text())) listed.add(pathOf(address))
+  }
+  return listed
+}
+
 test("a post's link is named the way X names one, with a picture of the post", async ({ browser, request }) => {
   const author = await newMember(browser, 'og_words')
   const text = `Suya at Wuse market tonight, says ${author.handle}`
@@ -261,9 +287,52 @@ test('this copy of the site keeps search engines out but lets link-preview fetch
   // Only the real site names its sitemap.
   expect(robots).not.toContain('Sitemap:')
 
-  const sitemap = await request.get('/sitemap.xml')
-  expect(sitemap.ok()).toBe(true)
-  const xml = await sitemap.text()
-  expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/rules<\/loc>/)
-  expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/c\/lagos<\/loc>/)
+  // /sitemap.xml is an index (ADR 0045): the site's own pages, then pages of posts and of profiles.
+  const index = await request.get('/sitemap.xml')
+  expect(index.ok()).toBe(true)
+  expect(index.headers()['content-type']).toBe('application/xml')
+  const sitemaps = locs(await index.text())
+  expect(sitemaps[0]).toMatch(/\/sitemap\/pages\.xml$/)
+  for (const sitemap of sitemaps) {
+    expect(pathOf(sitemap), sitemap).toMatch(/^\/sitemap\/(pages|posts-[1-9][0-9]*|profiles-[1-9][0-9]*)\.xml$/)
+    expect((await request.get(pathOf(sitemap))).status(), sitemap).toBe(200)
+  }
+  const pages = await (await request.get('/sitemap/pages.xml')).text()
+  expect(pages).toMatch(/<loc>https?:\/\/[^<]+\/rules<\/loc>/)
+  expect(pages).toMatch(/<loc>https?:\/\/[^<]+\/c\/lagos<\/loc>/)
+  for (const unknown of ['/sitemap/posts-0.xml', '/sitemap/posts-99999.xml', '/sitemap/members-1.xml', '/sitemap/pages']) {
+    expect((await request.get(unknown)).status(), unknown).toBe(404)
+  }
+})
+
+test('the sitemap lists the posts and profiles a visitor may open, and nothing a visitor cannot', async ({ browser, request }) => {
+  test.skip(!sitemapKeptMs, 'needs the API keeping the sitemap for seconds; see the comment above sitemapKeptMs')
+  const author = await newMember(browser, 'map_author')
+  const minor = await newMember(browser, 'map_minor')
+  try {
+    // A minor before they post: no list ever held them as an adult.
+    await makeMinor(minor.handle)
+    const young = await idOf(await post(minor.page, `Homework done, from ${minor.handle}`))
+    const open = await idOf(await post(author.page, `For everyone, from ${author.handle}`))
+    const marked = await idOf(await post(author.page, `Marked later, from ${author.handle}`))
+    expect((await author.page.request.put(`/api/v1/posts/${marked}/sensitive`)).status()).toBe(204)
+    const deleted = await idOf(await post(author.page, `Deleted later, from ${author.handle}`))
+    expect((await author.page.request.delete(`/api/v1/posts/${deleted}`)).status()).toBe(204)
+    // Posted after all of that: a list that names it was worked out afterwards.
+    const last = await idOf(await post(author.page, `Last of all, from ${author.handle}`))
+
+    let listed = new Set<string>()
+    await expect
+      .poll(async () => {
+        listed = await everythingListed(request)
+        return listed.has(`/p/${last}`) && listed.has(`/u/${author.handle}`)
+      }, { timeout: 30_000 })
+      .toBe(true)
+    expect(listed.has(`/p/${open}`)).toBe(true)
+    for (const hidden of [marked, deleted, young]) expect(listed.has(`/p/${hidden}`), hidden).toBe(false)
+    expect(listed.has(`/u/${minor.handle}`)).toBe(false)
+  } finally {
+    await author.context.close()
+    await minor.context.close()
+  }
 })
