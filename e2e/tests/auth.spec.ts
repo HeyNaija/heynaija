@@ -8,7 +8,7 @@ test('joins with an invite, signs up with an emailed code and lands signed in @m
   const handle = handleFor('joiner')
   await signUp(page, handle, { welcome: 'stay' })
   // Signed in as the new member, who starts on the welcome flow; skipping it leads home.
-  await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /Put a face to your name/ })).toBeVisible()
   await page.getByRole('button', { name: 'Skip setup' }).click()
   await page.waitForURL((url) => url.pathname === '/')
   // The age was in a cookie only for signing up.
