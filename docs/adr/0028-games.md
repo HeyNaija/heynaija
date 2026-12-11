@@ -637,6 +637,33 @@ text only), on the web and in the apps.
   removed and erased with it like any post's image. A question voided before it
   closes has no answer posted, so its picture is shown nowhere.
 
+### The poster (11 December 2026)
+
+At the owner's request a round may have a poster: the picture on The Arbiter's
+thread, the post that announces the round. Without one the thread is posted as
+before, with no picture.
+
+- It is an ordinary post image, like a question's picture: the same upload, the
+  same checks before it is used (Arachnid Shield's hash match, then resizing), and
+  a description for screen readers, which the host must write.
+  `trivia_rounds.poster_image_id` points at it and `poster_alt` holds the
+  description (migration 0067).
+- Only a ready image of the editor's that no round or question uses yet, or one
+  already on the round, can be its poster. It cannot also be one of the round's
+  question pictures.
+- The abandoned-upload sweep leaves it alone while a round has it. When the round
+  goes on the schedule, it goes on The Arbiter's thread in the same transaction as
+  the post; from then on it is that post's, reported, removed and erased with it
+  like any post's image. In feeds and on the thread it is drawn like any post
+  picture, within the post-media height (320 on phones, 420 on wide screens).
+- Posts are never edited, so once the round is on the schedule its poster stays
+  as it is: the API refuses another one (`not_editable`), and the form shows it
+  without the means to change it. A round put on the schedule without a poster
+  stays without one.
+- Only The Arbiter's thread shows it. The round's page, the Trivia list and the
+  apps' round screen do not (the apps show it on the post, like any post's
+  picture). The apps have no form for writing rounds, so nothing changed there.
+
 ### Results as a story update (19 November 2026)
 
 At first the results were a reply in the round's thread. Feeds list top-level
@@ -736,15 +763,15 @@ long-poll at least every 25 seconds. That ask is the sign that a member is here.
 
 ## Data export and account deletion
 
-- The export is `heynaija-export/22` (format 20 is ADR 0029's; 22 added Trivia pictures): a `games` section with the member's game
+- The export is `heynaija-export/26` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters): a `games` section with the member's game
   profiles, season scores and competition entries, the linked Lichess account
   (username, when linked, ratings; never the token), their chess challenges and the
   games they played, with every move, their Keno tickets (round, numbers, hits,
   points, when), their Game Score per season and all time, and the competitions
   they were invited to, and the Lichess teams they linked to a community; and a
   `trivia` section with the rounds they played (their answers, points and place)
-  and the rounds they hosted, with their questions and each question's picture
-  (its address and description).
+  and the rounds they hosted, with their poster and questions and each question's
+  picture (each picture's address and description).
 - No member foreign key in `games` cascades (ADR 0016). Erasing an account
   deletes the member's game profiles, season scores, competition entries and game
   events; competitions a moderator created stay, pointing at the tombstone. A
@@ -757,7 +784,7 @@ long-poll at least every 25 seconds. That ask is the sign that a member is here.
   Trivia answers and results are deleted; other players' places and points stay as
   published (a first they held names the tombstone). Rounds they host that are not
   over are cancelled, and every round they hosted keeps its rows with its title
-  and questions blanked.
+  and questions blanked and no poster.
 
 ## Known limitations
 
