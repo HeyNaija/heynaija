@@ -979,6 +979,8 @@ export type TriviaHostView = {
   secondsPerQuestion: number
   autoAdvance: boolean
   community: { slug: string; name: string } | null
+  /** The picture on The Arbiter's post about the round; `id` is the uploaded image's, which the form sends back. Older APIs leave it out. */
+  poster?: (TriviaPicture & { id: string }) | null
   threadPostId: string | null
   version: number
   serverTime: string

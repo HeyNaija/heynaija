@@ -161,6 +161,23 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
           </span>
         </div>
 
+        {round.poster ? (
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- already resized */}
+            <img
+              className="trivia-picture-thumb"
+              src={`${round.poster.src}/${round.poster.animated ? 'still' : '640'}.webp`}
+              alt={round.poster.alt}
+              width={round.poster.width ?? undefined}
+              height={round.poster.height ?? undefined}
+              loading="lazy"
+            />
+            <p className="text-sm text-muted">
+              {round.threadPostId ? 'The poster is the picture on The Arbiter’s post.' : 'The poster. The Arbiter’s post shows it when you put the round on the schedule.'}
+            </p>
+          </div>
+        ) : null}
+
         {running ? <RunningLine q={running} serverNow={serverNow} /> : null}
 
         <div className="flex flex-wrap gap-2">

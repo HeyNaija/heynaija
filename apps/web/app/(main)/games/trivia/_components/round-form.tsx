@@ -7,11 +7,12 @@ import { isGif, POST_IMAGE_TYPES, shrinkImage } from '@/app/ui/shrink-image'
 import { formatTime, HOME_ZONE } from '@/app/ui/time'
 import { EXAMPLE_FILE, MAX_QUESTIONS, readTriviaFile } from '@/lib/trivia-file'
 import { triviaCall } from './call'
-import { blankQuestion, draftFromFile, isBlankQuestion, type PictureDraft, type QuestionDraft, type RoundDraft } from './round-draft'
+import { blankQuestion, draftFromFile, isBlankQuestion, pictureNotReady, type PictureDraft, type QuestionDraft, type RoundDraft, roundBody } from './round-draft'
 import { saveJsonFile } from './save-file'
 
 // A host writes a round (docs/adr/0028, phase 7): its title, when, where The
-// Arbiter posts it, and its questions. The API checks everything again.
+// Arbiter posts it, an optional poster for that post, and its questions. The API
+// checks everything again.
 
 // As for a post's pictures (app/ui/use-image-drafts.ts): sharp enough full screen, small enough to send from a phone.
 const PICTURE_MAX_BYTES = 10 * 1024 * 1024
@@ -68,13 +69,23 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
     setDraft((d) => ({ ...d, title: d.title.trim() ? d.title : title, questions: [...d.questions.filter((q) => !isBlankQuestion(q)), ...imported] }))
 
   // A picture is found again by its local preview, so moving or removing questions while it uploads is fine.
+  // The poster is found the same way, so one taken off while it uploads stays off.
   const setPicture = (preview: string, change: Partial<PictureDraft>) =>
-    setDraft((d) => ({ ...d, questions: d.questions.map((q) => (q.image?.preview === preview ? { ...q, image: { ...q.image, ...change } } : q)) }))
+    setDraft((d) => ({
+      ...d,
+      poster: d.poster?.preview === preview ? { ...d.poster, ...change } : d.poster,
+      questions: d.questions.map((q) => (q.image?.preview === preview ? { ...q, image: { ...q.image, ...change } } : q)),
+    }))
 
-  /** Uploads a picture as a post image is uploaded: straight to storage, then checked and resized by the server. */
-  const addPicture = async (i: number, file: File) => {
+  /**
+   * Uploads a picture, for question `to` or as the poster, as a post image is uploaded:
+   * straight to storage, then checked and resized by the server.
+   */
+  const addPicture = async (to: number | 'poster', file: File) => {
     const preview = URL.createObjectURL(file)
-    setQuestion(i, { image: { mediaId: null, preview, status: 'uploading', error: null, alt: '' } })
+    const picture: PictureDraft = { mediaId: null, preview, status: 'uploading', error: null, alt: '' }
+    if (to === 'poster') set('poster', picture)
+    else setQuestion(to, { image: picture })
     const failed = (error: string) => setPicture(preview, { status: 'failed', error })
     try {
       if (!POST_IMAGE_TYPES.includes(file.type)) return failed('Choose a JPEG, PNG, WebP or GIF image.')
@@ -106,36 +117,14 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const waiting = draft.questions.findIndex((q) => q.image && q.image.status !== 'ready')
-    if (waiting >= 0) {
-      setError(`Question ${waiting + 1}’s picture is not ready. Wait for it to finish, or remove it.`)
+    const waiting = pictureNotReady(draft)
+    if (waiting) {
+      setError(waiting)
       return
     }
     setBusy(true)
     setError(null)
-    const body = {
-      title: draft.title,
-      community: draft.community || null,
-      startsAt: `${draft.startsAt}:00+01:00`,
-      secondsPerQuestion: draft.secondsPerQuestion,
-      autoAdvance: draft.autoAdvance,
-      questions: draft.questions.map((q) => {
-        const image = q.image?.mediaId ? { id: q.image.mediaId, alt: q.image.alt } : null
-        if (q.kind === 'typed') {
-          return { kind: 'typed', prompt: q.prompt, accepted: q.accepted.split('\n').map((a) => a.trim()).filter(Boolean), explanation: q.explanation || null, image }
-        }
-        // Empty choice boxes are left out, and the right one keeps its place among those left.
-        const kept = q.choices.map((text, i) => ({ text: text.trim(), i })).filter((c) => c.text)
-        return {
-          kind: 'choice',
-          prompt: q.prompt,
-          choices: kept.map((c) => c.text),
-          correctChoice: kept.findIndex((c) => c.i === q.correctChoice),
-          explanation: q.explanation || null,
-          image,
-        }
-      }),
-    }
+    const body = roundBody(draft)
     const res = draft.id ? await triviaCall(`/rounds/${draft.id}`, 'PUT', body) : await triviaCall<{ id: string }>('/rounds', 'POST', body)
     if (!res.ok) {
       setBusy(false)
@@ -193,6 +182,13 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
             : 'The Arbiter posts the round’s thread, each answer and the results there.'}
         </span>
       </label>
+      <PosterField
+        poster={draft.poster}
+        fixed={Boolean(draft.scheduled)}
+        onPick={(file) => void addPicture('poster', file)}
+        onDescribe={(alt) => draft.poster && setPicture(draft.poster.preview, { alt })}
+        onRemove={() => set('poster', null)}
+      />
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={draft.autoAdvance} onChange={(e) => set('autoAdvance', e.target.checked)} />
         <span>
@@ -266,7 +262,7 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
                 </label>
               )}
               <PictureField
-                n={i + 1}
+                words={questionWords(i + 1)}
                 picture={q.image}
                 onPick={(file) => void addPicture(i, file)}
                 onDescribe={(alt) => q.image && setPicture(q.image.preview, { alt })}
@@ -369,7 +365,7 @@ function ImportQuestions({ room, onImport }: { room: number; onImport: (title: s
           <li>A typed question has <code>&quot;answers&quot;</code> instead: every answer that counts.</li>
           <li>A <code>&quot;note&quot;</code> is optional. Players see it with the answer.</li>
           <li>A <code>&quot;title&quot;</code> is optional. It fills the Title box if that is empty.</li>
-          <li>Pictures cannot go in the file. Add them in the form after you import.</li>
+          <li>Pictures and the poster cannot go in the file. Add them in the form after you import.</li>
         </ul>
         <pre className="trivia-file-example">{EXAMPLE_FILE}</pre>
       </details>
@@ -388,23 +384,76 @@ function ImportQuestions({ room, onImport }: { room: number; onImport: (title: s
   )
 }
 
-const PICTURE_STATUS: Record<PictureDraft['status'], string> = {
+const PICTURE_STATUS: Record<Exclude<PictureDraft['status'], 'ready' | 'failed'>, string> = {
   uploading: 'Uploading…',
   processing: 'Checking the picture…',
-  ready: 'Ready. Players see it when the question opens, not before.',
-  failed: '',
 }
 
-/** A question's one picture: add it, describe it, take it off again. */
-function PictureField({
-  n,
-  picture,
+/** What a picture field says: a question's picture and the poster are added, described and removed alike. */
+type PictureWords = { add: string; file: string; ready: string; describe: string; describeLabel: string; remove: string }
+
+const questionWords = (n: number): PictureWords => ({
+  add: 'Add a picture',
+  file: `Picture for question ${n}`,
+  ready: 'Ready. Players see it when the question opens, not before.',
+  describe: 'Describe the picture for people who cannot see it, without giving the answer away',
+  describeLabel: `Question ${n}: describe the picture`,
+  remove: 'Remove picture',
+})
+
+const POSTER_WORDS: PictureWords = {
+  add: 'Add a poster',
+  file: 'Poster',
+  ready: 'Ready. The Arbiter’s post shows it when you put the round on the schedule.',
+  describe: 'Describe the poster for people who cannot see it',
+  describeLabel: 'Describe the poster',
+  remove: 'Remove poster',
+}
+
+/**
+ * The picture on The Arbiter's post about the round, or none. Once the round is on
+ * the schedule the post is up, and posts are never edited, so it stays as it is.
+ */
+function PosterField({
+  poster,
+  fixed,
   onPick,
   onDescribe,
   onRemove,
 }: {
-  n: number
+  poster: PictureDraft | null
+  fixed: boolean
+  onPick: (file: File) => void
+  onDescribe: (alt: string) => void
+  onRemove: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-1.5" role="group" aria-labelledby="poster-label">
+      <span id="poster-label" className="field-label">Poster (optional)</span>
+      <span className="field-hint">
+        {!fixed
+          ? 'The Arbiter’s post about the round shows it as its picture. Without one, the post has no picture.'
+          : poster
+            ? 'The Arbiter has posted this round with this poster, so it stays as it is.'
+            : 'The Arbiter has posted this round without a poster, so it stays without one.'}
+      </span>
+      {fixed && !poster ? null : <PictureField words={POSTER_WORDS} picture={poster} fixed={fixed} onPick={onPick} onDescribe={onDescribe} onRemove={onRemove} />}
+    </div>
+  )
+}
+
+/** One picture, a question's or the poster: add it, describe it, take it off again. `fixed`: shown, not changed. */
+function PictureField({
+  words,
+  picture,
+  fixed = false,
+  onPick,
+  onDescribe,
+  onRemove,
+}: {
+  words: PictureWords
   picture: PictureDraft | null
+  fixed?: boolean
   onPick: (file: File) => void
   onDescribe: (alt: string) => void
   onRemove: () => void
@@ -414,7 +463,7 @@ function PictureField({
     return (
       <div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => input.current?.click()}>
-          Add a picture
+          {words.add}
         </button>
         <input
           ref={input}
@@ -422,7 +471,7 @@ function PictureField({
           accept={POST_IMAGE_TYPES.join(',')}
           className="sr-only"
           tabIndex={-1}
-          aria-label={`Picture for question ${n}`}
+          aria-label={words.file}
           onChange={(e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
@@ -437,16 +486,28 @@ function PictureField({
       {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, or the already resized picture */}
       <img src={picture.preview} alt="" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className={picture.status === 'failed' ? 'text-sm text-danger' : 'text-xs text-muted'} role="status">
-          {picture.status === 'failed' ? picture.error : PICTURE_STATUS[picture.status]}
-        </p>
+        {fixed ? null : (
+          <p className={picture.status === 'failed' ? 'text-sm text-danger' : 'text-xs text-muted'} role="status">
+            {picture.status === 'failed' ? picture.error : picture.status === 'ready' ? words.ready : PICTURE_STATUS[picture.status]}
+          </p>
+        )}
         <label className="flex flex-col gap-1.5">
-          <span className="field-hint">Describe the picture for people who cannot see it, without giving the answer away</span>
-          <input className="field" required maxLength={ALT_MAX} value={picture.alt} aria-label={`Question ${n}: describe the picture`} onChange={(e) => onDescribe(e.target.value)} />
+          <span className="field-hint">{words.describe}</span>
+          <input
+            className="field"
+            required
+            readOnly={fixed}
+            maxLength={ALT_MAX}
+            value={picture.alt}
+            aria-label={words.describeLabel}
+            onChange={(e) => onDescribe(e.target.value)}
+          />
         </label>
-        <div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onRemove}>Remove picture</button>
-        </div>
+        {fixed ? null : (
+          <div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onRemove}>{words.remove}</button>
+          </div>
+        )}
       </div>
     </div>
   )
