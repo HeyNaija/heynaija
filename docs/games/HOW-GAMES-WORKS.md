@@ -171,7 +171,10 @@ too.
 For now, site moderators who are 18 or over host rounds. They write the
 questions, set the time, and run the round from the web. A question can have one
 picture, checked like any picture posted on HeyNaija, with a description for
-people who cannot see it. Questions and pictures must suit every member.
+people who cannot see it. A round can have a poster too, checked and described the
+same way: it is the picture on The Arbiter's post about the round. The poster
+cannot change once the round is on the schedule, because the post is up by then.
+Questions, pictures and posters must suit every member.
 
 ## Game Score, seasons and leaderboards
 

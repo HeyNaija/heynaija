@@ -31,6 +31,7 @@ const question = z.object({
 const roundBody = z.object({
   title: z.string().max(TITLE_MAX * 2),
   community: z.string().max(60).nullish(),
+  poster: z.object({ id: z.uuid(), alt: z.string().max(ALT_MAX * 2) }).nullish(),
   startsAt: z.iso.datetime({ offset: true }),
   secondsPerQuestion: z.number().int().min(10).max(60).default(20),
   autoAdvance: z.boolean().default(false),

@@ -42,7 +42,7 @@ async function NewRound() {
     <section className="content-panel">
       <RoundForm
         communities={communities}
-        defaults={{ title: '', community: '', startsAt: lagosInput(start), secondsPerQuestion: 20, autoAdvance: false, questions: [blankQuestion('choice')] }}
+        defaults={{ title: '', community: '', startsAt: lagosInput(start), secondsPerQuestion: 20, autoAdvance: false, poster: null, questions: [blankQuestion('choice')] }}
       />
     </section>
   )

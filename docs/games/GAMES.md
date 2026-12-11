@@ -221,14 +221,17 @@ Lichess owns chess, ratings and anti-cheat. HeyNaija owns the social layer.
   or typed (1 to 10 accepted answers), with an optional note shown at the reveal
   and an optional picture (an uploaded post image, described for screen readers,
   sent only once the question opens, then put on The Arbiter's reply; ADR 0028);
-  10 to 60 seconds a question (20 by default). A draft is the host's alone;
-  publishing it puts The Arbiter's thread in the round's community, or in Game
-  Night when it has none, and nothing about the round can change once a question
-  has opened. Any host may run another host's round (if theirs goes quiet), so no
+  10 to 60 seconds a question (20 by default). A round may have a poster (owner,
+  11 December 2026): an uploaded post image, described for screen readers, that
+  becomes the picture on The Arbiter's thread; without one the thread has no
+  picture. A draft is the host's alone; publishing it puts The Arbiter's thread in
+  the round's community, or in Game Night when it has none. From then on its
+  community and poster stay as they are (the thread is posted), and nothing about
+  the round can change once a question has opened. Any host may run another host's round (if theirs goes quiet), so no
   host answers in any round: they can all see the answers.
 - **Questions from a file:** the round form imports questions from a JSON file,
   and the host's console downloads a round's questions in the same format, to use
-  them again. Pictures are not in the file (ADR 0028, 20 November 2026).
+  them again. Pictures and the poster are not in the file (ADR 0028, 20 November 2026).
 - **Live, one question at a time.** The host opens each question (or lets the
   round go on by itself, 8 seconds after each reveal). Its text appears 3 seconds
   later on every screen at once, by the database's clock, and is never sent before

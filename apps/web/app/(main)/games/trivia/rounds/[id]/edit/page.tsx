@@ -3,12 +3,15 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { PostsSkeleton } from '@/app/ui/post-item'
-import { getCommunities, getTriviaHost, getViewer } from '@/lib/api'
+import { getCommunities, getTriviaHost, getViewer, type TriviaPicture } from '@/lib/api'
 import { lagosInput } from '../../../../competitions/_bits'
 import { RoundForm } from '../../../_components/round-form'
 import { requireGames } from '../../../../_components/require-games'
 
 export const metadata: Metadata = { title: 'Edit trivia round', robots: { index: false } }
+
+/** The form's preview of a saved picture: the resized one, still if it moves. */
+const previewOf = (p: TriviaPicture) => `${p.src}/${p.animated ? 'still' : '640'}.webp`
 
 /** Changes a round until its first question opens (docs/adr/0028, phase 7). */
 export default function EditTriviaPage({ params }: PageProps<'/games/trivia/rounds/[id]/edit'>) {
@@ -58,6 +61,7 @@ async function EditRound({ params }: Pick<PageProps<'/games/trivia/rounds/[id]/e
           scheduled: round.status === 'scheduled',
           secondsPerQuestion: round.secondsPerQuestion,
           autoAdvance: round.autoAdvance,
+          poster: round.poster ? { mediaId: round.poster.id, preview: previewOf(round.poster), status: 'ready', error: null, alt: round.poster.alt } : null,
           questions: round.questions.map((q) => ({
             kind: q.kind,
             prompt: q.prompt,
@@ -65,7 +69,7 @@ async function EditRound({ params }: Pick<PageProps<'/games/trivia/rounds/[id]/e
             correctChoice: q.correctChoice ?? 0,
             accepted: (q.accepted ?? []).join('\n'),
             explanation: q.explanation ?? '',
-            image: q.image ? { mediaId: q.image.id, preview: `${q.image.src}/${q.image.animated ? 'still' : '640'}.webp`, status: 'ready', error: null, alt: q.image.alt } : null,
+            image: q.image ? { mediaId: q.image.id, preview: previewOf(q.image), status: 'ready', error: null, alt: q.image.alt } : null,
           })),
         }}
       />

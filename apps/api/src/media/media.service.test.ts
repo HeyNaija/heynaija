@@ -394,6 +394,19 @@ test('a Trivia question’s picture is not swept while a question has it', async
   assert.equal(await statusOf(picture), 'deleted')
 })
 
+test('a Trivia round’s poster is not swept while the round waits to go on the schedule', async () => {
+  const poster = await readyPostImage(ada)
+  const anHourAgo = new Date(Date.now() - 61 * 60 * 1000)
+  await db.update(media).set({ readyAt: anHourAgo, createdAt: anHourAgo }).where(eq(media.id, poster))
+  const [round] = await db.insert(triviaRounds).values({ hostId: ada, title: 'Poster night', startsAt: new Date(), posterImageId: poster, posterAlt: 'A poster' }).returning()
+  await service.sweepAbandoned()
+  assert.equal(await statusOf(poster), 'ready')
+  // Taken off the round (the host chose another, or none), it goes like any unused upload.
+  await db.update(triviaRounds).set({ posterImageId: null, posterAlt: '' }).where(eq(triviaRounds.id, round!.id))
+  await service.sweepAbandoned()
+  assert.equal(await statusOf(poster), 'deleted')
+})
+
 test('images never put on a post are swept after an hour, by the hourly job too', async () => {
   const postsService = new PostsService(db)
   const unused = await readyPostImage(ada)

@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
 import { gif } from '../lib/gif.ts'
 import { newMember } from '../lib/members.ts'
+import { png } from '../lib/png.ts'
 
 // Trivia (docs/adr/0028, phase 7): a site moderator writes a round and runs it from
 // the console; a member plays it as it happens. Each question opens 3 seconds after
@@ -189,6 +190,62 @@ test('a moderator imports questions from a file, and downloads a saved round’s
   const data = JSON.parse(await readFile((await download.path())!, 'utf8'))
   expect(data).toEqual({ format: 'heynaija-trivia', version: 1, title, questions })
   await expect(p.getByText(/^Downloaded e2e-import-.*\.json\. Import it from the form/)).toBeVisible()
+
+  await host.context.close()
+})
+
+test('a round’s poster is the picture on The Arbiter’s post; a round without one is posted with no picture', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const host = await newMember(browser, 'trivia_poster')
+  grantModerator(host.handle)
+  const p = host.page
+  const stamp = Date.now().toString(36)
+
+  /** Writes a one-question round, puts it on the schedule and opens The Arbiter's post about it. */
+  const schedule = async (title: string, poster?: { file: Buffer; alt: string }) => {
+    await p.goto('/games/trivia/host')
+    await p.getByLabel('Title').fill(title)
+    await p.getByRole('textbox', { name: 'Question 1', exact: true }).fill('Who first writes a name in the Death Note?')
+    await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Light Yagami')
+    await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('Ryuk')
+    if (poster) {
+      await p.getByLabel('Poster', { exact: true }).setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: poster.file })
+      await p.getByRole('textbox', { name: 'Describe the poster' }).fill(poster.alt)
+      // Checked and resized like any post picture before it can be used.
+      await expect(p.getByText(/^Ready\. The Arbiter’s post shows it/)).toBeVisible({ timeout: 45_000 })
+    }
+    await p.getByRole('button', { name: 'Save draft' }).click()
+    await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+    // The console shows the poster before it goes out.
+    if (poster) await expect(p.getByRole('img', { name: poster.alt })).toBeVisible()
+    await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+    await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+    await p.getByRole('link', { name: 'The thread' }).click()
+    await p.waitForURL(/\/p\/[0-9a-f-]{36}$/)
+    const id = new URL(p.url()).pathname.split('/').pop()!
+    const post = p.locator(`#post-${id}`)
+    await expect(post).toContainText(`${title}:`)
+    return post
+  }
+
+  // A tall poster, so the post-media limit is what sets its height.
+  const alt = 'Anime Trivia Night in green letters'
+  const withPoster = await schedule(`E2E Poster ${stamp}`, { file: png(400, 1000), alt })
+  const picture = withPoster.getByRole('img', { name: alt })
+  await expect(picture).toBeVisible({ timeout: 30_000 })
+  // Never taller than 420 on a desktop screen, nor 320 on a phone's.
+  await p.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeGreaterThan(400)
+  expect((await picture.boundingBox())!.height).toBeLessThanOrEqual(421)
+  await p.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThanOrEqual(321)
+  expect((await picture.boundingBox())!.height).toBeGreaterThan(300)
+  await p.setViewportSize({ width: 1280, height: 720 })
+
+  // Without one, the post is as it always was: no picture.
+  const without = await schedule(`E2E No poster ${stamp}`)
+  await expect(without.locator('.post-images')).toHaveCount(0)
+  await expect(without.getByRole('img', { name: alt })).toHaveCount(0)
 
   await host.context.close()
 })
