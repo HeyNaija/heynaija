@@ -12,7 +12,7 @@ import {
   type Refusal,
   refusalPath,
 } from '@/lib/account-deletion'
-import { api, getSignupAge, type PostVideo } from '@/lib/api'
+import { api, FOLLOW_LISTS, type FollowList, type FollowListPage, getFollowList, getSignupAge, type PostVideo } from '@/lib/api'
 import { announcementWait } from '@/lib/announcements'
 import { DATA_COOKIE, DATA_COOKIE_MAX_AGE, dataMode } from '@/lib/low-data'
 import { AGE_COOKIE, AGE_COOKIE_VALUE, AGE_REFUSED_COOKIE, INVITE_COOKIE } from '@/lib/invite'
@@ -799,6 +799,30 @@ export async function setFollow(formData: FormData): Promise<void> {
   const res = await api(`/v1/members/${encodeURIComponent(handle)}/follow`, { method })
   if (res.status === 401) redirect('/login')
   refresh()
+}
+
+/** A handle as the API takes it; anything else is refused before it is sent. */
+const HANDLE = /^[a-z0-9_]{3,20}$/
+
+/**
+ * The same as setFollow, for a Follow button in a list of people when JavaScript
+ * runs: the button already shows the change, so the page is left alone. On a long
+ * list a re-render would resend every row the reader has loaded.
+ */
+export async function toggleFollow(handle: string, on: boolean): Promise<{ ok: boolean }> {
+  if (typeof handle !== 'string' || !HANDLE.test(handle)) return { ok: false }
+  const res = await api(`/v1/members/${encodeURIComponent(handle)}/follow`, { method: on ? 'PUT' : 'DELETE' })
+  if (res.status === 401) redirect('/login')
+  return { ok: res.ok }
+}
+
+/** The next page of a list on a profile, for the list to add under what it shows (app/ui/follow-list.tsx). */
+export async function loadFollowList(handle: string, list: FollowList, cursor: string): Promise<FollowListPage | { error: true }> {
+  if (typeof handle !== 'string' || !HANDLE.test(handle) || !FOLLOW_LISTS.includes(list) || typeof cursor !== 'string' || cursor.length > 200) {
+    return { error: true }
+  }
+  const page = await getFollowList(handle, list, cursor).catch(() => null)
+  return page && typeof page === 'object' && 'members' in page ? page : { error: true }
 }
 
 // --- The welcome flow (/welcome). Plain forms, so they work before JavaScript loads. ---

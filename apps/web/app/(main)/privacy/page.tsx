@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="4 December 2026"
+      updated="11 December 2026"
       draft={false}
       sections={[
         {
@@ -41,6 +41,11 @@ export default function PrivacyPage() {
                 them and their descriptions, the communities they are posted in, your handle, display name,
                 bio and profile photo, the date you joined, and how many posts, followers and followings
                 you have. Anyone can see and copy what is public.
+              </p>
+              <p>
+                <strong>Seen by members who are signed in:</strong> who you follow and who follows you, in the
+                lists that open from those counts on your profile. Members you block, or who block you, do not
+                see them.
               </p>
               <p>
                 <strong>Private:</strong> your email address, your age (and date of birth, if you gave one), your bookmarks, who you mute

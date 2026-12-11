@@ -2,10 +2,10 @@ import { blocks, type Db, follows, members, mutes, profileBadges, releasedHandle
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, eq, ilike, like, ne, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { packCursor, unpackCursor } from '../cursor.js'
+import { decodeExactCursor, encodeExactCursor, packCursor, unpackCursor } from '../cursor.js'
 import type { Env } from '../env.js'
 import { LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
-import { reachesViewer, strangerToMinor } from '../governance/minors.js'
+import { isMinor, reachesViewer, strangerToMinor } from '../governance/minors.js'
 import { avatarPath } from '../media/media.service.js'
 import { notify } from '../notifications/notifications.service.js'
 import { cleanLine, cleanLines, graphemes } from '../text.js'
@@ -107,6 +107,42 @@ export type Profile = {
   automatedBadge: boolean
 }
 
+/**
+ * The lists of people on a profile, as on X: its followers, the people it
+ * follows, and the followers the viewer follows too ("Followers you know").
+ */
+export const FOLLOW_LISTS = ['followers', 'following', 'known'] as const
+export type FollowList = (typeof FOLLOW_LISTS)[number]
+
+/** One person in a list on a profile: who they are, and how they and the viewer relate. */
+export type FollowListMember = MemberSummary & {
+  bio: string
+  /** The green "NIN identity verified" tick, as on their profile. */
+  identityBadge: boolean
+  /** One of HeyNaija's automated accounts (The Arbiter, docs/adr/0028). */
+  automatedBadge: boolean
+  /** They follow the viewer: the "Follows you" label. */
+  followsYou: boolean
+  /** The viewer follows them: the row's Following button. */
+  viewerFollows: boolean
+  /** The viewer themselves, who gets no button. */
+  isSelf: boolean
+}
+
+/** A page of a list on a profile, newest follow first; `cursor` asks for the next, null at the end. */
+export type FollowListPage = { members: FollowListMember[]; cursor: string | null }
+
+/**
+ * Why a profile's lists are not shown to this viewer, though the profile is:
+ * they blocked its member (whose posts are hidden from them too), or it is a
+ * minor's, whose lists only they see (ADR 0020, "Profile").
+ */
+export class ListsHiddenError extends Error {
+  constructor(readonly reason: 'blocked' | 'minor') {
+    super(reason === 'blocked' ? 'you blocked this member' : 'only this member can see their lists')
+  }
+}
+
 export class CannotFollowSelfError extends Error {}
 /** A moderator marked everything the member posts as sensitive; only a moderator can take that off. */
 export class MarkSetByModeratorError extends Error {}
@@ -186,6 +222,110 @@ export class MembersService {
     if (!row || row.blockedByThem) return null
     const { blockedByThem: _hidden, avatarMediaId, ...profile } = row
     return { ...profile, avatar: avatarPath(avatarMediaId), isSelf: row.id === viewerId }
+  }
+
+  /**
+   * A page of one of the lists on `handle`'s profile, newest follow first, for a
+   * signed-in viewer (docs/adr/0046). Null when the viewer cannot see the
+   * profile at all (no such member, suspended, or they blocked the viewer); a
+   * ListsHiddenError when they see the profile but not its lists.
+   *
+   * Nobody is listed whom the viewer could not find elsewhere: suspended,
+   * deactivated and deleted accounts, anyone blocked either way, and a minor to
+   * anyone they do not follow (ADR 0020, "Discovery"). So a list can be shorter
+   * than its count on the profile, which counts every active member, as X's does.
+   *
+   * Followers and following walk their index on `follows` from where the last page
+   * stopped, so a page costs the same at the top of a list of 100,000 as of 10.
+   * "Followers you know" walks the people the viewer follows instead, newest first
+   * (so it is in the order the viewer followed them), and keeps those who follow
+   * the member: a page costs at most one look-up per person the viewer follows.
+   */
+  async followList(viewerId: string, handle: string, list: FollowList, limit: number, cursor?: string): Promise<FollowListPage | null> {
+    // What `profile` would decide, without its counts, which cost more than a page.
+    const ownerId = await this.idForHandle(handle)
+    if (!ownerId) return null
+    const isSelf = ownerId === viewerId
+    const {
+      rows: [owner],
+    } = await this.db.execute<{ blocked_by_them: boolean; viewer_blocks: boolean; minor: boolean }>(sql`
+      select exists(select 1 from blocks b where b.blocker_id = ${ownerId} and b.blocked_id = ${viewerId}) as blocked_by_them,
+        exists(select 1 from blocks b where b.blocker_id = ${viewerId} and b.blocked_id = ${ownerId}) as viewer_blocks,
+        ${isSelf ? sql`false` : isMinor(sql`${ownerId}::uuid`)} as minor`)
+    if (!owner || owner.blocked_by_them) return null
+    if (owner.viewer_blocks) throw new ListsHiddenError('blocked')
+    if (owner.minor) throw new ListsHiddenError('minor')
+    // Your own followers are all people you know.
+    if (list === 'known' && isSelf) return { members: [], cursor: null }
+
+    const after = cursor ? decodeExactCursor(cursor) : null
+    const before = after ? sql`(f.created_at, f.person) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql`true`
+    // Each list as (person, created_at): who is listed, and when that follow began.
+    const source =
+      list === 'followers'
+        ? sql`select follower_id as person, created_at from follows where followee_id = ${ownerId}`
+        : list === 'following'
+          ? sql`select followee_id as person, created_at from follows where follower_id = ${ownerId}`
+          : // The people the viewer follows, newest first, who follow this member too: one
+            // primary-key look-up each, stopping once a page is found. Walking the member's
+            // followers instead would read all of a popular member's to find a few.
+            sql`select mine.followee_id as person, mine.created_at from follows mine
+              where mine.follower_id = ${viewerId}
+                and exists(select 1 from follows theirs where theirs.follower_id = mine.followee_id and theirs.followee_id = ${ownerId})`
+    const { rows } = await this.db.execute<{
+      person: string
+      handle: string
+      display_name: string | null
+      avatar_media_id: string | null
+      bio: string
+      founder: boolean
+      identity_badge: boolean
+      automated_badge: boolean
+      follows_you: boolean
+      viewer_follows: boolean
+      cursor_at: string
+    }>(sql`
+      with page as (
+        select f.person, f.created_at
+        from (${source}) as f
+        join members m on m.id = f.person and m.active
+        where ${before}
+          and not exists(select 1 from blocks b where (b.blocker_id = f.person and b.blocked_id = ${viewerId})
+            or (b.blocker_id = ${viewerId} and b.blocked_id = f.person))
+          and not ${strangerToMinor(viewerId, sql`f.person`)}
+        order by f.created_at desc, f.person desc
+        limit ${limit + 1}
+      )
+      select page.person, m.handle, m.display_name, m.avatar_media_id, m.bio,
+        ${isFounder(sql`m.id`)} as founder,
+        ${
+          this.env.NIN_VERIFICATION_ENABLED
+            ? sql`exists(select 1 from profile_badges pb where pb.member_id = m.id and pb.kind = 'nin_identity_verified' and (pb.expires_at is null or pb.expires_at > now()))`
+            : sql`false`
+        } as identity_badge,
+        ${isAutomated(sql`m.id`)} as automated_badge,
+        exists(select 1 from follows fy where fy.follower_id = m.id and fy.followee_id = ${viewerId}) as follows_you,
+        exists(select 1 from follows vf where vf.follower_id = ${viewerId} and vf.followee_id = m.id) as viewer_follows,
+        to_char(page.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at
+      from page join members m on m.id = page.person
+      order by page.created_at desc, page.person desc`)
+    const shown = rows.slice(0, limit)
+    const last = shown.at(-1)
+    return {
+      members: shown.map((r) => ({
+        handle: r.handle,
+        displayName: r.display_name,
+        avatar: avatarPath(r.avatar_media_id),
+        founder: r.founder,
+        bio: r.bio,
+        identityBadge: r.identity_badge,
+        automatedBadge: r.automated_badge,
+        followsYou: r.follows_you,
+        viewerFollows: r.viewer_follows,
+        isSelf: r.person === viewerId,
+      })),
+      cursor: rows.length > limit && last ? encodeExactCursor(last.cursor_at, last.person) : null,
+    }
   }
 
   /**

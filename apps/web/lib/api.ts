@@ -2,6 +2,7 @@ import 'server-only'
 import { headers } from 'next/headers'
 import { cache } from 'react'
 import { getApiAuthHeaders, hasSessionCredentials } from './auth/server'
+import { LISTS, type ListKind } from './follow-lists'
 import type { GifTag } from './gif/types.ts'
 import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
@@ -654,6 +655,53 @@ export const getIdea = (id: string) => getOrNull<IdeaDetail>(`/v1/ideas/${encode
 
 export const getMemberPosts = (handle: string, filter: ProfileFilter, cursor?: string) =>
   getPage(`/v1/members/${encodeURIComponent(handle)}/posts?filter=${filter}`, cursor)
+
+/** The lists of people on a profile (docs/adr/0046), in the order of their tabs. */
+export const FOLLOW_LISTS = LISTS
+export type FollowList = ListKind
+
+/** One person in a list on a profile, and how they and the viewer relate. */
+export type FollowListMember = {
+  handle: string
+  displayName: string | null
+  avatar: string | null
+  founder: boolean
+  bio: string
+  identityBadge: boolean
+  automatedBadge: boolean
+  /** They follow the viewer: "Follows you". */
+  followsYou: boolean
+  viewerFollows: boolean
+  /** The viewer themselves: no button. */
+  isSelf: boolean
+}
+
+export type FollowListPage = { members: FollowListMember[]; cursor: string | null }
+
+/**
+ * A page of one of the lists on a profile, for a signed-in member. `hidden` when
+ * the viewer sees the profile but not its lists: they blocked its member, or it is
+ * a minor's (only they see theirs). Null when the profile is not found for them,
+ * and `signedOut` when the session has gone.
+ */
+export async function getFollowList(
+  handle: string,
+  list: FollowList,
+  cursor?: string,
+): Promise<FollowListPage | { hidden: 'blocked' | 'lists_hidden' } | 'signedOut' | null> {
+  const path = `/v1/members/${encodeURIComponent(handle)}/${list === 'known' ? 'followers/known' : list}`
+  const res = await api(cursor ? `${path}?cursor=${encodeURIComponent(cursor)}` : path)
+  if (res.status === 401) return 'signedOut'
+  if (res.status === 404) return null
+  // A mangled cursor in the address starts the list again.
+  if (res.status === 400 && cursor) return getFollowList(handle, list)
+  if (res.status === 403) {
+    const body = (await res.json().catch(() => ({}))) as { code?: string }
+    if (body.code === 'blocked' || body.code === 'lists_hidden') return { hidden: body.code }
+  }
+  if (!res.ok) throw new Error(`API ${path} responded ${res.status}`)
+  return res.json()
+}
 
 async function getOrNull<T>(path: string): Promise<T | null> {
   const res = await api(path)
