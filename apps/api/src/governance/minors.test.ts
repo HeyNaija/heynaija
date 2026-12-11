@@ -213,12 +213,16 @@ test("a minor's profile says no more than anyone's: no age, no location, no list
   const adults = (await members_().profile(ada, 'bayo'))!
   // A new field here is a decision for ADR 0020 first: a minor's profile stays minimal.
   // `automatedBadge` (ADR 0028) says only that an account is HeyNaija's own, which no person's is.
+  // `viewerBell` (ADR 0047) is the viewer's own bell, and null for anyone the minor does not follow.
   const FIELDS = [
     'automatedBadge', 'avatar', 'bio', 'displayName', 'followerCount', 'followingCount', 'founderBadge', 'handle', 'id', 'identityBadge',
-    'isSelf', 'joinedAt', 'postCount', 'viewerBlocks', 'viewerFollows', 'viewerMutes',
+    'isSelf', 'joinedAt', 'postCount', 'viewerBell', 'viewerBlocks', 'viewerFollows', 'viewerMutes',
   ]
   assert.deepEqual(Object.keys(kids).sort(), FIELDS)
   assert.deepEqual(Object.keys(adults).sort(), FIELDS)
+  // ada follows both; the kid does not follow ada, so she is offered no bell on the kid's profile.
+  assert.equal(kids.viewerBell, null)
+  assert.equal(adults.viewerBell, null, 'ada does not follow bayo')
   const sent = JSON.stringify(kids)
   for (const word of ['under_18', '18_plus', born(15), 'location', 'pal', 'bayo']) assert.ok(!sent.includes(word), word)
 })

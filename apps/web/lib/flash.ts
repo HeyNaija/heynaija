@@ -18,6 +18,8 @@ export const FLASH_MESSAGES = {
   unpinned_from_profile: { kind: 'success', message: 'Unpinned from your profile' },
   pinned_in_community: { kind: 'success', message: 'Pinned in the community' },
   unpinned_in_community: { kind: 'success', message: 'Unpinned in the community' },
+  bell_on: { kind: 'success', message: 'Bell on. You will be told about each of their new posts.' },
+  bell_off: { kind: 'success', message: 'Bell off. You will no longer be told about their new posts.' },
   action_failed: { kind: 'error', message: 'That did not work. Try again in a moment.' },
 } as const satisfies Record<string, { kind: ToastKind; message: string }>
 
@@ -48,6 +50,12 @@ export function pinFlash(where: 'profile' | 'community', on: boolean, status: nu
   if (!ok(status)) return 'action_failed'
   if (where === 'profile') return on ? 'pinned_to_profile' : 'unpinned_from_profile'
   return on ? 'pinned_in_community' : 'unpinned_in_community'
+}
+
+/** After the bell on a profile is turned on or off (docs/adr/0047): the only sign of it is a small icon, so it is said. */
+export function bellFlash(on: boolean, status: number): FlashKey {
+  if (!ok(status)) return 'action_failed'
+  return on ? 'bell_on' : 'bell_off'
 }
 
 /**

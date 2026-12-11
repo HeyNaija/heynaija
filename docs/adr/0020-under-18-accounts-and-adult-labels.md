@@ -378,6 +378,12 @@ stranger, whatever the stranger's own age.
   the minor, and a minor is left out of anyone else's list for a viewer they do not
   follow, as in search and Discover (`followList` in
   `apps/api/src/members/members.service.ts`, tested in `minors.test.ts`).
+  Amended again the same day by [ADR 0047](0047-the-bell-on-profiles.md):
+  `viewerBell`, the viewer's own bell on the profile, is added. It says nothing about
+  the member, only whether the viewer rang it. On a minor's profile it is null for
+  anyone the minor does not follow, so only their circle is offered the bell and told
+  of each new post. As with a missing reply choice, a missing bell can hint to a
+  careful stranger that the account may be a minor's.
 - *Not loosened.* A minor cannot loosen any of this before 18 (question 13); the
   apps are told which reply choices a member has (`replyAudiences` on `/v1/me`).
 - *Unknown ages.* These follow the age the rules work out. A member with no date

@@ -49,7 +49,7 @@ export default function PrivacyPage() {
               </p>
               <p>
                 <strong>Private:</strong> your email address, your age (and date of birth, if you gave one), your bookmarks, who you mute
-                and block, your notifications, and the reports you make. Moderators see who made a report; the
+                and block, whose bell you turn on, your notifications, and the reports you make. Moderators see who made a report; the
                 person reported does not.
               </p>
             </>
@@ -81,7 +81,7 @@ export default function PrivacyPage() {
                 location and camera data stored inside the file.
               </dd>
               <dt>What you do</dt>
-              <dd>Likes, bookmarks, follows, mutes, blocks, communities you join, reports and appeals, and your votes on the ideas board.</dd>
+              <dd>Likes, bookmarks, follows, bells, mutes, blocks, communities you join, reports and appeals, and your votes on the ideas board.</dd>
               <dt>Problem reports</dt>
               <dd>
                 When you report a problem on the ideas board: the page you reported it from, your browser’s description of

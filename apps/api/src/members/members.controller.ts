@@ -27,6 +27,7 @@ import { RateLimiter } from '../rate-limit.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { LabelNotAllowedError } from '../governance/adult-content.js'
 import {
+  BellRefusedError,
   CannotFollowSelfError,
   type FollowList,
   ListsHiddenError,
@@ -130,6 +131,31 @@ export class MembersController {
   @UseGuards(SessionGuard)
   async unfollow(@Req() req: AuthedRequest, @Param('handle') handle: string) {
     if (!(await this.members.unfollow(req.member.id, handleOf(handle)))) throw new NotFoundException()
+  }
+
+  /** The bell on a profile (docs/adr/0047): told about each of their new posts. Only for someone you follow. */
+  @Put(':handle/bell')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async ringBell(@Req() req: AuthedRequest, @Param('handle') handle: string) {
+    await this.setBell(req, handle, true)
+  }
+
+  @Delete(':handle/bell')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async silenceBell(@Req() req: AuthedRequest, @Param('handle') handle: string) {
+    await this.setBell(req, handle, false)
+  }
+
+  private async setBell(req: AuthedRequest, handle: string, on: boolean) {
+    await this.limits.hit('action', req.member.id)
+    try {
+      if (!(await this.members.setBell(req.member.id, handleOf(handle), on))) throw new NotFoundException()
+    } catch (err) {
+      if (err instanceof BellRefusedError) throw new ForbiddenException({ code: err.reason, message: err.message })
+      throw err
+    }
   }
 
   @Put(':handle/block')

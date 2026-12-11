@@ -19,6 +19,10 @@ export const LIMITS = {
   // settings share one budget.
   action: [{ max: 120, windowMs: MINUTE }],
   report: [{ max: 10, windowMs: HOUR }],
+  // A member's new posts that ring the bells on their profile (docs/adr/0047): at
+  // most 4 in an hour, per author, so a busy hour is not a stream of pushes. A post
+  // past it is saved as usual and rings nobody. Not a request limit: nothing is refused.
+  bellRing: [{ max: 4, windowMs: HOUR }],
   search: [{ max: 60, windowMs: MINUTE }],
   // Pages of the lists of people on profiles (followers, following): enough to
   // scroll far through several, not to copy who follows whom across the site.
