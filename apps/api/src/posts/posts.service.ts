@@ -18,7 +18,7 @@ import {
   reposts,
   storyFollows,
 } from '@heynaija/db'
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
@@ -34,6 +34,7 @@ import { isAutomated, isFounder } from '../members/badges.js'
 import { decodeCursor, decodeExactCursor, encodeCursor, encodeExactCursor, InvalidCursorError } from '../cursor.js'
 import { adultContentAllowed, communityOpenTo, LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
 import { isMinor, reachesViewer, ReplyAudienceNotAllowedError, strangerToMinor } from '../governance/minors.js'
+import { RateLimiter } from '../rate-limit.js'
 import { mayAnnounce, nextAnnouncementAt } from '../communities/announcements.js'
 import { excerpt, notify, notifyCommunity } from '../notifications/notifications.service.js'
 import { graphemes } from '../text.js'
@@ -795,8 +796,10 @@ const storyOf = (viewerId: string | null) => {
 const toStory = (row: StoryRow | null, urls: MediaUrls): PostStory | null => (row ? { ...row, start: toQuote(row.start, urls) } : null)
 
 @Injectable()
-export class PostsService {
+export class PostsService implements OnModuleDestroy {
   private readonly log = new Logger(PostsService.name)
+  /** Bells being rung for posts just saved (docs/adr/0047): a post never waits for its bells. */
+  private readonly ringing = new Set<Promise<unknown>>()
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -811,7 +814,15 @@ export class PostsService {
     @Optional() @Inject(KEKE_JOBS) private readonly keke?: KekeJobs,
     // Discover's minute and the trending list, worked out by one API process for all of them (docs/adr/0039).
     @Optional() @Inject(SHARED_WORK) private readonly shared: SharedWork = ALONE,
+    // Counts how often a member's posts ring their bells (docs/adr/0047). Without it, as in tests about
+    // posts alone, every post rings.
+    @Optional() @Inject(RateLimiter) private readonly limits?: RateLimiter,
   ) {}
+
+  /** A stopping process finishes ringing the bells it started. */
+  async onModuleDestroy(): Promise<void> {
+    await this.bellsRung()
+  }
 
   /**
    * The one place posts are read for display. Posts by inactive members never
@@ -2182,7 +2193,61 @@ export class PostsService {
     // Its pictures or video were published before it was marked: they move to the private place (ADR 0025).
     if (created.marked && (images.length > 0 || video)) await this.placeMedia(created.id)
     if (askKeke) await this.queueKeke(created.id)
+    // A new post or quote rings the bells on its author's profile; a reply or a Gist's comment does not.
+    if (!parent && !gist) this.ring(authorId, created.id)
     return { id: created.id, linkUrl: created.linkUrl }
+  }
+
+  /** Rings the author's bells for a post just saved, without making the post wait. */
+  private ring(authorId: string, postId: string): void {
+    const rung = this.ringBells(authorId, postId).catch((err: Error) =>
+      this.log.warn(`could not ring the bells for post ${postId}: ${err.message}`),
+    )
+    this.ringing.add(rung)
+    void rung.finally(() => this.ringing.delete(rung))
+  }
+
+  /** Waits for the bells still being rung: before the process stops, and in tests. */
+  async bellsRung(): Promise<void> {
+    await Promise.all([...this.ringing])
+  }
+
+  /**
+   * Tells everyone whose bell is on for `authorId` about their new post
+   * (docs/adr/0047), in one statement: each active member who still follows them,
+   * neither blocked either way nor muting them, who has not turned new posts off,
+   * and, for a minor author, only people the minor follows (ADR 0020). Someone
+   * already told about the post (a story they follow, a mention, a quote, an
+   * announcement) is not told twice. At most 4 of a member's posts ring in an hour
+   * (LIMITS.bellRing); later ones that hour do not. Never emailed: written as
+   * settled for email. Returns how many were told.
+   */
+  async ringBells(authorId: string, postId: string): Promise<number> {
+    const author = sql`${authorId}::uuid`
+    const [any] = await this.db
+      .execute<{ rung: boolean }>(sql`select exists(select 1 from profile_bells pb where pb.author_id = ${author}) as rung`)
+      .then((r) => r.rows)
+    if (!any?.rung) return 0
+    try {
+      await this.limits?.hit('bellRing', authorId)
+    } catch (err) {
+      if (err instanceof HttpException && err.getStatus() === 429) return 0
+      throw err
+    }
+    const { rowCount } = await this.db.execute(sql`
+      insert into notifications (recipient_id, kind, actor_id, post_id, email_settled_at)
+      select pb.member_id, 'new_post', ${author}, ${postId}::uuid, now()
+      from profile_bells pb
+      join members m on m.id = pb.member_id and m.active and m.deleted_at is null
+      where pb.author_id = ${author}
+        and exists(select 1 from follows f where f.follower_id = pb.member_id and f.followee_id = ${author})
+        and not exists(select 1 from blocks b where (b.blocker_id = pb.member_id and b.blocked_id = ${author}) or (b.blocker_id = ${author} and b.blocked_id = pb.member_id))
+        and not exists(select 1 from mutes mu where mu.muter_id = pb.member_id and mu.muted_id = ${author})
+        and not exists(select 1 from notification_opt_outs o where o.member_id = pb.member_id and o.kind = 'new_post')
+        and not exists(select 1 from profile_badges ab where ab.member_id = pb.member_id and ab.kind = 'automated')
+        and not ${strangerToMinor(sql`pb.member_id`, author)}
+        and not exists(select 1 from notifications told where told.post_id = ${postId}::uuid and told.recipient_id = pb.member_id)`)
+    return rowCount ?? 0
   }
 
   private async whoOpensGist(q: Pick<Db, 'execute'>, gistId: string, ids: string[], flagAllows: ((memberId: string) => boolean) | undefined): Promise<string[]> {

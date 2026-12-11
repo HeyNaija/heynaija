@@ -1,4 +1,4 @@
-import { blocks, type Db, follows, members, mutes, profileBadges, releasedHandles } from '@heynaija/db'
+import { blocks, type Db, follows, members, mutes, profileBadges, profileBells, releasedHandles } from '@heynaija/db'
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, eq, ilike, like, ne, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -105,9 +105,22 @@ export type Profile = {
   founderBadge: boolean
   /** One of HeyNaija's automated accounts (The Arbiter, docs/adr/0028); nobody signs in to it. */
   automatedBadge: boolean
+  /**
+   * The viewer's bell on this profile (docs/adr/0047): whether it is on. Null when
+   * they are not offered one: signed out, their own profile, someone they do not
+   * follow, or a minor who does not follow them back (ADR 0020).
+   */
+  viewerBell: boolean | null
 }
 
 export class CannotFollowSelfError extends Error {}
+
+/** The bell was refused (docs/adr/0047): the viewer does not follow the member, or it is not offered to them. */
+export class BellRefusedError extends Error {
+  constructor(readonly reason: 'not_following' | 'unavailable') {
+    super(reason === 'not_following' ? 'follow this member to turn on their bell' : 'the bell is not available on this profile')
+  }
+}
 /** A moderator marked everything the member posts as sensitive; only a moderator can take that off. */
 export class MarkSetByModeratorError extends Error {}
 
@@ -179,6 +192,12 @@ export class MembersService {
           : sql<boolean>`false`,
         founderBadge: isFounder(outerId),
         automatedBadge: isAutomated(outerId),
+        viewerBell: viewerId
+          ? sql<boolean | null>`case when ${outerId} <> ${viewerId}
+              and exists(select 1 from follows f where f.follower_id = ${viewerId} and f.followee_id = ${outerId})
+              and not ${strangerToMinor(viewerId, outerId)}
+            then exists(select 1 from profile_bells pb where pb.author_id = ${outerId} and pb.member_id = ${viewerId}) end`
+          : sql<boolean | null>`null`,
       })
       .from(members)
       .where(eq(members.id, id))
@@ -287,13 +306,43 @@ export class MembersService {
     return true
   }
 
-  /** Idempotent. False if there is no such member. */
+  /** Idempotent. False if there is no such member. The bell on their profile goes with the follow. */
   async unfollow(followerId: string, handle: string): Promise<boolean> {
     const followeeId = await this.idForHandle(handle)
     if (!followeeId) return false
-    await this.db
-      .delete(follows)
-      .where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)))
+    await this.db.transaction(async (tx) => {
+      await tx.delete(follows).where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)))
+      await tx.delete(profileBells).where(and(eq(profileBells.memberId, followerId), eq(profileBells.authorId, followeeId)))
+    })
+    return true
+  }
+
+  /**
+   * Turns the member's bell on `handle`'s profile on or off (docs/adr/0047).
+   * Idempotent. False if there is no such member for them. On only for someone
+   * they follow, and on a minor's profile only when the minor follows them too
+   * (BellRefusedError).
+   */
+  async setBell(memberId: string, handle: string, on: boolean): Promise<boolean> {
+    const authorId = await this.idForHandle(handle)
+    if (!authorId) return false
+    if (authorId === memberId) throw new BellRefusedError('unavailable')
+    const author = sql`${authorId}::uuid`
+    const [check] = await this.db
+      .execute<{ blocked_by_them: boolean; follows: boolean; stranger_to_minor: boolean }>(sql`select
+        exists(select 1 from blocks b where b.blocker_id = ${author} and b.blocked_id = ${memberId}) as blocked_by_them,
+        exists(select 1 from follows f where f.follower_id = ${memberId} and f.followee_id = ${author}) as follows,
+        ${strangerToMinor(memberId, author)} as stranger_to_minor`)
+      .then((r) => r.rows)
+    // To someone they have blocked, a member simply does not exist.
+    if (!check || check.blocked_by_them) return false
+    if (!on) {
+      await this.db.delete(profileBells).where(and(eq(profileBells.memberId, memberId), eq(profileBells.authorId, authorId)))
+      return true
+    }
+    if (!check.follows) throw new BellRefusedError('not_following')
+    if (check.stranger_to_minor) throw new BellRefusedError('unavailable')
+    await this.db.insert(profileBells).values({ authorId, memberId }).onConflictDoNothing()
     return true
   }
 
@@ -326,6 +375,15 @@ export class MembersService {
           or(
             and(eq(follows.followerId, blockerId), eq(follows.followeeId, blockedId)),
             and(eq(follows.followerId, blockedId), eq(follows.followeeId, blockerId)),
+          ),
+        )
+      // And any bell either rang on the other's profile (docs/adr/0047).
+      await tx
+        .delete(profileBells)
+        .where(
+          or(
+            and(eq(profileBells.memberId, blockerId), eq(profileBells.authorId, blockedId)),
+            and(eq(profileBells.memberId, blockedId), eq(profileBells.authorId, blockerId)),
           ),
         )
     })

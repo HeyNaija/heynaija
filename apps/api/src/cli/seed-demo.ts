@@ -98,6 +98,7 @@ async function clean() {
       ['bookmarks', 'delete from bookmarks where member_id in (select id from d_m) or post_id in (select id from d_p)'],
       ['poll votes', 'delete from poll_votes where member_id in (select id from d_m)'],
       ['story follows', 'delete from story_follows where member_id in (select id from d_m) or story_id in (select id from d_p)'],
+      ['bells', 'delete from profile_bells where member_id in (select id from d_m) or author_id in (select id from d_m)'],
       ['follows', 'delete from follows where follower_id in (select id from d_m) or followee_id in (select id from d_m)'],
       ['blocks', 'delete from blocks where blocker_id in (select id from d_m) or blocked_id in (select id from d_m)'],
       ['mutes', 'delete from mutes where muter_id in (select id from d_m) or muted_id in (select id from d_m)'],

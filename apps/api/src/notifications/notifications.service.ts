@@ -3,6 +3,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common'
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { decodeCursor, encodeCursor } from '../cursor.js'
 import { adultContentAllowed } from '../governance/adult-content.js'
+import { strangerToMinor } from '../governance/minors.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { memberOpensGist } from '../gists/gist-open.js'
 import { GistsGate } from '../gists/gists-enabled.guard.js'
@@ -138,7 +139,8 @@ const EXCERPT = 140
  * Which of `viewer`'s notifications are still worth showing: the actor is active
  * and neither blocked nor muted, the post is still up, a like, repost or
  * follow has not been taken back, a story's update is shown only while the
- * viewer still follows the story, and a community's announcement only while they
+ * viewer still follows the story, a new post only while their bell on its author's
+ * profile is on (docs/adr/0047), and a community's announcement only while they
  * are still a member who has not turned its announcements off. Keke's news (keke_news) shows only to a
  * site moderator. A moderation decision about your own post
  * shows even though the post is down. A reply in a Gist shows only to someone who
@@ -157,13 +159,16 @@ export const visible = (viewerId: string, gistsOn: boolean, recipient: SQL = sql
     a.active
     and not exists(select 1 from blocks b where (b.blocker_id = ${viewerId} and b.blocked_id = n.actor_id) or (b.blocker_id = n.actor_id and b.blocked_id = ${viewerId}))
     and not exists(select 1 from mutes mu where mu.muter_id = ${viewerId} and mu.muted_id = n.actor_id)))
-  and (n.kind not in ('reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'idea_status', 'story_update', 'community_announcement') or (p.deleted_at is null and p.removed_at is null and p.hidden_by_host_at is null))
+  and (n.kind not in ('reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'idea_status', 'story_update', 'community_announcement', 'new_post') or (p.deleted_at is null and p.removed_at is null and p.hidden_by_host_at is null))
   and (p.id is null or ${adultContentAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`)})
   and (p.gist_id is null or n.kind in ('post_removed', 'report_resolved') or (${gistsOn ? sql`true` : sql`false`} and ${memberOpensGist(viewerId, sql`p.gist_id`)}))
   and (n.kind <> 'like' or exists(select 1 from likes l where l.post_id = n.post_id and l.member_id = n.actor_id))
   and (n.kind <> 'repost' or exists(select 1 from reposts r where r.post_id = n.post_id and r.member_id = n.actor_id))
   and (n.kind <> 'follow' or exists(select 1 from follows f where f.follower_id = n.actor_id and f.followee_id = ${viewerId}))
   and (n.kind <> 'story_update' or exists(select 1 from story_follows sf where sf.story_id = p.story_id and sf.member_id = ${viewerId}))
+  -- A new post shows while the bell is still on, and a minor's only to someone they still follow (docs/adr/0047).
+  and (n.kind <> 'new_post' or (exists(select 1 from profile_bells pb where pb.author_id = n.actor_id and pb.member_id = ${viewerId})
+    and not ${strangerToMinor(viewerId, sql`n.actor_id`)}))
   and (n.kind <> 'chess_challenge' or (ch.status = 'pending' and ch.expires_at > now()))
   and (n.kind <> 'chess_game_started' or (cg.id is not null and cg.finished_at is null))
   -- A spectator's reply or mention in a game's thread waits until the game ends (docs/adr/0028).
