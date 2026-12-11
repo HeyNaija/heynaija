@@ -1,8 +1,14 @@
 // The welcome flow at /welcome: what its forms send, and where its links lead.
-// Step 1's choices travel to step 2 in the URL (`c`, once per community), so
-// every step is a plain link or form that works before JavaScript has loaded.
+// It starts with the newcomer's photo and name. The communities chosen next travel
+// to the people step in the URL (`c`, once per community), so every step is a
+// plain link or form that works before JavaScript has loaded (bar choosing a photo).
 
-export type OnboardingStep = 'communities' | 'people' | 'notifications'
+export type OnboardingStep = 'profile' | 'communities' | 'people' | 'notifications'
+
+/** Each step's name in the URL; the first, the photo and name, is plain /welcome. */
+export function stepOf(value: string | string[] | undefined): OnboardingStep {
+  return value === 'communities' || value === 'people' || value === 'notifications' ? value : 'profile'
+}
 
 /** Where the flow ends: the Following feed, with its nudge to say hello. */
 export const WELCOMED_HOME = '/?feed=following&welcome=1'
@@ -23,10 +29,13 @@ export function choicesFromForm(form: FormData): OnboardingChoices {
   }
 }
 
+/** What can go wrong on a step, carried back to it in the URL. */
+export type OnboardingError = 'busy' | 'failed' | 'name'
+
 /** /welcome at `step`, carrying the communities chosen so far and, after a failure, what went wrong. */
-export function welcomePath(step: OnboardingStep, communities: string[], error?: 'busy' | 'failed'): string {
+export function welcomePath(step: OnboardingStep, communities: string[], error?: OnboardingError): string {
   const query = new URLSearchParams([
-    ...(step === 'communities' ? [] : [['step', step]]),
+    ...(step === 'profile' ? [] : [['step', step]]),
     ...communities.map((slug) => ['c', slug]),
     ...(error ? [['error', error]] : []),
   ]).toString()

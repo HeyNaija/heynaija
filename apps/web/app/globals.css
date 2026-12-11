@@ -2446,6 +2446,8 @@ html:has(.video-player:fullscreen) { scrollbar-gutter: auto; }
 .welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .welcome-back { display: inline-flex; min-height: 40px; align-items: center; padding-inline: 6px; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
 .welcome-back:hover { text-decoration: underline; }
+.welcome-preview { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); padding: 12px 14px; font-size: 14px; line-height: 1.4; }
+.welcome-preview strong { font-weight: 600; }
 .welcome-nudge { display: flex; flex-direction: column; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--r-panel); background: var(--accent-soft); padding: 16px 18px 10px; color: var(--brand-deep); }
 .welcome-nudge .field-hint { color: var(--brand-deep); }
 .welcome-nudge .welcome-back { padding-inline: 0; }
