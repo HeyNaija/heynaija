@@ -600,7 +600,11 @@ export const follows = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.followerId, t.followeeId] }),
-    index('follows_followee_idx').on(t.followeeId),
+    // A member's followers and the people they follow, newest first, a page at a
+    // time (the lists on a profile): each walks its index from where the last page
+    // stopped, however many there are. The first also finds a member's followers.
+    index('follows_followee_created_idx').on(t.followeeId, t.createdAt, t.followerId),
+    index('follows_follower_created_idx').on(t.followerId, t.createdAt, t.followeeId),
   ],
 )
 
