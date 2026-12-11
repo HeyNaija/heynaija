@@ -8,7 +8,7 @@ import type { AuthedRequest } from '../auth/session.guard.js'
 import { CommunitiesService } from '../communities/communities.service.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { GistsGate } from '../gists/gists-enabled.guard.js'
-import { MembersService } from '../members/members.service.js'
+import { ListsHiddenError, MembersService } from '../members/members.service.js'
 import { OnboardingService } from '../onboarding/onboarding.service.js'
 import { PostsService, ReplyNotAllowedError } from '../posts/posts.service.js'
 import { db, migrate, pool, reset } from '../test-db.js'
@@ -225,6 +225,39 @@ test("a minor's profile says no more than anyone's: no age, no location, no list
   assert.equal(adults.viewerBell, null, 'ada does not follow bayo')
   const sent = JSON.stringify(kids)
   for (const word of ['under_18', '18_plus', born(15), 'location', 'pal', 'bayo']) assert.ok(!sent.includes(word), word)
+})
+
+test("a minor's lists of people are theirs alone, and a minor is listed only for their circle", async () => {
+  // ada and pal follow the kid; the kid follows pal (from beforeEach) and bayo.
+  await db.insert(follows).values([
+    { followerId: ada, followeeId: kid },
+    { followerId: pal, followeeId: kid },
+    { followerId: kid, followeeId: bayo },
+  ])
+  const list = async (viewer: string, handle: string, which: 'followers' | 'following') =>
+    (await members_().followList(viewer, handle, which, 30))!.members.map((m) => m.handle).sort()
+
+  // Their own, in full.
+  assert.deepEqual(await list(kid, 'kid', 'followers'), ['ada', 'pal'])
+  assert.deepEqual(await list(kid, 'kid', 'following'), ['bayo', 'pal'])
+  // Nobody else's: not their circle, not a stranger. The counts stay on the profile.
+  for (const [who, viewer] of [['someone they follow', pal], ...STRANGERS, ['an adult beside them', bayo]] as const) {
+    for (const which of ['followers', 'following', 'known'] as const) {
+      await assert.rejects(
+        members_().followList(viewer, 'kid', which, 30),
+        (err) => err instanceof ListsHiddenError && err.reason === 'minor',
+        `${who}: ${which}`,
+      )
+    }
+  }
+  assert.equal((await members_().profile(ada, 'kid'))!.followerCount, 2)
+
+  // In an adult's list, the kid shows to themselves and their circle only.
+  assert.deepEqual(await list(kid, 'bayo', 'followers'), ['kid'])
+  assert.deepEqual(await list(pal, 'bayo', 'followers'), ['kid'])
+  for (const [who, viewer] of STRANGERS) assert.deepEqual(await list(viewer, 'bayo', 'followers'), [], who)
+  assert.deepEqual(await list(bayo, 'bayo', 'followers'), ['kid'], 'someone they follow is their circle')
+  assert.deepEqual(await list(ada, 'pal', 'following'), [])
 })
 
 // What the apps are told

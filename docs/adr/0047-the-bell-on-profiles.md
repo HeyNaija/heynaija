@@ -52,7 +52,7 @@ recommendation in the plan (`profile-bell-plan.md`, outside the repository).
 
 - **The table** `profile_bells (author_id, member_id, created_at)`, keyed by
   author first so one statement finds everyone to tell about a post, with an
-  index by member for the data export and erasure. Migration 0065, which also
+  index by member for the data export and erasure. Migration 0066, which also
   adds `new_post` to the kinds a member may turn off.
 - **Routes.** `PUT` and `DELETE /v1/members/:handle/bell`, signed in, in the
   `action` budget. 404 for nobody (or a member who blocked you), 403 with

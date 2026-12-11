@@ -26,7 +26,16 @@ import { PostsService, PROFILE_FILTERS } from '../posts/posts.service.js'
 import { RateLimiter } from '../rate-limit.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { LabelNotAllowedError } from '../governance/adult-content.js'
-import { BellRefusedError, CannotFollowSelfError, MarkSetByModeratorError, MembersService, profileInput, sensitiveSettingsInput } from './members.service.js'
+import {
+  BellRefusedError,
+  CannotFollowSelfError,
+  type FollowList,
+  ListsHiddenError,
+  MarkSetByModeratorError,
+  MembersService,
+  profileInput,
+  sensitiveSettingsInput,
+} from './members.service.js'
 
 const memberPostsQuery = pageQuery.extend({ filter: z.enum(PROFILE_FILTERS).default('posts') })
 
@@ -67,6 +76,41 @@ export class MembersController {
     // The first page of posts also brings the one pinned above them.
     if (filter !== 'posts' || cursor) return page
     return { ...page, pinned: await this.posts.pinnedOnProfile(viewerId, profile.id) }
+  }
+
+  // The lists on a profile (docs/adr/0046): for members only, as on X.
+  @Get(':handle/followers')
+  @UseGuards(SessionGuard)
+  followers(@Req() req: AuthedRequest, @Param('handle') handle: string, @Query() query: unknown) {
+    return this.followList(req, handle, 'followers', query)
+  }
+
+  @Get(':handle/following')
+  @UseGuards(SessionGuard)
+  following(@Req() req: AuthedRequest, @Param('handle') handle: string, @Query() query: unknown) {
+    return this.followList(req, handle, 'following', query)
+  }
+
+  /** Followers of theirs whom the viewer follows too: X's "Followers you know". */
+  @Get(':handle/followers/known')
+  @UseGuards(SessionGuard)
+  knownFollowers(@Req() req: AuthedRequest, @Param('handle') handle: string, @Query() query: unknown) {
+    return this.followList(req, handle, 'known', query)
+  }
+
+  private async followList(req: AuthedRequest, handle: string, list: FollowList, query: unknown) {
+    const { limit, cursor } = parse(pageQuery, query)
+    await this.limits.hit('followList', req.member.id)
+    try {
+      const page = await paged(() => this.members.followList(req.member.id, handleOf(handle), list, limit, cursor))
+      if (!page) throw new NotFoundException()
+      return page
+    } catch (err) {
+      if (err instanceof ListsHiddenError) {
+        throw new ForbiddenException({ code: err.reason === 'blocked' ? 'blocked' : 'lists_hidden', message: err.message })
+      }
+      throw err
+    }
   }
 
   @Put(':handle/follow')

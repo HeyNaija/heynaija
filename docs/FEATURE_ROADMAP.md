@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 65 | 20 | 12 | 11 | 108 |
+| 66 | 20 | 12 | 11 | 109 |
 
 ## Priority order
 
@@ -447,6 +447,14 @@ This tracks product development, not formal governance decisions. Priority means
 - **Audit notes:** Built 7 Nov 2026 (ADR 0024, still marked Proposed; PRs #113, #118 and #121), with no feature flag, and in the Android and iOS apps (heynaija-mobile #1 and #2). Only the author adds updates, from Add update in the post's menu or from the box at the end of the story. Each update is a post of its own, and its replies open under it on the story page. Feeds show a story once, as its newest update with the first post above it; a hashtag page still lists every update. Follow story notifies on each new update (story_update, optional in Settings). Trivia posts each question's answer and a round's results as updates to its story. Not built: co-authors, and turning a reply into an update.
 
 ### People and discovery
+
+#### Followers and following lists
+
+- **ID:** `follow-lists`
+- **Priority:** P1 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Open the people who follow a member, the people they follow, and the followers you know, from the counts on their profile, as on X.
+- **Inspected evidence:** `apps/api/src/members/members.service.ts`, `apps/api/src/members/follow-lists.test.ts`, `apps/web/app/(main)/u/[handle]/_lists/list-page.tsx`, `apps/web/app/ui/follow-list.tsx`, `e2e/tests/follow-lists.spec.ts`, `docs/adr/0046-followers-and-following-lists.md`
+- **Audit notes:** Built 11 Dec 2026 (ADR 0046): for signed-in members; newest follow first, 30 a page, more as you scroll; suspended and deleted accounts, anyone blocked either way, and minors (for anyone they do not follow) are left out; a minor's own lists show only to them (ADR 0020 amended). The apps have the same screen (heynaija-mobile).
 
 #### Basic trending conversations
 

@@ -1,5 +1,5 @@
 {
-  "id": "19adc491-dc66-48ab-83ca-eaf9e5d12a6f",
+  "id": "29ea8614-9938-4977-85c9-1f5db30d2aed",
   "prevId": "589918de-87ce-41a6-9fc1-9c34234d0eca",
   "version": "7",
   "dialect": "postgresql",
@@ -1758,9 +1758,48 @@
         }
       },
       "indexes": {
-        "follows_followee_idx": {
-          "name": "follows_followee_idx",
+        "follows_followee_created_idx": {
+          "name": "follows_followee_created_idx",
           "columns": [
+            {
+              "expression": "followee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "follower_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "follows_follower_created_idx": {
+          "name": "follows_follower_created_idx",
+          "columns": [
+            {
+              "expression": "follower_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "followee_id",
               "isExpression": false,
@@ -4899,7 +4938,7 @@
       "checkConstraints": {
         "notification_opt_outs_kind_check": {
           "name": "notification_opt_outs_kind_check",
-          "value": "kind in ('reply', 'like', 'repost', 'quote', 'mention', 'follow', 'story_update', 'chess_challenge', 'chess_game_started', 'community_announcement', 'new_post')"
+          "value": "kind in ('reply', 'like', 'repost', 'quote', 'mention', 'follow', 'story_update', 'chess_challenge', 'chess_game_started', 'community_announcement')"
         }
       },
       "isRLSEnabled": false
@@ -6539,89 +6578,6 @@
           "columns": [
             "member_id",
             "kind"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.profile_bells": {
-      "name": "profile_bells",
-      "schema": "",
-      "columns": {
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "profile_bells_member_idx": {
-          "name": "profile_bells_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "profile_bells_author_id_members_id_fk": {
-          "name": "profile_bells_author_id_members_id_fk",
-          "tableFrom": "profile_bells",
-          "tableTo": "members",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "profile_bells_member_id_members_id_fk": {
-          "name": "profile_bells_member_id_members_id_fk",
-          "tableFrom": "profile_bells",
-          "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "profile_bells_author_id_member_id_pk": {
-          "name": "profile_bells_author_id_member_id_pk",
-          "columns": [
-            "author_id",
-            "member_id"
           ]
         }
       },

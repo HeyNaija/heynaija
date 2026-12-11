@@ -43,6 +43,11 @@ export default function PrivacyPage() {
                 you have. Anyone can see and copy what is public.
               </p>
               <p>
+                <strong>Seen by members who are signed in:</strong> who you follow and who follows you, in the
+                lists that open from those counts on your profile. Members you block, or who block you, do not
+                see them.
+              </p>
+              <p>
                 <strong>Private:</strong> your email address, your age (and date of birth, if you gave one), your bookmarks, who you mute
                 and block, whose bell you turn on, your notifications, and the reports you make. Moderators see who made a report; the
                 person reported does not.
