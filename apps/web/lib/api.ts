@@ -347,6 +347,12 @@ export type Profile = {
   founderBadge: boolean
   /** One of HeyNaija's automated accounts (The Arbiter, docs/adr/0028). */
   automatedBadge?: boolean
+  /**
+   * The viewer's bell on this profile (docs/adr/0047): whether it is on. Null (or
+   * absent) when it is not offered: signed out, your own profile, someone you do
+   * not follow, or a minor who does not follow you.
+   */
+  viewerBell?: boolean | null
 }
 
 /**
@@ -1322,6 +1328,8 @@ export type NotificationKind =
   | 'community_announcement'
   /** How the morning's draft of Keke's news went (ADR 0030), to site moderators; `detail` is its status. */
   | 'keke_news'
+  /** Someone whose bell you turned on posted (ADR 0047); `post` is the new post. */
+  | 'new_post'
 
 export type Notification = {
   id: string

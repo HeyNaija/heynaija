@@ -11,6 +11,8 @@ export const NOTIFICATION_SETTINGS = [
   { kind: 'quote', label: 'Someone quotes your post' },
   { kind: 'follow', label: 'Someone follows you' },
   { kind: 'story_update', label: 'Someone adds to a story you follow' },
+  // The bell on profiles (docs/adr/0047). Never emailed, whatever the email box says.
+  { kind: 'new_post', label: 'Someone whose bell you turned on makes a new post' },
   // Shown only while community announcements are switched on (docs/adr/0029); see `settingsFor`.
   { kind: 'community_announcement', label: 'Someone sends an announcement to a community you joined' },
   // Shown only to members with Games (docs/adr/0028); see `settingsFor`. One box for both chess kinds (BOX_ALSO).

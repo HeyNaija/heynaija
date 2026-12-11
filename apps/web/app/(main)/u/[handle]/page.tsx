@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { setBlock, setFollow, setMute } from '@/app/actions'
+import { setBell, setBlock, setFollow, setMute } from '@/app/actions'
 import { LichessLine } from '@/app/(main)/games/chess/_components/lichess-line'
 import { Avatar } from '@/app/ui/avatar'
 import { FounderBadge } from '@/app/ui/founder-badge'
 import { OfficialBadge } from '@/app/ui/official-badge'
 import { IdentityBadge } from '@/app/ui/identity-badge'
-import { DotsIcon } from '@/app/ui/icons'
+import { BellPlusIcon, BellRingIcon, DotsIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { Menu } from '@/app/ui/menu'
 import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
@@ -125,6 +125,25 @@ async function ProfileView({ params, searchParams }: Props) {
                   <SubmitButton className="btn btn-secondary">Unblock</SubmitButton>
                 </form>
               ) : (
+                <>
+                  {/* The bell (docs/adr/0047): offered only to someone who follows them, and on a minor's profile only to their circle. */}
+                  {typeof profile.viewerBell === 'boolean' ? (
+                    <form action={setBell}>
+                      <input type="hidden" name="handle" value={profile.handle} />
+                      <input type="hidden" name="on" value={profile.viewerBell ? '0' : '1'} />
+                      <SubmitButton
+                        pressed={profile.viewerBell}
+                        label={
+                          profile.viewerBell
+                            ? `Bell on: you are told about each new post from @${profile.handle}. Turn it off`
+                            : `Turn on the bell to be told about each new post from @${profile.handle}`
+                        }
+                        className="btn btn-ghost border-line profile-bell"
+                      >
+                        {profile.viewerBell ? <BellRingIcon size={18} /> : <BellPlusIcon size={18} />}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
                 <form action={setFollow}>
                   <input type="hidden" name="handle" value={profile.handle} />
                   <input type="hidden" name="on" value={profile.viewerFollows ? '0' : '1'} />
@@ -135,6 +154,7 @@ async function ProfileView({ params, searchParams }: Props) {
                     {profile.viewerFollows ? 'Following' : 'Follow'}
                   </SubmitButton>
                 </form>
+                </>
               )}
 
               <Menu label="More options" trigger={<DotsIcon />}>

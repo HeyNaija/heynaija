@@ -2462,6 +2462,9 @@ html:has(.video-player:fullscreen) { scrollbar-gutter: auto; }
 .result-list > li + li { border-top: 1px solid var(--line); }
 a.result-row:hover { color: var(--accent-strong); }
 .profile-stats { font-variant-numeric: tabular-nums; }
+/* The bell on a profile (docs/adr/0047): square beside Following; green while it is on. */
+.profile-bell { min-width: 40px; padding-inline: 10px; }
+.profile-bell[aria-pressed="true"] { color: var(--accent-strong); }
 .community-rules { border-radius: var(--r-control); }
 .empty-state { display: flex; flex-direction: column; align-items: center; border: 1px dashed var(--line-strong); border-radius: var(--r-panel); padding: 48px 24px; text-align: center; }
 .empty-state-icon { display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); color: var(--accent-strong); }

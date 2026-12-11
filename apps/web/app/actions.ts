@@ -17,7 +17,7 @@ import { announcementWait } from '@/lib/announcements'
 import { DATA_COOKIE, DATA_COOKIE_MAX_AGE, dataMode } from '@/lib/low-data'
 import { AGE_COOKIE, AGE_COOKIE_VALUE, AGE_REFUSED_COOKIE, INVITE_COOKIE } from '@/lib/invite'
 import { forgetEndedSession, reauthUrl, startAuthUrl } from '@/lib/auth/server'
-import { blockFlash, deleteFlash, FLASH_COOKIE, pinFlash } from '@/lib/flash'
+import { bellFlash, blockFlash, deleteFlash, FLASH_COOKIE, pinFlash } from '@/lib/flash'
 import { flash } from '@/lib/flash-server'
 import { siteOrigin } from '@/lib/previews'
 import { preferencesFromForm } from '@/lib/notification-preferences'
@@ -328,6 +328,16 @@ async function setRelation(formData: FormData, relation: 'block' | 'mute'): Prom
   if (res.status === 401) redirect('/login')
   const said = blockFlash(relation, method === 'PUT', res.status)
   if (said) await flash(said)
+  refresh()
+}
+
+/** The bell on a profile (docs/adr/0047): told about each new post of someone you follow. */
+export async function setBell(formData: FormData): Promise<void> {
+  const handle = String(formData.get('handle') ?? '')
+  const on = formData.get('on') === '1'
+  const res = await api(`/v1/members/${encodeURIComponent(handle)}/bell`, { method: on ? 'PUT' : 'DELETE' })
+  if (res.status === 401) redirect('/login')
+  await flash(bellFlash(on, res.status))
   refresh()
 }
 

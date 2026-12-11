@@ -6,6 +6,8 @@ import {
   BadgeQuestionMark,
   Bell,
   BellOff,
+  BellPlus,
+  BellRing,
   Bookmark,
   BookOpen,
   Check,
@@ -148,6 +150,9 @@ export const TriviaIcon = icon(BadgeQuestionMark)
 export const TrophyIcon = icon(Trophy)
 export const BellIcon = icon(Bell)
 export const BellOffIcon = icon(BellOff)
+/** The bell on a profile (docs/adr/0047): off, offering to turn it on, and on. */
+export const BellPlusIcon = icon(BellPlus)
+export const BellRingIcon = icon(BellRing)
 export const MegaphoneIcon = icon(Megaphone)
 export const FollowIcon = icon(UserPlus)
 export const FlagIcon = icon(Flag)

@@ -14,6 +14,7 @@ export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'acto
     case 'idea_status':
     case 'story_update':
     case 'community_announcement':
+    case 'new_post':
       if (!n.post) return null
       return postedReplyHref(n.post.gistId, n.post.id)
     case 'follow':
