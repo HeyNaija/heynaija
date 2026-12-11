@@ -1,8 +1,10 @@
 # ADR 0019 — Video posts: short clips, uploaded from the device, scanned before anyone sees them
 
-**Date:** 31 October 2026 · **Status:** Proposed. Phase 1 is implemented in PR #70
-(`feat/video-phase1`), not yet merged; nothing is in main. Where PR #70 differs
-from this ADR, section 7 lists what it must change. **Partly superseded by
+**Date:** 31 October 2026 · **Status:** Proposed. Phase 1 was built in PR #70
+(`feat/video-phase1`), merged on 3 November 2026, and most of the rest since
+([ADR 0021](0021-video-hls-on-r2.md), section 11, says what is not built yet). Video is off in production, behind
+the `videoPosts` flag, until the launch gate is met. Section 7 lists where PR #70
+differed from this ADR, and which of those differences remain. **Partly superseded by
 [ADR 0021](0021-video-hls-on-r2.md)** (4 November 2026): the limits in section 1,
 sections 3.1, 3.3's conclusion, 3.4, 5.2's rendition table, 6, and launch-gate
 items 1 to 4. The rest stands. · **Roadmap:** `video`
@@ -673,9 +675,9 @@ posterUrl, renditions: [{height, url, bytes}], description}` for readers.
 Moderation adds a reported-videos filter.
 
 **Flag:** `videoPosts` in `apps/api/src/flags/registry.ts` (merged, PR #53):
-development `true`, **staging `false`** (an allow-list for the team; section 4.7),
-**production `false`** because the code is not in `main`;
-`LIVE_IN_MAIN.videoPosts = false`. "Gate creation, not existing data": turning it
+development `true`, staging `true` (this ADR asked for `false`, an allow-list for the
+team; section 4.7), **production `false`** until the launch gate is met (ADR 0021,
+section 11); `LIVE_IN_MAIN.videoPosts = false`. "Gate creation, not existing data": turning it
 off stops new uploads and leaves published videos playing.
 
 **Rate limits (`apps/api/src/rate-limit.ts`):** `videoUpload` 3 an hour and 10 a day;
@@ -718,12 +720,16 @@ erase:
   videos that are `ready` and on a post, as for images. The export links to
   files; it does not embed them.
 
-This is implemented in PR #70 (`feat/video-phase1`; `video.service.ts`,
-`export.service.ts`, `account-deletion.service.ts`), not yet merged, and its tests
-are the check that these rules hold.
+This was built in PR #70 (`feat/video-phase1`; `video.service.ts`,
+`export.service.ts`, `account-deletion.service.ts`), merged on 3 November 2026, and
+its tests are the check that these rules hold.
 
-**Where PR #70 differs from this ADR**, the ADR is the design, and PR #70 changes
-before it merges:
+**Where PR #70 differed from this ADR**, the ADR is the design. This list was
+written while PR #70 was in review, and it merged without all of these changes.
+Checked against `staging` on 6 December 2026, four still differ: above 60 fps is
+refused as `too_long`; an ffmpeg timeout fails the job without a retry; status and
+`DELETE` sit behind `VideoPostsGuard` like the other video routes; and `videoPosts`
+is on by default on staging. The others were not checked again. The list as written:
 
 - the poster frame is taken before the scan and scanned (section 4.1);
 - above 60 fps is refused as `too_high_frame_rate`, not `too_long` (section 1);

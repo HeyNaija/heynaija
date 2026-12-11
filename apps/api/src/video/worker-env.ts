@@ -26,6 +26,7 @@ const schema = z.object({
   PHOTODNA_MATCH_URL: optional(z.url()),
   SAFETY_ALERT_EMAIL: optional(z.email()),
   SMTP_CONNECTION_URI: optional(z.string().min(1)),
+  SMTP_BACKUP_CONNECTION_URI: optional(z.string().min(1)),
   SMTP_FROM_ADDRESS: optional(z.email()),
   SMTP_FROM_NAME: z.string().min(1).default('HeyNaija'),
   WEB_PUBLIC_URL: z.url().default('http://127.0.0.1:3000').transform((u) => u.replace(/\/$/, '')),

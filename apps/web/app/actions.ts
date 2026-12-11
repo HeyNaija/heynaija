@@ -12,12 +12,12 @@ import {
   type Refusal,
   refusalPath,
 } from '@/lib/account-deletion'
-import { api, getSignupAge, type PostVideo } from '@/lib/api'
+import { api, FOLLOW_LISTS, type FollowList, type FollowListPage, getFollowList, getSignupAge, type PostVideo } from '@/lib/api'
 import { announcementWait } from '@/lib/announcements'
 import { DATA_COOKIE, DATA_COOKIE_MAX_AGE, dataMode } from '@/lib/low-data'
 import { AGE_COOKIE, AGE_COOKIE_VALUE, AGE_REFUSED_COOKIE, INVITE_COOKIE } from '@/lib/invite'
 import { forgetEndedSession, reauthUrl, startAuthUrl } from '@/lib/auth/server'
-import { blockFlash, deleteFlash, FLASH_COOKIE, pinFlash } from '@/lib/flash'
+import { bellFlash, blockFlash, deleteFlash, FLASH_COOKIE, pinFlash } from '@/lib/flash'
 import { flash } from '@/lib/flash-server'
 import { siteOrigin } from '@/lib/previews'
 import { preferencesFromForm } from '@/lib/notification-preferences'
@@ -328,6 +328,16 @@ async function setRelation(formData: FormData, relation: 'block' | 'mute'): Prom
   if (res.status === 401) redirect('/login')
   const said = blockFlash(relation, method === 'PUT', res.status)
   if (said) await flash(said)
+  refresh()
+}
+
+/** The bell on a profile (docs/adr/0047): told about each new post of someone you follow. */
+export async function setBell(formData: FormData): Promise<void> {
+  const handle = String(formData.get('handle') ?? '')
+  const on = formData.get('on') === '1'
+  const res = await api(`/v1/members/${encodeURIComponent(handle)}/bell`, { method: on ? 'PUT' : 'DELETE' })
+  if (res.status === 401) redirect('/login')
+  await flash(bellFlash(on, res.status))
   refresh()
 }
 
@@ -801,6 +811,30 @@ export async function setFollow(formData: FormData): Promise<void> {
   refresh()
 }
 
+/** A handle as the API takes it; anything else is refused before it is sent. */
+const HANDLE = /^[a-z0-9_]{3,20}$/
+
+/**
+ * The same as setFollow, for a Follow button in a list of people when JavaScript
+ * runs: the button already shows the change, so the page is left alone. On a long
+ * list a re-render would resend every row the reader has loaded.
+ */
+export async function toggleFollow(handle: string, on: boolean): Promise<{ ok: boolean }> {
+  if (typeof handle !== 'string' || !HANDLE.test(handle)) return { ok: false }
+  const res = await api(`/v1/members/${encodeURIComponent(handle)}/follow`, { method: on ? 'PUT' : 'DELETE' })
+  if (res.status === 401) redirect('/login')
+  return { ok: res.ok }
+}
+
+/** The next page of a list on a profile, for the list to add under what it shows (app/ui/follow-list.tsx). */
+export async function loadFollowList(handle: string, list: FollowList, cursor: string): Promise<FollowListPage | { error: true }> {
+  if (typeof handle !== 'string' || !HANDLE.test(handle) || !FOLLOW_LISTS.includes(list) || typeof cursor !== 'string' || cursor.length > 200) {
+    return { error: true }
+  }
+  const page = await getFollowList(handle, list, cursor).catch(() => null)
+  return page && typeof page === 'object' && 'members' in page ? page : { error: true }
+}
+
 // --- The welcome flow (/welcome). Plain forms, so they work before JavaScript loads. ---
 
 /**
@@ -895,15 +929,16 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
   }
 
   // Whether to ask for a date of birth or the "I am 18 or older" box is the API's
-  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as is who may join; its
-  // registration webhook decides again.
-  const { asksBirthDate } = await getSignupAge()
+  // call (BIRTH_DATE_ENABLED, off since 8 November 2026), as are who may join and
+  // whether they need an invite (the inviteOnly flag); its registration webhook
+  // decides again.
+  const { asksBirthDate, needsInvite } = await getSignupAge()
   if (!asksBirthDate) {
     const adult = formData.get('adult') === 'yes'
     if (!adult) {
       return { code: typed, adult, confirmError: 'During the beta, HeyNaija is open to people aged 18 or older. Confirm your age to continue.' }
     }
-    return checkInviteAndSignUp(code, typed, AGE_COOKIE_VALUE, { adult })
+    return checkInviteAndSignUp(code, typed, needsInvite, AGE_COOKIE_VALUE, { adult })
   }
 
   const birth = { day: digits(formData, 'day', 2), month: digits(formData, 'month', 2), year: digits(formData, 'year', 4) }
@@ -929,7 +964,7 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
     // Nothing is kept, and the date is not sent back into the form.
     return { code: typed, ageError: `Sorry, you cannot join HeyNaija yet: it is open to people aged ${age.joinAge} and over.` }
   }
-  return checkInviteAndSignUp(code, typed, birthDate, { birth, confirmed })
+  return checkInviteAndSignUp(code, typed, needsInvite, birthDate, { birth, confirmed })
 }
 
 /**
@@ -937,20 +972,25 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
  * code and the stated age (`age`: the 18+ box's value, or a date of birth) in
  * cookies. Kratos hands both to the API, which keeps the age record; the welcome
  * flow forgets the age. `kept` is what the form shows again if the code fails.
+ * While joining needs no invite (`needsInvite` false) the code is not checked:
+ * one from an invite link goes along for the API to record, and without one no
+ * invite cookie is set.
  */
-async function checkInviteAndSignUp(code: string, typed: string, age: string, kept: JoinState): Promise<JoinState> {
-  const res = await api('/v1/invites/check', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code }),
-  })
-  if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
-  if (!((await res.json()) as { usable: boolean }).usable) {
-    return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+async function checkInviteAndSignUp(code: string, typed: string, needsInvite: boolean, age: string, kept: JoinState): Promise<JoinState> {
+  if (needsInvite) {
+    const res = await api('/v1/invites/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    if (!res.ok) return { code: typed, ...kept, error: 'Could not check that code. Try again in a moment.' }
+    if (!((await res.json()) as { usable: boolean }).usable) {
+      return { code: typed, ...kept, error: 'That code is not valid. Check it, or ask whoever invited you for a new one.' }
+    }
   }
 
   const jar = await cookies()
-  jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
+  if (code) jar.set(INVITE_COOKIE, code, AUTH_COOKIE_OPTIONS)
   jar.set(AGE_COOKIE, age, AUTH_COOKIE_OPTIONS)
   // Not redirect(): for a server action Next renders the redirect target on the
   // server, so Kratos's anti-CSRF cookie never reaches the browser and /signup is

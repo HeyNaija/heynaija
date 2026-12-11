@@ -1,6 +1,7 @@
 # ADR 0024 — Stories: one author's updates to a post, in order, shown once in feeds
 
-**Date:** 7 November 2026 · **Status:** Proposed · **Roadmap:** `stories`
+**Date:** 7 November 2026 · **Status:** Proposed. Built on 7 November 2026 in PRs
+#113, #118 and #121, with no feature flag · **Roadmap:** `stories`
 
 ## Decision
 
@@ -141,8 +142,9 @@ by tomorrow.
   post with the box under it (`?add=update`) and a line saying it will become
   one. The feed card is the update's card
   with the first post's box and line above it. The story page's spine uses the
-  curved reply lines (branch `style/curved-thread-lines`). The feed note says
-  "A story shows once, at its newest update."
+  curved reply lines (#112). On the story page each
+  update is a branch one level in from the first post, and its replies open under
+  it (#121). The feed note says "A story shows once, at its newest update."
 - **Mobile** (`HeyNaija/heynaija-mobile`), on the same API: the feed card, the
   story screen with its curved spine, Follow story, and the notification row.
   The spine ends in "Add update 8…", which opens the sheet replies are written
@@ -155,8 +157,6 @@ by tomorrow.
 
 ## Not done
 
-- **Replies in place on the story page:** an update's replies open on its own
-  page for now.
 - **Co-authors.**
 - **Rearranging:** reordering updates, moving one to another story, or turning
   a reply, or an earlier post, into an update.

@@ -280,19 +280,24 @@ export function readPageMeta(html: string, page: URL): PageMeta {
   })
   const ogType = pick('og:type')?.trim().toLowerCase() ?? ''
 
+  // A song on YouTube Music, whose page calls it a video ("video.other") and
+  // describes it by its artist alone ("Davido").
+  if (host(page) === 'music.youtube.com' && ogType.startsWith('video')) return as('music')
+
   // A video: its channel and length in place of its description (videoLine).
   const video = videoLine(things, top, pick)
   if (video !== undefined) return { ...as('video'), description: video ?? base.description }
 
-  // A song, album or playlist: the artist, and how long it plays.
+  // A song, album or playlist: its title without the site's name, described by the
+  // page's own line ("Sia · Reasonable Woman · Song · 2024") or, when it has none, by
+  // its artist. It is drawn as an article is (LinksService), with no running time.
   const music = findThing(things, ['MusicRecording', 'MusicComposition', 'MusicAlbum', 'MusicPlaylist'])
   if (ogType.startsWith('music.') || music) {
     const artist = pick('music:musician_description') ?? nameOf(music?.byArtist) ?? nameInAddress(pick('music:musician'), 'artist')
-    const seconds = Number(pick('music:duration')) || isoSeconds(pick('music:song:duration')) || isoSeconds(music?.duration)
     // "Can't Tell Me Nothing by Kanye West on Apple Music" is "Can't Tell Me Nothing".
     const title = (pick('og:title') ?? text(music?.name) ?? '').replace(/\s+on\s+(apple music|spotify|deezer|tidal|youtube music|audiomack|boomplay)\s*$/i, '')
     const named = artist ? title.replace(new RegExp(`\\s+(?:by|-|–|·)\\s+${artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'), '') : title
-    return as('music', { title: named || undefined, description: artist ?? base.description, highlight: clock(seconds) })
+    return as('music', { title: named || undefined, ...(base.description ? {} : { description: artist }) })
   }
 
   // A podcast episode: its show, and when it came out (or how long it is).

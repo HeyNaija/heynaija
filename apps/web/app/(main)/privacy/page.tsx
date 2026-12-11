@@ -1,11 +1,15 @@
 import type { Metadata } from 'next'
+import { PAGE_COPY } from '@/lib/previews'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { ContactEmail, PolicyPage } from '@/app/ui/policy-page'
 import { getKekeAbout } from '@/lib/api'
 import { kekeRoute } from '@/lib/keke'
 
-export const metadata: Metadata = { title: 'Privacy' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'Privacy', description: PAGE_COPY['privacy'].line, ...(await sitePicturePreview('privacy', { url: '/privacy' })) }
+}
 
 export default function PrivacyPage() {
   return (
@@ -13,7 +17,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="29 November 2026"
+      updated="11 December 2026"
       draft={false}
       sections={[
         {
@@ -39,8 +43,13 @@ export default function PrivacyPage() {
                 you have. Anyone can see and copy what is public.
               </p>
               <p>
+                <strong>Seen by members who are signed in:</strong> who you follow and who follows you, in the
+                lists that open from those counts on your profile. Members you block, or who block you, do not
+                see them.
+              </p>
+              <p>
                 <strong>Private:</strong> your email address, your age (and date of birth, if you gave one), your bookmarks, who you mute
-                and block, your notifications, and the reports you make. Moderators see who made a report; the
+                and block, whose bell you turn on, your notifications, and the reports you make. Moderators see who made a report; the
                 person reported does not.
               </p>
             </>
@@ -53,7 +62,7 @@ export default function PrivacyPage() {
             <dl>
               <dt>Your account</dt>
               <dd>
-                Your email address, handle, and the invite you joined with. If you sign in with Google, Google tells us
+                Your email address, handle, and the invite you joined with, if you used one. If you sign in with Google, Google tells us
                 your email address. If you sign in with Apple in the iPhone app, Apple tells us your email address, or a
                 relay address that forwards to it if you choose to hide yours, and we keep a token from Apple that lets us
                 end HeyNaija’s access to your Apple Account when your account is erased.
@@ -72,7 +81,7 @@ export default function PrivacyPage() {
                 location and camera data stored inside the file.
               </dd>
               <dt>What you do</dt>
-              <dd>Likes, bookmarks, follows, mutes, blocks, communities you join, reports and appeals, and your votes on the ideas board.</dd>
+              <dd>Likes, bookmarks, follows, bells, mutes, blocks, communities you join, reports and appeals, and your votes on the ideas board.</dd>
               <dt>Problem reports</dt>
               <dd>
                 When you report a problem on the ideas board: the page you reported it from, your browser’s description of
@@ -125,7 +134,8 @@ export default function PrivacyPage() {
               <p>These companies handle data for us, only to provide their service:</p>
               <ul>
                 <li><strong>Cloudflare</strong>: the network in front of the site, security, and storage of images (R2). Its abuse-material scanning tool checks images served through it.</li>
-                <li><strong>Resend</strong>: sends the emails with your sign-in codes, your notification emails and weekly highlights.</li>
+                <li><strong>ZeptoMail</strong>, by Zoho: sends the emails with your sign-in codes. It also sends our other emails to you when Resend cannot, except weekly highlights.</li>
+                <li><strong>Resend</strong>: sends your notification emails, weekly highlights and the other emails about your account.</li>
                 <li>
                   <strong>Your browser’s push service</strong>, only if you turn on push notifications: Google for Chrome
                   and most Android browsers, Apple for Safari, Mozilla for Firefox, Microsoft for Edge on Windows. It
@@ -146,7 +156,7 @@ export default function PrivacyPage() {
               </ul>
               <p>
                 So your data is processed outside Nigeria: by netcup in Germany, under the European Union’s data
-                protection law (the GDPR), and by Cloudflare, Resend, Google, Apple, the push services and, if you
+                protection law (the GDPR), and by Cloudflare, Zoho, Resend, Google, Apple, the push services and, if you
                 mention Keke, the companies that run its model, mainly in the United States and Europe, each under its
                 own data protection terms. It is encrypted on its way to each of them.
               </p>
@@ -182,7 +192,7 @@ export default function PrivacyPage() {
           body: (
             <ul>
               <li><code>hn_session</code>: keeps you signed in, for up to 14 days.</li>
-              <li><code>hn_invite</code>: holds your invite code while you sign up, for up to an hour.</li>
+              <li><code>hn_invite</code>: holds your invite code while you sign up, if you have one, for up to an hour.</li>
               <li><code>hn_age</code>: holds that you confirmed you are 18 or older while you sign up, until your account exists, and for up to an hour.</li>
               <li><code>hn_age_refused</code>: that you were told you are too young to join, so sending another date of birth straight away is refused too, for a day.</li>
               <li>A security cookie from our sign-in service, which stops other sites submitting forms as you.</li>
@@ -316,7 +326,7 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                During the invite-only beta, accounts are for people aged <strong>18 or older</strong>. When you join,
+                During the beta, accounts are for people aged <strong>18 or older</strong>. When you join,
                 you confirm that you are; accounts for anyone younger are not allowed yet. See the{' '}
                 <Link href="/rules#age">rules</Link> for what happens if an account seems to belong to someone under 18.
               </p>

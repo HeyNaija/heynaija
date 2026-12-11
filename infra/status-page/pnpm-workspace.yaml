@@ -1,0 +1,9 @@
+# The status page's Worker is a workspace of its own, with its own lockfile, so the main
+# install (every checkout, every CI job, the images) does not fetch Wrangler and
+# Cloudflare's runtime (workerd, over 100 MB). CI's status-page job installs it.
+packages: []
+
+# Native post-install scripts not needed: both ship their binary in a package per platform.
+ignoredBuiltDependencies:
+  - esbuild
+  - workerd

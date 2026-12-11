@@ -155,6 +155,32 @@ marked posts to everyone. Before rolling back past 0039 on an environment with m
 take them down (`update posts set removed_at = now() where adult_label is not null`) and
 restore them afterwards, or accept that they show.
 
+## `inviteOnly`
+
+`inviteOnly` (on by default everywhere, production included) makes joining need an invite
+code, as HeyNaija always had until December 2026
+([ADR 0033](adr/0033-switchable-invite-only-signup.md)). The owner turned it off in
+production on 4 December 2026, for now. It is the one
+flag that holds a restriction rather than a feature, so it is turned **off** to launch
+something: open sign-up. It is read for everyone, not per member, because the person
+joining is not a member yet. A list of members counts as on, so a list never opens joining
+by accident.
+
+Off:
+
+- `/join` and the apps ask for no code (`GET /v1/signup/age` says `needsInvite: false`).
+  The age question and the handle checks stay.
+- The registration webhook does not check the code. A code that comes with the signup
+  (from an invite link) is still spent if it has a use left, so its note still says where
+  people came from.
+- The session guard lets in an account that joined without an invite.
+- `POST /v1/invites/check` says any code is usable, so apps already on phones, which ask
+  for a code first, still let people through.
+
+Turning it back on stops new joins without a code. Members who joined while it was off
+keep their accounts. Before turning it off in production, check the email limits and the
+sign-in rate limit (ADR 0033, "Before turning it off").
+
 ## Flipping a flag
 
 Site moderators (the site-wide role) use **Moderation, Feature flags** in the web app,

@@ -1,0 +1,76 @@
+{
+  "status": "diverged",
+  "ahead_by": 4,
+  "behind_by": 16,
+  "total_commits": 4,
+  "base_commit": {
+    "sha": "ab9c87c6992220a87952340b1b4e70363d62140b"
+  },
+  "merge_base_commit": {
+    "sha": "98818073abe432aa14d67d0b3b43dc05d6f6794f"
+  },
+  "commits": [
+    {
+      "sha": "93d058fca3a1d26c572af197b16f70b63fe3687b",
+      "parents": [
+        {
+          "sha": "98818073abe432aa14d67d0b3b43dc05d6f6794f"
+        }
+      ],
+      "commit": {
+        "message": "feat(deploy): write a status file for the infrastructure page\n\nhealth-check.sh --status writes .health-state/status.json every minute",
+        "committer": {
+          "date": "2026-12-08T21:37:08Z"
+        }
+      }
+    },
+    {
+      "sha": "59f2f2cd5a73da63fd41c23c8f3331c6dd53ff01",
+      "parents": [
+        {
+          "sha": "98818073abe432aa14d67d0b3b43dc05d6f6794f"
+        },
+        {
+          "sha": "93d058fca3a1d26c572af197b16f70b63fe3687b"
+        }
+      ],
+      "commit": {
+        "message": "Merge pull request #269 from HeyNaija/feat/infra-status-file\n\nfeat(deploy): write a status file for the infrastructure page",
+        "committer": {
+          "date": "2026-12-08T22:03:21Z"
+        }
+      }
+    },
+    {
+      "sha": "57a1e10642d7da1a81e8ae1a57cd1e8e4d64d795",
+      "parents": [
+        {
+          "sha": "59f2f2cd5a73da63fd41c23c8f3331c6dd53ff01"
+        }
+      ],
+      "commit": {
+        "message": "feat(deploy): send the infrastructure page signed reports from a status container\n\nPR 2 of the infrastructure page (ADR 0042).",
+        "committer": {
+          "date": "2026-12-08T22:32:33Z"
+        }
+      }
+    },
+    {
+      "sha": "4a5f360281e4d75afd0d51a5134af8b0acad608a",
+      "parents": [
+        {
+          "sha": "59f2f2cd5a73da63fd41c23c8f3331c6dd53ff01"
+        },
+        {
+          "sha": "57a1e10642d7da1a81e8ae1a57cd1e8e4d64d795"
+        }
+      ],
+      "commit": {
+        "message": "Merge pull request #270 from HeyNaija/feat/infra-status-agent\n\nfeat(deploy): send the infrastructure page signed reports from a status container",
+        "committer": {
+          "date": "2026-12-08T22:53:29Z"
+        }
+      }
+    }
+  ]
+}

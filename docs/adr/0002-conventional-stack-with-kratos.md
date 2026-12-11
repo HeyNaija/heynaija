@@ -41,6 +41,8 @@ handling, verification and recovery are security-critical and already solved.
 
 - **One origin.** The browser only talks to the web app, which proxies the API
   under `/api/v1` and Kratos under `/kratos`. Cookies are first-party; no CORS.
+  (Since December 2026 nginx sends `/api/v1` to the API itself in a deployment,
+  on the same origin: [ADR 0034](0034-nginx-sends-the-api-its-requests.md).)
 - **Account pages** (`/login`, `/signup`, `/verification`, `/recovery`,
   `/settings`) render Kratos's self-service flows as plain HTML forms that post
   straight to Kratos. They work without JavaScript.
@@ -89,7 +91,7 @@ handling, verification and recovery are security-critical and already solved.
   real server, Cloudflare, R2 or Resend.
 - **The web app's proxy targets are fixed when it is built** (Next.js reads
   rewrites at build time), so the Docker image always points at `api:4000` and
-  `kratos:4433`. In a deployment `/media` is served by nginx, not the web app.
+  `kratos:4433` (`proxy:4000` instead of `api:4000` since ADR 0041). In a deployment `/media` is served by nginx, not the web app.
 - **Password change after recovery** was exercised up to the settings form but
   not submitted. Changing email or handle in settings is untested.
 - **Tests** cover invites, posts, threads, likes, bookmarks, search, trending,

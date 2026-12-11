@@ -5,6 +5,7 @@ import { ageAssurances, follows, members, posts } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { LabelNotAllowedError } from '../governance/adult-content.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
+import { SitemapService } from '../sitemap/sitemap.service.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { ParentNotFoundError, PostsService, QuotedPostNotFoundError } from './posts.service.js'
 
@@ -81,6 +82,14 @@ test('a marked post is in no list, search or page for anyone who is not an adult
   }
 })
 
+test('the sitemap names no marked post, nor a profile with only marked posts', async () => {
+  const { plain } = await pair()
+  await service().create(bayo, `${SECRET} only this`, { sensitive: true })
+  const sitemap = new SitemapService(db)
+  assert.deepEqual((await sitemap.posts(1))!.map((p) => p.id), [plain], 'not the marked one beside it')
+  assert.deepEqual((await sitemap.profiles(1))!.map((p) => p.handle), ['ada'])
+})
+
 test('an adult sees it with its pictures covered; its author and an adult who chose so see them straight away', async () => {
   const { marked } = await pair()
   const forBayo = await service().post(bayo, marked)
@@ -129,7 +138,10 @@ test('marked posts never trend and are never recommended in Discover, to anyone'
   const { plain, marked } = await pair()
   for (const id of [plain, marked]) await service().create(bayo, 'reply', { replyTo: id })
   assert.deepEqual(ids(await service().trending(bayo, 10)), [plain])
-  const discovered = ids((await service().discover(bayo, 20)).posts)
+  // Discover is ranked as of the start of a minute: the next one has these posts.
+  const discovering = service()
+  discovering.discoverRankings.now = () => Date.now() + 60_000
+  const discovered = ids((await discovering.discover(bayo, 20)).posts)
   assert.ok(discovered.includes(plain) && !discovered.includes(marked))
 })
 

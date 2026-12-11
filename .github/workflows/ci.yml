@@ -72,15 +72,26 @@ jobs:
         run: bash infra/deploy/kratos-cleanup.test.sh
       - name: Test restoring a backup (the release's own images, nothing touched without them)
         run: bash infra/deploy/restore.test.sh
+      - name: Test the health check and its alert emails (one when a limit is crossed, one when it clears)
+        run: bash infra/deploy/health-check.test.sh
+      # The proxy keeps visitors' pages for 30 seconds (docs/adr/0043): members never
+      # get one, visitors never get a member's. The real proxy, about a minute.
+      - name: Test the proxy's kept pages (visitors' only, never a member's)
+        run: bash infra/deploy/page-cache.test.sh
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm roadmap:check
       - run: pnpm governance:check
       - run: pnpm roadmap:test
+      # Every shell script can be stopped: each timeout has -k, and its command cannot
+      # read the terminal (scripts/shell-scripts.test.mjs).
+      - run: pnpm shell:test
+      # The status page's agent and the signing its Worker shares (docs/adr/0042).
+      - run: pnpm status-agent:test
       - run: pnpm migrations:check
       - run: pnpm migrations:test
       - run: pnpm db:check
@@ -88,6 +99,29 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm audit --prod --audit-level high
+
+  # The status page's Worker (infra/status-page, ADR 0042): its types, its tests in
+  # Cloudflare's own runtime, and a deploy that stops before uploading (the page's
+  # files built, the Worker bundled). It is a workspace of its own, so no other job
+  # installs Wrangler and the runtime (over 100 MB).
+  status-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/status-page
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: infra/status-page/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/status-page"
 
   # Browser end-to-end tests (docs/e2e.md): the dev stack from Docker Compose, a
   # production build of the API and web app on this runner, Playwright in Chromium.
@@ -99,10 +133,13 @@ jobs:
     # empty input and false both count as 0 in the comparison. So the event is named.
     if: (github.event_name == 'pull_request' || inputs.e2e) && !(github.event_name == 'pull_request' && github.head_ref == 'staging' && github.base_ref == 'main')
     runs-on: ubuntu-latest
-    # Setting up the stack and the build take 3 to 4 minutes, and the suite (about 180
-    # tests, every one signing up its own members) 9 to 10 on three workers; on one it
-    # took 15 to 17. This is there to stop a hang, not to hold the suite to a budget.
-    timeout-minutes: 30
+    # A normal run takes 25 to 27 minutes: 4 to 5 to set up, and 15 to 21 for the suite
+    # (368 tests on three workers, every one signing up its own members). A runner with
+    # slow downloads takes longer: on 2026-12-03 Kratos's Go modules took 3 minutes, not
+    # 17 seconds, and Chromium's system packages 9 minutes, not 2 seconds, and a 30-minute
+    # limit stopped the suite after 218 of its 368 tests. This is there to stop a hang,
+    # not to hold the suite to a budget.
+    timeout-minutes: 45
     env:
       # Kratos runs in a container and calls the API's invite webhooks through
       # host.docker.internal, which on Linux only reaches ports bound beyond loopback.
@@ -117,9 +154,23 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      # `--with-deps` fetches fonts and library updates from Ubuntu's mirror, which is
+      # sometimes very slow (9 minutes for 35 MB). So the install runs in the background
+      # while the stack starts and the app builds, and "Wait for Chromium" collects it.
+      - name: Start installing Chromium for Playwright
+        run: |
+          # All of its output goes to the file: a background process holding the step's
+          # output open would keep the step from ending.
+          (
+            status=0
+            pnpm --filter @heynaija/e2e exec playwright install --with-deps chromium || status=$?
+            echo "$status" > playwright-install.status
+          ) > playwright-install.log 2>&1 < /dev/null &
+          echo $! > playwright-install.pid
 
       - name: Start the stack (Postgres, Redis, Kratos, MinIO, Mailpit)
         run: |
@@ -151,8 +202,9 @@ jobs:
           # A stand-in for lichess.org (e2e/lib/fake-lichess.ts) for the chess tests.
           node --experimental-strip-types e2e/lib/fake-lichess.ts > lichess.log 2>&1 &
           # Keno draws every 30 seconds, so its test sees a real draw (keno.spec.ts); tournament
-          # standings are read every 10 seconds (chess-teams.spec.ts).
-          LICHESS_URL=http://127.0.0.1:8790 KENO_DRAW_EVERY_MS=30000 CHESS_STANDINGS_EVERY_MS=10000 pnpm --filter @heynaija/api start > api.log 2>&1 &
+          # standings are read every 10 seconds (chess-teams.spec.ts); the sitemap's lists are
+          # kept for 2 seconds, so new posts show in them (link-previews.spec.ts).
+          LICHESS_URL=http://127.0.0.1:8790 KENO_DRAW_EVERY_MS=30000 CHESS_STANDINGS_EVERY_MS=10000 SITEMAP_KEPT_MS=2000 pnpm --filter @heynaija/api start > api.log 2>&1 &
           pnpm --filter @heynaija/web start > web.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:4000/healthz >/dev/null && curl -fsS -o /dev/null http://127.0.0.1:3000/ && exit 0
@@ -161,14 +213,18 @@ jobs:
           cat api.log web.log
           exit 1
 
-      - name: Install Chromium for Playwright
-        run: pnpm --filter @heynaija/e2e exec playwright install --with-deps chromium
+      - name: Wait for Chromium
+        run: |
+          # Prints the install's output as it comes, and returns once the install has ended.
+          tail -n +1 -f --pid="$(cat playwright-install.pid)" playwright-install.log
+          exit "$(cat playwright-install.status)"
 
       - run: pnpm e2e
         env:
           CI: true
           E2E_LICHESS: 1
           E2E_KENO_DRAW_MS: 30000
+          E2E_SITEMAP_KEPT_MS: 2000
 
       # `failure()` alone skips a run that hit the time limit, which is the run whose
       # logs and traces are most wanted, so a cancelled one keeps them too.
@@ -185,6 +241,7 @@ jobs:
             api.log
             web.log
             compose.log
+            playwright-install.log
           retention-days: 7
 
   # The deploy images, so a change that breaks the Docker build is caught here

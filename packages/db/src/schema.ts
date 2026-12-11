@@ -299,6 +299,10 @@ export const communities = pgTable('communities', {
   // When a moderator last notified every member of a new post (docs/adr/0029);
   // the next may go once a day has passed. Null until the first.
   announcedAt: ts('announced_at'),
+  // Active members who have joined. Kept by triggers (migration 0062), in the
+  // same transaction as the join, leave, suspension or reinstatement that changes
+  // it, like posts.like_count, so the list on every page never counts memberships.
+  memberCount: integer('member_count').notNull().default(0),
 })
 
 export const communityMemberships = pgTable(
@@ -395,6 +399,12 @@ export const posts = pgTable(
     index('posts_quote_idx').on(t.quotePostId).where(sql`quote_post_id is not null`),
     index('posts_gist_created_idx').on(t.gistId, t.createdAt, t.id).where(sql`gist_id is not null`),
     index('posts_story_created_idx').on(t.storyId, t.createdAt, t.id).where(sql`story_id is not null`),
+    // The sitemap's posts, by key (apps/api/src/sitemap, ADR 0045): top-level, live
+    // and unmarked. Holding only those, a page of the sitemap reads its own rows in
+    // order, however many posts and members there are.
+    index('posts_sitemap_idx')
+      .on(t.createdAt, t.id)
+      .where(sql`reply_parent_id is null and gist_id is null and deleted_at is null and removed_at is null and hidden_by_host_at is null and adult_label is null`),
     check('posts_gist_reply_check', sql`${t.gistId} is null or ${t.quotePostId} is null`),
     check('posts_reply_audience_check', sql.raw(`reply_audience in (${REPLY_AUDIENCES.map((value) => `'${value}'`).join(', ')})`)),
     check('posts_adult_label_check', sql.raw(`adult_label in (${POST_ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
@@ -525,7 +535,13 @@ export const likes = pgTable(
       .references(() => posts.id),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.memberId] }), index('likes_member_idx').on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.memberId] }),
+    index('likes_member_idx').on(t.memberId),
+    // The likes made since a moment: Discover's shared ranking counts a post's
+    // likes up to its moment as like_count less these (ADR 0014).
+    index('likes_created_idx').on(t.createdAt),
+  ],
 )
 
 // Sharing someone's post, as it is, with the people who follow you. It shows in
@@ -584,7 +600,35 @@ export const follows = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.followerId, t.followeeId] }),
-    index('follows_followee_idx').on(t.followeeId),
+    // A member's followers and the people they follow, newest first, a page at a
+    // time (the lists on a profile): each walks its index from where the last page
+    // stopped, however many there are. The first also finds a member's followers.
+    index('follows_followee_created_idx').on(t.followeeId, t.createdAt, t.followerId),
+    index('follows_follower_created_idx').on(t.followerId, t.createdAt, t.followeeId),
+  ],
+)
+
+// A member's bell on someone else's profile (docs/adr/0047): each new post of
+// theirs becomes a notification. Only someone who follows them may ring it, and
+// unfollowing or a block either way takes it away. Nobody else is ever told who
+// has it on. The key finds everyone to tell about one member's post.
+export const profileBells = pgTable(
+  'profile_bells',
+  {
+    // Whose posts ring.
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => members.id),
+    // Who is told.
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.authorId, t.memberId] }),
+    // A member's own bells: their data export, and erasing their account.
+    index('profile_bells_member_idx').on(t.memberId),
   ],
 )
 
@@ -748,6 +792,9 @@ export const NOTIFICATION_KINDS = [
   // How the morning's draft of Keke's daily news went (docs/adr/0030), to every site
   // moderator; detail is the draft's status: waiting, too_few, failed or over_budget.
   'keke_news',
+  // A member whose bell you rang posted (docs/adr/0047); post is the new post.
+  // Never emailed: the Notifications tab and push only.
+  'new_post',
 ] as const
 
 // Something that happened to a member: a reply, like, repost, quote, mention or follow by
@@ -847,6 +894,7 @@ export const OPTIONAL_NOTIFICATION_KINDS = [
   'chess_challenge',
   'chess_game_started',
   'community_announcement',
+  'new_post',
 ] as const satisfies readonly (typeof NOTIFICATION_KINDS)[number][]
 
 // A kind of notification a member has turned off. Everything is on until they

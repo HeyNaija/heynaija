@@ -34,6 +34,22 @@ export async function messagesFor(email: string, since: Date): Promise<Message[]
     new Date(m.Created).getTime() >= since.getTime() - 1000)
 }
 
+/**
+ * A point to count emails to `email` from, for a test that counts them
+ * (messagesAfter). messagesFor's second of clock skew would count an email
+ * that came just before, such as the sign-up code of a member newMember made a
+ * moment ago, so the emails already there are left out by id.
+ */
+export async function mailMark(email: string) {
+  const seen = new Set((await messagesFor(email, new Date(0))).map((m) => m.ID))
+  return { email, since: new Date(), seen }
+}
+
+/** Every email to the address since `mark`, newest first, leaving out those already there then. */
+export async function messagesAfter(mark: Awaited<ReturnType<typeof mailMark>>): Promise<Message[]> {
+  return (await messagesFor(mark.email, mark.since)).filter((m) => !mark.seen.has(m.ID))
+}
+
 /** Whether Mailpit answers; checked once before the run. */
 export async function mailpitUp() {
   return fetch(`${env.mailpitUrl}/api/v1/info`).then((r) => r.ok, () => false)

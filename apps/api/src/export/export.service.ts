@@ -37,6 +37,7 @@ import {
   reposts,
   seasonScores,
   storyFollows,
+  profileBells,
   xpTotals,
 } from '@heynaija/db'
 import { Inject, Injectable, Optional } from '@nestjs/common'
@@ -51,7 +52,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/24'
+export const EXPORT_FORMAT = 'heynaija-export/25'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -92,6 +93,7 @@ export class ExportService {
       following,
       followers,
       followedStories,
+      bells,
       muted,
       blocked,
       joined,
@@ -204,6 +206,12 @@ export class ExportService {
         .from(storyFollows)
         .where(eq(storyFollows.memberId, memberId))
         .orderBy(asc(storyFollows.createdAt)),
+      db
+        .select({ handle: other.handle, since: profileBells.createdAt })
+        .from(profileBells)
+        .innerJoin(other, eq(other.id, profileBells.authorId))
+        .where(eq(profileBells.memberId, memberId))
+        .orderBy(asc(profileBells.createdAt)),
       db
         .select({ handle: other.handle, since: mutes.createdAt })
         .from(mutes)
@@ -396,6 +404,8 @@ export class ExportService {
       followers,
       // The stories you follow (docs/adr/0024), by their first post. Your own updates are among your posts, with storyOf.
       storiesFollowed: followedStories,
+      // The profiles whose bell you turned on (docs/adr/0047): told about each of their new posts.
+      bells,
       muted,
       blocked,
       communities: joined,

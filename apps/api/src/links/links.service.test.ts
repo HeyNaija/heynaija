@@ -11,6 +11,7 @@ import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
 import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
+import { isYouTubeVideo, youTubeMusicCover } from './youtube.js'
 
 class MemoryStore implements ObjectStore {
   readonly objects = new Map<string, Buffer>()
@@ -250,6 +251,116 @@ test('a shop that will not answer is named by its address; Amazon finds a book b
   await service.request(UNKNOWN)
   await service.buildPreview(UNKNOWN)
   assert.deepEqual([(await rowOf(UNKNOWN))!.kind, (await rowOf(UNKNOWN))!.title], ['book', 'How Test Negative Stupid Washington'])
+})
+
+test("a song is drawn as an article is, with its page's own line and its cover large on the right", async () => {
+  const SONG = 'https://open.spotify.com/track/1qdrJx1UHVA9kf2yV1OPWa?si=_hCU1A_uS3ueRHmevBN-UA&utm_source=copy-link'
+  web.html(SONG, `<head><meta property="og:type" content="music.song"><meta property="og:title" content="Nowhere To Be">
+    <meta property="og:description" content="Sia · Reasonable Woman · Song · 2024"><meta property="og:site_name" content="Spotify">
+    <meta property="music:duration" content="221"><meta property="og:image" content="https://i.scdn.co/image/cover"></head>`)
+  web.image('https://i.scdn.co/image/cover', await picture(640, 640), 'image/jpeg')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+
+  const row = (await rowOf(SONG))!
+  assert.deepEqual(
+    [row.status, row.kind, row.title, row.description, row.highlight, row.siteName, row.imageWidth, row.imageHeight],
+    ['ready', 'article', 'Nowhere To Be', 'Sia · Reasonable Woman · Song · 2024', null, 'Spotify', 640, 640],
+  )
+})
+
+test("a song on YouTube Music is pictured by its video's frame, the plain cover, not the page's advert for the app", async () => {
+  const SONG = 'https://music.youtube.com/watch?v=cgbojK035yE&si=eWFFe01sb4aXm0rA&drli=1'
+  const ADVERT = 'https://music.youtube.com/image/entityimage?r=Cg0qC2NnYm9qSzAzNXlFEgYIkQsQkQtqAA=='
+  // The tags YouTube Music sends a link-preview bot it knows (USER_AGENT).
+  const page = `<head><title>Already Falling</title>
+    <meta property="og:site_name" content="YouTube Music">
+    <meta property="og:title" content="Already Falling">
+    <meta property="og:description" content="Davido">
+    <meta property="og:image" content="${ADVERT}">
+    <meta property="og:type" content="video.other"></head>`
+  web.html(SONG, page)
+  web.image('https://i.ytimg.com/vi/cgbojK035yE/maxresdefault.jpg', await picture(1280, 720), 'image/jpeg')
+  web.image(ADVERT, await picture(410, 512), 'image/jpeg')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+
+  const row = (await rowOf(SONG))!
+  assert.deepEqual(
+    [row.status, row.kind, row.title, row.description, row.highlight, row.siteName],
+    ['ready', 'article', 'Already Falling', 'Davido', null, 'YouTube Music'],
+  )
+  assert.deepEqual([row.imageWidth, row.imageHeight], [640, 360], 'the frame')
+  assert.ok(!web.asked.includes(ADVERT), 'the advert was not fetched')
+
+  // A video with no full-size frame is pictured by the page's own picture.
+  const OTHER = 'https://music.youtube.com/watch?v=lP-FU1vsJHI'
+  web.html(OTHER, page)
+  await service.request(OTHER)
+  await service.buildPreview(OTHER)
+  assert.deepEqual([(await rowOf(OTHER))!.imageWidth, (await rowOf(OTHER))!.imageHeight], [410, 512])
+})
+
+test("only a song on YouTube Music has its video's frame tried", () => {
+  assert.equal(youTubeMusicCover('https://music.youtube.com/watch?v=cgbojK035yE&si=x'), 'https://i.ytimg.com/vi/cgbojK035yE/maxresdefault.jpg')
+  for (const url of [
+    'https://www.youtube.com/watch?v=cgbojK035yE',
+    'https://music.youtube.com/playlist?list=OLAK5uy_k',
+    'https://music.youtube.com/watch?v=../../x',
+    'https://music.youtube.com/watch',
+    'https://open.spotify.com/track/1qdrJx1UHVA9kf2yV1OPWa',
+  ]) {
+    assert.equal(youTubeMusicCover(url), null, url)
+  }
+})
+
+test('YouTube turning our reader away gives no card, where a real watch page gives one', async () => {
+  // What production's reader was sent under its old name: a title and nothing else.
+  const SONG = 'https://music.youtube.com/watch?v=lP-FU1vsJHI'
+  web.html(SONG, '<head><title>Your browser is deprecated. Please upgrade.</title></head>')
+  await service.request(SONG)
+  await service.buildPreview(SONG)
+  assert.equal((await rowOf(SONG))!.status, 'failed')
+
+  const WATCH = 'https://www.youtube.com/watch?v=bpD-JVy2zV4'
+  web.html(WATCH, `<head><meta property="og:title" content="Drake - Hotline Bling"><meta property="og:type" content="video.other">
+    <meta itemprop="duration" content="PT4M55S"><span itemprop="author"><link itemprop="name" content="DrakeVEVO"></span></head>`)
+  await service.request(WATCH)
+  await service.buildPreview(WATCH)
+  const watch = (await rowOf(WATCH))!
+  assert.deepEqual([watch.status, watch.kind, watch.title, watch.description], ['ready', 'video', 'Drake - Hotline Bling', 'DrakeVEVO · 4:55'])
+
+  // A YouTube page that is not a video keeps its card.
+  const CHANNEL = 'https://www.youtube.com/@DrakeVEVO'
+  web.html(CHANNEL, '<head><meta property="og:title" content="DrakeVEVO"><meta property="og:type" content="profile"></head>')
+  await service.request(CHANNEL)
+  await service.buildPreview(CHANNEL)
+  assert.equal((await rowOf(CHANNEL))!.status, 'ready')
+})
+
+test('only a YouTube video, short or live stream must say it is a video', () => {
+  for (const url of [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=42',
+    'https://music.youtube.com/watch?v=cgbojK035yE&si=x&drli=1',
+    'https://youtube.com/shorts/dQw4w9WgXcQ',
+    'https://www.youtube.com/live/dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ?si=abc',
+  ]) {
+    assert.ok(isYouTubeVideo(url), url)
+  }
+  for (const url of [
+    'https://www.youtube.com/',
+    'https://www.youtube.com/@DrakeVEVO',
+    'https://www.youtube.com/watch',
+    'https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    'https://youtu.be/',
+    'https://notyoutube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtube.com.example.com/watch?v=dQw4w9WgXcQ',
+  ]) {
+    assert.ok(!isYouTubeVideo(url), url)
+  }
 })
 
 test('an address names a product only where a shop puts one', () => {

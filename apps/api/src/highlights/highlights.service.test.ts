@@ -279,6 +279,8 @@ test('highlights are emailed to a member with no device to push to, once a run',
   assert.ok(mail!.text.includes(`${webUrl}/p/${bridge}`) && mail!.text.includes(`${webUrl}/p/${jollof}`))
   assert.ok(mail!.text.includes('2 people in the conversation'))
   assert.equal(mail!.unsubscribeUrl, highlights.unsubscribeUrl(kemi))
+  // Never through the backup account, which takes no promotional mail.
+  assert.equal(mail!.promotional, true)
 
   const row = await memberRow(kemi)
   assert.ok(row.highlightsSettledAt && row.highlightsSentAt)

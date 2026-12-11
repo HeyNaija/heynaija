@@ -44,6 +44,9 @@ test('an export holds what the member made and chose, by handle', async () => {
   await postsService.bookmark(ada, theirs.id)
   await membersService.follow(ada, 'bayo')
   await membersService.follow(chi, 'ada')
+  // The bell on bayo's profile (docs/adr/0047) is ada's; chi's on hers is not.
+  await membersService.setBell(ada, 'bayo', true)
+  await membersService.setBell(chi, 'ada', true)
   await membersService.mute(ada, 'chi')
   await moderation.report(ada, { postId: theirs.id }, 'spam', 'selling followers')
 
@@ -76,6 +79,7 @@ test('an export holds what the member made and chose, by handle', async () => {
   assert.deepEqual(data.bookmarks.map((b) => b.postId), [theirs.id])
   assert.deepEqual(data.following.map((f) => f.handle), ['bayo'])
   assert.deepEqual(data.followers.map((f) => f.handle), ['chi'])
+  assert.deepEqual(data.bells.map((b) => b.handle), ['bayo'])
   assert.deepEqual(data.muted.map((m) => m.handle), ['chi'])
   assert.deepEqual(
     data.reportsYouMade.map((r) => [r.postId, r.reason, r.details]),
@@ -141,7 +145,7 @@ test('an export includes reply boundaries, polls the member created and their pu
 })
 
 test('an export says which kinds of activity the member is notified about', async () => {
-  const allOn = { reply: true, like: true, repost: true, quote: true, mention: true, follow: true, story_update: true, chess_challenge: true, chess_game_started: true, community_announcement: true }
+  const allOn = { reply: true, like: true, repost: true, quote: true, mention: true, follow: true, story_update: true, chess_challenge: true, chess_game_started: true, community_announcement: true, new_post: true }
   assert.deepEqual((await service.export(ada, null))!.notificationPreferences, allOn)
   await notificationsService.setPreferences(ada, { like: false, follow: false })
   assert.deepEqual((await service.export(ada, null))!.notificationPreferences, { ...allOn, like: false, follow: false })

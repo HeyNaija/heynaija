@@ -5,7 +5,8 @@ Internal checklist for the operator. Everything public about these items is on
 as visible `[placeholders]`, not guessed. Update this file when an item closes,
 and change the public page in the same commit.
 
-Last reviewed: 19 October 2026 (draft v0.3).
+Last reviewed: 19 October 2026 (draft v0.3). The contact emails in section 1 were
+updated on 6 December 2026; the rest was not reviewed again then.
 
 Canonical framework: [README.md](README.md), [CAC review copy](cac-constitution.md),
 [policies](policies.md), [legal review](legal-review.md) and [implementation](implementation.md).
@@ -16,8 +17,8 @@ Everything to take to counsel is gathered in the [counsel log](counsel-log.md).
 | Placeholder | Where | Needs |
 |---|---|---|
 | Operator name and address (the data controller) | `/privacy#who`, `/terms` | Filled 8 Nov 2026: the founders, reachable at contact@heynaija.ng, with no postal address until HeyNaija is registered. Counsel to confirm that is enough |
-| Privacy contact email | `/privacy#who`, `/privacy#rights` | Operator |
-| Safety contact email | `/rules#appeals` | Operator |
+| Privacy contact email | `/privacy#who`, `/privacy#rights` | Filled: contact@heynaija.ng (`ContactEmail` in `apps/web/app/ui/policy-page.tsx`), on these pages since 26 October 2026 |
+| Safety contact email | `/rules#appeals` | Filled: contact@heynaija.ng, the same address, on this page since 26 October 2026 |
 | Custodians' names and roles | `/charter#stewards` | Founders |
 | How HeyNaija is funded today | `/charter#stewards` | Founders |
 | Charter notice period (the draft proposes 14 days) | `/charter#changes` | Founders, then adoption |

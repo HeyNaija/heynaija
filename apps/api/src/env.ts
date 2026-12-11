@@ -139,8 +139,21 @@ const schema = z.object({
   // docs/deployment), under the same variable names as infra/deploy/.env.example.
   // Without SMTP_CONNECTION_URI no email is sent: notifications stay in the app.
   SMTP_CONNECTION_URI: z.string().min(1).optional(),
+  // A second account, used for any email the first one fails to send, except
+  // promotional ones (email/mailer.ts). ZeptoMail in production, alongside Resend Free.
+  // Compose passes it empty when unset.
+  SMTP_BACKUP_CONNECTION_URI: optional(z.string().min(1)),
   SMTP_FROM_ADDRESS: z.email().optional(),
   SMTP_FROM_NAME: z.string().min(1).default('HeyNaija'),
+  // Sign-in and sign-up codes (docs/adr/0035): Kratos hands each email to the API,
+  // which sends it through this account, ZeptoMail in production (compose fills it
+  // from KRATOS_SMTP_CONNECTION_URI). Without it, codes go through
+  // SMTP_CONNECTION_URI. Compose passes it empty when unset.
+  SIGN_IN_SMTP_CONNECTION_URI: optional(z.string().min(1)),
+  // The most sign-in emails sent in a minute, across the site. More wait their turn,
+  // and one still waiting when its code expires is dropped.
+  // Compose passes it empty when unset.
+  SIGN_IN_CODES_PER_MINUTE: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(100_000).default(600)),
   // Kratos's admin API, on the private network only: the one place a member's
   // email address is kept, read when an email is about to be sent. Also how an
   // account being deleted is signed out everywhere and its sign-in removed.
@@ -260,6 +273,9 @@ const schema = z.object({
   // Games, chess tournaments (docs/adr/0028, phase 6): how often a live Lichess
   // tournament's standings are read. Two minutes; the end-to-end tests make it shorter.
   CHESS_STANDINGS_EVERY_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(120_000),
+  // The sitemap (docs/adr/0045): how long where its pages end, and each page, are
+  // kept before they are worked out again. An hour; the end-to-end tests make it shorter.
+  SITEMAP_KEPT_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(3_600_000),
   // Keke, HeyNaija's help bot (docs/adr/0030). Either key turns it on; with neither
   // it is off everywhere, whatever the keke flag says. With ANTHROPIC_API_KEY,
   // Claude Haiku 5.5 is asked directly at Anthropic; with OPENROUTER_API_KEY,
@@ -308,6 +324,9 @@ const checked = schema.superRefine((env, ctx) => {
   graceWithinDue(env, ctx)
   if (env.SMTP_CONNECTION_URI && !env.SMTP_FROM_ADDRESS) {
     ctx.addIssue({ code: 'custom', path: ['SMTP_FROM_ADDRESS'], message: 'SMTP_FROM_ADDRESS is required when SMTP_CONNECTION_URI is set' })
+  }
+  if (env.SMTP_BACKUP_CONNECTION_URI && !env.SMTP_CONNECTION_URI) {
+    ctx.addIssue({ code: 'custom', path: ['SMTP_BACKUP_CONNECTION_URI'], message: 'SMTP_BACKUP_CONNECTION_URI needs SMTP_CONNECTION_URI: it is only a backup' })
   }
   if (Boolean(env.ARACHNID_SHIELD_USERNAME) !== Boolean(env.ARACHNID_SHIELD_PASSWORD)) {
     ctx.addIssue({ code: 'custom', path: ['ARACHNID_SHIELD_PASSWORD'], message: 'set both ARACHNID_SHIELD_USERNAME and ARACHNID_SHIELD_PASSWORD, or neither' })
@@ -365,6 +384,7 @@ const privacyTool = schema
     ACCOUNT_DELETION_GRACE_DAYS: true,
     PRIVACY_REQUEST_DUE_DAYS: true,
     SMTP_CONNECTION_URI: true,
+    SMTP_BACKUP_CONNECTION_URI: true,
     SMTP_FROM_ADDRESS: true,
     SMTP_FROM_NAME: true,
   })

@@ -53,7 +53,8 @@ jobs:
           IMAGE_PREFIX: ${{ steps.prefix.outputs.value }}
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
-          for image in "api:staged-$tree" "web:staged-$tree" "video-worker:staged-$tree" "kratos:$(git rev-parse HEAD:infra/kratos)"; do
+          for image in "api:staged-$tree" "web:staged-$tree" "video-worker:staged-$tree" \
+            "kratos:$(git rev-parse HEAD:infra/kratos)" "postgres:$(git rev-parse HEAD:infra/postgres)"; do
             if ! docker buildx imagetools inspect "$IMAGE_PREFIX-$image" >/dev/null 2>&1; then
               echo "Staging is not running this code ($IMAGE_PREFIX-$image is missing), so it is checked and built here."
               echo "found=false" >> "$GITHUB_OUTPUT"

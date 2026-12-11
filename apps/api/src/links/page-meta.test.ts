@@ -111,6 +111,15 @@ test('a YouTube video is described by its channel and length, not its run-togeth
   assert.equal(readPageMeta(video('<meta property="og:type" content="article">'), page).description, 'Executive Producer - Christian TylerExecutive Producer - Cam')
 })
 
+test('a song on YouTube Music is a song by its artist, though its page calls it a video', () => {
+  const song = `<head><meta property="og:site_name" content="YouTube Music"><meta property="og:title" content="Already Falling">
+    <meta property="og:description" content="Davido"><meta property="og:type" content="video.other"></head>`
+  const meta = readPageMeta(song, new URL('https://music.youtube.com/watch?v=cgbojK035yE&cbrd=1&ucbcb=1'))
+  assert.deepEqual([meta.kind, meta.title, meta.description, meta.highlight, meta.siteName], ['music', 'Already Falling', 'Davido', null, 'YouTube Music'])
+  // The same tags on YouTube itself are a video.
+  assert.equal(readPageMeta(song, new URL('https://www.youtube.com/watch?v=cgbojK035yE')).kind, 'video')
+})
+
 test('any video is described by its creator and length, however the page says so', () => {
   const talk = (tags: string, body = '') => `<head><meta property="og:description" content="A talk about schools.">${tags}</head><body>${body}</body>`
 
@@ -149,13 +158,13 @@ test('video lengths read as a clock', () => {
 const ld = (thing: object) => `<script type="application/ld+json">${JSON.stringify(thing)}</script>`
 const og = (tags: Record<string, string>) => Object.entries(tags).map(([k, v]) => `<meta property="${k}" content="${v}">`).join('')
 
-test('music: the artist, and how long it plays, whichever way the page says so', () => {
-  // As Spotify writes it.
+test("music: the title without the site's name, described by the page's own line or else its artist", () => {
+  // As Spotify writes it: its own line, which its card shows.
   const spotify = readPageMeta(`<head>${og({ 'og:type': 'music.song', 'og:title': 'Can&#x27;t Tell Me Nothing', 'og:description': 'Kanye West · Graduation · Song · 2007', 'music:duration': '272', 'music:musician_description': 'Kanye West' })}</head>`, new URL('https://open.spotify.com/track/1'))
-  assert.deepEqual([spotify.kind, spotify.title, spotify.description, spotify.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', '4:32'])
-  // As Apple Music writes it: the artist only in an address, and in the title.
+  assert.deepEqual([spotify.kind, spotify.title, spotify.description, spotify.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West · Graduation · Song · 2007', null])
+  // As Apple Music writes it: no line, the artist only in an address and in the title.
   const apple = readPageMeta(`<head>${og({ 'og:type': 'music.song', 'og:title': "Can't Tell Me Nothing by Kanye West on Apple Music", 'music:song:duration': 'PT4M31S', 'music:musician': 'https://music.apple.com/ng/artist/kanye-west/2715720' })}</head>`, new URL('https://music.apple.com/ng/song/1'))
-  assert.deepEqual([apple.kind, apple.title, apple.description, apple.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', '4:31'])
+  assert.deepEqual([apple.kind, apple.title, apple.description, apple.highlight], ['music', "Can't Tell Me Nothing", 'Kanye West', null])
 })
 
 test('a podcast episode: its show, and how long it is or when it came out', () => {

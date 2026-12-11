@@ -1,0 +1,32 @@
+name: Deploys with no gap
+
+# Deploys two releases in turn, ten times, with the real deploy.sh, compose.yml and
+# proxy container, while requests are sent all through, and fails if any request
+# does (docs/adr/0041). It takes about four minutes, so it runs only on pull requests
+# that change what it covers, and by hand (Actions → Deploys with no gap → Run workflow).
+on:
+  pull_request:
+    paths:
+      - infra/deploy/compose.yml
+      - infra/deploy/deploy.sh
+      - infra/deploy/proxy/**
+      - infra/deploy/status/**
+      - infra/deploy/deploy-no-gap.test.sh
+      - .github/workflows/deploy-no-gap.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-no-gap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ten deploys under requests, none failing
+        run: bash infra/deploy/deploy-no-gap.test.sh

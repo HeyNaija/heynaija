@@ -38,6 +38,7 @@ services:
       PHOTODNA_MATCH_URL: ${PHOTODNA_MATCH_URL:-}
       SAFETY_ALERT_EMAIL: ${SAFETY_ALERT_EMAIL:-}
       SMTP_CONNECTION_URI: ${SMTP_CONNECTION_URI:-}
+      SMTP_BACKUP_CONNECTION_URI: ${SMTP_BACKUP_CONNECTION_URI:-}
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-HeyNaija}
       WEB_PUBLIC_URL: ${SITE_URL:?}
@@ -59,11 +60,59 @@ services:
     cpus: ${VIDEO_WORKER_CPUS:-4}
     mem_limit: ${VIDEO_WORKER_MEMORY:-1.5g}
     pids_limit: 256
+    # The same check as compose.yml's: a file the worker keeps fresh while it can
+    # reach Redis and Postgres (docs/adr/0038).
+    healthcheck:
+      test: ["CMD", "node", "-e", "const os = require('os'), f = require('path').join(os.tmpdir(), 'heartbeat-' + os.hostname()); process.exit(Date.now() - require('fs').statSync(f).mtimeMs < 90000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     # A deploy replaces it: the worker stops taking jobs on SIGTERM and finishes the one
     # it has, rather than being killed mid-encode and leaving the job to be found
     # stalled and run again. Longer than compose.yml's 3 minutes: a 3-minute 4K clip
     # takes up to about 7 on 4 cores.
     stop_grace_period: 8m
+    restart: unless-stopped
+    logging: *logging
+
+  # compose.yml's status service, for this server: the status file, deploy.sh's steps
+  # and /proc. No proxy and no Kratos here. Runs where .env's COMPOSE_PROFILES includes
+  # `status`; worker-env.sh sets that, and this server's own key, from production's
+  # VIDEO_WORKER_STATUS_KEY.
+  status:
+    image: node:24.23-alpine
+    profiles: [status]
+    command: ["node", "/status/agent.mjs"]
+    environment:
+      STATUS_URL: ${STATUS_URL:-}
+      STATUS_KEY: ${STATUS_KEY:-}
+      STATUS_ACCESS_CLIENT_ID: ${STATUS_ACCESS_CLIENT_ID:-}
+      STATUS_ACCESS_CLIENT_SECRET: ${STATUS_ACCESS_CLIENT_SECRET:-}
+      STATUS_EVERY_S: ${STATUS_EVERY_S:-}
+      STATUS_SERVER: ${COMPOSE_PROJECT_NAME:-heynaija}
+      DEPLOY_ROLE: ${DEPLOY_ROLE:-}
+    labels:
+      heynaija.status-agent: ${STATUS_AGENT_INPUTS:-}
+    volumes:
+      - ./status:/status:ro
+      - ./.health-state:/state:ro
+    user: node
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/heartbeat -mmin -1 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
     restart: unless-stopped
     logging: *logging
 

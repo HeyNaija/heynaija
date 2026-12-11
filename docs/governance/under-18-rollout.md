@@ -135,45 +135,54 @@ including for members who live outside Nigeria.
 ## 4. Content restricted to adults
 
 - [ ] A label for posts, communities and images that are for adults only, set by
-      authors, community settings and moderators. Built for posts (branch
-      `feat/sensitive-labels`): shown as "sensitive", the way X does it (ADR 0020,
+      authors, community settings and moderators. Built for posts (PR #110): shown
+      as "sensitive", the way X does it (ADR 0020,
       owner decision of 7 November 2026), set by the author in the composer or the
       post's menu, by Settings for everything they post, and by moderators. For
-      whole communities too (branch `feat/sensitive-communities`): its moderators
+      whole communities too (PR #123): its moderators
       or a site moderator mark it from its page, and every post in it then carries
       the mark (ADR 0020, section 2). Only a post whose author counts as an adult can be
-      marked; a moderator removes a minor's post that needs a mark instead.
-- [ ] Enforced on the server in every read path: feeds, threads, replies, search,
+      marked; a moderator removes a minor's post that needs a mark instead. In
+      `main`, which production runs, since 8 November 2026, but making a mark is
+      behind the `adultLabels` flag, which is off in production, so nobody can mark
+      a post there yet.
+- [x] Enforced on the server in every read path: feeds, threads, replies, search,
       trending, profiles, notifications, community pages and the data export of
       other people's posts. Default deny for `under_18` and unknown ages. Built for
       posts (`adultContentAllowed` in `apps/api/src/governance/adult-content.ts`,
       tested route by route in `apps/api/src/posts/sensitive.test.ts`); marked posts
-      also never trend and are never in Discover. Done once it is in production.
+      also never trend and are never in Discover. Done once it is in production:
+      in `main`, which production runs, since 7 November 2026 (PR #110, released in
+      #111). Enforcement does not depend on the `adultLabels` flag.
 - [ ] Images: processed media is served from a public bucket under `/media`, which
       bypasses the API. Adult-only images need signed or proxied URLs, or must not
       be allowed. Built for posts' pictures, GIFs and video
-      ([ADR 0025](../adr/0025-private-sensitive-media.md)): a marked post's files
+      ([ADR 0025](../adr/0025-private-sensitive-media.md), PR #117): a marked post's files
       move to the private bucket and are reached only by signed URLs, lasting at most
       two hours, that the API gives viewers who pass the post's own check; marking
       purges the public copies from Cloudflare, and nothing private is cached there.
       Tested in `apps/api/src/media/private-media.test.ts` and `e2e/tests/sensitive.spec.ts`.
       Done once it is in production with the R2 setup in
       `docs/deployment/cloudflare-r2.md` (a `GET` CORS rule on the uploads bucket, no
-      lifecycle rule on `sensitive/`) and checked there.
-- [ ] Minors cannot join communities marked for adults. Built (branch
-      `feat/sensitive-communities`): to anyone who is not an adult a community
+      lifecycle rule on `sensitive/`) and checked there. The code is in `main`,
+      which production runs, since 8 November 2026; the R2 setup and a check in
+      production are not recorded here.
+- [x] Minors cannot join communities marked for adults. Built (PR #123): to anyone
+      who is not an adult a community
       marked sensitive does not exist, so it cannot be listed, found, opened,
       joined or posted in (`communityOpenTo` in
       `apps/api/src/governance/adult-content.ts`, tested in
       `apps/api/src/communities/sensitive-communities.test.ts` and
-      `e2e/tests/sensitive.spec.ts`). Done once it is in production.
-- [ ] Minors cannot post video (ADR 0019, section 4.6). Built (branch
-      `feat/under-18-gists-video`): `assertVideoEligible` in
+      `e2e/tests/sensitive.spec.ts`). Done once it is in production: in `main`,
+      which production runs, since 8 November 2026 (released in #125).
+- [x] Minors cannot post video (ADR 0019, section 4.6). Built (PR #114):
+      `assertVideoEligible` in
       `apps/api/src/video/video-eligibility.ts` needs an adult by stated age
       (`video_posting`) when an upload starts and again when the video goes on a
       post, so under 18 and unknown ages can do neither, and `/v1/me` turns
       `videoPosts` off for them, which hides the video button. Done once it is in
-      production.
+      production: in `main`, which production runs, since 8 November 2026 (released
+      in #125).
 - [ ] Unlawful material stays prohibited for everyone, whatever the label.
 
 ## 5. Contact and messaging safeguards
@@ -209,9 +218,11 @@ including for members who live outside Nigeria.
       14). Done once it is in production.
 - [ ] Profiles of minors show the minimum: no location, no age band, no follower
       lists to strangers unless counsel and safeguarding review agree otherwise.
-      Met: profiles have no age band, location or follower lists for anyone, and
-      `minors.test.ts` pins a profile's fields so a new one is decided in ADR 0020
-      first. Done once it is in production.
+      Met: profiles have no age band or location for anyone, and `minors.test.ts`
+      pins a profile's fields so a new one is decided in ADR 0020 first. A minor's
+      lists of followers and followings show only to the minor, and a minor is in
+      no one's list for a viewer they do not follow (ADR 0046). Done once it is in
+      production.
 
 ## 6. Moderation and safety
 

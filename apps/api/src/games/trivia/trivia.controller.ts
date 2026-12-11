@@ -88,15 +88,34 @@ export class TriviaController {
     await this.gate(req.member.id)
     const { after, has } = parse(afterQuery, query)
     const roundId = uuid(id)
-    await this.trivia.judgeDue(roundId)
-    const view = await this.trivia.view(req.member.id, roundId)
-    if (!view) throw new NotFoundException()
-    if (this.trivia.answersNow(view, after, has)) return view
-    const edge = this.trivia.nextEdge(view)
-    const ms = edge ? Math.max(250, Math.min(LONG_POLL_MS, edge.getTime() - view.serverTime.getTime() + 20)) : LONG_POLL_MS
-    await this.changes.wait(roundId, ms)
-    await this.trivia.judgeDue(roundId)
-    return (await this.trivia.view(req.member.id, roundId)) ?? view
+    // Listen before reading the round, not after. A question judged, opened or voided
+    // elsewhere while the view is read sends its NOTIFY before the wait would start, and
+    // the page would see it only at the next clock edge: the next question, or 25 s.
+    const watch = this.changes.watch(roundId)
+    try {
+      const view = await this.read(req.member.id, roundId)
+      if (!view) throw new NotFoundException()
+      if (this.trivia.answersNow(view, after, has)) return view
+      const edge = this.trivia.nextEdge(view)
+      const ms = edge ? Math.max(250, Math.min(LONG_POLL_MS, edge.getTime() - view.serverTime.getTime() + 20)) : LONG_POLL_MS
+      // Ends when the round changes or its next edge comes, spread over a moment when many pages wake at once.
+      await watch.wait(ms)
+      return (await this.read(req.member.id, roundId)) ?? view
+    } finally {
+      watch.stop()
+    }
+  }
+
+  /**
+   * The round as the member sees it, with a question whose time is up judged first. Judging
+   * goes in a commit of its own, and its NOTIFY wakes every other page waiting on the round;
+   * requests that find the same question due at the same time share one judging.
+   */
+  private async read(memberId: string, roundId: string) {
+    const view = await this.trivia.view(memberId, roundId)
+    if (!view || !this.trivia.due(view)) return view
+    await this.trivia.judgeRound(roundId)
+    return this.trivia.view(memberId, roundId)
   }
 
   @Post('rounds/:id/questions/:question/answer')

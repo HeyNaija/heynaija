@@ -72,6 +72,15 @@ at again.
   `SMTP_FROM_ADDRESS` and `SMTP_FROM_NAME` that Kratos already uses (Resend in staging
   and production, Mailpit on `127.0.0.1:1026` locally). Without `SMTP_CONNECTION_URI`
   no email is sent and the worker does not start.
+  - *Since December 2026:* `SMTP_BACKUP_CONNECTION_URI` names a second account
+    (ZeptoMail in production). Any email the first account fails to send, for any
+    reason, goes through it at once; the backup's answer then decides whether the
+    job is tried again. Resend Free stops after 100 emails a day, so its refusals
+    are not taken to be about the message. Weekly highlights never use the backup
+    (`Mail.promotional`): ZeptoMail takes transactional email only.
+  - Kratos takes one mail server and cannot fall back, so `KRATOS_SMTP_CONNECTION_URI`
+    can give it an account of its own; production's sign-in codes go through
+    ZeptoMail, which has no daily limit.
 - **The link.** `HMAC-SHA256` over the member's ID, with a key derived (HKDF) from
   `KRATOS_WEBHOOK_SECRET` for this one purpose, so no new secret has to reach every
   server first. It does not expire: an email is read months later and the worst a

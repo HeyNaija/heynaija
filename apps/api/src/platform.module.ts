@@ -17,6 +17,7 @@ import { MEDIA_URLS, MediaUrls } from './media/media-urls.js'
 import { MEDIA_JOBS } from './media/media.service.js'
 import { PostsService } from './posts/posts.service.js'
 import { RateLimiter, RedisRateLimiter } from './rate-limit.js'
+import { RedisSharedWork, SHARED_WORK } from './shared-work.js'
 import { DB, ENV } from './tokens.js'
 import { type VideoConfig, videoConfig } from './video/video-config.js'
 import { VIDEO_CONFIG } from './video/video.service.js'
@@ -53,6 +54,8 @@ const providers = [
   // What a post that mentions Keke queues (docs/adr/0030). Only the producer is here: Keke's
   // worker posts its answers through PostsService, so it lives in AppModule, beyond the cycle.
   { provide: KEKE_JOBS, useClass: BullKekeJobs },
+  // Work every API process would otherwise do itself, such as Discover's minute (docs/adr/0039).
+  { provide: SHARED_WORK, useFactory: (env: Env) => new RedisSharedWork(env.REDIS_URL), inject: [ENV] },
   PostsService,
 ]
 

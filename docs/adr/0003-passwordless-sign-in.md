@@ -1,7 +1,8 @@
 # ADR 0003 — No passwords: emailed codes and Google
 
 **Date:** 14 October 2026 · **Status:** Accepted · **Amends:** ADR 0002 (account
-pages, password change and recovery)
+pages, password change and recovery) · **Amended by:** [ADR 0035](0035-sign-in-codes-sent-by-the-api.md)
+(Kratos makes the code, the API sends the email)
 
 ## Decision
 

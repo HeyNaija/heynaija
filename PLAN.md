@@ -2,7 +2,7 @@
 ## Phase 1 plan — v3.0
 
 **Updated:** 18 October 2026
-**Status:** Core product built; staging live at https://staging.heynaija.ng (15 October 2026); production deployed at https://heynaija.ng (confirmed 18 October 2026), invite-only and not publicly launched.
+**Status:** Core product built; staging live at https://staging.heynaija.ng (15 October 2026); production deployed at https://heynaija.ng (confirmed 18 October 2026), not publicly launched. Joining there has needed no invite since 4 December 2026, when the owner turned the `inviteOnly` flag off, for now ([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)).
 **Strategy:** Ship a focused, invite-only web beta; validate retention before expanding infrastructure.
 **Initial cohort:** Up to 200 invited users in 3–5 active communities; Nigeria-first, open to the diaspora.
 
@@ -29,7 +29,9 @@ moderation outcomes), in the app and by email; rate limits; light, dark and syst
 
 | Document | For |
 |---|---|
-| [README.md](README.md) | Running it locally, commands, moderators, checks |
+| [README.md](README.md) | What HeyNaija is, how it fits together, the quick start |
+| [docs/development.md](docs/development.md) | Running it locally, optional features, checks |
+| [docs/operations.md](docs/operations.md) | Moderators, the Founder badge, media storage, privacy requests |
 | [Feature roadmap](docs/FEATURE_ROADMAP.md) | Generated feature status, priorities, availability and inspected evidence |
 | [Roadmap audit](docs/roadmap-audit.md) | Audit limits, documentation corrections and founder confirmations |
 | [ADR 0002](docs/adr/0002-conventional-stack-with-kratos.md) | Why the stack is what it is, and every known limitation |
@@ -47,7 +49,7 @@ moderation outcomes), in the app and by email; rate limits; light, dark and syst
 | Question | Decision | Why |
 |---|---|---|
 | Accounts and sign-in | **Ory Kratos**, self-hosted | Passwords, sessions, verification and recovery are security-critical and already solved |
-| Signup | **Invite-only.** Kratos asks our API to check the code before saving an account and to spend it after | Controlled growth; a failed signup never burns an invite |
+| Signup | **Invite-only.** Kratos asks our API to check the code before saving an account and to spend it after. The `inviteOnly` flag can open it to anyone ([ADR 0033](docs/adr/0033-switchable-invite-only-signup.md)) | Controlled growth; a failed signup never burns an invite |
 | Where posts live | **PostgreSQL**, as the source of truth | Simple, private communities possible later, full moderation control |
 | Frontend | **Next.js 16** (App Router, Cache Components), server-rendered, meant to work without JavaScript for core reading and posting. **Not true at present:** streamed pages stay on their loading skeleton without JavaScript (found by the e2e tests, 15 October 2026; [docs/e2e.md](docs/e2e.md)) | Fast on low-end Android and slow networks |
 | Backend | **NestJS + Fastify** | A separate API with its own tests and deploys |
@@ -72,12 +74,16 @@ than attempting a national launch on day one.
 **Differentiators:**
 1. Nigeria-first topics, communities and discovery.
 2. Public source under the existing AGPL licence ([github.com/HeyNaija/heynaija](https://github.com/HeyNaija/heynaija)), accountable moderation, and public governance proposals.
-3. Members can download their data from Settings (export format 3). Wider interoperability remains separate work.
+3. Members can download their data from Settings (export format 24). Wider interoperability remains separate work.
 4. Low-bandwidth, accessible, Android-first web experience.
 5. Feeds that say why a post is there, rather than opaque engagement ranking: Latest and Following in time order, and Discover, ranked by published rules from public activity ([ADR 0014](docs/adr/0014-discover-and-top-replies.md)).
 
-**Non-goals in Phase 1:** native apps; DMs; video; payments or creator revenue; AI
-recommendations; ranking by predicted engagement; federation; Kafka; Kubernetes.
+**Non-goals in Phase 1:** DMs; payments or creator revenue; AI recommendations;
+ranking by predicted engagement; federation; Kafka; Kubernetes. Native apps and video
+started on this list and have been built since: the Android app is on Google Play and
+the iPhone app is in TestFlight (the `heynaija-mobile` repository), and video is built
+but off in production until the launch gate in
+[ADR 0021](docs/adr/0021-video-hls-on-r2.md) is met.
 
 **Privacy:** communities are public groupings, not private groups. Every post is
 public; the composer says so.
@@ -347,8 +353,8 @@ run moderation with real moderators, and handle abuse reports within the publish
 - Build one vertical slice at a time, with tests and a check in the browser.
 - API tests run against a real Postgres (`pnpm test`); services are tested directly.
 - The repository owner commits; assistants stage changes and say what is uncommitted.
-- Record decisions and known limitations in `docs/adr`; keep the README's run
-  instructions working.
+- Record decisions and known limitations in `docs/adr`; keep the run
+  instructions in the README and `docs/development.md` working.
 - Follow the design rules in §6. Do not add gradients or new colours.
 - If the dev site looks unstyled after a CSS change, restart `pnpm dev:web`: the
   dev server has served a stale stylesheet more than once. If a restart does not

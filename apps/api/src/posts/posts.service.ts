@@ -18,7 +18,7 @@ import {
   reposts,
   storyFollows,
 } from '@heynaija/db'
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
@@ -34,6 +34,7 @@ import { isAutomated, isFounder } from '../members/badges.js'
 import { decodeCursor, decodeExactCursor, encodeCursor, encodeExactCursor, InvalidCursorError } from '../cursor.js'
 import { adultContentAllowed, communityOpenTo, LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
 import { isMinor, reachesViewer, ReplyAudienceNotAllowedError, strangerToMinor } from '../governance/minors.js'
+import { RateLimiter } from '../rate-limit.js'
 import { mayAnnounce, nextAnnouncementAt } from '../communities/announcements.js'
 import { excerpt, notify, notifyCommunity } from '../notifications/notifications.service.js'
 import { graphemes } from '../text.js'
@@ -43,15 +44,31 @@ import { KEKE_ID } from '../keke/keke-ids.js'
 import { KEKE_JOBS, type KekeJobs } from '../keke/keke-jobs.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
 import { memberOpensGist } from '../gists/gist-open.js'
+import { ALONE, SHARED_WORK, type SharedWork } from '../shared-work.js'
 import { DB } from '../tokens.js'
 import {
   DISCOVER_RULES,
   type DiscoverPosition,
   type DiscoverRules,
   decodeDiscoverCursor,
-  discoverMoment,
   encodeDiscoverCursor,
+  keptMoment,
+  minuteOf,
 } from './discover.js'
+import {
+  type Act,
+  packSharedRows,
+  type Ranked,
+  type Reader,
+  rank,
+  SHARED_ROWS_KEPT_MS,
+  type SharedRanking,
+  SharedRankings,
+  type SharedRow,
+  sharedRanking,
+  sharedRowsKey,
+  unpackSharedRows,
+} from './discover-ranking.js'
 import { findHashtags, hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
 import { findMentions, MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
 import { decodeReplyCursor, encodeReplyCursor, type ReplyOrder } from './reply-cursor.js'
@@ -375,24 +392,18 @@ export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 /** A page of Discover: ranked as of `asOf`, by `rules`. */
 export type DiscoverPage = PostPage & { asOf: string; rules: DiscoverRules }
 
-/** One post in Discover's ranking, with what its reason line needs. */
-type DiscoverRow = {
-  id: string
-  score: string
-  follows_author: boolean
-  in_joined: boolean
-  took_part: boolean
-  followed: number
-  via_id: string | null
-  via_handle: string | null
-  via_name: string | null
-  via_action: DiscoverVia['action'] | null
-}
+/**
+ * A post with open reports from `reportsToHold` different members, or one from
+ * the image scanner, waits out of Discover until a moderator decides (ADR 0014).
+ */
+const heldForReports = (postId: SQL) => sql<boolean>`exists(
+  select 1 from reports r where r.post_id = ${postId} and r.status = 'open'
+  having count(distinct r.reporter_id) >= ${DISCOVER_RULES.reportsToHold}::int or bool_or(r.reporter_id is null))`
 
 /** Whether `row` comes after `position` in Discover's order: score, highest first, then ID. */
-const ranksAfter = (row: DiscoverRow, position: DiscoverPosition) => {
-  const [score, last] = [Number(row.score), Number(position.score)]
-  return score < last || (score === last && row.id < position.id)
+const ranksAfter = (row: Ranked, position: DiscoverPosition) => {
+  const last = Number(position.score)
+  return row.score < last || (row.score === last && row.id < position.id)
 }
 
 export type UnavailableReply = {
@@ -452,6 +463,9 @@ const TRENDING_WINDOW_DAYS = 7
 // candidates are kept that a viewer who blocks or mutes a few of the authors
 // still sees a full list.
 export const TRENDING_TTL_MS = 60_000
+// Where the trending list is kept for the other API processes. Raise its number
+// when the query below changes.
+const TRENDING_KEY = 'hn:trending:1'
 const TRENDING_CANDIDATES = 50
 // How many members a Following list has before its repost checks look members up
 // in a hash rather than one by one in the index (PostsService.entries). Measured
@@ -465,7 +479,7 @@ const pollExpiresAt = (expiresIn: PollInput['expiresIn']): Date | null => {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000)
 }
 
-const topLevel = sql`${posts.replyParentId} is null and ${posts.gistId} is null`
+export const topLevel = sql`${posts.replyParentId} is null and ${posts.gistId} is null`
 // The top-level posts lists show: a story once, as its newest update (docs/adr/0024).
 const inFeeds = sql`${topLevel} and not ${posts.superseded}`
 
@@ -500,6 +514,16 @@ export const postAllowed = (viewerId: string | null, label: SQL, authorId: SQL):
     : sql<boolean>`(${adultContentAllowed(null, label, authorId)} and ${reachesViewer(null, authorId)})`
 
 /**
+ * A post a signed-out visitor may open, as `select` decides with no viewer outside
+ * a Gist: live, by an active member, not marked sensitive (a sensitive
+ * community's posts all carry its mark) and not a minor's. Written against the
+ * `posts` row and its author's `members` row. For what the site tells everyone
+ * alike, such as the sitemap.
+ */
+export const openToVisitors = sql<boolean>`(${visibleAuthor(null, sql`${posts.authorId}`, sql`${members.active}`)} and ${shown}
+  and ${posts.gistId} is null and ${postAllowed(null, sql`${posts.adultLabel}`, sql`${posts.authorId}`)})`
+
+/**
  * Whether a marked post's media waits behind a cover for `viewerId` (see
  * `PostView.coverMedia`). Signed out never matters: no marked post reaches them.
  */
@@ -527,6 +551,12 @@ export const blockedEitherWay = (a: SQL | string, b: SQL | string) =>
 
 // Written out so the outer post is unambiguous inside subqueries.
 const outerId = sql`"posts"."id"`
+
+/**
+ * `posts.id` is one of `ids`, sent as one array, so the query's text is the same
+ * however many posts it reads and a connection plans it once (packages/db).
+ */
+const postIdIn = (ids: string[]) => sql<boolean>`${posts.id} = any(${sql.param(ids)}::uuid[])`
 
 // Has at least one image, or its video, that a reader can see, or a GIF.
 const withMedia = sql`(exists(select 1 from media m where m.post_id = ${outerId} and m.kind in ('post_image', 'post_video') and m.status = 'ready') or "posts"."gif_id" is not null)`
@@ -766,8 +796,10 @@ const storyOf = (viewerId: string | null) => {
 const toStory = (row: StoryRow | null, urls: MediaUrls): PostStory | null => (row ? { ...row, start: toQuote(row.start, urls) } : null)
 
 @Injectable()
-export class PostsService {
+export class PostsService implements OnModuleDestroy {
   private readonly log = new Logger(PostsService.name)
+  /** Bells being rung for posts just saved (docs/adr/0047): a post never waits for its bells. */
+  private readonly ringing = new Set<Promise<unknown>>()
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -780,7 +812,17 @@ export class PostsService {
     // Asks Keke to answer a post that mentions it (docs/adr/0030). Optional for the same reason, and so
     // Keke, which posts its answers through this service, can depend on it without a cycle.
     @Optional() @Inject(KEKE_JOBS) private readonly keke?: KekeJobs,
+    // Discover's minute and the trending list, worked out by one API process for all of them (docs/adr/0039).
+    @Optional() @Inject(SHARED_WORK) private readonly shared: SharedWork = ALONE,
+    // Counts how often a member's posts ring their bells (docs/adr/0047). Without it, as in tests about
+    // posts alone, every post rings.
+    @Optional() @Inject(RateLimiter) private readonly limits?: RateLimiter,
   ) {}
+
+  /** A stopping process finishes ringing the bells it started. */
+  async onModuleDestroy(): Promise<void> {
+    await this.bellsRung()
+  }
 
   /**
    * The one place posts are read for display. Posts by inactive members never
@@ -1037,7 +1079,7 @@ export class PostsService {
 
     const page = rows.slice(0, limit)
     const found = page.length
-      ? await this.select(viewerId, inArray(posts.id, page.map((e) => e.post_id)), { unmuted, limit: page.length })
+      ? await this.select(viewerId, postIdIn(page.map((e) => e.post_id)), { unmuted, limit: page.length })
       : []
     const byId = new Map(found.map((post) => [post.id, post]))
     // Only posts by members the viewer can see are shown, so for them being in
@@ -1062,28 +1104,30 @@ export class PostsService {
   }
 
   /**
-   * The visitors' Discover: the same for everyone who is not signed in, so it is
-   * ranked once a minute, as of that moment, and shared.
+   * Discover's shared rankings (ADR 0014, amendment of 4 December 2026): once a
+   * minute, the points that are the same for everyone, for every post in the
+   * window, as of the start of that minute.
    */
-  private readonly visitorDiscover = new Refreshing(DISCOVER_RULES.visitorRefreshSeconds * 1000, async () => {
-    const asOf = new Date().toISOString()
-    return { asOf, rows: await this.rankDiscover(null, asOf, DISCOVER_RULES.maxPosts, null) }
-  })
+  readonly discoverRankings = new SharedRankings((asOf) => this.sharedDiscover(asOf))
 
   /**
    * Discover (ADR 0014): recent top-level posts ranked by published rules
    * (`DISCOVER_RULES`), from public activity and the viewer's own follows and
-   * communities. Every page of one visit is ranked as of the same moment, so
-   * what happens meanwhile does not move the list. Each post says why it is
-   * there: someone the viewer follows replied, quoted or reposted ('network'),
-   * the viewer follows its author ('following'), it is in a community they
-   * joined ('community'), people took part in it ('active'), or none of those
-   * ('recent': every post starts with a point, so a new one can be seen).
+   * communities. Every page of one visit is ranked as of the same moment, the
+   * start of a minute, so what happens meanwhile does not move the list. Each
+   * post says why it is there: someone the viewer follows replied, quoted or
+   * reposted ('network'), the viewer follows its author ('following'), it is in
+   * a community they joined ('community'), people took part in it ('active'), or
+   * none of those ('recent': every post starts with a point, so a new one can be
+   * seen).
+   *
+   * The points that are the same for everyone are worked out once a minute and
+   * shared (`discoverRankings`); a member's own are added when they open it
+   * (`rank`). A visitor (`viewerId` null) gets the shared ranking alone.
    *
    * Above the first page, a member's own posts from the last hour, newest first
    * ('own'), as of now rather than the ranking's moment, so a post just written
-   * shows at once. A visitor (`viewerId` null) gets the ranking every visitor
-   * gets, worked out once a minute.
+   * shows at once.
    *
    * Likes count only as each post's total, the number anyone can see: who liked
    * a post is not public, so Discover never names or counts the people the
@@ -1091,21 +1135,22 @@ export class PostsService {
    */
   async discover(viewerId: string | null, limit: number, { cursor, at }: { cursor?: string; at?: string } = {}): Promise<DiscoverPage> {
     const after = cursor ? decodeDiscoverCursor(cursor) : null
-    let asOf: string
-    let rows: DiscoverRow[]
-    const shared = viewerId ? null : await this.visitorDiscover.get()
-    if (shared && (!after || after.asOf === shared.asOf)) {
-      asOf = shared.asOf
-      rows = (after ? shared.rows.filter((row) => ranksAfter(row, after)) : shared.rows).slice(0, limit + 1)
-    } else {
-      // A visitor's later page from a ranking since replaced is ranked again as of its moment.
-      asOf = after?.asOf ?? (shared ? shared.asOf : discoverMoment(at))
-      rows = await this.rankDiscover(viewerId, asOf, limit + 1, after)
-    }
+    // A cursor from before moments were whole minutes continues from its minute.
+    const moment = after ? minuteOf(Date.parse(after.asOf)) : keptMoment(at, this.discoverRankings.now())
+    const shared = moment ? await this.discoverRankings.of(moment) : await this.discoverRankings.latest()
+    const ranked = viewerId ? rank(shared, await this.discoverReader(viewerId, shared)) : (shared.visitors ??= rank(shared, null))
+    const rows = (after ? ranked.filter((row) => ranksAfter(row, after)) : ranked).slice(0, limit + 1)
 
     const page = rows.slice(0, limit)
     const [found, own] = await Promise.all([
-      page.length ? this.select(viewerId, inArray(posts.id, page.map((row) => row.id)), { limit: page.length }) : [],
+      page.length
+        ? this.select(
+            viewerId,
+            // Reported or marked since the minute's ranking was worked out: still never recommended.
+            and(postIdIn(page.map((row) => row.id)), isNull(posts.adultLabel), sql`not ${heldForReports(sql`${posts.id}`)}`),
+            { limit: page.length },
+          )
+        : [],
       viewerId && !after
         ? this.select(
             viewerId,
@@ -1127,140 +1172,174 @@ export class PostsService {
         ...page.flatMap((row): PostView[] => {
           const post = byId.get(row.id)
           if (!post) return []
-          if (row.via_id) {
-            const via: DiscoverVia = {
-              id: row.via_id,
-              handle: row.via_handle!,
-              displayName: row.via_name,
-              action: row.via_action!,
-              others: Math.max(0, row.followed - 1),
-            }
-            return [{ ...post, reason: 'network', via }]
+          if (row.via) {
+            const { memberId: id, handle, displayName, action } = row.via
+            return [{ ...post, reason: 'network', via: { id, handle, displayName, action, others: Math.max(0, row.followed - 1) } }]
           }
-          const reason = row.follows_author ? 'following' : row.in_joined ? 'community' : row.took_part ? 'active' : 'recent'
+          const reason = row.followsAuthor ? 'following' : row.inJoined ? 'community' : row.tookPart ? 'active' : 'recent'
           return [{ ...post, reason }]
         }),
       ],
-      cursor: rows.length > limit && last ? encodeDiscoverCursor({ asOf, score: last.score, id: last.id }) : null,
-      asOf,
+      cursor: rows.length > limit && last ? encodeDiscoverCursor({ asOf: shared.asOf, score: String(last.score), id: last.id }) : null,
+      asOf: shared.asOf,
       rules: DISCOVER_RULES,
     }
   }
 
   /**
-   * Discover's ranking as of `asOf`, after `after` if given: at most `limit`
-   * rows, each with what its reason line needs. With no viewer, only the
-   * points that are the same for everyone count.
+   * Every post in Discover's window as of `asOf`, with the points that are the
+   * same for everyone: the starting point, people in the conversation, likes and
+   * reposts. Also what decides who may be shown each one, as it is now: whether it
+   * is live, unmarked, by an active member and not held for reports, and whether
+   * its author is under 18.
+   *
+   * One API process works the minute out and keeps it in Redis; the others read
+   * it there rather than each asking Postgres (docs/adr/0039).
    */
-  private async rankDiscover(viewerId: string | null, asOf: string, limit: number, after: DiscoverPosition | null): Promise<DiscoverRow[]> {
+  private async sharedDiscover(asOf: string): Promise<SharedRanking> {
+    const rows = await this.shared.once(sharedRowsKey(asOf), SHARED_ROWS_KEPT_MS, async () => packSharedRows(await this.sharedDiscoverRows(asOf)))
+    return sharedRanking(asOf, await unpackSharedRows(rows))
+  }
+
+  private async sharedDiscoverRows(asOf: string): Promise<SharedRow[]> {
     const rules = DISCOVER_RULES
     const until = sql`${asOf}::timestamptz`
     const since = sql`(${asOf}::timestamptz - make_interval(hours => ${rules.windowHours}::int))`
-    const { rows } = await this.db.execute<DiscoverRow>(sql`
-      -- The people the viewer follows and can see.
-      with followed as materialized (
-        ${viewerId
-          ? sql`select f.followee_id as id from follows f join members m on m.id = f.followee_id
-            where f.follower_id = ${viewerId} and ${visibleAuthor(viewerId, sql`f.followee_id`, sql`m.active`)}`
-          : sql`select null::uuid as id where false`}
-      ),
+    const { rows } = await this.db.execute<SharedRow>(sql`
       -- Reported by enough members, or by the image scanner, and not yet decided.
-      held as materialized (
+      with held as materialized (
         select r.post_id from reports r
         where r.status = 'open' and r.post_id is not null
         group by r.post_id
         having count(distinct r.reporter_id) >= ${rules.reportsToHold}::int or bool_or(r.reporter_id is null)
       ),
       candidates as materialized (
-        select p.id, p.author_id, p.created_at,
-          p.author_id in (select id from followed) as follows_author,
-          ${viewerId
-            ? sql`exists(select 1 from community_memberships cm join communities c on c.id = cm.community_id and c.active
-              where cm.member_id = ${viewerId} and cm.community_id = p.community_id)`
-            : sql`false`} as in_joined
+        select p.id, p.author_id, p.community_id, p.created_at, p.like_count, p.repost_count
         from posts p join members a on a.id = p.author_id
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.created_at > ${since} and p.created_at <= ${until}
-          and p.deleted_at is null and p.removed_at is null
+          and p.deleted_at is null and p.removed_at is null and a.active
           -- Posts marked sensitive are never recommended, to anyone (ADR 0020).
           and p.adult_label is null
-          ${viewerId ? sql`and p.author_id <> ${viewerId}` : sql``}
-          and ${visibleAuthor(viewerId, sql`p.author_id`, sql`a.active`)}
           and not exists(select 1 from held h where h.post_id = p.id)
-          -- A minor is recommended to nobody but the people they follow (ADR 0020).
-          and not ${strangerToMinor(viewerId, sql`p.author_id`)}
       ),
-      -- Who replied (anywhere in the conversation), quoted or reposted, up to the
-      -- moment. A reply or quote comes after its post, so all of them are in the
-      -- window too, and are read from it rather than by root_id, which has no index.
-      acts as materialized (
-        select r.root_id as post_id, r.author_id as member_id, r.created_at as at, 'replied' as action
+      -- Under 18, worked out once for each author rather than for each post.
+      minors as materialized (
+        select x.author_id from (select distinct author_id from candidates) x where ${isMinor(sql`x.author_id`)}
+      ),
+      -- Who replied (anywhere in the conversation) or quoted, up to the moment. A
+      -- reply or quote comes after its post, so all of them are in the window too,
+      -- and are read from it rather than by root_id, which has no index.
+      replied as (
+        select r.root_id as post_id, r.author_id as member_id
         from posts r join members m on m.id = r.author_id and m.active
         where r.created_at > ${since} and r.created_at <= ${until} and r.root_id in (select id from candidates)
           and r.deleted_at is null and r.removed_at is null
         union all
-        select q.quote_post_id, q.author_id, q.created_at, 'quoted'
+        select q.quote_post_id, q.author_id
         from posts q join members m on m.id = q.author_id and m.active
         where q.created_at > ${since} and q.created_at <= ${until} and q.quote_post_id in (select id from candidates)
           and q.deleted_at is null and q.removed_at is null
-        union all
-        select rp.post_id, rp.member_id, rp.created_at, 'reposted'
-        from reposts rp join members m on m.id = rp.member_id and m.active
-        where rp.post_id in (select id from candidates) and rp.created_at <= ${until}
       ),
-      tallies as (
-        select a.post_id,
-          count(distinct a.member_id) filter (where a.action <> 'reposted' and a.member_id <> c.author_id) as conversation,
-          count(*) filter (where a.action = 'reposted') as reposts,
-          count(distinct a.member_id) filter (where a.member_id <> c.author_id and f.id is not null) as followed
-        from acts a join candidates c on c.id = a.post_id left join followed f on f.id = a.member_id
+      conversations as (
+        select a.post_id, count(distinct a.member_id) as people
+        from replied a join candidates c on c.id = a.post_id
+        where a.member_id <> c.author_id
         group by a.post_id
       ),
-      liked as (
-        select l.post_id, count(*) as likes
+      -- Likes and reposts are each post's totals, the numbers anyone can see
+      -- (posts.like_count and repost_count, kept by triggers: by active members),
+      -- less those made after the moment. That is the likes and reposts up to the
+      -- moment, without reading every like in the window: only the few since it,
+      -- from likes_created_idx and reposts_created_idx.
+      late_likes as (
+        select l.post_id, count(*)::int as n
         from likes l join members m on m.id = l.member_id and m.active
-        where l.post_id in (select id from candidates) and l.created_at <= ${until}
+        where l.created_at > ${until} and l.post_id in (select id from candidates)
         group by l.post_id
       ),
-      scored as (
-        select c.id, c.author_id, c.follows_author, c.in_joined, coalesce(t.followed, 0) as followed,
-          coalesce(t.conversation, 0) + coalesce(l.likes, 0) + coalesce(t.reposts, 0) > 0 as took_part,
-          ${rules.startingPoints}::int
-            + ${rules.conversationPoints}::int * coalesce(t.conversation, 0)
-            + ${rules.likePoints}::int * coalesce(l.likes, 0)
-            + ${rules.repostPoints}::int * coalesce(t.reposts, 0)
-            + ${rules.followedPoints}::int * coalesce(t.followed, 0)
-            + case when c.follows_author then ${rules.followsAuthorPoints}::int else 0 end
-            + case when c.in_joined then ${rules.joinedCommunityPoints}::int else 0 end as points,
-          extract(epoch from (${until} - c.created_at))::float8 / 3600 as hours
-        from candidates c left join tallies t on t.post_id = c.id left join liked l on l.post_id = c.id
+      late_reposts as (
+        select rp.post_id, count(*)::int as n
+        from reposts rp join members m on m.id = rp.member_id and m.active
+        where rp.created_at > ${until} and rp.post_id in (select id from candidates)
+        group by rp.post_id
       ),
-      ranked as (
-        select s.*, s.points / power(s.hours + ${rules.ageOffsetHours}::float8, ${rules.gravity}::float8) as score
-        from scored s
-      ),
-      spread as (
-        select r.*, r.score * power(${rules.authorDecay}::float8,
-          (row_number() over (partition by r.author_id order by r.score desc, r.id desc) - 1)::float8) as adjusted
-        from ranked r
-      ),
-      listed as (
-        select s.*, row_number() over (order by s.adjusted desc, s.id desc) as position from spread s
-      ),
-      -- The person the viewer follows who acted last, to name.
-      named as (
-        select distinct on (a.post_id) a.post_id, a.member_id, a.action
-        from acts a join candidates c on c.id = a.post_id join followed f on f.id = a.member_id
-        where a.member_id <> c.author_id
-        order by a.post_id, a.at desc, a.member_id
+      counted as (
+        select c.id, c.author_id, c.community_id, c.created_at,
+          coalesce(t.people, 0)::int as conversation,
+          c.like_count - coalesce(ll.n, 0) as likes,
+          c.repost_count - coalesce(lr.n, 0) as reposts
+        from candidates c
+          left join conversations t on t.post_id = c.id
+          left join late_likes ll on ll.post_id = c.id
+          left join late_reposts lr on lr.post_id = c.id
       )
-      select l.id, l.adjusted::text as score, l.follows_author, l.in_joined, l.took_part, l.followed::int as followed,
-        n.member_id as via_id, vm.handle as via_handle, vm.display_name as via_name, n.action as via_action
-      from listed l left join named n on n.post_id = l.id left join members vm on vm.id = n.member_id
-      where l.position <= ${rules.maxPosts}::int
-        ${after ? sql`and (l.adjusted, l.id) < (${after.score}::float8, ${after.id}::uuid)` : sql``}
-      order by l.adjusted desc, l.id desc
-      limit ${limit}`)
+      select c.id, c.author_id, c.community_id,
+        extract(epoch from (${until} - c.created_at))::float8 / 3600 as hours,
+        (${rules.startingPoints}::int
+          + ${rules.conversationPoints}::int * c.conversation
+          + ${rules.likePoints}::int * c.likes
+          + ${rules.repostPoints}::int * c.reposts)::int as points,
+        c.conversation + c.likes + c.reposts > 0 as took_part,
+        exists(select 1 from minors mi where mi.author_id = c.author_id) as minor
+      from counted c`)
     return rows
+  }
+
+  /**
+   * What is the viewer's own in Discover, as of the shared ranking's moment: the
+   * people they follow and can see, the communities they joined, whom they
+   * blocked or muted or who blocked them, which authors under 18 follow them,
+   * and what the people they follow replied to, quoted or reposted. Each is read
+   * by the viewer or by the people they follow, never by post, so it costs the
+   * same however many posts are in the window.
+   */
+  private async discoverReader(viewerId: string, shared: SharedRanking): Promise<Reader> {
+    const until = sql`${shared.asOf}::timestamptz`
+    const since = sql`(${shared.asOf}::timestamptz - make_interval(hours => ${DISCOVER_RULES.windowHours}::int))`
+    const {
+      rows: [row],
+    } = await this.db.execute<{ followed: string[]; joined: string[]; hidden: string[]; minors_following: string[]; acts: Act[] }>(sql`
+      with followed as materialized (
+        select f.followee_id as id from follows f join members m on m.id = f.followee_id
+        where f.follower_id = ${viewerId} and ${visibleAuthor(viewerId, sql`f.followee_id`, sql`m.active`)}
+      ),
+      acts as (
+        select p.root_id as post_id, p.author_id as member_id, p.created_at as at, 'replied' as action
+        from posts p
+        where p.author_id in (select id from followed) and p.root_id is not null
+          and p.created_at > ${since} and p.created_at <= ${until} and p.deleted_at is null and p.removed_at is null
+        union all
+        select p.quote_post_id, p.author_id, p.created_at, 'quoted'
+        from posts p
+        where p.author_id in (select id from followed) and p.quote_post_id is not null
+          and p.created_at > ${since} and p.created_at <= ${until} and p.deleted_at is null and p.removed_at is null
+        union all
+        select rp.post_id, rp.member_id, rp.created_at, 'reposted'
+        from reposts rp
+        where rp.member_id in (select id from followed) and rp.created_at > ${since} and rp.created_at <= ${until}
+      )
+      select
+        array(select id from followed) as followed,
+        array(select cm.community_id from community_memberships cm join communities c on c.id = cm.community_id and c.active
+          where cm.member_id = ${viewerId}) as joined,
+        array(select bl.blocked_id from blocks bl where bl.blocker_id = ${viewerId}
+          union select bl.blocker_id from blocks bl where bl.blocked_id = ${viewerId}
+          union select mu.muted_id from mutes mu where mu.muter_id = ${viewerId}) as hidden,
+        array(select mf.follower_id from follows mf
+          where mf.followee_id = ${viewerId} and mf.follower_id = any(${sql.param(shared.minorAuthors)}::uuid[])) as minors_following,
+        coalesce((
+          select json_agg(json_build_object('postId', a.post_id, 'memberId', a.member_id, 'action', a.action,
+            'handle', m.handle, 'displayName', m.display_name) order by a.at desc, a.member_id)
+          from acts a join members m on m.id = a.member_id
+        ), '[]') as acts`)
+    return {
+      id: viewerId,
+      followed: new Set(row!.followed),
+      joined: new Set(row!.joined),
+      hidden: new Set(row!.hidden),
+      minorsFollowing: new Set(row!.minors_following),
+      acts: row!.acts,
+    }
   }
 
   /** Top-level posts in one community. */
@@ -1396,7 +1475,9 @@ export class PostsService {
    * The conversations people are engaging with this week: top-level posts ranked
    * by replies (weighted double) and likes. Posts with neither are left out.
    *
-   * The ranking may be up to a minute old; whether each post is still live, its
+   * The ranking may be up to two minutes old: one API process works it out at most
+   * once a minute for all of them (docs/adr/0039), and each keeps what it read for a
+   * minute. Whether each post is still live, its
    * author still active and not blocked or muted by the viewer, and its counts,
    * are read fresh on every call. So per call this reads at most
    * `TRENDING_CANDIDATES` posts, however many were posted this week.
@@ -1404,8 +1485,8 @@ export class PostsService {
   async trending(viewerId: string | null, limit: number): Promise<PostView[]> {
     const ids = await this.trendingRanking.get()
     if (ids.length === 0) return []
-    return this.select(viewerId, inArray(posts.id, ids), {
-      order: [sql`array_position(array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[], "posts"."id")`],
+    return this.select(viewerId, postIdIn(ids), {
+      order: [sql`array_position(${sql.param(ids)}::uuid[], "posts"."id")`],
       limit,
     })
   }
@@ -1415,6 +1496,11 @@ export class PostsService {
    * on each post: likes, plus twice the replies.
    */
   private async rankTrending(): Promise<string[]> {
+    const ids = await this.shared.once(TRENDING_KEY, TRENDING_TTL_MS, async () => Buffer.from(JSON.stringify(await this.trendingIds())))
+    return JSON.parse(ids.toString()) as string[]
+  }
+
+  private async trendingIds(): Promise<string[]> {
     const since = new Date(Date.now() - TRENDING_WINDOW_DAYS * 86_400_000).toISOString()
     const { rows } = await this.db.execute<{ id: string }>(sql`
       select p.id from posts p
@@ -1460,7 +1546,7 @@ export class PostsService {
 
     const [ancestors, replies, updates] = await Promise.all([
       ancestorIds.length
-        ? this.select(viewerId, inArray(posts.id, ancestorIds), { includeDeleted: true, withReplyContext: false })
+        ? this.select(viewerId, postIdIn(ancestorIds), { includeDeleted: true, withReplyContext: false })
         : Promise.resolve([]),
       this.replyPage(viewerId, id, REPLY_PAGE_SIZE, order),
       post.story?.number === 0 ? this.newestUpdates(viewerId, id, post.story.updates) : Promise.resolve([]),
@@ -1506,7 +1592,7 @@ export class PostsService {
       order by u.created_at, u.id
       limit ${limit + 1}`)
     const page = rows.rows.slice(0, limit)
-    const found = page.length ? await this.select(viewerId, inArray(posts.id, page.map((r) => r.id)), { withReplyContext: false, limit: page.length }) : []
+    const found = page.length ? await this.select(viewerId, postIdIn(page.map((r) => r.id)), { withReplyContext: false, limit: page.length }) : []
     const byId = new Map(found.map((p) => [p.id, p]))
     const last = page.at(-1)
     return {
@@ -2107,7 +2193,61 @@ export class PostsService {
     // Its pictures or video were published before it was marked: they move to the private place (ADR 0025).
     if (created.marked && (images.length > 0 || video)) await this.placeMedia(created.id)
     if (askKeke) await this.queueKeke(created.id)
+    // A new post or quote rings the bells on its author's profile; a reply or a Gist's comment does not.
+    if (!parent && !gist) this.ring(authorId, created.id)
     return { id: created.id, linkUrl: created.linkUrl }
+  }
+
+  /** Rings the author's bells for a post just saved, without making the post wait. */
+  private ring(authorId: string, postId: string): void {
+    const rung = this.ringBells(authorId, postId).catch((err: Error) =>
+      this.log.warn(`could not ring the bells for post ${postId}: ${err.message}`),
+    )
+    this.ringing.add(rung)
+    void rung.finally(() => this.ringing.delete(rung))
+  }
+
+  /** Waits for the bells still being rung: before the process stops, and in tests. */
+  async bellsRung(): Promise<void> {
+    await Promise.all([...this.ringing])
+  }
+
+  /**
+   * Tells everyone whose bell is on for `authorId` about their new post
+   * (docs/adr/0047), in one statement: each active member who still follows them,
+   * neither blocked either way nor muting them, who has not turned new posts off,
+   * and, for a minor author, only people the minor follows (ADR 0020). Someone
+   * already told about the post (a story they follow, a mention, a quote, an
+   * announcement) is not told twice. At most 4 of a member's posts ring in an hour
+   * (LIMITS.bellRing); later ones that hour do not. Never emailed: written as
+   * settled for email. Returns how many were told.
+   */
+  async ringBells(authorId: string, postId: string): Promise<number> {
+    const author = sql`${authorId}::uuid`
+    const [any] = await this.db
+      .execute<{ rung: boolean }>(sql`select exists(select 1 from profile_bells pb where pb.author_id = ${author}) as rung`)
+      .then((r) => r.rows)
+    if (!any?.rung) return 0
+    try {
+      await this.limits?.hit('bellRing', authorId)
+    } catch (err) {
+      if (err instanceof HttpException && err.getStatus() === 429) return 0
+      throw err
+    }
+    const { rowCount } = await this.db.execute(sql`
+      insert into notifications (recipient_id, kind, actor_id, post_id, email_settled_at)
+      select pb.member_id, 'new_post', ${author}, ${postId}::uuid, now()
+      from profile_bells pb
+      join members m on m.id = pb.member_id and m.active and m.deleted_at is null
+      where pb.author_id = ${author}
+        and exists(select 1 from follows f where f.follower_id = pb.member_id and f.followee_id = ${author})
+        and not exists(select 1 from blocks b where (b.blocker_id = pb.member_id and b.blocked_id = ${author}) or (b.blocker_id = ${author} and b.blocked_id = pb.member_id))
+        and not exists(select 1 from mutes mu where mu.muter_id = pb.member_id and mu.muted_id = ${author})
+        and not exists(select 1 from notification_opt_outs o where o.member_id = pb.member_id and o.kind = 'new_post')
+        and not exists(select 1 from profile_badges ab where ab.member_id = pb.member_id and ab.kind = 'automated')
+        and not ${strangerToMinor(sql`pb.member_id`, author)}
+        and not exists(select 1 from notifications told where told.post_id = ${postId}::uuid and told.recipient_id = pb.member_id)`)
+    return rowCount ?? 0
   }
 
   private async whoOpensGist(q: Pick<Db, 'execute'>, gistId: string, ids: string[], flagAllows: ((memberId: string) => boolean) | undefined): Promise<string[]> {

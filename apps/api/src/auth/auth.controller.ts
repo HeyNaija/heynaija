@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto'
 import { type Db, members, REPLY_AUDIENCES } from '@heynaija/db'
 import {
   BadRequestException,
@@ -12,7 +11,6 @@ import {
   Logger,
   Post,
   Req,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
@@ -20,6 +18,7 @@ import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { Env } from '../env.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
+import { invitesRequired } from '../invites/invite-only.js'
 import { InvitesService } from '../invites/invites.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { GistsGate, gistStageFor, gistsShownTo } from '../gists/gists-enabled.guard.js'
@@ -35,6 +34,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RateLimiter, visitor } from '../rate-limit.js'
 import { DB, ENV } from '../tokens.js'
 import { AuthService, authRequest } from './auth.service.js'
+import { assertFromKratos } from './kratos-webhook.js'
 import { type AuthedRequest, SessionGuard } from './session.guard.js'
 
 // identity_id is all zeros in the first hook (the account is not saved yet).
@@ -178,11 +178,16 @@ export class AuthController {
     await this.auth.invalidateSessionCache(authRequest(req))
   }
 
-  /** Lets /join tell someone their code is wrong before they fill in a signup form. */
+  /**
+   * Lets /join tell someone their code is wrong before they fill in a signup form.
+   * While joining needs no code (the inviteOnly flag off), any code will do: the
+   * apps already on phones ask for one before anything else, and this lets them on.
+   */
   @Post('v1/invites/check')
   @HttpCode(200)
   async checkInvite(@Req() req: FastifyRequest, @Body() body: unknown) {
     await this.limits.hit('inviteCheck', visitor(req))
+    if (!(await invitesRequired(this.flags))) return { usable: true }
     const parsed = inviteCheckBody.safeParse(body)
     return { usable: parsed.success && (await this.invites.isUsable(parsed.data.code)) }
   }
@@ -192,11 +197,12 @@ export class AuthController {
    * anyone types a date: 18 during the 18+ beta, 13 once under-18 accounts are
    * open (UNDER_18_ACCOUNTS_ENABLED, ADR 0020 section 5). The same for everyone.
    * With it, whether /join asks for a date of birth or the "I am 18 or older" box
-   * (BIRTH_DATE_ENABLED, off since 8 November 2026).
+   * (BIRTH_DATE_ENABLED, off since 8 November 2026), and whether it asks for an
+   * invite code (`needsInvite`, the inviteOnly flag).
    */
   @Get('v1/signup/age')
-  joinAgeNow() {
-    return { joinAge: this.joinAge(), asksBirthDate: this.env.BIRTH_DATE_ENABLED }
+  async joinAgeNow() {
+    return { joinAge: this.joinAge(), asksBirthDate: this.env.BIRTH_DATE_ENABLED, needsInvite: await invitesRequired(this.flags) }
   }
 
   /**
@@ -215,11 +221,7 @@ export class AuthController {
   }
 
   private assertFromKratos(secret: string | undefined) {
-    const expected = Buffer.from(this.env.KRATOS_WEBHOOK_SECRET)
-    const given = Buffer.from(secret ?? '')
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-      throw new UnauthorizedException()
-    }
+    assertFromKratos(secret, this.env.KRATOS_WEBHOOK_SECRET)
   }
 
   /**
@@ -227,13 +229,15 @@ export class AuthController {
    * just before it saves a new account. A 2xx lets the signup proceed. Nothing is
    * spent here: the signup can still fail, for example on a duplicate email. A
    * handle someone gave up recently is refused (MembersService.handleHeld).
+   * While joining needs no invite (the inviteOnly flag off), the code is not
+   * checked; the handle and the age still are.
    */
   @Post('internal/kratos/registration')
   @HttpCode(200)
   async registration(@Headers('x-webhook-secret') secret: string | undefined, @Body() body: unknown) {
     this.assertFromKratos(secret)
     const parsed = registrationHook.safeParse(body)
-    if (!parsed.success || !(await this.invites.isUsable(parsed.data.invite_code))) {
+    if (!parsed.success || ((await invitesRequired(this.flags)) && !(await this.invites.isUsable(parsed.data.invite_code)))) {
       throw rejectSignup('That invite code is not valid any more. Ask whoever invited you for a new one.')
     }
     if (await this.members.handleHeld(parsed.data.handle, null)) {
@@ -278,18 +282,28 @@ export class AuthController {
     return {}
   }
 
-  /** Called by Kratos once the account exists: this is where the invite is spent. */
+  /**
+   * Called by Kratos once the account exists: this is where the invite is spent.
+   * A code that came with the signup is spent even while joining needs none (the
+   * inviteOnly flag off), if it has a use left, so an invite link still records
+   * where someone came from; without one, the account joins all the same.
+   */
   @Post('internal/kratos/registered')
   @HttpCode(200)
   async registered(@Headers('x-webhook-secret') secret: string | undefined, @Body() body: unknown) {
     this.assertFromKratos(secret)
     const parsed = registrationHook.safeParse(body)
-    const redeemed =
-      parsed.success && (await this.invites.redeem(parsed.data.invite_code, parsed.data.identity_id))
-    // Losing a race for the last use leaves an account without membership; the
-    // session guard refuses it. Kratos cannot undo the signup at this point.
-    if (!redeemed) this.logger.warn(`signup without a redeemable invite: ${parsed.data?.identity_id}`)
-    if (redeemed) {
+    if (!parsed.success) {
+      this.logger.warn('signup webhook with a body it could not read')
+      return { redeemed: false }
+    }
+    const redeemed = await this.invites.redeem(parsed.data.invite_code, parsed.data.identity_id)
+    // Losing a race for the last use, while joining needs an invite, leaves an
+    // account without membership; the session guard refuses it. Kratos cannot
+    // undo the signup at this point.
+    const joined = redeemed || !(await invitesRequired(this.flags))
+    if (!joined) this.logger.warn(`signup without a redeemable invite: ${parsed.data.identity_id}`)
+    if (joined) {
       // The same decision as the first hook, which refused anything else.
       const age = this.signupAge(parsed.data)
       if (age.allowed) await this.governance.recordAgeDeclaration(parsed.data.identity_id, age.birthDate)

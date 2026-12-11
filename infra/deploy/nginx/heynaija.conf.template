@@ -2,18 +2,37 @@
 # infra/deploy/nginx/heynaija.conf.template: edit the template, not this file.
 #
 # On the staging server this sits beside Koinovera's sites in the same nginx; it
-# only answers for ${SITE_ADDRESS} and only proxies to HeyNaija's loopback port.
+# only answers for ${SITE_ADDRESS} and only proxies to HeyNaija's loopback ports:
+# the API's (/api/v1/) and the web app's (everything else).
 
 # Kratos form submissions (registration, sign-in, recovery, settings) each can make
 # Kratos email a code, and the invite check only runs after the code is entered, so
 # anyone can ask for emails to any address. Limit them per visitor address, POST
 # only: an empty key is not counted, so page loads and the Google callback are free.
-# Both names carry heynaija_ because this file shares one nginx with other sites.
+# Generous, because many people on Nigerian mobile networks share one address: 120
+# at once, then one a second. The API limits the codes sent to each email address
+# (docs/adr/0035). The names carry heynaija_ because this file shares one nginx with
+# other sites.
 map $request_method $heynaija_kratos_submit_key {
     default "";
     POST    $binary_remote_addr;
 }
-limit_req_zone $heynaija_kratos_submit_key zone=heynaija_kratos_submit:10m rate=10r/m;
+limit_req_zone $heynaija_kratos_submit_key zone=heynaija_kratos_submit:10m rate=60r/m;
+
+# What a refused submission gets: the web app's page saying to wait a minute, or for
+# the iOS and Android apps, which ask for JSON, an error in Kratos's own shape.
+map $http_accept $heynaija_kratos_refused {
+    default             /too-many-tries;
+    ~*application/json  /heynaija-kratos-too-many.json;
+}
+
+# The API on its loopback port (API_PORT). nginx keeps up to 32 idle connections
+# to it per worker process, so a request rarely waits for a new one. Its name
+# carries heynaija_ too: upstream names are shared by every site in this nginx.
+upstream heynaija_api {
+    server ${API_UPSTREAM};
+    keepalive 32;
+}
 
 server {
     listen 80;
@@ -96,11 +115,41 @@ ${LIVEKIT_WEBHOOK_ALLOW}
         proxy_set_header X-Real-IP $remote_addr;
     }
 
+    # The API, straight from here (docs/adr/0034): /api/v1/x is the API's /v1/x.
+    # The web app has the same rewrite (apps/web/next.config.ts), used only where no
+    # nginx runs (development, CI); behind it every call shared that proxy's 256
+    # connections per web process, and a 2,000-player Trivia round lost half its
+    # answers waiting for one. Every app and browser call to the API comes here.
+    location /api/v1/ {
+        proxy_pass http://heynaija_api/v1/;
+        proxy_http_version 1.1;
+        # Keeps the connection to the API open for the next request.
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # The API rate-limits signed-out callers by this (apps/api/src/rate-limit.ts):
+        # always set here, so a caller's own X-Real-IP never reaches it.
+        proxy_set_header X-Real-IP $remote_addr;
+        # Trivia and chess hold a request open for up to 25 s (LONG_POLL_MS in
+        # apps/api/src/games), so this must stay well above that.
+        proxy_read_timeout 60s;
+        # JSON compressed as the web app's proxy did (over 1 kB), for slow connections.
+        gzip on;
+        gzip_types application/json;
+        gzip_min_length 1024;
+        gzip_proxied any;
+        gzip_vary on;
+    }
+
     # Kratos's self-service flows, through the web app's /kratos proxy. Same proxying
-    # as the location below, plus the submission limit above (429 when exceeded).
+    # as the location below, plus the submission limit above: 429, with a page that
+    # says what to do (a GET of /too-many-tries from the web app) or JSON.
     location /kratos/self-service/ {
-        limit_req zone=heynaija_kratos_submit burst=10 nodelay;
+        limit_req zone=heynaija_kratos_submit burst=120 nodelay;
         limit_req_status 429;
+        error_page 429 $heynaija_kratos_refused;
         proxy_pass http://${WEB_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -111,7 +160,13 @@ ${LIVEKIT_WEBHOOK_ALLOW}
         proxy_read_timeout 60s;
     }
 
-    # Everything else: the web app, which also proxies /api/v1 and /kratos.
+    location = /heynaija-kratos-too-many.json {
+        internal;
+        default_type application/json;
+        return 429 '{"error":{"code":429,"status":"Too Many Requests","reason":"Too many tries from your network. Wait a minute, then try again.","message":"too many requests"}}';
+    }
+
+    # Everything else: the web app, which also proxies /kratos.
     location / {
         proxy_pass http://${WEB_UPSTREAM};
         proxy_http_version 1.1;

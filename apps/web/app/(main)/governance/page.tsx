@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { FeedbackNotice, FoundingStageNotice, GovernanceNav, MilestoneStatusChip, ProposedChip } from '@/app/ui/governance'
 import {
@@ -15,10 +16,15 @@ import {
 } from '@/app/ui/icons'
 import { CONSTITUTION, MINIMUM_ELECTORATE, OWNERSHIP_MILESTONES, PROPOSAL_RULES, PROPOSED_THRESHOLDS, TRANSITION_EXPLANATION } from '@/lib/governance'
 
-export const metadata: Metadata = {
+const pageMetadata = {
   title: 'Governance',
   description:
     'How HeyNaija is run today, how it proposes to become community-owned, and what is and is not live yet.',
+} satisfies Metadata
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = pageMetadata
+  return { ...pageMetadata, ...(await sitePicturePreview('governance', { title, description, url: '/governance' })) }
 }
 
 const sections = [
@@ -155,10 +161,10 @@ export default function GovernancePage() {
               <span className="participation-icon"><PeopleIcon size={18} /></span>
               <h3 className="participation-name">Platform user</h3>
             </div>
-            <p className="participation-status">Available now, by invite</p>
+            <p className="participation-status">Available now</p>
             <dl className="participation-facts">
               <div><dt>What you can do</dt><dd>Post, reply, follow, join communities, report and appeal.</dd></div>
-              <div><dt>What it needs</dt><dd>An invite and, during the beta only, being 18 or older. No NIN.</dd></div>
+              <div><dt>What it needs</dt><dd>An account and, during the beta only, being 18 or older. No NIN.</dd></div>
               <div><dt>Votes</dt><dd>No governance vote.</dd></div>
             </dl>
           </li>

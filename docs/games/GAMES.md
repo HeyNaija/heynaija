@@ -290,7 +290,9 @@ posts in Game Night.
   being free to play, and known limitations.
 - **Data export:** includes game data (profiles, scores, keno tickets, the linked
   Lichess username, but never tokens). Bump the export format when it changes.
-- **README:** keep it current with any new commands and environment variables.
+- **Development guide:** keep the Games part of
+  [docs/development.md](../development.md#games) current with any new commands and
+  environment variables.
 
 ## Tests and working agreements
 

@@ -8,7 +8,7 @@ const description = 'What works in HeyNaija, what still needs work, and what com
 
 // Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'Progress', description, ...(await sitePicturePreview('Building HeyNaija in the open')) }
+  return { title: 'Progress', description, ...(await sitePicturePreview('progress', { description, url: '/progress' })) }
 }
 
 export default function ProgressPage() {
@@ -25,6 +25,7 @@ export default function ProgressPage() {
         <nav aria-label="More about HeyNaija" className="policy-links">
           <Link href="/about">Why HeyNaija exists</Link>
           <Link href="/governance">Governance</Link>
+          <a href="https://status.heynaija.ng">How HeyNaija runs</a>
           <Link href="/ideas">Suggest an idea or report a problem</Link>
         </nav>
       </header>
@@ -48,7 +49,7 @@ export default function ProgressPage() {
           <p><strong>Implementation and availability are different.</strong></p>
           <p>
             This inventory checks the local staging code and tests. Live availability has not been
-            verified for most features. Staging is an invite-only test environment; “recorded on staging”
+            verified for most features. Staging is a test environment; “recorded on staging”
             does not confirm this revision is deployed or guarantee general availability. Production is
             deployed; “recorded in production” means a feature was confirmed working there, not that every
             feature is.

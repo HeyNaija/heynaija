@@ -1,8 +1,10 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
-import { type BullKekeJobs, KEKE_JOBS, KEKE_QUEUE, type KekeJob, kekeConfigured, kekeConnection } from './keke-jobs.js'
+import { type BullKekeJobs, KEKE_JOBS, KEKE_QUEUE, kekeConfigured, kekeConnection } from './keke-jobs.js'
 import { KekeService } from './keke.service.js'
 import { lagosDay, lagosTime, NEWS_RULE } from './news-rule.js'
 import { KekeNews } from './news.service.js'
@@ -23,13 +25,13 @@ const SCHEDULES = [
 const CONCURRENCY = 2
 
 /**
- * The consumer side, in the API process like the other workers: answers the
- * posts that mention Keke. Does nothing when the server has no model key.
- * Whether Keke answers anyone is the keke flag's to say, read for each post, so
- * turning it on or off needs no restart.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * other workers: answers the posts that mention Keke. Does nothing when the server
+ * has no model key. Whether Keke answers anyone is the keke flag's to say, read
+ * for each post, so turning it on or off needs no restart.
  */
 @Injectable()
-export class KekeWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class KekeWorker implements JobRunner {
   private readonly log = new Logger('Keke')
   private worker?: Worker
 
@@ -40,7 +42,7 @@ export class KekeWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(KEKE_JOBS) private readonly jobs: BullKekeJobs,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     if (!kekeConfigured(this.env)) {
       this.log.log('Keke is off: neither ANTHROPIC_API_KEY nor OPENROUTER_API_KEY is set')
       // Schedules left from when it was on would only fill the queue.
@@ -51,7 +53,7 @@ export class KekeWorker implements OnApplicationBootstrap, OnModuleDestroy {
     for (const s of SCHEDULES) {
       await this.jobs.queue.upsertJobScheduler(s.id, { pattern: s.pattern, tz: 'Africa/Lagos' }, { name: s.name, data: {} })
     }
-    // A read now, so a server just started does not wait for the quarter hour to begin keeping headlines.
+    // A read now, so jobs just started do not wait for the quarter hour to begin keeping headlines.
     const now = new Date()
     const day = lagosDay(now)
     await this.jobs.queue.add('news-collect', {}, { jobId: `news-collect-start-${day}-${now.getUTCHours()}` })
@@ -61,26 +63,25 @@ export class KekeWorker implements OnApplicationBootstrap, OnModuleDestroy {
     }
     this.worker = new Worker(
       KEKE_QUEUE,
-      async (job) => {
-        const { name, data } = job as unknown as KekeJob
-        if (name === 'answer') {
+      processorFor(this.log, {
+        answer: async (data: { postId: string }) => {
           const result = await this.keke.answer(data.postId)
           if (result.done === 'failed') this.log.warn(`no answer for ${data.postId}: every model failed`)
-        } else if (name === 'news-collect') {
+        },
+        'news-collect': async () => {
           const read = await this.news.collect()
           if (read !== 'off') this.log.log(`news feeds read: ${read.kept} new headlines${read.failed.length ? `; failed: ${read.failed.join(', ')}` : ''}`)
-        } else if (name === 'news-draft') {
-          this.log.log(`daily news draft: ${await this.news.draft()}`)
-        } else if (name === 'news-publish') {
-          this.log.log(`daily news: ${await this.news.publish()}`)
-        }
-      },
+        },
+        'news-draft': async () => this.log.log(`daily news draft: ${await this.news.draft()}`),
+        'news-publish': async () => this.log.log(`daily news: ${await this.news.publish()}`),
+      }),
       { connection: kekeConnection(this.env), concurrency: CONCURRENCY },
     )
     this.worker.on('failed', (job, err) => this.log.warn(`${job?.name} ${job?.id} failed: ${err.message}`))
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

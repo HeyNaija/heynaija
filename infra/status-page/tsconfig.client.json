@@ -1,0 +1,10 @@
+{
+  // The page's script runs in the browser (build.mjs bundles it): DOM types, no Worker ones.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "noEmit": true
+  },
+  "include": ["src/page/client.ts", "src/page/theme.ts", "src/page/browser-env.d.ts"],
+  "exclude": []
+}

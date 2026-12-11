@@ -27,6 +27,7 @@ const tagOf = (item: DigestItem): string => {
     case 'idea_status':
     case 'story_update':
     case 'community_announcement':
+    case 'new_post':
       return `${item.kind}:${item.postId}`
     case 'moderator_granted':
     case 'moderator_revoked':

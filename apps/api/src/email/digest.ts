@@ -43,7 +43,7 @@ export function kekeNewsHeadline(outcome: string | null | undefined): string {
 }
 
 /** The kinds whose email shows a piece of a post. Moderation notices never do. */
-export const KINDS_WITH_EXCERPT: readonly NotificationKind[] = ['reply', 'like', 'repost', 'quote', 'mention', 'idea_status', 'story_update', 'community_announcement']
+export const KINDS_WITH_EXCERPT: readonly NotificationKind[] = ['reply', 'like', 'repost', 'quote', 'mention', 'idea_status', 'story_update', 'community_announcement', 'new_post']
 
 /** Longest piece of a post an email shows, in characters. */
 export const EXCERPT_MAX = 80
@@ -84,6 +84,7 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
       case 'chess_game_started':
       case 'story_update':
       case 'community_announcement':
+      case 'new_post':
         return `${item.kind}:${i}`
       case 'moderator_granted':
       case 'moderator_revoked':
@@ -127,6 +128,9 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
         return { headline: `${who} added to their story`, quote, href: post(item.postId, item.gistId) }
       case 'community_announcement':
         return { headline: `${who} posted an announcement in ${item.community ?? 'a community'}`, quote, href: post(item.postId, item.gistId) }
+      // The bell on their profile (docs/adr/0047). Pushed only, never emailed.
+      case 'new_post':
+        return { headline: `${who} posted`, quote, href: post(item.postId, item.gistId) }
       case 'follow':
         return { headline: `${who} followed you`, quote: null, href: actors.length === 1 ? `${webUrl}/u/${actors[0]}` : inApp }
       case 'post_removed':

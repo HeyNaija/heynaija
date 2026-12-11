@@ -8,21 +8,52 @@
 #   - Postgres names itself heynaija-loadtest (the seed script's safety check),
 #     loads pg_stat_statements, keeps full query text and logs slow statements.
 #   - Email goes to Mailpit, so sessions.mjs can read sign-in codes.
-#   - Postgres, the Kratos admin API and Mailpit are published on loopback only,
-#     for the seed and session scripts run on the server.
-#   - The web app is published on all interfaces at port 3100, for the separate
-#     load-generator machine. Firewall it to that machine's IP.
+#   - Postgres, the Kratos admin API and Mailpit are published on loopback, for
+#     the seed and session scripts run on the server. The web app (3100) and the
+#     API (3101) are on loopback too, through the proxy container, as in
+#     production (docs/adr/0041).
+#   - nginx stands in for production's: it answers on LOADTEST_BIND:3100, the
+#     server's address on the private network, for the load-generator machine,
+#     and sends /api/v1/ to the API and the rest to the web app, as production's
+#     site does (loadtest/nginx/). Mailpit (8025, for k6/signins.js) is published
+#     there too. Docker's published ports skip ufw, so binding to the private
+#     address is what keeps them off the internet.
 name: heynaija-loadtest
 
 services:
-  web:
-    ports: !override
-      - "0.0.0.0:3100:3000"
+  # On the host's network, like production's nginx, so it reaches the web app and
+  # the API through the proxy container's loopback ports. Its limits are Ubuntu's defaults
+  # (768 connections per worker process, one process per core) unless .env sets
+  # NGINX_WORKER_CONNECTIONS and NGINX_WORKER_RLIMIT_NOFILE.
+  nginx:
+    image: nginx:1.28-alpine
+    network_mode: host
+    environment:
+      LOADTEST_BIND: ${LOADTEST_BIND:?set LOADTEST_BIND to this server's private network address}
+      WEB_PORT: ${WEB_PORT:-3100}
+      API_PORT: ${API_PORT:-3101}
+      NGINX_WORKER_CONNECTIONS: ${NGINX_WORKER_CONNECTIONS:-768}
+      NGINX_WORKER_RLIMIT_NOFILE: ${NGINX_WORKER_RLIMIT_NOFILE:-1024}
+      # The image renders /etc/nginx/templates/*.template here when it starts.
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+    volumes:
+      # Paths are relative to infra/deploy, the first Compose file's folder.
+      - ../../loadtest/nginx:/etc/nginx/templates:ro
+    depends_on:
+      web:
+        condition: service_started
+      api:
+        condition: service_healthy
+      proxy:
+        condition: service_healthy
+    restart: unless-stopped
 
   postgres:
     command:
       - postgres
       # Same memory settings as infra/deploy/compose.yml (this list replaces its).
+      # Its WAL settings are left out, so the load-test copy sends nothing to a
+      # continuous backup (docs/adr/0037).
       - -c
       - shared_buffers=${POSTGRES_SHARED_BUFFERS:-4GB}
       - -c
@@ -31,6 +62,8 @@ services:
       - work_mem=${POSTGRES_WORK_MEM:-16MB}
       - -c
       - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-512MB}
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
       - -c
       - cluster_name=heynaija-loadtest
       - -c
@@ -52,4 +85,5 @@ services:
     image: axllent/mailpit:v1.31.5
     ports:
       - "127.0.0.1:8025:8025"
+      - "${LOADTEST_BIND:?set LOADTEST_BIND to this server's private network address}:8025:8025"
     restart: unless-stopped

@@ -49,8 +49,10 @@ review exist, the product must not claim ownership that members do not yet have.
 
 ## Operating Context
 
-- Invite-only: people join through a shared invite link (`/join?code=…`). There are
-  no passwords; sign-in uses an emailed code or Google.
+- Joining: while the `inviteOnly` flag is on, people join through a shared invite link
+  (`/join?code=…`); while it is off, anyone 18 or older can join without one (ADR 0033).
+  The owner turned it off in production on 4 December 2026, for now. There are no
+  passwords; sign-in uses an emailed code or Google.
 - Every post is public. Communities are public groupings, not private groups, and the
   composer says so.
 - Designed primarily for phones, including constrained connections. Core social
@@ -63,23 +65,27 @@ review exist, the product must not claim ownership that members do not yet have.
 
 ## Capabilities and Constraints
 
-Built: invite-only signup and passwordless sign-in; text posts (300 characters) with
+Built: signup, with an invite while the `inviteOnly` flag is on, and passwordless
+sign-in; text posts (up to 1,000 characters) with
 up to four images or GIFs with alt text, links with preview cards; threaded replies, likes, reposts and quote posts,
 private bookmarks; profiles with photo, display name (50 characters) and bio (160);
-follow, mute, block; Latest, Following, community and trending feeds, and Discover, ranked by rules published at /about/discover; an ideas and problems board (/ideas) with votes and statuses set by Building HeyNaija's moderators; search across
-members, communities and posts; notifications in the app and by email (grouped, with a one-click unsubscribe); weekly highlights for members who have been away, chosen by rules published at /about/highlights (built, behind a flag that is off in production); reporting, moderation queue,
+follow, mute, block; community photos and pinned welcome posts; Latest, Following,
+community and trending feeds, and Discover, ranked by rules published at /about/discover; an ideas and problems board (/ideas) with votes and statuses set by Building HeyNaija's moderators; search across
+members, communities and posts; notifications in the app, by email (grouped, with a one-click unsubscribe) and by push in browsers and the apps; weekly highlights for members who have been away, chosen by rules published at /about/highlights (built, behind a flag that is off in production); reporting, moderation queue,
 appeals, moderator-only decision log, rate limits; light, dark and system themes;
-data export (format 7); a welcome flow for newcomers (choose communities, then
+data export (format 24); a welcome flow for newcomers (choose communities, then
 suggested people to follow); public governance information and draft constitution;
 About and Progress pages. Voting, verification and the Public Treasury are not live.
 
 Not built (do not design them as if they work): interests or topics to follow
-(communities stand in for them), pinned welcome posts, community photos,
-push notifications, community voting, treasury transactions, the Top reply order
-(planned, ADR 0014).
+(communities stand in for them), community voting, treasury transactions, the Top
+reply order (planned, ADR 0014).
 
-Phase 1 non-goals: native apps, DMs, video, payments or creator revenue, AI
-recommendations, ranking by predicted engagement, federation. Keke, the help bot
+Phase 1 non-goals: DMs, payments or creator revenue, AI recommendations, ranking by
+predicted engagement, federation. Native apps and video started on this list and have
+been built since: the Android app is on Google Play and the iPhone app is in
+TestFlight, and video is built but off in production until the launch gate in
+[ADR 0021](docs/adr/0021-video-hls-on-r2.md) is met. Keke, the help bot
 ([ADR 0030](docs/adr/0030-keke.md)), is not an AI recommendation: it answers
 questions about HeyNaija from HeyNaija's own pages when a member mentions it, and
 chooses, ranks or recommends nothing.

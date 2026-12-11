@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { AuthPage, linkClass } from '@/app/ui/auth-page'
 import { signInUrl } from '@/lib/auth/server'
 import { gistReturnPath } from '@/lib/gists-gate'
-import { defaultPreviewImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { pageCardImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
 
 type Props = PageProps<'/gist-sign-in'>
 
@@ -24,8 +24,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     description,
     // Any Gist address shows this page, so none of them belongs in search results.
     robots: { index: false },
-    openGraph: { ...siteOpenGraph, type: 'website', title, description, url: to ?? undefined, images: [defaultPreviewImage] },
-    twitter: { card: 'summary_large_image' },
+    openGraph: { ...siteOpenGraph, type: 'website', title, description, url: to ?? undefined, images: [pageCardImage('gists')] },
+    twitter: { card: 'summary_large_image', title, description, images: [pageCardImage('gists')] },
   }
 }
 
@@ -37,9 +37,9 @@ export default function GistSignInPage({ searchParams }: Props) {
       intro="Gists are live audio conversations between HeyNaija members. Sign in and you’ll come straight back here."
       footer={
         <p>
-          New here? HeyNaija is invite-only during the beta.{' '}
+          New here?{' '}
           <Link href="/join" className={linkClass}>
-            I have an invite code
+            Join HeyNaija
           </Link>
         </p>
       }

@@ -4,104 +4,34 @@
 // per second at the front door. A page render fans out to 3-5 API calls (and as
 // many Kratos whoami calls) behind it.
 //
-//   k6 run -e PROFILE=smoke k6/journeys.js                     # 5 req/s for 30s
+//   k6 run -e PROFILE=smoke k6/journeys.js                     # 2 req/s for 30s
 //   k6 run -e PROFILE=ramp -e BASE_URL=http://10.0.0.5:3100 k6/journeys.js
 //
 // Sessions come from sessions.mjs (loadtest/.sessions.json). See docs/loadtest.md.
-import { check } from 'k6'
 import { SharedArray } from 'k6/data'
-import exec from 'k6/execution'
 import http from 'k6/http'
-import { Counter } from 'k6/metrics'
-
-const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')
-const PROFILE = __ENV.PROFILE || 'smoke'
+import { answered, BASE_URL, pick, requestThresholds, runPlan, weighted } from './lib.js'
 
 const sessions = new SharedArray('sessions', () => JSON.parse(open(__ENV.SESSIONS || '../.sessions.json')))
 
-// The staged ramp: each step climbs for a minute, then holds for three, so every
-// level gets a steady stretch to measure.
-// RAMP, CLIMB_S and HOLD_S can be overridden (e.g. RAMP=5,10,20 HOLD_S=20) to try
-// the ramp on a laptop in a minute or two.
-const RAMP = (__ENV.RAMP || '50,100,250,500,1000').split(',').map(Number)
-const CLIMB_S = Number(__ENV.CLIMB_S || 60)
-const HOLD_S = Number(__ENV.HOLD_S || 180)
-
-const profiles = {
-  // Does every journey work? Low enough that even `next dev` keeps up.
-  smoke: {
-    executor: 'constant-arrival-rate',
-    rate: Number(__ENV.RATE || 2),
-    timeUnit: '1s',
-    duration: '30s',
-    preAllocatedVUs: 10,
-    maxVUs: 50,
-  },
-  ramp: {
-    executor: 'ramping-arrival-rate',
-    startRate: 10,
-    timeUnit: '1s',
-    preAllocatedVUs: 200,
-    // Past the knee, latency climbs and k6 needs more VUs to keep the rate up.
-    maxVUs: Number(__ENV.MAX_VUS || 3000),
-    stages: RAMP.flatMap((rate) => [
-      { target: rate, duration: `${CLIMB_S}s` },
-      { target: rate, duration: `${HOLD_S}s` },
-    ]),
-  },
-}
-if (!profiles[PROFILE]) throw new Error(`unknown PROFILE ${PROFILE}; use smoke or ramp`)
-
-// The latency target (p95 under 300 ms) only means something against a production
-// build: `next dev` renders pages one at a time, unoptimised, taking a second or
-// more each. Smoke runs against dev therefore check correctness only, unless
-// P95_MS is given.
-const P95_MS = Number(__ENV.P95_MS || (PROFILE === 'smoke' ? 0 : 300))
-const thresholds = {
-  ...(P95_MS ? { http_req_duration: [`p(95)<${P95_MS}`] } : {}),
-  // Stop early only if the stack has fallen over; slow is what we came to measure.
-  http_req_failed: [{ threshold: 'rate<0.01' }, { threshold: 'rate<0.25', abortOnFail: true, delayAbortEval: '30s' }],
-  checks: ['rate>0.99'],
-}
-// One verdict per held step, so the summary shows which rate broke the targets.
-if (PROFILE === 'ramp') {
-  for (const rate of RAMP) {
-    thresholds[`http_req_duration{stage:${rate}}`] = [`p(95)<${P95_MS}`]
-    thresholds[`http_req_failed{stage:${rate}}`] = ['rate<0.01']
-  }
-}
-// Per-kind latency, reported (always-true thresholds make k6 print them).
-for (const kind of ['page', 'api-read', 'api-write']) thresholds[`http_req_duration{kind:${kind}}`] = ['max>=0']
+// Requests a second: smoke sends 2 for 30 s; the ramp climbs through 50 to 1,000 (lib.js).
+const plan = runPlan({ ramp: '50,100,250,500,1000', smokeRate: 2 })
 
 export const options = {
-  scenarios: { members: profiles[PROFILE] },
-  thresholds,
+  scenarios: { members: plan.scenario },
+  thresholds: requestThresholds(plan, ['page', 'api-read', 'api-write']),
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
-  // Our own rate limits answering 429 are the app working as designed, not
-  // capacity errors; they are counted separately below.
+  // Bodies are read: a page that redirects while it streams says so only in its body.
   discardResponseBodies: false,
 }
-http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429))
-
-const rateLimited = new Counter('rate_limited')
-
-/** Which held step of the ramp we are in, by time since the scenario started. */
-function stage() {
-  if (PROFILE !== 'ramp') return PROFILE
-  const s = (Date.now() - exec.scenario.startTime) / 1000
-  const i = Math.floor(s / (CLIMB_S + HOLD_S))
-  if (i >= RAMP.length) return 'end'
-  // The climbing minute belongs to no step: it is between rates.
-  return s % (CLIMB_S + HOLD_S) < CLIMB_S ? 'climb' : String(RAMP[i])
-}
-
-const pick = (list) => list[Math.floor(Math.random() * list.length)]
+// A redirect is not what was asked for, so it fails (lib.js); our own 429s do not.
+http.setResponseCallback(http.expectedStatuses(answered, 429))
 
 function params(session, name, kind, extra = {}) {
   return {
     headers: { cookie: `hn_session=${session.cookie}`, ...(extra.headers || {}) },
     // setup() runs outside any scenario, so it has no stage.
-    tags: { name, kind, stage: kind === 'setup' ? 'setup' : stage() },
+    tags: { name, kind, stage: kind === 'setup' ? 'setup' : plan.stage() },
     timeout: '10s',
     redirects: 0,
   }
@@ -112,11 +42,6 @@ function params(session, name, kind, extra = {}) {
 // by another address (a port or IP) than the one the stack is configured for.
 const origin = { origin: (__ENV.ORIGIN || BASE_URL).replace(/\/$/, '') }
 const jsonWrite = { ...origin, 'content-type': 'application/json' }
-
-function ok(res, label) {
-  if (res.status === 429) rateLimited.add(1)
-  return check(res, { [`${label} ok`]: (r) => (r.status >= 200 && r.status < 400) || r.status === 429 })
-}
 
 /** Runs once: collects posts, cursors and profiles to visit, and warms up every route. */
 export function setup() {
@@ -191,16 +116,8 @@ const ACTIONS = [
     },
   ],
 ]
-const TOTAL = ACTIONS.reduce((n, [w]) => n + w, 0)
+const act = weighted(ACTIONS)
 
 export default function (data) {
-  const session = pick(sessions)
-  let roll = Math.random() * TOTAL
-  for (const [weight, label, run] of ACTIONS) {
-    roll -= weight
-    if (roll < 0) {
-      ok(run(session, data), label)
-      return
-    }
-  }
+  act(pick(sessions), data)
 }

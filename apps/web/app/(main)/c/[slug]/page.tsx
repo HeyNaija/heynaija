@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BOT_ONLY } from '@/lib/automated'
 import { notFound } from 'next/navigation'
@@ -12,9 +13,32 @@ import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { type ChessTeam, getChessTeam, getCommunity, getCommunityPosts, getViewer } from '@/lib/api'
 import { canMarkSensitive, composerOffersMark } from '@/lib/sensitive'
+import { communityDescription, communityImage, communityTitle, siteOpenGraph } from '@/lib/previews'
 import { gifSearchNames } from '@/lib/gif/settings'
 
 type Props = PageProps<'/c/[slug]'>
+
+/**
+ * A link to a community shows its name, what it is about and how many members it
+ * has, with its own picture (/preview/c/). It asks the API as the page does, so the
+ * fetch is shared.
+ */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const community = await getCommunity((await params).slug)
+  if (!community) return { title: 'Community', robots: { index: false } }
+  const url = `/c/${community.slug}`
+  const title = communityTitle(community)
+  const description = communityDescription(community)
+  const image = communityImage(community)
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: url },
+    robots: { index: true, follow: true, 'max-image-preview': 'large' },
+    openGraph: { ...siteOpenGraph, type: 'website', url, title, description, images: [image] },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
+  }
+}
 
 export default function CommunityPage(props: Props) {
   return (
@@ -42,9 +66,6 @@ async function CommunityView({ params, searchParams }: Props) {
 
   return (
     <div className="page-stack">
-      {/* Rendered here rather than via metadata: the name is only known after the fetch. */}
-      <title>{`${community.name} · HeyNaija`}</title>
-
       <header className="page-header community-header">
         <Link href="/c" className="page-eyebrow inline-flex min-h-8 items-center hover:underline">
           Communities

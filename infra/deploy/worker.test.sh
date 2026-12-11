@@ -136,22 +136,33 @@ S3_MEDIA_BUCKET=heynaija-media
 ARACHNID_SHIELD_USERNAME=shield-user
 ARACHNID_SHIELD_PASSWORD=shield-password
 SMTP_CONNECTION_URI=smtps://resend:key@smtp.resend.com:465
+SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465
 SMTP_FROM_ADDRESS=hello@heynaija.ng
+KRATOS_SMTP_CONNECTION_URI=not-for-the-worker
 VIDEO_MAX_SECONDS=60
 VIDEO_WORKER_CPUS=2
 KRATOS_SECRETS_COOKIE=not-for-the-worker
 PUSH_VAPID_PRIVATE_KEY=not-for-the-worker
 CLOUDFLARE_PURGE_TOKEN=not-for-the-worker
 LIVEKIT_API_SECRET=not-for-the-worker
+ALERT_EMAIL=owner@example.com,second@example.com
+HEALTH_PING_URL=https://hc-ping.com/not-for-the-worker
+VIDEO_WORKER_HEALTH_PING_URL=https://hc-ping.com/worker-check
 ENV
 WORKER_ENV_SOURCE="$test_dir/production.env" bash "$deploy/worker-env.sh" > "$test_dir/worker.env"
 for line in COMPOSE_PROJECT_NAME=heynaija-video-worker COMPOSE_FILE=compose.worker.yml DEPLOY_ROLE=video-worker \
   DATABASE_TUNNEL_ADDRESS=10.80.0.1 VIDEO_WORKER_CPUS=4 DEPLOY_BRANCH=main IMAGE_PREFIX=ghcr.io/heynaija/heynaija \
   POSTGRES_PASSWORD=pg-secret REDIS_PASSWORD=redis-secret S3_SECRET_ACCESS_KEY=s3-secret \
-  ARACHNID_SHIELD_PASSWORD=shield-password SMTP_FROM_ADDRESS=hello@heynaija.ng VIDEO_MAX_SECONDS=60; do
+  ARACHNID_SHIELD_PASSWORD=shield-password SMTP_FROM_ADDRESS=hello@heynaija.ng VIDEO_MAX_SECONDS=60 \
+  SMTP_BACKUP_CONNECTION_URI=smtps://emailapikey:key@smtp.zeptomail.com:465 \
+  SMTP_CONNECTION_URI=smtps://resend:key@smtp.resend.com:465 \
+  ALERT_EMAIL=owner@example.com,second@example.com HEALTH_PING_URL=https://hc-ping.com/worker-check; do
   grep -Fxq "$line" "$test_dir/worker.env" || { echo "FAIL: worker.env lacks $line" >&2; cat "$test_dir/worker.env"; exit 1; }
 done
+# health-check.sh on the worker's server emails the same people, but pings a check of
+# its own: production's HEALTH_PING_URL would hide a worker server that stopped checking.
 ! grep -Fq not-for-the-worker "$test_dir/worker.env"
+! grep -q '^VIDEO_WORKER_HEALTH_PING_URL=' "$test_dir/worker.env"
 # Each setting once.
 [[ -z $(grep -oE '^[A-Z0-9_]+=' "$test_dir/worker.env" | sort | uniq -d) ]]
 grep -v '^DATABASE_TUNNEL_ADDRESS=' "$test_dir/production.env" > "$test_dir/no-tunnel.env"
@@ -159,6 +170,26 @@ if WORKER_ENV_SOURCE="$test_dir/no-tunnel.env" bash "$deploy/worker-env.sh" > /d
   echo "FAIL: worker-env.sh ran before the tunnel was set up" >&2; exit 1
 fi
 echo "PASS: worker-env"
+
+# The status page's agent (docs/adr/0042): it runs on the worker's server only where
+# production keeps a key for that server, and then with that key and Access token,
+# never production's own.
+! grep -Eq '^(COMPOSE_PROFILES|STATUS_[A-Z_]+)=' "$test_dir/worker.env"
+{ cat "$test_dir/production.env"
+  printf '%s\n' COMPOSE_PROFILES=status STATUS_URL=https://ops.example.invalid/report STATUS_EVERY_S=5 \
+    STATUS_KEY=not-for-the-worker STATUS_ACCESS_CLIENT_ID=not-for-the-worker STATUS_ACCESS_CLIENT_SECRET=not-for-the-worker \
+    VIDEO_WORKER_STATUS_KEY=worker-key VIDEO_WORKER_STATUS_ACCESS_CLIENT_ID=worker-id \
+    VIDEO_WORKER_STATUS_ACCESS_CLIENT_SECRET=worker-secret
+} > "$test_dir/production-status.env"
+WORKER_ENV_SOURCE="$test_dir/production-status.env" bash "$deploy/worker-env.sh" > "$test_dir/worker-status.env"
+for line in COMPOSE_PROFILES=status STATUS_KEY=worker-key STATUS_ACCESS_CLIENT_ID=worker-id \
+  STATUS_ACCESS_CLIENT_SECRET=worker-secret STATUS_URL=https://ops.example.invalid/report STATUS_EVERY_S=5; do
+  grep -Fxq "$line" "$test_dir/worker-status.env" || { echo "FAIL: worker.env lacks $line" >&2; cat "$test_dir/worker-status.env"; exit 1; }
+done
+! grep -Fq not-for-the-worker "$test_dir/worker-status.env"
+! grep -q '^VIDEO_WORKER_STATUS' "$test_dir/worker-status.env"
+[[ -z $(grep -oE '^[A-Z0-9_]+=' "$test_dir/worker-status.env" | sort | uniq -d) ]]
+echo "PASS: worker-env-status"
 
 # --- The compose files ---------------------------------------------------------
 
@@ -191,6 +222,18 @@ jq -e '.services["video-worker"] | .cpus == 4 and .read_only == true and .cap_dr
 jq -e '.services["video-worker"] | (.tmpfs // [] | length) == 0 and ([.volumes[] | select(.type == "volume" and .target == "/tmp")] | length) == 1' "$test_dir/worker.json" > /dev/null
 echo "PASS: worker-compose"
 
+# With the status key, the status container runs beside the worker, named for this
+# server, with no ports, no proxy (there is none here) and a read-only root.
+printf 'RELEASE=0123abc\n' >> "$test_dir/worker-status.env"
+config -f "$deploy/compose.worker.yml" --env-file "$test_dir/worker-status.env" > "$test_dir/worker-status.json"
+[[ $(jq -r '.services | keys | join(" ")' "$test_dir/worker-status.json") == 'status video-worker' ]]
+jq -e '.services.status.environment | .STATUS_SERVER == "heynaija-video-worker" and .STATUS_KEY == "worker-key" and .STATUS_URL == "https://ops.example.invalid/report"' \
+  "$test_dir/worker-status.json" > /dev/null
+jq -e '.services.status | .read_only == true and .cap_drop == ["ALL"] and (.ports // [] | length) == 0 and .restart == "unless-stopped"
+  and ([.volumes[] | select(.read_only != true)] | length) == 0 and ([.volumes[] | select(.source == "proxy-state")] | length) == 0' \
+  "$test_dir/worker-status.json" > /dev/null
+echo "PASS: worker-compose-status"
+
 # Production: Postgres and Redis published on the link's address with
 # compose.tunnel.yml, and on nothing without it.
 grep -oE '\$\{[A-Z0-9_]+:\?' "$deploy/compose.yml" | cut -c3- | tr -d ':?' | sort -u | sed 's/$/=test/' > "$test_dir/production-config.env"
@@ -202,8 +245,10 @@ for service in postgres:5432 redis:6379; do
     '.services[$s].ports == [{"mode": "ingress", "host_ip": "10.80.0.1", "target": ($p | tonumber), "published": $p, "protocol": "tcp"}]' \
     "$test_dir/tunnel.json" > /dev/null || { jq ".services.$name.ports" "$test_dir/tunnel.json"; exit 1; }
 done
-# Nothing else gains a port: only the web app's loopback one, as before.
-[[ $(jq '[.services[] | .ports // [] | .[]] | length' "$test_dir/tunnel.json") == 3 ]]
+# Nothing else gains a port: only the proxy's two loopback ones, for the web app
+# and the API, as before (docs/adr/0034, docs/adr/0041).
+[[ $(jq '[.services[] | .ports // [] | .[]] | length' "$test_dir/tunnel.json") == 4 ]]
+jq -e '.services.proxy.ports | length == 2 and all(.host_ip == "127.0.0.1")' "$test_dir/tunnel.json" > /dev/null
 config -f "$deploy/compose.yml" --env-file "$test_dir/production-config.env" > "$test_dir/plain.json"
 jq -e '(.services.postgres.ports // []) == [] and (.services.redis.ports // []) == []' "$test_dir/plain.json" > /dev/null
 echo "PASS: tunnel-compose"

@@ -2,7 +2,9 @@
 
 Members never have a password ([ADR 0003](../adr/0003-passwordless-sign-in.md)).
 They sign up and sign in with a one-time code that Kratos emails them, or with
-Google. Signing up still needs an invite, whichever way they choose.
+Google. Whether signing up needs an invite, either way, is the `inviteOnly` flag
+([ADR 0033](../adr/0033-switchable-invite-only-signup.md)): on, it does; off, it
+does not.
 
 Emailed codes work as soon as email does. Google is **off** until you create an
 OAuth client and switch it on, as below. The same switch lets the iOS app sign in
@@ -11,9 +13,11 @@ Apple.
 
 ## How it fits together
 
-- `/login` shows **Continue with Google** above the email field. Kratos sends the
-  code through Resend (Mailpit locally).
-- `/join` checks the invite and sets the `hn_invite` cookie. `/signup` then asks
+- `/login` shows **Continue with Google** above the email field. Kratos makes the
+  code and the API sends it, through ZeptoMail in production (Mailpit locally;
+  [ADR 0035](../adr/0035-sign-in-codes-sent-by-the-api.md)).
+- `/join` asks for the age confirmation and, while `inviteOnly` is on, checks the
+  invite and sets the `hn_invite` cookie. `/signup` then asks
   for email and handle and emails a code, or, below that, offers Google. Google
   does not provide a handle, so after Google, `/signup` says the member is
   signed in with Google as their address and asks for the handle alone, with
@@ -22,7 +26,8 @@ Apple.
   patch, `infra/kratos/policy`), so the button finishes the account without a
   second trip to Google.
 - Either way, Kratos calls the API's registration webhooks, which check and then
-  spend the invite. Without one, signup is refused.
+  spend the invite. While `inviteOnly` is on, signup without one is refused; while
+  it is off, they skip the check, and a code that came along is still spent.
 - When an email-only member first chooses Google, Kratos verifies the Google
   email and finds the existing account before starting registration. The member
   confirms an email code within the same login flow. Kratos then links the
@@ -43,7 +48,8 @@ Apple.
   challenges leave the original email active. A sign-in older than 15 minutes
   requires reauthentication first. Successful confirmation updates the same
   identity and marks the new address verified.
-- New Google members still need an invite and the age confirmation. If Google
+- New Google members need the age confirmation, and an invite while `inviteOnly`
+  is on. If Google
   does not supply the required public handle, the signup form asks for it.
 
 These rules are enforced by the version-pinned authentication image described

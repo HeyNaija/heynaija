@@ -1,6 +1,8 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { type ConnectionOptions, Queue, Worker } from 'bullmq'
 import type { Env } from '../env.js'
+import type { JobRunner } from '../jobs/job-lock.js'
+import { processorFor, stopWorker } from '../jobs/worker.js'
 import { ENV } from '../tokens.js'
 import { AccountDeletionService } from './account-deletion.service.js'
 import { failureReason } from './failure-reason.js'
@@ -79,13 +81,14 @@ export class BullAccountJobs implements OnModuleDestroy {
 }
 
 /**
- * The consumer side, in the API process like the other workers. Every hour it
- * queues the erases that are due and lets go of what was kept only for a while;
- * every day it warns of privacy requests past their due date (docs/adr/0016).
- * Logs carry counts and IDs only, never emails, handles or content.
+ * The consumer side, in the API process that runs jobs (docs/adr/0036), like the
+ * other workers. Every hour it queues the erases that are due and lets go of what
+ * was kept only for a while; every day it warns of privacy requests past their due
+ * date (docs/adr/0016). Logs carry counts and IDs only, never emails, handles or
+ * content.
  */
 @Injectable()
-export class AccountWorker implements OnApplicationBootstrap, OnModuleDestroy {
+export class AccountWorker implements JobRunner {
   private readonly log = new Logger(AccountWorker.name)
   private worker?: Worker
 
@@ -97,12 +100,17 @@ export class AccountWorker implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(BullAccountJobs) private readonly jobs: Pick<BullAccountJobs, 'erase' | 'queue'>,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  async startJobs(): Promise<void> {
     await this.jobs.queue.upsertJobScheduler('erase-due', { every: HOUR_MS }, { name: 'queue-due', data: {} })
     await this.jobs.queue.upsertJobScheduler('sweep-retention', { every: HOUR_MS }, { name: 'retention', data: {} })
     await this.jobs.queue.upsertJobScheduler('check-overdue', { every: DAY_MS }, { name: 'overdue', data: {} })
     // One job at a time: erases are rare, and each holds its member's row locked.
-    this.worker = new Worker(QUEUE, (job) => this.run(job as unknown as Job), { connection: connection(this.env), concurrency: 1 })
+    const run = (name: Job['name']) => (data: Job['data']) => this.run({ name, data } as Job)
+    this.worker = new Worker(
+      QUEUE,
+      processorFor(this.log, { 'queue-due': run('queue-due'), erase: run('erase'), retention: run('retention'), overdue: run('overdue') }),
+      { connection: connection(this.env), concurrency: 1 },
+    )
     this.worker.on('failed', (job, err) => this.failed(job, err))
   }
 
@@ -142,7 +150,8 @@ export class AccountWorker implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.worker?.close()
+  async stopJobs(): Promise<void> {
+    await stopWorker(this.worker, this.log)
+    this.worker = undefined
   }
 }

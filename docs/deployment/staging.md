@@ -9,9 +9,13 @@ Production is on its own netcup server: [production.md](production.md).
 Browser ── Cloudflare (TLS, cache, CSAM scanning) ──> Contabo server :443, the host's nginx
    ├── staging.koinovera.com …                  ──> Koinovera (127.0.0.1:3001, :8000, :4433)
    └── staging.heynaija.ng
-         ├── /media/*  ──> R2 media bucket (media-staging.heynaija.ng)
-         └── the rest  ──> 127.0.0.1:3100, HeyNaija's web app ──> api, kratos, postgres, redis
-                                                         (a private Docker network, no host ports)
+         ├── /media/*   ──> R2 media bucket (media-staging.heynaija.ng)
+         ├── /api/v1/*  ──> 127.0.0.1:3101 ─┐
+         └── the rest   ──> 127.0.0.1:3100 ─┴─> HeyNaija's proxy container (docs/adr/0041)
+                                                  ├── 3101 ──> the API (docs/adr/0034)
+                                                  └── 3100 ──> the web app ──> the API, kratos
+                              (a private Docker network, with postgres and redis; only
+                               the proxy's two ports are published, on loopback)
 ```
 
 **How a deploy happens:** a push to the `staging` branch runs CI; if it passes,
@@ -148,12 +152,173 @@ Production is the same, with `heynaija-production` and the `production`
 environment ([production.md](production.md), step 4). For the script, take it
 from `origin/staging` there too until a release has brought it to `main`.
 
+## The API straight from nginx
+
+From December 2026 nginx sends `/api/v1/` straight to the API, on its own loopback
+port, instead of through the web app ([ADR 0034](../adr/0034-nginx-sends-the-api-its-requests.md)).
+The new nginx site needs that port, which only a deploy of this change publishes.
+On a server that already runs HeyNaija, as your admin user, in this order:
+
+1. **Before the change is merged,** check that port 3101 is free:
+
+   ```bash
+   sudo ss -ltnp 'sport = :3101'
+   ```
+
+   It should print only its header line. If something listens there, add
+   `API_PORT=<a free port>` to `/srv/heynaija/infra/deploy/.env` first: the
+   deploy would otherwise fail to start the API.
+2. **Merge it and let the deploy finish.** It publishes the API on
+   `127.0.0.1:3101`, and `deploy.sh` checks it answers there. `/api/v1` still
+   goes through the web app until step 4, so nothing changes for members yet.
+3. **Keep a copy of the current site,** for rolling back:
+
+   ```bash
+   sudo cp /etc/nginx/sites-available/heynaija-staging.conf ~/heynaija-staging.conf.before-api
+   ```
+
+4. **Install the new site:**
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && sudo ./install-nginx.sh
+   ```
+
+   If `nginx -t` rejects it, the script puts the previous site back and reloads
+   nothing.
+5. **Check:** the first prints `{"ok":true}`; the second `2`.
+
+   ```bash
+   curl -fsS http://127.0.0.1:3101/healthz
+   ```
+
+   ```bash
+   sudo nginx -T 2>/dev/null | grep -c heynaija_api
+   ```
+
+   Then sign in on the site, open Home and Notifications, and post something.
+6. **nginx's own limit (optional here).** Ubuntu's default `nginx.conf` allows 768
+   connections per worker process, one process per core, and each request in
+   flight holds two, so this server takes about `nproc` × 384 requests at once:
+   more than the 256 the web app's proxy allowed. Production raises it
+   ([production.md](production.md#nginxs-connection-limit)); the same change works
+   here, but `nginx.conf` is shared with Koinovera's sites. For them it only
+   allows more connections.
+
+**To roll back** (put `/api/v1` back through the web app), restore the copy and
+reload. This works with any release, since the web app keeps its `/api/v1` rewrite:
+
+```bash
+sudo install -m 644 ~/heynaija-staging.conf.before-api /etc/nginx/sites-available/heynaija-staging.conf && sudo nginx -t && sudo systemctl reload nginx
+```
+
+**Rolling back to a release from before this change:** restore the old site
+first, as above, then deploy the older release. The older release stops
+publishing the API's port, and the new site would answer `502` for every
+`/api/v1` request from then on.
+
+## The proxy container
+
+From December 2026 a deploy fails no request
+([ADR 0041](../adr/0041-deploys-with-no-gap.md)). The server's nginx sends
+requests to the same two ports as before, but a proxy container of HeyNaija's
+holds them now, and passes each request to one of two copies of the web app and
+the API:
+
+- **the main copy** (`web`, `api`), which normally serves;
+- **the stand-in copy** (`web-standin`, `api-standin`), which runs only during a
+  deploy and serves while the main copy is replaced.
+
+A deploy starts the new release as the stand-in. Once it answers, the proxy sends
+it every new request, and the main copy finishes the requests it has. Then the main
+copy is replaced with the new release, the proxy sends requests to it again, and
+the stand-in is removed. Commands keep their names: `docker compose exec api`
+and `docker compose logs api` reach the main copy.
+
+The server's nginx needs no change for this: the ports are the same.
+
+**The first deploy with the proxy** (the one that brings it) fails requests once,
+for about a second: the old web app and API let go of the two ports, and then the
+proxy starts on them. Kratos also restarts in that deploy, because it now calls the
+API through the proxy, so sign-in stops for a few seconds. Afterwards, these show
+the proxy running and both ports answering through it:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose ps proxy
+```
+
+```bash
+curl -fsS http://127.0.0.1:3101/healthz && curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/healthz
+```
+
+The first prints the proxy as `Up` and `(healthy)`. The second prints
+`{"ok":true}` and then `200`.
+
+**Rolling back to a release from before the proxy:** `deploy.sh` removes the proxy
+first, because that release's web app and API hold the ports themselves. Requests
+fail for a few seconds, until they have started.
+
+### Visitors' pages kept for 30 seconds
+
+From December 2026 the proxy keeps a public page drawn for a visitor (someone who
+is not signed in) for 30 seconds, and gives the same page to the next visitors
+([ADR 0043](../adr/0043-visitors-pages-kept-30-seconds.md)). Members' requests
+always reach the web app. The web app says which pages may be kept
+(`KEPT_PAGES` in `apps/web/lib/page-cache.ts`).
+
+Each page a visitor asks for has an `X-HeyNaija-Cache` header:
+
+- `MISS`: drawn now. A page the web app does not let the proxy keep says `MISS`
+  every time.
+- `HIT`: a kept page.
+- `EXPIRED`: out of date, so drawn again for this request.
+- `UPDATING`: out of date, and being drawn again for another request; this one got
+  the kept page.
+
+A member's request has no such header. To see it work, run this twice. The first
+prints `MISS`, the second `HIT`:
+
+```bash
+curl -s -o /dev/null -D - http://127.0.0.1:3100/about | grep -i x-heynaija-cache
+```
+
+**Deploys.** Before each switch between the main copy and the stand-in, `deploy.sh`
+asks the proxy for a new set of pages. So after a deploy no visitor gets a page
+from the release before. The web app's `PAGE_CACHE_FORGET_URL` (in `compose.yml`,
+not `.env`) is where it tells the proxy to forget a page that failed while it was
+drawn.
+
+**The first deploy with this change** reloads the proxy instead of restarting it,
+and fails no request.
+
+**The brake.** To stop keeping pages at once, for every page:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy touch /run/heynaija-proxy/no-kept-pages
+```
+
+From the next request on, every request reaches the web app, as before this
+change. The file stays through deploys and restarts. To keep pages again:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy rm -f /run/heynaija-proxy/no-kept-pages
+```
+
+To drop every kept page once, and keep new ones from then on:
+
+```bash
+cd /srv/heynaija/infra/deploy && docker compose exec -T proxy wget -q -O - --post-data '' http://127.0.0.1:8080/pages/new-set
+```
+
 ## How HeyNaija stays out of Koinovera's way
 
-- **Ports.** Only one port is published on the host: the web app on
-  `127.0.0.1:3100` (`WEB_PORT`), for nginx. Postgres, Redis, Kratos and the API
+- **Ports.** Two ports are published on the host, both on loopback for nginx: the
+  web app's on `127.0.0.1:3100` (`WEB_PORT`) and the API's on `127.0.0.1:3101`
+  (`API_PORT`), which nginx sends `/api/v1/` to. HeyNaija's proxy container holds
+  both and passes each request to the web app or the API
+  ([The proxy container](#the-proxy-container)). Postgres, Redis and Kratos
   publish nothing; their ports exist only inside HeyNaija's own Docker network, so
-  they cannot clash with Koinovera's Kratos on 4433 or anything else.
+  they cannot clash with Koinovera's Kratos on 4433 or anything else. Nothing of
+  HeyNaija's touches the server's nginx except its own site file.
 - **Feature flags.** Set `APP_ENV=staging` in the server's `.env` (the template says
   `production`, the safe default). Without it staging runs with production's
   defaults: new features are off until an admin turns them on
@@ -175,8 +340,8 @@ from `origin/staging` there too until a release has brought it to `main`.
   production's own 16 GB server (`shared_buffers=4GB`, `effective_cache_size=10GB`,
   `work_mem=16MB`, `maintenance_work_mem=512MB`) and gives the API 20 database
   connections. That is too much for a server shared with Koinovera, so staging's
-  `.env` sets smaller values, and one web server process (they are in
-  `.env.example`):
+  `.env` sets smaller values, one web server process and one API process (they
+  are in `.env.example`):
 
   ```ini
   POSTGRES_SHARED_BUFFERS=256MB
@@ -185,7 +350,13 @@ from `origin/staging` there too until a release has brought it to `main`.
   POSTGRES_MAINTENANCE_WORK_MEM=64MB
   DATABASE_POOL_MAX=10
   WEB_WORKERS=1
+  API_WORKERS=1
   ```
+
+  `API_WORKERS=1` is also what an unset value means. Postgres allows 200
+  connections on both servers (`POSTGRES_MAX_CONNECTIONS`). The first deploy with
+  that setting restarts Postgres once, which fails requests for a few seconds
+  ([ADR 0039](../adr/0039-several-api-processes.md)).
 
   A `.env` made before these settings existed does not have them, and would get
   production's sizes: **add these lines to `/srv/heynaija/infra/deploy/.env`
@@ -429,6 +600,8 @@ registry rejects capitals, and the organization is `HeyNaija`), the R2 settings
 `SMTP_CONNECTION_URI=smtps://resend:<API key>@smtp.resend.com:465/`,
 `SMTP_FROM_ADDRESS`, and `BACKUP_AGE_RECIPIENT` (step 6). The rest is already right
 for staging, including the push notification keys `gen-env.sh` made (`PUSH_VAPID_*`).
+To try ZeptoMail here before production, add `KRATOS_SMTP_CONNECTION_URI` with the
+staging Agent's connection string ([production.md](production.md), section 3).
 Keep a copy of the whole file in the password manager.
 
 A server set up before push notifications existed has no `PUSH_VAPID_*` lines. Add
@@ -491,7 +664,10 @@ brew install age
 age-keygen -o heynaija-backup.key
 ```
 
-Delete the file from your computer once it is in the password manager.
+Save the **whole file** in the password manager. Its last line, `AGE-SECRET-KEY-1…`,
+is the private key, and only it can open the backups. The `age1…` line is the public
+key: it locks backups but cannot open them, so keeping it alone is not enough. Delete
+the file from your computer once it is in the password manager.
 
 Its public key (`age1…`) goes in `.env` as `BACKUP_AGE_RECIPIENT`. On the server,
 as `heynaija`, connect rclone to the backups bucket with the backups-only token:
@@ -500,7 +676,14 @@ as `heynaija`, connect rclone to the backups bucket with the backups-only token:
 rclone config create r2backup s3 provider=Cloudflare access_key_id=<id> secret_access_key=<secret> endpoint=https://<ACCOUNT_ID>.r2.cloudflarestorage.com no_check_bucket=true
 ```
 
-Run one backup by hand, then schedule it (`crontab -e` as `heynaija`):
+`backup.sh` uploads with `--s3-no-head`. Without it, Ubuntu's rclone (1.60)
+checks each upload by asking R2 for the version R2 just named, and R2 answers
+that with `501 Not Implemented`. The files did arrive, but every night logged
+`Failed to copy: NotImplemented` for both of them and passed only on rclone's
+second attempt. Add the flag to any upload of your own with that rclone.
+
+Run one backup by hand, then schedule it (`crontab -e` as `heynaija`). It ends
+with `backed up to r2backup:heynaija-backups/staging/<time>`, and no `ERROR` line:
 
 ```bash
 /srv/heynaija/infra/deploy/backup.sh
@@ -523,13 +706,205 @@ sign-in code email, with its address, for good, even after the account is
 deleted (docs/adr/0016). It runs from the same cron line; nothing else to set up.
 To run it by hand: `bash /srv/heynaija/infra/deploy/kratos-cleanup.sh`.
 
-**Rehearse a restore** before inviting anyone: on a laptop or spare machine with
-the same setup and the key, `./restore.sh latest ~/heynaija-backup.key`. It asks
-you to type `restore`, replaces both databases, then starts the services again on
-the release `deploy.sh` last deployed there. That runs the release's migrations
-again, so a backup made before them catches up. If that release's images are not
-on the machine, it stops before touching anything and says to deploy first. Then
-sign in with an existing account.
+**Rehearse a restore** before inviting anyone, on a spare server (see "Rehearsing a
+restore" below): `./restore.sh latest ~/heynaija-backup.key`. It asks you to type
+`restore`, replaces both databases, then starts the services again on the release
+checked out there. That runs the release's migrations again, so a backup made
+before them catches up. If that release's images are not on the machine, it stops
+before touching anything and says to deploy first.
+
+### Continuous backup
+
+The nightly backup can lose up to a day. The continuous backup restores both
+databases to any minute of the last 7 days (docs/adr/0037). Postgres sends every
+change to R2 within a minute, through pgBackRest in Postgres's own image. Every
+night, `backup.sh` also runs `continuous-backup.sh`: a full backup on Sunday
+nights, and what changed since on the other nights. The nightly backups stay as
+they are, for 30 days.
+
+It is off until `.env` has its settings. To set it up:
+
+1. On your own computer, make the passphrase that encrypts it, and save it in the
+   password manager as "HeyNaija continuous backup passphrase (staging)". Without
+   it, the backup cannot be read, not even to restore:
+
+   ```bash
+   openssl rand -base64 48
+   ```
+
+2. On the server, add these lines to `infra/deploy/.env` (as in
+   `.env.example`). The key ID and secret are the backups-only token's, the
+   same as rclone's. The endpoint is the host alone, without `https://`:
+
+   ```text
+   CONTINUOUS_BACKUP_BUCKET=heynaija-backups
+   CONTINUOUS_BACKUP_ENDPOINT=<ACCOUNT_ID>.r2.cloudflarestorage.com
+   CONTINUOUS_BACKUP_KEY_ID=<id>
+   CONTINUOUS_BACKUP_SECRET=<secret>
+   CONTINUOUS_BACKUP_PATH=/pgbackrest/staging
+   CONTINUOUS_BACKUP_PASSPHRASE=<the passphrase>
+   ```
+
+   Staging's disk is small, so add `CONTINUOUS_BACKUP_QUEUE_MAX=512MiB` too. That
+   is how much may wait on the disk while R2 cannot be reached (2GiB unset).
+
+3. Deploy the release already running again, so Postgres restarts with the
+   settings. Requests fail for the few seconds that takes. Then make the first
+   full backup:
+
+   ```bash
+   cd /srv/heynaija/infra/deploy && ./deploy.sh "$(git rev-parse HEAD)" && ./continuous-backup.sh full
+   ```
+
+   It ends with `pgbackrest info`, which shows `status: ok` and one full backup.
+
+Do not add a lifecycle rule for the `pgbackrest/` folder in the bucket.
+pgBackRest deletes what it no longer needs; a rule could delete a file a restore
+still needs.
+
+The nightly run reports a problem in `backup.log` and does not ping
+`BACKUP_PING_URL`:
+
+- "continuous backup's nightly backup failed": its log is just above.
+- "Continuous backup is not working: … missing from .env": a setting is empty, and
+  Postgres is sending nothing.
+
+**Restore to a minute.** Give the time with how far it is from UTC: `+01` is the
+server's clock and Nigerian time, and `Z` is UTC.
+
+```bash
+./restore.sh --to '2026-12-05 19:30+01'
+./restore.sh --to end
+```
+
+`--to end` restores everything up to the last change backed up. Both show what the
+backup holds, then ask you to type `restore`, then ask whether this is the server
+members use (`live`) or a rehearsal on another machine (`rehearsal`). The site is
+stopped until Postgres has replayed the changes up to that time. If the backup
+does not reach that time, it says so and leaves the site stopped: run it again
+with an earlier time, or with `end`.
+
+- **After a `live` restore,** it makes a full backup straight away. The restored
+  database is a new branch of its history, and no earlier backup leads into it.
+  Until that backup is done, no later restore can start.
+- **A `rehearsal` copy never writes to the backup.** It is marked with
+  `/var/lib/postgresql/data/heynaija-rehearsal`, and Postgres sends nothing from it.
+  See "Rehearsing a restore" below.
+
+A restore to a time before a member's account was erased brings the account back,
+as with the nightly backups (docs/adr/0016, Rollback).
+
+### Rehearsing a restore
+
+Rehearse both backups of each server: the nightly one and the continuous one. Do
+it on a throwaway server, never on staging or production, and delete the server
+afterwards. Last done on 6 December 2026, for both servers and both backups
+(docs/adr/0037, "Tested").
+
+**Do not copy the server's `.env` there.** The copy runs the API, and the API runs
+its jobs. With the server's settings, it would email and notify real members, and
+it could delete media from the real buckets. The rehearsal's `.env` is made fresh,
+and only what a restore needs is copied into it.
+
+1. Create a server with Ubuntu 26.04 on x86 (not Arm), 8 GB of memory, your
+   computer's SSH key, and a firewall that lets in only SSH.
+2. Install Docker as `setup-server.sh` does (from Docker's apt repository), and
+   `git rclone age zstd`.
+3. Put the code there at the server's release (`git rev-parse HEAD` on the
+   server). The repository is private, so send it from your computer:
+
+   ```bash
+   git fetch origin && git bundle create heynaija.bundle origin/main origin/staging
+   scp heynaija.bundle root@<spare>:
+   ```
+
+   Then on the spare:
+
+   ```bash
+   git init /srv/rehearsal/staging && cd /srv/rehearsal/staging
+   git fetch ~/heynaija.bundle 'refs/remotes/origin/*:refs/remotes/origin/*'
+   git checkout --detach <the server's release>
+   ```
+
+4. Copy the release's images from the server. They are private on GHCR, so stream
+   them across. They are `api` and `web` tagged with the release, and `kratos` and
+   `postgres` tagged with their folders (`git rev-parse HEAD:infra/kratos`,
+   `HEAD:infra/postgres`). `redis` and `oryd/kratos` can be pulled.
+
+   ```bash
+   ssh heynaija@<server> 'docker save <the four images> | zstd' | ssh root@<spare> 'zstd -d | docker load'
+   ```
+
+5. Make the `.env`: run `./gen-env.sh` in `infra/deploy`, which writes fresh
+   secrets. Then copy in from the server's `.env` only `COMPOSE_PROJECT_NAME`,
+   `APP_ENV`, `IMAGE_PREFIX`, `BACKUP_DESTINATION`, `POSTGRES_PASSWORD` and every
+   `CONTINUOUS_BACKUP_*` line. The database password comes too because the
+   continuous backup holds the server's own database files. Then point mail and
+   storage at nothing, and empty the push keys:
+
+   ```text
+   SITE_URL=https://rehearsal.invalid
+   SMTP_CONNECTION_URI=smtp://127.0.0.1:1025/?disable_starttls=true
+   SMTP_FROM_ADDRESS=rehearsal@rehearsal.invalid
+   S3_ENDPOINT=http://127.0.0.1:9
+   S3_ACCESS_KEY_ID=rehearsal
+   S3_SECRET_ACCESS_KEY=rehearsal
+   S3_UPLOADS_BUCKET=rehearsal-uploads
+   S3_MEDIA_BUCKET=rehearsal-media
+   PUSH_VAPID_PUBLIC_KEY=
+   PUSH_VAPID_PRIVATE_KEY=
+   ```
+
+   Leave every other outside service's key empty, as `.env.example` has them.
+6. Copy the server's rclone remote into a file of its own: the output of
+   `rclone config show r2backup` on the server, saved on the spare as
+   `/root/rclone-staging.conf`.
+7. Put the age key on the spare: the `AGE-SECRET-KEY-1…` line, in a file with
+   `chmod 600`. `age-keygen -y <the file>` must print the server's
+   `BACKUP_AGE_RECIPIENT`.
+
+**The continuous backup.** Run this in `infra/deploy`, typing `restore`, then
+`rehearsal`:
+
+```bash
+./restore.sh --to end
+```
+
+Then restore to a minute after the last full backup: `./restore.sh --to '<time>'`.
+To check it, pick a table that changes on its own (Keno makes a round every 5
+minutes). Its rows up to that time are there, and none after it.
+
+**The nightly backup.** First empty `CONTINUOUS_BACKUP_BUCKET` in the rehearsal's
+`.env`. This restore leaves no rehearsal mark, so Postgres would try to send the
+copy's changes into the real backup. Then start an empty stack and restore into it:
+
+```bash
+docker compose down -v
+export RELEASE=$(git rev-parse HEAD) KRATOS_RELEASE=$(git rev-parse HEAD:infra/kratos) POSTGRES_RELEASE=$(git rev-parse HEAD:infra/postgres)
+export KRATOS_INPUTS=$( { KRATOS_INPUTS='' docker compose config kratos; cat ../kratos/*.json ../kratos/*.jsonnet; } | sha256sum | cut -c1-16 )
+docker compose up -d --wait
+RCLONE_CONFIG=/root/rclone-staging.conf ./restore.sh latest /root/staging-backup.key
+```
+
+**Check each copy:**
+
+- The API's `/healthz` and the web app's front page answer `200` (`curl` on
+  `127.0.0.1`, at the ports in `.env`).
+- Every table has as many rows as on the server. A nightly copy is behind by what
+  changed since the backup was made. This counts every table, in each database
+  (`heynaija` and `kratos`):
+
+  ```sql
+  select format('select %L, count(*) from %I.%I', schemaname || '.' || relname, schemaname, relname)
+  from pg_stat_user_tables order by 1 \gexec
+  ```
+
+- A post's page reads the same on the copy as on the site.
+
+Signing in cannot be checked there, because the copy sends no email.
+
+**Afterwards,** delete the spare server. That removes the key, the settings and
+the data.
 
 ## 7. Check it works
 
@@ -557,23 +932,237 @@ sign in with an existing account.
 - [ ] A profile photo and a post with images work: the checks in
       [cloudflare-r2.md](cloudflare-r2.md), step 8.
 - [ ] A backup exists in `heynaija-backups/staging/`, and a restore rehearsal worked.
+- [ ] If continuous backup is set up: `./continuous-backup.sh` ends with `status: ok`, and a
+      rehearsal of `./restore.sh --to end` on a spare machine worked.
 - [ ] An uptime check on `https://staging.heynaija.ng/` (UptimeRobot or Better
       Stack, free) emails you when it is down.
+- [ ] Health checks and alerts are set up (section 8), and the test email arrived.
+
+## 8. Health checks and alerts
+
+`health-check.sh` checks the server every 5 minutes. It emails you when something
+needs a person: one email when a problem starts, and one when it is over
+([ADR 0038](../adr/0038-health-checks-and-alerts.md)). It checks:
+
+- every service runs, and passes its health check;
+- each disk is under 75% full;
+- under 80% of the database's connections are in use;
+- no job has waited over 10 minutes, and no sign-in code over 60 seconds;
+- both backups finished in the last 30 hours;
+- Postgres can send its changes to the continuous backup, if it is set up;
+- the nginx site installed is what the template renders (once an hour).
+
+A problem is emailed only once two checks in a row have seen it, so a deploy sends
+nothing. It is over once the number is back under a lower limit (60% for a disk), so
+a number hovering around a limit does not send an email every 5 minutes.
+
+### Set it up
+
+As `heynaija`, in `/srv/heynaija/infra/deploy`:
+
+1. **Who gets the emails.** Add to `.env` (several addresses: separated by commas,
+   with no spaces):
+
+   ```text
+   ALERT_EMAIL=you@example.com
+   ```
+
+   It sends with the API's mail accounts (`SMTP_CONNECTION_URI`, then
+   `SMTP_BACKUP_CONNECTION_URI`), from `SMTP_FROM_ADDRESS`. There is nothing else to
+   set.
+
+2. **Send a test email**, and check it arrives (look in spam too):
+
+   ```bash
+   ./health-check.sh --test-email
+   ```
+
+   It tries each mail account for up to a minute. If it ends with
+   `curl: (28) Connection timed out`, the server cannot reach the mail account's
+   port: some providers block outgoing mail ports on new servers. On 6 December 2026
+   the video worker's server (netcup) and a new Hetzner server both could not reach
+   port 465 at first. To see which ports are open, with the host from
+   `SMTP_CONNECTION_URI`:
+
+   ```bash
+   for port in 465 587; do timeout 5 bash -c "</dev/tcp/smtp.resend.com/$port" && echo "$port open" || echo "$port closed"; done
+   ```
+
+   Ask the provider to open the port the mail settings use. Port 587 (`smtp://` and
+   `:587` in the address) is often open where 465 is not, but the API and Kratos send
+   with the same settings: after changing them, deploy, and check a sign-in code
+   still arrives. On the video worker's server, change them on production, since
+   `worker-env.sh` writes the worker's.
+
+3. **See what it finds now.** This emails nothing and remembers nothing:
+
+   ```bash
+   ./health-check.sh --show
+   ```
+
+   Each line starts with `ok`, `warn` (over the lower limit, under the higher one) or
+   `bad`.
+
+4. **Schedule it** (`crontab -e` as `heynaija`):
+
+   ```text
+   */5 * * * * /srv/heynaija/infra/deploy/health-check.sh >> /home/heynaija/health.log 2>&1
+   ```
+
+   To see that cron runs it (a `CMD` line every 5 minutes):
+
+   ```bash
+   sudo journalctl -u cron --since "15 min ago" | grep health-check
+   ```
+
+5. **Recommended: hear when the checks stop.** Make a free healthchecks.io check with
+   a period of 5 minutes and a grace time of 10 minutes. Put its ping URL in `.env` as
+   `HEALTH_PING_URL`. If the server is down, cron stops, or no mail account can send,
+   the pings stop and healthchecks.io emails you. Use a check of its own for each
+   server.
+
+`/home/heynaija/health.log` has one line for each email sent, and one for each email
+that could not be sent. A check that changes nothing writes nothing. An email that
+could not be sent is tried again at the next check.
+
+To stop the checks for a while (a restore, work on the server), put `#` before the
+cron line. Take it out afterwards: the next check emails what changed meanwhile.
+
+### What each email means
+
+Each email lists **New problems**, then **Cleared**, then **Still open**. What to do
+about each problem, in `/srv/heynaija/infra/deploy`:
+
+| The email says | What to do |
+| --- | --- |
+| The `<service>` service is stopped, keeps stopping and starting again, or is not running | `docker compose logs --tail 100 <service>` says why. To start it again on this release: `./deploy.sh "$(git rev-parse HEAD)"` |
+| The `<service>` service is unhealthy | It runs, but its health check fails. `docker inspect --format '{{json .State.Health.Log}}' "$(docker compose ps -q <service>)"` shows the last checks' output. The video worker's log says what failed, on a line starting `video worker heartbeat:` |
+| Docker does not answer | From an account with sudo: `sudo systemctl status docker` |
+| The disk at `<path>` is `<n>`% full | `df -h` and `docker system df` show what fills it. Postgres's data and WAL waiting for R2 are the usual big ones. Deploys keep five releases' images |
+| `<n>` of `<max>` database connections are in use | `docker compose exec postgres psql -U heynaija -c "select application_name, state, count(*) from pg_stat_activity group by 1, 2 order by 3 desc"` shows who holds them |
+| A job in the `<queue>` queue has waited | Nothing is taking its jobs. The API runs them, all but `video`, which the video worker runs. `docker compose logs --tail 100 api` (or `video-worker`) says why |
+| A sign-in code has waited | Members cannot sign in. Look at the API's log, and at the mail account's own logs (Resend, ZeptoMail) |
+| The last nightly backup, or the continuous backup's, finished over 30 hours ago | `tail -n 30 /home/heynaija/backup.log`, then run `./backup.sh` by hand (section 6) |
+| Postgres cannot send its changes to the continuous backup | `docker compose logs --tail 50 postgres`, then "Continuous backup" in section 6 |
+| The nginx site installed is not what the template renders | The email ends with the difference. From an account with sudo: `sudo ./install-nginx.sh` |
+
+A deploy also says when the nginx site differs from the template, after "Deployed".
+It does not stop the deploy.
+
+### The status file
+
+For the infrastructure page ([ADR 0042](../adr/0042-infrastructure-page.md)),
+`health-check.sh --status` writes `.health-state/status.json`. It holds what `--show`
+prints, with the number behind each line, and also:
+
+- each service's state, image, CPU (in cores) and memory;
+- the last five releases from `releases.log`;
+- the problems emailed and not over yet, with when each was emailed;
+- the continuous backup's summary, which `continuous-backup.sh` keeps after each
+  nightly run (`.health-state/continuous-backup.json`).
+
+It holds no value from `.env`. Like `--show`, it emails nothing and changes nothing
+the checks remember. For the nginx site, it repeats what the hourly check last found.
+A run takes a few seconds, most of it `docker stats`.
+
+To see it, as `heynaija` in `/srv/heynaija/infra/deploy`:
+
+```bash
+./health-check.sh --status && python3 -m json.tool .health-state/status.json
+```
+
+To keep it fresh, add a line under the checks' one (`crontab -e` as `heynaija`):
+
+```text
+* * * * * /srv/heynaija/infra/deploy/health-check.sh --status >> /home/heynaija/health.log 2>&1
+```
+
+It writes to `health.log` only when a run is skipped because the last one is still
+going. The `status` container sends it to the infrastructure page (below).
+
+### The status page
+
+The `status` container (`status/agent.mjs`, [ADR 0042](../adr/0042-infrastructure-page.md))
+sends the infrastructure page's Worker a signed report of this server every 10 seconds.
+It only sends: nothing listens on it, and it has no published port. A report holds:
+
+- the status file above;
+- the server's load, CPU and memory, from `/proc`;
+- which copy serves (main or stand-in) and whether the web app, the API and Kratos answer;
+- the requests the proxy passed on since the last report: how many, how many failed
+  (5xx), and the slowest 5%;
+- the deploy going on or last done, step by step, with the requests answered and
+  failed since it began.
+
+It holds no value from `.env`. It is given no password and no Docker socket. It reads
+`.health-state`, the proxy's volume and `/proc`, all read only, and runs with a
+read-only root, no capabilities, a quarter of a core and 64 MB.
+
+**Where the numbers come from:**
+
+- **The proxy counts its own requests** (`proxy/counts.js`, nginx's JavaScript): each
+  request it passes on, each 5xx, and how long each took, in shared memory. It writes
+  no log. A reload keeps the counts. A restarted proxy starts again from zero, and
+  the next report says so. Long-polls (Trivia rounds, chess games) count as requests,
+  but not toward the slowest 5%: they wait on purpose. The container asks for the
+  counts on the proxy's port 8081, which only Docker's network reaches.
+- **`deploy.sh` writes each step** to `.health-state/deploy-steps` as it starts it:
+  one line each, `<time in ms> <step> <release>`. The steps are `start`, `migrate`,
+  `standin-start`, `standin-check`, `to-standin`, `main-replace`, `main-check`,
+  `to-main`, `standin-stop`, `rest` and `done`. The first deploy with the proxy also
+  has `proxy-start`. A deploy that stops ends with `failed`. The container sends a
+  new step at once, without waiting for the next report.
+
+**To turn it on**, once the status page's Worker is set up ([status-page.md](status-page.md), steps 1 to 8):
+
+1. In `.env`, set `STATUS_URL`, `STATUS_KEY` (`openssl rand -hex 32`, this server's
+   own) and `STATUS_ACCESS_CLIENT_ID` and `STATUS_ACCESS_CLIENT_SECRET` (this server's
+   Access service token), and add `status` to `COMPOSE_PROFILES`
+   (`COMPOSE_PROFILES=status`, or `video,status` where the video worker runs).
+2. Keep the status file fresh with the cron line above.
+3. Deploy. `deploy.sh` pulls the container's image and starts it.
+
+To see what it does, as `heynaija` in `/srv/heynaija/infra/deploy`:
+
+```bash
+docker compose logs --tail 20 status
+cat .health-state/deploy-steps
+```
+
+It logs a line when it starts, when sending fails, and when sending works again.
+With a setting missing, it logs what is missing once an hour and sends nothing: the
+page then shows this server as silent. A release that changes `status/` restarts it.
 
 ## Day to day
 
 | Task                  | How                                                                                                                                          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deploy                | Push or merge to `staging`                                                                                                                   |
-| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>` |
+| Roll back             | **Actions → Deploy staging → Run workflow** on a tag of an earlier `staging` commit, or on the server: `./deploy.sh <commit from releases.log>`. To a release from before December 2026, first see [The API straight from nginx](#the-api-straight-from-nginx); to one from before the proxy, see [The proxy container](#the-proxy-container) |
 | Change a setting      | edit `.env` in `/srv/heynaija/infra/deploy`, then `./deploy.sh "$(git rev-parse HEAD)"` there. Not `docker compose up`: it builds images   |
 | Status                | `docker compose ps` in `/srv/heynaija/infra/deploy`                                                                                          |
-| Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`)                                                                                 |
+| Health                | `./health-check.sh --show` in `/srv/heynaija/infra/deploy`; what its emails mean: [section 8](#8-health-checks-and-alerts)                  |
+| Logs                  | `docker compose logs -f --tail 100 api` (or `web`, `kratos`, `proxy`). During a deploy the stand-in's are under `api-standin` and `web-standin`, until it is removed |
+| A deploy stopped half way | `docker compose ps api-standin web-standin` shows whether the stand-in still runs. If it does, it is serving members: deploy again, and the deploy puts the main copy back |
 | Invite people         | `docker compose exec api node dist/cli/create-invite.js --uses 5 --days 14`                                                              |
 | Change the nginx site | edit `infra/deploy/nginx/heynaija.conf.template`, deploy, then `sudo ./install-nginx.sh`                                                     |
 | Gists (LiveKit)       | its own server: [livekit.md](livekit.md); turning Gists on here is its step 5                                                                |
 | Push to the app       | `FCM_SERVICE_ACCOUNT` in `.env`: [app-push.md](app-push.md)                                                                                  |
 | Links open the apps   | production only: [app-links.md](app-links.md)                                                                                                |
+
+A deploy runs the migrations while the old release still serves. Then it starts
+the new release as the stand-in copy, which serves while the main copy is replaced
+([The proxy container](#the-proxy-container)), then anything else that changed.
+Kratos restarts only when `infra/kratos` or its settings changed. No request should
+fail. A deploy takes a few seconds longer than before, because the new release
+starts twice. The old API's log ends with `stopped in … ms`, and the new one says
+`this API process runs the background jobs`: only one API process runs them, the
+one holding the job lock ([ADR 0036](../adr/0036-one-api-process-runs-the-jobs.md)).
+During a deploy the lock goes from the old main copy to the stand-in and then to
+the new main copy, so jobs pause for about a second twice.
+With `API_WORKERS` above 1, the log starts with `API: 4 processes on one port`,
+each process says `stopped in … ms`, one says it runs the background jobs and the
+others that another one does ([ADR 0039](../adr/0039-several-api-processes.md)).
 
 The server keeps the last five releases' images, so a rollback to one of them
 needs no registry. For an older one, `deploy.sh` pulls from GitHub's registry,
@@ -593,4 +1182,6 @@ or without a waiver. The migrate step takes a lock so
 overlapping deploys queue, and fails, rather than waiting forever, if a migration
 cannot get its table lock within `MIGRATE_LOCK_TIMEOUT_MS` (default 5000, `0`
 disables; set it in the server's `.env`). It retries the whole run a few times
-first, so one long query at the wrong moment does not fail the deploy.
+first, so one long query at the wrong moment does not fail the deploy. A deploy
+whose migrations fail stops before it replaces the API, so the old release keeps
+running.

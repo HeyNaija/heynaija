@@ -5,6 +5,7 @@ import { ageAssurances, communities, communityMemberships, follows, members } fr
 import { eq } from 'drizzle-orm'
 import { BOARD_COMMUNITY, boardQuery, IdeasService, newIdea } from '../ideas/ideas.service.js'
 import { MembersService } from '../members/members.service.js'
+import { SitemapService } from '../sitemap/sitemap.service.js'
 import { bornYearsAgo, db, migrate, pool, reset } from '../test-db.js'
 import { PostsService } from './posts.service.js'
 
@@ -77,6 +78,15 @@ async function lists(viewer: string | null) {
   }
 }
 
+test("the sitemap names neither a minor's posts nor their profile", async () => {
+  const { minors, adults } = await pair()
+  const sitemap = new SitemapService(db)
+  const listed = (await sitemap.posts(1))!.map((p) => p.id)
+  assert.ok(listed.includes(adults))
+  assert.ok(!listed.includes(minors))
+  assert.deepEqual((await sitemap.profiles(1))!.map((p) => p.handle), ['bayo'])
+})
+
 test("a minor's posts are in no list, search or page for a signed-out visitor", async () => {
   const { minors, adults } = await pair()
   // Both have a like, so both can trend.
@@ -89,8 +99,11 @@ test("a minor's posts are in no list, search or page for a signed-out visitor", 
   assert.equal(await posts_().post(null, minors), null, 'the post itself')
   assert.equal(await posts_().thread(null, minors), null, 'its page')
   assert.equal(await posts_().replies(null, minors), null, 'its replies')
-  const discover = (await posts_().discover(null, 20)).posts
-  assert.ok(!ids(discover).includes(minors), 'Discover')
+  // Discover is ranked as of the start of a minute: the next one has these posts.
+  const discovering = posts_()
+  discovering.discoverRankings.now = () => Date.now() + 60_000
+  const discover = (await discovering.discover(null, 20)).posts
+  assert.ok(ids(discover).includes(adults) && !ids(discover).includes(minors), 'Discover')
 })
 
 test('every signed-in member sees them as before: a stranger, a follower and the minor', async () => {

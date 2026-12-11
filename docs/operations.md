@@ -1,0 +1,95 @@
+# Running the service
+
+This page is for whoever runs a HeyNaija server. It covers the roles that only the
+command line can give, and how members' pictures are stored. Setting up a server is
+in [deployment/](deployment/staging.md).
+
+The commands below are for your own machine. On a server, run the same command inside
+the API container. For example, `pnpm mod:grant ada` becomes:
+
+```bash
+docker compose exec api node dist/cli/moderator.js grant ada
+```
+
+The staging guide's [Day to day](deployment/staging.md#day-to-day) table has more of
+these.
+
+## Moderators
+
+Site-wide moderators are assigned only from the command line, by whoever runs the
+service. The member must have signed in at least once.
+
+```bash
+pnpm mod:grant ada                      # site-wide: every report, can suspend accounts
+```
+
+Site moderators can then make members **community** moderators from the
+Moderation page in the app. That is logged, and the member is notified. The command
+line works for that too:
+
+```bash
+pnpm mod:grant ada --community lagos    # only reports about posts in that community
+```
+
+`pnpm mod:revoke` takes the same arguments.
+
+Moderators get a Moderation link in the app.
+
+## Founder badge
+
+The people who founded HeyNaija carry a **Founder** badge for good. It shows next to
+their name on:
+
+- their profile
+- their posts and replies
+- quoted posts
+- notifications
+- search results
+
+It links to the idea behind HeyNaija (`/about#about-origin`). It is not an identity
+check.
+
+Like moderator roles, it is given only from the command line, to a member who has
+signed in at least once:
+
+```bash
+pnpm founder:grant ada
+pnpm founder:revoke ada
+```
+
+## Media
+
+This covers profile photos and post images.
+
+1. The browser shrinks the image.
+2. It uploads it straight to a private bucket, using a short-lived signed URL.
+3. The API checks it is a real image.
+4. The API re-encodes it at two sizes, which removes any location data.
+5. The API publishes both sizes to a public bucket.
+
+Profile photos are processed during the request.
+
+Post images are processed by a background job. The job runs on BullMQ and Redis,
+inside the API process that holds the job lock
+([ADR 0036](adr/0036-one-api-process-runs-the-jobs.md)). Until the images are ready,
+the composer shows "Processing…".
+
+An hourly job clears uploads that were never finished or never posted.
+
+Storage is any S3-compatible service, set by the `S3_*` variables:
+
+- Locally it is MinIO. Its console is at <http://127.0.0.1:9101>.
+- In production it is Cloudflare R2. Follow [cloudflare-r2.md](deployment/cloudflare-r2.md).
+
+Images that moderators take down are kept privately, not deleted.
+
+Uploads are scanned for child sexual abuse material. How the scanning works, and
+what to do when it finds something, are in
+[abuse-material-scanning.md](safety/abuse-material-scanning.md). Its last section
+lists what is still needed before uploads open beyond the pilot.
+
+## Privacy requests
+
+Some people ask by email to see, correct or delete what HeyNaija holds about them.
+These requests are recorded and answered with `pnpm privacy-request`, as
+[privacy-requests.md](governance/privacy-requests.md) explains.
