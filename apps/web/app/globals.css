@@ -2462,6 +2462,16 @@ html:has(.video-player:fullscreen) { scrollbar-gutter: auto; }
 .result-list > li + li { border-top: 1px solid var(--line); }
 a.result-row:hover { color: var(--accent-strong); }
 .profile-stats { font-variant-numeric: tabular-nums; }
+.profile-count { border-radius: 4px; }
+.profile-count:hover { color: var(--ink); text-decoration: underline; }
+
+/* The lists of people on a profile (docs/adr/0046): rows like X's, with the bio under the name. */
+.follow-tabs { gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.follow-list { padding-block: 4px; }
+.follow-row { display: flex; gap: 12px; padding-block: 14px; }
+.follow-row + .follow-row { border-top: 1px solid var(--line); }
+.follow-row-bio { display: -webkit-box; margin-top: 6px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.follows-you { border-radius: var(--r-chip); background: var(--panel); padding: 0 6px; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 18px; }
 .community-rules { border-radius: var(--r-control); }
 .empty-state { display: flex; flex-direction: column; align-items: center; border: 1px dashed var(--line-strong); border-radius: var(--r-panel); padding: 48px 24px; text-align: center; }
 .empty-state-icon { display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); color: var(--accent-strong); }

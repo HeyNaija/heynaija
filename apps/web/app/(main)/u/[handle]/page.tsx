@@ -14,6 +14,7 @@ import { Menu } from '@/app/ui/menu'
 import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { findProfile, getMemberPosts, getViewer, PROFILE_FILTERS, type ProfileFilter } from '@/lib/api'
+import { listHref } from '@/lib/follow-lists'
 import { profileDescription, profileImage, profileTitle, siteOpenGraph, siteOrigin } from '@/lib/previews'
 import { jsonLd, profileStructuredData } from '@/lib/structured-data'
 
@@ -63,6 +64,13 @@ const count = (n: number, one: string, many: string) => (
   <span>
     <span className="font-semibold text-ink">{n.toLocaleString('en-NG')}</span> {n === 1 ? one : many}
   </span>
+)
+
+/** A count that opens its list of people (docs/adr/0046), as on X. A visitor is asked to sign in first. */
+const countLink = (href: string, n: number, one: string, many: string) => (
+  <Link href={href} prefetch={false} className="profile-count">
+    <span className="font-semibold text-ink">{n.toLocaleString('en-NG')}</span> {n === 1 ? one : many}
+  </Link>
 )
 
 const TABS: Record<ProfileFilter, { label: string; listLabel: string; none: string; older: string }> = {
@@ -176,8 +184,8 @@ async function ProfileView({ params, searchParams }: Props) {
         ) : null}
         <p className="profile-stats mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-muted">
           {count(profile.postCount, 'post', 'posts')}
-          {count(profile.followerCount, 'follower', 'followers')}
-          {count(profile.followingCount, 'following', 'following')}
+          {countLink(listHref(profile.handle, 'followers'), profile.followerCount, 'follower', 'followers')}
+          {countLink(listHref(profile.handle, 'following'), profile.followingCount, 'following', 'following')}
         </p>
       </header>
 
