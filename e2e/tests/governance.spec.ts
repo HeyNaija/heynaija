@@ -221,7 +221,7 @@ test('a member downloads their data as JSON', async ({ browser }) => {
   expect(data.reposts).toEqual([])
   // Every kind of notification is on until they turn one off, the chess ones included.
   expect(data.notificationPreferences).toEqual({
-    reply: true, like: true, repost: true, quote: true, mention: true, follow: true, story_update: true, chess_challenge: true, chess_game_started: true, community_announcement: true,
+    reply: true, like: true, repost: true, quote: true, mention: true, follow: true, story_update: true, new_post: true, chess_challenge: true, chess_game_started: true, community_announcement: true,
   })
   // New members are emailed their notifications until they turn it off.
   expect(data.emailNotifications).toBe(true)
