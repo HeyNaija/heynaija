@@ -126,6 +126,20 @@ stopped lets go of it straight away. `pnpm e2e` takes it before Playwright
 starts, as Playwright empties `test-results` first; a bare `playwright test`
 takes it in global setup, still before anything is deleted.
 
+**Kratos must have this checkout's settings.** A Kratos container keeps the
+settings Compose gave it when it was made, and every checkout and worktree
+shares it. So before it deletes anything, global setup compares the running
+Kratos with this checkout's `infra/compose/docker-compose.dev.yml`: its command,
+the settings file Compose writes into it, and the `infra/kratos` folder it reads
+([`e2e/lib/kratos-settings.ts`](../e2e/lib/kratos-settings.ts)). If they differ,
+the run stops. The message says what differs and the command that makes Kratos
+again from this checkout; its data is in Postgres, so nothing is lost. For
+example, a Kratos made before ADR 0035 sends sign-in emails itself, past the
+API's limits, and `auth.spec.ts` then sees a fifth code. Kratos made again from
+a worktree reads that worktree's `infra/kratos`. So make it again from the main
+checkout before you delete the worktree; otherwise the next run says the folder
+is gone.
+
 Playwright reuses `pnpm dev:web` and `pnpm dev:api` if they are already running
 and starts them otherwise. The suite relies on no flag variables: the API's `dev`
 and `start` scripts run it with `APP_ENV=development`, where every
