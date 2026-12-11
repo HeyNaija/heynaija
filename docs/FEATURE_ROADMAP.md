@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 64 | 20 | 12 | 11 | 107 |
+| 65 | 20 | 12 | 11 | 108 |
 
 ## Priority order
 
@@ -646,6 +646,14 @@ This tracks product development, not formal governance decisions. Priority means
 - **Audit notes:** Built 27 Nov 2026 (#172), with follow-ups in #195, #203 and #211. Web only; the apps have no picker of their own. An emoji goes in at the caret, or over the selection, without splitting a joined emoji, a flag or a skin tone. Recently used emoji are kept in the browser (localStorage). The picker is downloaded when it first opens and uses the device's own emoji, not images. It is two tab stops (search and grid) moved by arrow keys, and Escape closes it. Without JavaScript the button is absent and the post box still works. No feature flag.
 
 ### People and discovery
+
+#### The bell on profiles
+
+- **ID:** `profile-bell`
+- **Priority:** P2 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Turn on the bell on the profile of someone you follow to be told about each of their new posts, in Notifications and by push, as on X.
+- **Inspected evidence:** `apps/api/src/posts/posts.service.ts`, `apps/api/src/members/bells.test.ts`, `apps/web/app/(main)/u/[handle]/page.tsx`, `e2e/tests/profile-bell.spec.ts`, `docs/adr/0047-the-bell-on-profiles.md`
+- **Audit notes:** Built 11 Dec 2026 (ADR 0047): only for someone you follow, and on a minor's profile only for their circle (ADR 0020 amended); new posts and quotes ring, replies, reposts, votes, Gists and games do not; at most 4 rings an hour per member; never emailed; one Settings box turns all bells' notices off; nobody sees who has it on. The apps have the same bell (heynaija-mobile).
 
 #### Keke's daily news
 

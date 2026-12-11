@@ -374,6 +374,12 @@ stranger, whatever the stranger's own age.
 - *Profile.* A profile has no age band, no location and no lists of followers or
   followings, for anyone; the counts stay, as on X. A test pins the profile's
   fields, so adding one is a decision here first.
+  *Amended 11 Dec 2026 (ADR 0047):* `viewerBell`, the viewer's own bell on the
+  profile, is added. It says nothing about the member, only whether the viewer
+  rang it. On a minor's profile it is null for anyone the minor does not follow,
+  so only their circle is offered the bell and told of each new post. As with a
+  missing reply choice, a missing bell can hint to a careful stranger that the
+  account may be a minor's.
 - *Not loosened.* A minor cannot loosen any of this before 18 (question 13); the
   apps are told which reply choices a member has (`replyAudiences` on `/v1/me`).
 - *Unknown ages.* These follow the age the rules work out. A member with no date
