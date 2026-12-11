@@ -72,6 +72,11 @@ export type RoundInput = {
   title: string
   /** A community's slug: The Arbiter posts there. Null for Game Night. */
   community?: string | null
+  /**
+   * An uploaded post image (ready, not on a post) and its description for screen readers:
+   * the picture on The Arbiter's thread. Fixed once the round is on the schedule.
+   */
+  poster?: { id: string; alt: string } | null
   startsAt: Date
   secondsPerQuestion: number
   autoAdvance: boolean
@@ -185,6 +190,8 @@ export type HostView = {
   secondsPerQuestion: number
   autoAdvance: boolean
   community: { slug: string; name: string } | null
+  /** With the uploaded image's id, so the form can send it back. Null when it has none, or it can no longer be shown. */
+  poster: (QuestionPicture & { id: string }) | null
   threadPostId: string | null
   version: number
   serverTime: Date
@@ -361,7 +368,12 @@ export class TriviaService {
     })
     const pictures = questions.flatMap((q) => (q.image ? [q.image.id] : []))
     if (new Set(pictures).size !== pictures.length) throw new TriviaError('invalid', 'Each picture can be on one question only.')
-    return { ...input, title, questions }
+    const poster = input.poster ? { id: input.poster.id, alt: input.poster.alt.trim() } : null
+    if (poster && (!poster.alt || poster.alt.length > ALT_MAX)) {
+      throw new TriviaError('invalid', `Describe the poster for people who cannot see it, in up to ${ALT_MAX} characters.`)
+    }
+    if (poster && pictures.includes(poster.id)) throw new TriviaError('invalid', 'The poster cannot also be a question’s picture.')
+    return { ...input, title, poster, questions }
   }
 
   private async communityId(slug: string | null | undefined): Promise<string | null> {
@@ -387,26 +399,46 @@ export class TriviaService {
   }
 
   /**
-   * Every picture is a ready image that is on no post: one the editor uploaded and
-   * no question uses yet, or one already on this round (another host may be editing
-   * it). The pictures' files are public once processed, but nobody is given their
-   * address until the question opens.
+   * Every picture, the poster's and each question's, is a ready image that is on no
+   * post: one the editor uploaded and no round uses yet, or one already on this round
+   * (another host may be editing it). The pictures' files are public once processed,
+   * but nobody is given a question's address until the question opens. `poster` is
+   * left out once the round is on the schedule: it is on The Arbiter's thread by then.
    */
-  private async checkPictures(q: Tx, memberId: string, roundId: string | null, questions: QuestionInput[]): Promise<void> {
-    const ids = questions.flatMap((x) => (x.image ? [x.image.id] : []))
+  private async checkPictures(q: Tx, memberId: string, roundId: string | null, questions: QuestionInput[], poster: RoundInput['poster']): Promise<void> {
+    const ids = [...questions.flatMap((x) => (x.image ? [x.image.id] : [])), ...(poster ? [poster.id] : [])]
     if (!ids.length) return
+    const onThisRound = roundId
+      ? sql`(exists(select 1 from games.trivia_questions t where t.image_id = m.id and t.round_id = ${roundId})
+          or exists(select 1 from games.trivia_rounds r where r.poster_image_id = m.id and r.id = ${roundId}))`
+      : sql`false`
     const { rows } = await q.execute<{ id: string }>(sql`
       select m.id from media m
       where m.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
         and m.kind = 'post_image' and m.status = 'ready' and m.post_id is null and not m.served_privately
-        and (${roundId ? sql`exists(select 1 from games.trivia_questions t where t.image_id = m.id and t.round_id = ${roundId})` : sql`false`}
-          or (m.owner_id = ${memberId} and not exists(select 1 from games.trivia_questions t where t.image_id = m.id)))`)
+        and (${onThisRound}
+          or (m.owner_id = ${memberId}
+            and not exists(select 1 from games.trivia_questions t where t.image_id = m.id)
+            and not exists(select 1 from games.trivia_rounds r where r.poster_image_id = m.id)))`)
     const usable = new Set(rows.map((r) => r.id))
+    if (poster && !usable.has(poster.id)) {
+      throw new TriviaError('invalid', 'The poster is not ready to use yet, or is used elsewhere. Wait a moment, or add it again.')
+    }
     questions.forEach((x, i) => {
       if (x.image && !usable.has(x.image.id)) {
         throw new TriviaError('invalid', `Question ${i + 1}'s picture is not ready to use yet, or is used elsewhere. Wait a moment, or add it again.`)
       }
     })
+  }
+
+  /** The round's poster, if it can be shown: like a question's picture, with its id. */
+  private async poster(round: Pick<RoundRow, 'posterImageId' | 'posterAlt'>, q: Queries = this.db): Promise<(QuestionPicture & { id: string }) | null> {
+    if (!round.posterImageId) return null
+    const [m] = await q
+      .select({ id: media.id, width: media.width, height: media.height, animated: media.animated })
+      .from(media)
+      .where(and(eq(media.id, round.posterImageId), eq(media.kind, 'post_image'), eq(media.status, 'ready'), eq(media.servedPrivately, false)))
+    return m ? { id: m.id, src: postImagePath(m.id), alt: round.posterAlt, width: m.width, height: m.height, animated: m.animated } : null
   }
 
   /** The pictures of these questions that can be shown, by question id. */
@@ -433,10 +465,19 @@ export class TriviaService {
     await this.startNotPast(input.startsAt)
     const communityId = await this.communityId(input.community)
     return this.db.transaction(async (tx) => {
-      await this.checkPictures(tx, hostId, null, input.questions)
+      await this.checkPictures(tx, hostId, null, input.questions, input.poster)
       const [round] = await tx
         .insert(triviaRounds)
-        .values({ hostId, communityId, title: input.title, startsAt: input.startsAt, secondsPerQuestion: input.secondsPerQuestion, autoAdvance: input.autoAdvance })
+        .values({
+          hostId,
+          communityId,
+          title: input.title,
+          startsAt: input.startsAt,
+          secondsPerQuestion: input.secondsPerQuestion,
+          autoAdvance: input.autoAdvance,
+          posterImageId: input.poster?.id ?? null,
+          posterAlt: input.poster?.alt ?? '',
+        })
         .returning({ id: triviaRounds.id })
       await tx.insert(triviaQuestions).values(this.questionRows(round!.id, input.questions))
       return round!.id
@@ -463,14 +504,20 @@ export class TriviaService {
       if (scheduled && communityId !== round.communityId) {
         throw new TriviaError('not_editable', 'The Arbiter has already posted this round in its community, so it stays there. To move it, call it off and make it again.')
       }
+      // The poster is on The Arbiter's thread once it is on the schedule, and posts are
+      // never edited. A form that sends none (or one no longer shown) changes nothing.
+      if (scheduled && input.poster && (input.poster.id !== round.posterImageId || input.poster.alt !== round.posterAlt)) {
+        throw new TriviaError('not_editable', 'The Arbiter has already posted this round with its poster, so the poster stays as it is.')
+      }
       const moved = input.startsAt.getTime() !== round.startsAt.getTime()
       if (moved) await this.startNotPast(input.startsAt, tx)
-      await this.checkPictures(tx, memberId, roundId, input.questions)
+      await this.checkPictures(tx, memberId, roundId, input.questions, scheduled ? null : input.poster)
       await tx
         .update(triviaRounds)
         .set({
           title: input.title,
           communityId,
+          ...(scheduled ? {} : { posterImageId: input.poster?.id ?? null, posterAlt: input.poster?.alt ?? '' }),
           startsAt: input.startsAt,
           secondsPerQuestion: input.secondsPerQuestion,
           autoAdvance: input.autoAdvance,
@@ -524,6 +571,22 @@ export class TriviaService {
       anyMember: true,
       alongside: async (tx, postId) => {
         await tx.update(triviaRounds).set({ status: 'scheduled', threadPostId: postId, version: sql`${triviaRounds.version} + 1` }).where(eq(triviaRounds.id, roundId))
+        // The poster is the thread's picture. From here on it is that post's: reported,
+        // removed or erased with it, like any post's. One taken down meanwhile is left off.
+        if (round.posterImageId) {
+          await tx
+            .update(media)
+            .set({ postId, position: 0, alt: round.posterAlt })
+            .where(
+              and(
+                eq(media.id, round.posterImageId),
+                eq(media.kind, 'post_image'),
+                eq(media.status, 'ready'),
+                eq(media.servedPrivately, false),
+                isNull(media.postId),
+              ),
+            )
+        }
       },
     })
   }
@@ -1374,6 +1437,7 @@ export class TriviaService {
       secondsPerQuestion: round.secondsPerQuestion,
       autoAdvance: round.autoAdvance,
       community,
+      poster: await this.poster(round),
       threadPostId: round.threadPostId,
       version: round.version,
       serverTime: now,

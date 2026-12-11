@@ -1032,7 +1032,7 @@ test('Keno: their tickets go; the shared rounds and other members’ tickets sta
   assert.equal(await count(kenoRounds, eq(kenoRounds.number, round!.number)), 1)
 })
 
-test('Trivia: their answers and results go; a round they host is called off and their questions blanked', async () => {
+test('Trivia: their answers and results go; a round they host is called off, their questions blanked and its poster dropped', async () => {
   const [played] = await db.insert(triviaRounds).values({ hostId: sam, title: 'Anime night', status: 'published', startsAt: days(-1) }).returning()
   const [q] = await db
     .insert(triviaQuestions)
@@ -1046,7 +1046,14 @@ test('Trivia: their answers and results go; a round they host is called off and 
     { roundId: played!.id, memberId: xena, points: 15, rightCount: 1, firsts: 1, timeMs: 900, place: 1 },
     { roundId: played!.id, memberId: yemi, points: 13, rightCount: 1, firsts: 0, timeMs: 1200, place: 2 },
   ])
-  const [hosted] = await db.insert(triviaRounds).values({ hostId: xena, title: 'Xena’s round', status: 'scheduled', startsAt: days(2) }).returning()
+  const [poster] = await db
+    .insert(media)
+    .values({ ownerId: xena, kind: 'post_image', status: 'ready', contentType: 'image/webp', bytes: 1000, width: 800, height: 600, readyAt: now })
+    .returning({ id: media.id })
+  const [hosted] = await db
+    .insert(triviaRounds)
+    .values({ hostId: xena, title: 'Xena’s round', status: 'draft', startsAt: days(2), posterImageId: poster!.id, posterAlt: 'Her poster' })
+    .returning()
   await db.insert(triviaQuestions).values({ roundId: hosted!.id, position: 1, kind: 'typed', prompt: 'Her question', accepted: ['Her answer'], explanation: 'Her note' })
 
   await deletion.request(xena, { channel: 'self_service' }, now)
@@ -1059,6 +1066,7 @@ test('Trivia: their answers and results go; a round they host is called off and 
   assert.equal(theirs!.status, 'cancelled')
   assert.deepEqual(theirs!.endedAt, days(14), 'it ended when the erase ran')
   assert.equal(theirs!.title, '')
+  assert.deepEqual([theirs!.posterImageId, theirs!.posterAlt], [null, ''])
   const [blank] = await db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, hosted!.id))
   assert.deepEqual([blank!.prompt, blank!.accepted, blank!.explanation], ['', null, null])
   const [other] = await db.select().from(triviaQuestions).where(eq(triviaQuestions.id, q!.id))
