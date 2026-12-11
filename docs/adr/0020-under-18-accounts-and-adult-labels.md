@@ -371,9 +371,13 @@ stranger, whatever the stranger's own age.
 - *Discovery.* A minor is in no one's Discover, member search, @mention
   suggestions or welcome-flow suggestions except their own circle's, and never a
   signed-out visitor's.
-- *Profile.* A profile has no age band, no location and no lists of followers or
-  followings, for anyone; the counts stay, as on X. A test pins the profile's
-  fields, so adding one is a decision here first.
+- *Profile.* A profile has no age band and no location, for anyone; the counts
+  stay, as on X. A test pins the profile's fields, so adding one is a decision here
+  first. Amended 11 December 2026 by [ADR 0046](0046-followers-and-following-lists.md),
+  when profiles got lists of followers and followings: a minor's lists show only to
+  the minor, and a minor is left out of anyone else's list for a viewer they do not
+  follow, as in search and Discover (`followList` in
+  `apps/api/src/members/members.service.ts`, tested in `minors.test.ts`).
 - *Not loosened.* A minor cannot loosen any of this before 18 (question 13); the
   apps are told which reply choices a member has (`replyAudiences` on `/v1/me`).
 - *Unknown ages.* These follow the age the rules work out. A member with no date
