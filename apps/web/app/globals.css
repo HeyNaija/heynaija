@@ -2990,6 +2990,11 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .trivia-gif .gif-toggle::before { position: absolute; inset: -8px; content: ""; }
 /* Clear of the top bar when a new question scrolls into view. */
 .trivia-stage { scroll-margin-top: 88px; }
+/* The waiting room before a round starts: faces with names, as many to a row as fit (4 at 320px). */
+.trivia-lobby { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px 8px; margin-top: 12px; padding: 0; list-style: none; }
+.trivia-lobby > li { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; line-height: 1.3; text-align: center; }
+.trivia-lobby > li > span:last-child { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.trivia-lobby-more { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 700; }
 .trivia-picture-thumb { width: 96px; height: 96px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }
 .trivia-picture-edit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .trivia-picture-edit > img { flex: none; width: 112px; height: 112px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }

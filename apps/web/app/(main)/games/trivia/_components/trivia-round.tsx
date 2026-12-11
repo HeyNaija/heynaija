@@ -4,10 +4,14 @@ import Link from 'next/link'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { LocalTime } from '@/app/ui/local-time'
 import type { TriviaReveal, TriviaRound as Round } from '@/lib/api'
+import { leaveLobby, nextRound, roundAsk } from '@/lib/trivia-lobby'
 import { retryPause, waitLimit } from '@/lib/trivia-wait'
-import { nameOf, ordinal, secondsLabel, Standings } from './bits'
+import { nameOf, ordinal, secondsLabel, Standings, WaitingRoom } from './bits'
 import { triviaCall } from './call'
 import { QuestionPicture } from './question-picture'
+
+/** A leave put off for a moment: in development React mounts a page twice, and the second mount takes it back. */
+const leaving = new Map<string, ReturnType<typeof setTimeout>>()
 
 /**
  * A round as a player sees it (docs/adr/0028, phase 7). The page asks the API for
@@ -29,10 +33,11 @@ export function TriviaRound({ initial }: { initial: Round }) {
   const take = (next: Round) => {
     skew.current = Date.parse(next.serverTime) - Date.now()
     setOffset(skew.current)
-    if (next.version !== latest.current.version || next.current?.prompt !== latest.current.current?.prompt) {
+    const shown = nextRound(latest.current, next)
+    if (shown !== latest.current) {
       // Now, not at the next render: the loop asks again straight away, and must ask after this version.
-      latest.current = next
-      setRound(next)
+      latest.current = shown
+      setRound(shown)
     }
   }
 
@@ -74,9 +79,7 @@ export function TriviaRound({ initial }: { initial: Round }) {
           }
           // A reply that is late was lost on the way (patchy data drops them): give up on it and ask again.
           const timer = setTimeout(cutShort, waitLimit(have, Date.now() + skew.current, cuts))
-          // `has`: the open question on screen, so one that opened while this request was on its way comes back at once.
-          const showing = have.current?.prompt ? have.current.id : ''
-          const reply = await fetch(`/api/v1/games/trivia/rounds/${have.id}?after=${have.version}&has=${encodeURIComponent(showing)}`, {
+          const reply = await fetch(roundAsk(have), {
             cache: 'no-store',
             signal: ask.signal,
           })
@@ -117,6 +120,37 @@ export function TriviaRound({ initial }: { initial: Round }) {
       document.removeEventListener('visibilitychange', onVisible)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Leaving the page leaves the waiting room at once, for the others to see; without this they
+  // would see it when this page stops asking (40 s). Going back to the page joins it again.
+  useEffect(() => {
+    const id = latest.current.id
+    clearTimeout(leaving.get(id))
+    leaving.delete(id)
+    let left = false
+    const leave = () => {
+      const r = latest.current
+      if (left || r.status !== 'scheduled' || !r.you.canAnswer) return
+      left = true
+      leaveLobby(r.id)
+    }
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted) left = false
+    }
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', back)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', back)
+      leaving.set(
+        id,
+        setTimeout(() => {
+          leaving.delete(id)
+          leave()
+        }, 0),
+      )
+    }
   }, [])
 
   // The countdown and the time left run here between the API's answers.
@@ -208,6 +242,8 @@ export function TriviaRound({ initial }: { initial: Round }) {
           </p>
         )}
       </section>
+
+      {round.status === 'scheduled' && round.lobby ? <WaitingRoom lobby={round.lobby} /> : null}
 
       {round.last && !(current && open) ? <RevealPanel reveal={round.last} total={round.questions} plays={round.you.canAnswer} /> : null}
 
