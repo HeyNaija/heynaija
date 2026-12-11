@@ -236,6 +236,15 @@ Lichess owns chess, ratings and anti-cheat. HeyNaija owns the social layer.
   until the question closes. A choice can be changed while the question is open,
   and the change is the answer's time (owner, 19 November 2026), so switching late
   to the right choice is not first; a typed answer is final. The host does not play.
+- **The waiting room** (owner, 11 December 2026): before the first question,
+  the round page, the host's console and the apps show how many are waiting and
+  up to 12 faces with names, the viewer first ("You") and then the newest
+  arrivals, then "+N more". A player is waiting while their page or app is open
+  on the round, and leaves at once on going back or closing the page, or about
+  40 seconds after it stops asking. Hosts see the room but are never in it. Each
+  viewer's room leaves out members they blocked or who blocked them, members
+  they muted, and suspended or deleted accounts (the leaderboards' rule). It is
+  kept in Redis only, never in the database (ADR 0028).
 - **Who was first** is decided by `clock_timestamp()` as the answer is written,
   inside the same insert that checks the question is open, so neither the phone's
   clock nor the network's order counts. Exact ties go to the order the database

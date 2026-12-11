@@ -125,7 +125,10 @@ Anime is first; any topic works.
 ### How to play
 
 1. Open the round from **Games → Trivia** (or the link in The Arbiter's post) a
-   little before it starts.
+   little before it starts. Until the first question you see who else is
+   waiting: how many, and up to 12 of them with their names. You show there too,
+   to the others, while the round is open on your screen. Members you blocked or
+   muted, and members who blocked you, are not shown to you.
 2. When the host opens a question, a 3-second countdown runs, then the question
    appears on everyone's screen at the same moment.
 3. Answer before time runs out (usually 20 seconds). Some questions have choices

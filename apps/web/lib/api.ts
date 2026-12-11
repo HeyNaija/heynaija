@@ -939,7 +939,16 @@ export type TriviaRound = {
   standings: TriviaStanding[]
   yourStanding: TriviaStanding | null
   final: boolean
+  /** Before the first question, who is waiting to play; null after it, or if it cannot be read (older APIs leave it out). */
+  lobby?: TriviaLobby | null
 }
+
+/**
+ * A round's waiting room (docs/adr/0028). `stamp` moves on with each update; the page sends it
+ * back as `lobby` so a newer one answers at once. `waiting` counts everyone the viewer may see,
+ * themselves included when they play; `people` is the first 12: the viewer, then the newest.
+ */
+export type TriviaLobby = { stamp: number; waiting: number; people: (TriviaPerson & { you: boolean })[] }
 
 export type TriviaHostQuestion = {
   id: string

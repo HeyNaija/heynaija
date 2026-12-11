@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { Avatar } from '@/app/ui/avatar'
 import { LocalTime } from '@/app/ui/local-time'
-import type { TriviaPerson, TriviaRoundCard, TriviaStanding, TriviaStatus } from '@/lib/api'
+import type { TriviaLobby, TriviaPerson, TriviaRoundCard, TriviaStanding, TriviaStatus } from '@/lib/api'
+import { justYou, lobbyMore, lobbyTitle } from '@/lib/trivia-lobby'
 
 // Pieces every Trivia page shares (docs/games/GAMES.md, docs/adr/0028 phase 7).
 
@@ -88,6 +89,43 @@ export function Standings({ rows, you, final }: { rows: TriviaStanding[]; you: T
         <p className="mt-2 text-sm text-muted">Nobody has scored yet. Points appear here as each question closes.</p>
       )}
       {!final && rows.length ? <p className="mt-2 text-xs text-muted">Places are final once the host publishes the results.</p> : null}
+    </section>
+  )
+}
+
+/**
+ * The waiting room before the first question: how many are waiting, and their faces, the
+ * viewer first and then the newest arrivals. The faces are not links: leaving the page
+ * would leave the waiting room.
+ */
+export function WaitingRoom({ lobby }: { lobby: TriviaLobby }) {
+  const more = lobbyMore(lobby)
+  return (
+    <section className="content-panel" aria-labelledby="trivia-lobby">
+      <h2 id="trivia-lobby" className="section-title">{lobbyTitle(lobby)}</h2>
+      {justYou(lobby) ? (
+        <p className="mt-1 text-sm text-muted">Just you so far. Others show here as they arrive.</p>
+      ) : lobby.waiting === 0 ? (
+        <p className="mt-1 text-sm text-muted">Players show here as they arrive.</p>
+      ) : null}
+      {lobby.people.length ? (
+        <ul className="trivia-lobby" aria-label="Waiting to play">
+          {lobby.people.map((p) => (
+            <li key={p.handle}>
+              <Avatar handle={p.handle} src={p.avatar} size={40} />
+              <span>{p.you ? 'You' : nameOf(p)}</span>
+            </li>
+          ))}
+          {more ? (
+            <li>
+              <span className="trivia-lobby-more" aria-hidden="true">+{more.toLocaleString('en-NG')}</span>
+              <span>
+                <span className="sr-only">and {more.toLocaleString('en-NG')} </span>more
+              </span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
     </section>
   )
 }

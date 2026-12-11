@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
 import { gif } from '../lib/gif.ts'
 import { newMember } from '../lib/members.ts'
@@ -191,4 +191,55 @@ test('a moderator imports questions from a file, and downloads a saved round’s
   await expect(p.getByText(/^Downloaded e2e-import-.*\.json\. Import it from the form/)).toBeVisible()
 
   await host.context.close()
+})
+
+/** The names under the faces in a page's waiting room (each face's picture is decorative). */
+const faces = (page: Page) => page.getByRole('list', { name: 'Waiting to play' }).getByRole('listitem').locator('> span:last-child')
+
+test('players waiting for a round see each other; someone leaving goes; the host sees them all; the first question ends it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const host = await newMember(browser, 'trivia_lobby_host')
+  grantModerator(host.handle)
+  const ada = await newMember(browser, 'trivia_lobby_ada')
+  const bayo = await newMember(browser, 'trivia_lobby_bayo')
+
+  const p = host.page
+  await p.goto('/games/trivia/host')
+  await p.getByLabel('Title').fill(`E2E waiting room ${Date.now().toString(36)}`)
+  await p.getByLabel('Seconds a question').fill('10')
+  await p.getByRole('textbox', { name: 'Question 1' }).fill('Which river meets the Niger at Lokoja?')
+  await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Benue')
+  await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('Ogun')
+  await p.getByRole('button', { name: 'Save draft' }).click()
+  await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+  await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+  await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+  const round = p.url().replace(/\/host$/, '')
+  // Hosts never play: the host is not waiting.
+  await expect(p.getByRole('heading', { name: 'Nobody waiting yet' })).toBeVisible()
+
+  // Ada is first: just her.
+  await ada.page.goto(round)
+  await expect(ada.page.getByRole('heading', { name: '1 waiting' })).toBeVisible()
+  await expect(ada.page.getByText('Just you so far. Others show here as they arrive.')).toBeVisible()
+  await expect(faces(ada.page)).toHaveText(['You'])
+
+  // Bayo arrives: he sees Ada at once, and Ada's page shows him within a few seconds, without a reload.
+  await bayo.page.goto(round)
+  await expect(faces(bayo.page)).toHaveText(['You', `@${ada.handle}`])
+  await expect(ada.page.getByRole('heading', { name: '2 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(ada.page)).toHaveText(['You', `@${bayo.handle}`])
+  await expect(p.getByRole('heading', { name: '2 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(p)).toHaveText([`@${bayo.handle}`, `@${ada.handle}`])
+
+  // Bayo leaves the page: he goes from Ada's at once, not after the 40 seconds a page that stops asking takes.
+  await bayo.page.goto('/games/trivia')
+  await expect(ada.page.getByRole('heading', { name: '1 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(ada.page)).toHaveText(['You'])
+
+  // The first question opens: the waiting room is gone.
+  await p.getByRole('button', { name: 'Start: open question 1' }).click()
+  await expect(ada.page.getByText('Which river meets the Niger at Lokoja?', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(ada.page.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
+  await expect(p.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
 })
