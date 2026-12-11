@@ -9,6 +9,7 @@ import {
   CACHEABLE_VALUE,
   HTML_LIMITED_BOTS,
   KEPT_PAGES,
+  NEXT_HTML_LIMITED_BOTS,
   SESSION_COOKIE,
   keptPageHeaders,
   pathToForget,
@@ -42,6 +43,12 @@ test('the proxy keeps the preview bots apart by the list Next.js is given', () =
     'Twitterbot/1.0',
     'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
     'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+    'TelegramBot (like TwitterBot)',
+    'Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)',
+    'http.rb/5.2.0 (Mastodon/4.3.2; +https://mastodon.social/) Bot',
+    'Mozilla/5.0 (compatible; Pinterestbot/1.0; +http://www.pinterest.com/bot.html)',
+    'Mozilla/5.0 (compatible; Embedly/0.2; +http://support.embed.ly/)',
+    'Iframely/1.3.1 (+https://iframely.com/docs/about)',
   ]) assert.ok(nginxBots.test(ua), ua)
   for (const ua of [
     'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
@@ -53,7 +60,8 @@ test('the proxy keeps the preview bots apart by the list Next.js is given', () =
 test("Next.js's own list is still the one we fixed (check the proxy's map after an upgrade)", () => {
   const require = createRequire(join(web, 'package.json'))
   const { HTML_LIMITED_BOT_UA_RE_STRING } = require('next/dist/shared/lib/router/utils/is-bot')
-  assert.equal(HTML_LIMITED_BOTS.source, HTML_LIMITED_BOT_UA_RE_STRING)
+  assert.equal(NEXT_HTML_LIMITED_BOTS, HTML_LIMITED_BOT_UA_RE_STRING)
+  assert.ok(HTML_LIMITED_BOTS.source.startsWith(`${NEXT_HTML_LIMITED_BOTS}|`))
 })
 
 test('the proxy reads the mark the web app sends', () => {

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { AuthPage, linkClass } from '@/app/ui/auth-page'
 import { signInUrl } from '@/lib/auth/server'
 import { gistReturnPath } from '@/lib/gists-gate'
-import { defaultPreviewImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { pageCardImage, siteOpenGraph, siteOrigin } from '@/lib/previews'
 
 type Props = PageProps<'/gist-sign-in'>
 
@@ -24,8 +24,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     description,
     // Any Gist address shows this page, so none of them belongs in search results.
     robots: { index: false },
-    openGraph: { ...siteOpenGraph, type: 'website', title, description, url: to ?? undefined, images: [defaultPreviewImage] },
-    twitter: { card: 'summary_large_image' },
+    openGraph: { ...siteOpenGraph, type: 'website', title, description, url: to ?? undefined, images: [pageCardImage('gists')] },
+    twitter: { card: 'summary_large_image', title, description, images: [pageCardImage('gists')] },
   }
 }
 

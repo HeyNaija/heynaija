@@ -1,11 +1,15 @@
 import type { Metadata } from 'next'
+import { PAGE_COPY } from '@/lib/previews'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { ContactEmail, PolicyPage } from '@/app/ui/policy-page'
 import { getKekeAbout } from '@/lib/api'
 import { kekeRoute } from '@/lib/keke'
 
-export const metadata: Metadata = { title: 'Privacy' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'Privacy', description: PAGE_COPY['privacy'].line, ...(await sitePicturePreview('privacy', { url: '/privacy' })) }
+}
 
 export default function PrivacyPage() {
   return (

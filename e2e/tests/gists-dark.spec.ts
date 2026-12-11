@@ -54,7 +54,7 @@ test('with Gists on, a signed-out visitor is asked to sign in and come back, and
   // What WhatsApp or X shows for a link to any Gist, real or not.
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'A Gist on HeyNaija')
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /community-conversation\.jpg$/)
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/preview\/page\/gists\.jpg\?v=\d+$/)
   // Anything under /gists that cannot be a Gist is still a missing page.
   for (const path of ['/gists/new', '/gists/abc']) {
     expect((await page.goto(path))?.status(), path).toBe(404)

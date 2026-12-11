@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: 'What Keke quotes from',
     description:
       'The documents Keke, HeyNaija’s help bot, quotes when it answers. Each is kept section by section, with where the copy came from and whether a person has checked it.',
-    ...(await sitePicturePreview()),
+    ...(await sitePicturePreview('sources', { url: '/sources' })),
   }
 }
 

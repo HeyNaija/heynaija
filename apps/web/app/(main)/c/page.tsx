@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { PAGE_COPY } from '@/lib/previews'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { JoinButton } from '@/app/ui/join-button'
@@ -9,7 +11,9 @@ import { PostsSkeleton } from '@/app/ui/post-item'
 import { TopicsLink } from '@/app/ui/topics-link'
 import { getCommunities, getViewer } from '@/lib/api'
 
-export const metadata: Metadata = { title: 'Communities' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'Communities', description: PAGE_COPY['communities'].line, ...(await sitePicturePreview('communities', { url: '/c' })) }
+}
 
 export default function CommunitiesPage() {
   return (

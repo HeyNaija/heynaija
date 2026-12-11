@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // The monorepo root, so the standalone build includes workspace packages.
   outputFileTracingRoot: path.join(__dirname, '../..'),
+  // The link-preview pictures read the font from disk (lib/preview-cards/assets.ts),
+  // which the trace cannot see. The wordmark they read is in public/, which the
+  // Dockerfile copies.
+  outputFileTracingIncludes: { '/preview/**': ['./app/fonts/*.ttf'] },
   cacheComponents: true,
   // Keep the development badge from covering the mobile Home tab.
   devIndicators: false,

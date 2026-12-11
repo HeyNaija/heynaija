@@ -5,6 +5,7 @@ import { ageAssurances, communities, communityMemberships, follows, members } fr
 import { eq } from 'drizzle-orm'
 import { BOARD_COMMUNITY, boardQuery, IdeasService, newIdea } from '../ideas/ideas.service.js'
 import { MembersService } from '../members/members.service.js'
+import { SitemapService } from '../sitemap/sitemap.service.js'
 import { bornYearsAgo, db, migrate, pool, reset } from '../test-db.js'
 import { PostsService } from './posts.service.js'
 
@@ -76,6 +77,15 @@ async function lists(viewer: string | null) {
     trending: await s.trending(viewer, 10),
   }
 }
+
+test("the sitemap names neither a minor's posts nor their profile", async () => {
+  const { minors, adults } = await pair()
+  const sitemap = new SitemapService(db)
+  const listed = (await sitemap.posts(1))!.map((p) => p.id)
+  assert.ok(listed.includes(adults))
+  assert.ok(!listed.includes(minors))
+  assert.deepEqual((await sitemap.profiles(1))!.map((p) => p.handle), ['bayo'])
+})
 
 test("a minor's posts are in no list, search or page for a signed-out visitor", async () => {
   const { minors, adults } = await pair()

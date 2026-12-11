@@ -12,11 +12,14 @@ type Props = PageProps<'/hashtag/[tag]'>
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tag = tagParam((await params).tag)
   const canonical = hashtagHref(hashtagKey(tag))
+  const title = `#${tag} on HeyNaija`
+  const description = `Posts and replies about #${tag} on HeyNaija.`
   return {
     title: `#${tag}`,
-    description: `Posts and replies about #${tag} on HeyNaija.`,
+    description,
     alternates: { canonical },
-    openGraph: { ...siteOpenGraph, url: canonical, images: [defaultPreviewImage] },
+    openGraph: { ...siteOpenGraph, type: 'website', url: canonical, title, description, images: [defaultPreviewImage] },
+    twitter: { card: 'summary_large_image', title, description, images: [defaultPreviewImage] },
   }
 }
 

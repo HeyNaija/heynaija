@@ -8,7 +8,7 @@ const description = 'What works in HeyNaija, what still needs work, and what com
 
 // Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'Progress', description, ...(await sitePicturePreview('Building HeyNaija in the open')) }
+  return { title: 'Progress', description, ...(await sitePicturePreview('progress', { description, url: '/progress' })) }
 }
 
 export default function ProgressPage() {

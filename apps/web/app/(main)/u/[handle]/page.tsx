@@ -14,7 +14,8 @@ import { Menu } from '@/app/ui/menu'
 import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { findProfile, getMemberPosts, getViewer, PROFILE_FILTERS, type ProfileFilter } from '@/lib/api'
-import { defaultPreviewImage, excerpt, siteOpenGraph } from '@/lib/previews'
+import { profileDescription, profileImage, profileTitle, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { jsonLd, profileStructuredData } from '@/lib/structured-data'
 
 type Props = PageProps<'/u/[handle]'>
 
@@ -27,20 +28,26 @@ type Props = PageProps<'/u/[handle]'>
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle } = await params
   const profile = await findProfile(handle)
-  if (!profile || 'movedTo' in profile) return { title: `@${handle}` }
+  if (!profile || 'movedTo' in profile) return { title: `@${handle}`, robots: { index: false } }
+  const url = `/u/${profile.handle}`
+  const title = profileTitle(profile)
+  const description = profileDescription(profile)
+  const image = profileImage(profile)
   return {
-    title: `@${profile.handle}`,
-    ...(profile.postCount === 0 ? { robots: { index: false } } : {}),
-    description: profile.bio.trim() ? excerpt(profile.bio) : `@${profile.handle} is a member of HeyNaija.`,
-    openGraph: {
-      ...siteOpenGraph,
-      type: 'profile',
-      username: profile.handle,
-      url: `/u/${profile.handle}`,
-      images: [profile.avatar ? { url: `${profile.avatar}/256.webp`, width: 256, height: 256, alt: `Profile photo of @${profile.handle}` } : defaultPreviewImage],
+    // The tab and search results read like X's: "Ada Obi (@ada)".
+    title: { absolute: title },
+    description,
+    alternates: { canonical: url },
+    robots: profile.postCount === 0 ? { index: false } : { index: true, follow: true, 'max-image-preview': 'large' },
+    openGraph: { ...siteOpenGraph, type: 'profile', username: profile.handle, url, title, description, images: [image] },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
+    // Slack shows these two under the card, as it does for X profiles.
+    other: {
+      'twitter:label1': 'Posts',
+      'twitter:data1': profile.postCount.toLocaleString('en-NG'),
+      'twitter:label2': 'Followers',
+      'twitter:data2': profile.followerCount.toLocaleString('en-NG'),
     },
-    // A square photo makes a small card; the wide default picture a large one.
-    twitter: { card: profile.avatar ? 'summary' : 'summary_large_image' },
   }
 }
 
@@ -84,6 +91,10 @@ async function ProfileView({ params, searchParams }: Props) {
 
   return (
     <div className="page-stack">
+      {/* For search engines, only on a profile that is in search (see generateMetadata). */}
+      {profile.postCount > 0 ? (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(profileStructuredData(profile, siteOrigin)) }} />
+      ) : null}
       <header className="page-header profile-header">
         <p className="page-eyebrow">{profile.isSelf ? 'Your profile' : 'Member profile'}</p>
         <div className="profile-topline mt-4 flex flex-wrap items-start gap-4">

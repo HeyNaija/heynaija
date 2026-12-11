@@ -10,7 +10,7 @@ const description = 'The rules Discover ranks posts by, the same for everyone, a
 
 // Built per request, so its picture's address is the site's.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'How Discover works', description, ...(await sitePicturePreview()) }
+  return { title: 'How Discover works', description, ...(await sitePicturePreview('about', { title: 'How Discover works', description, url: '/about/discover' })) }
 }
 
 const points = (n: number) => (n === 1 ? '1 point' : `${n} points`)

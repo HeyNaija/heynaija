@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { type ReactNode, Suspense } from 'react'
@@ -6,10 +7,15 @@ import { ContactEmail, PolicyPage } from '@/app/ui/policy-page'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { getGuides } from '@/lib/api'
 
-export const metadata: Metadata = {
+const pageMetadata = {
   title: '2027 general elections: a guide',
   description:
     'The two election days in January and February 2027, how to collect your PVC, how to vote, and how results reach INEC’s results portal. Every fact links to INEC or another named source.',
+} satisfies Metadata
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = pageMetadata
+  return { ...pageMetadata, ...(await sitePicturePreview('election', { title, description, url: '/election' })) }
 }
 
 /** The day every fact and link on this page was last checked against its source. Change it only after doing that. */

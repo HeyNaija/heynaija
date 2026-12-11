@@ -59,16 +59,28 @@ export function keptPageHeaders() {
   }))
 }
 
+/** Next.js 16.4's own list of the fetchers below (next/dist/shared/lib/router/utils/is-bot). */
+export const NEXT_HTML_LIMITED_BOTS =
+  '[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight'
+
+/**
+ * Link-preview fetchers Next.js's list leaves out, which read only <head> too:
+ * Telegram's, Bluesky's (Cardyb), Mastodon's (each server fetches a link once a
+ * post with it reaches it), Pinterest's, Embedly's and Iframely's (behind many
+ * sites' embeds) and Snapchat's. Names their apps' own browsers do not carry, so
+ * members reading in those apps still get pages that stream.
+ */
+export const MORE_PREVIEW_FETCHERS = 'TelegramBot|Bluesky|Mastodon|Pinterestbot|Embedly|Iframely|Snap URL Preview'
+
 /**
  * The link-preview fetchers and search robots that Next.js gives the page's title and
  * preview inside <head>, drawn before anything is sent, instead of after it: they read
  * only what the first HTML holds. Every other visitor gets them after <head>. So the
  * page differs, and the proxy keeps the two apart, matching the same list
- * ($heynaija_preview_bot in nginx.conf). This is Next.js 16.4's own list, given to it
- * as `htmlLimitedBots` so that a Next.js upgrade cannot change it without this file.
+ * ($heynaija_preview_bot in nginx.conf). Next.js's own list and ours, given to it as
+ * `htmlLimitedBots` so that a Next.js upgrade cannot change it without this file.
  */
-export const HTML_LIMITED_BOTS =
-  /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight/i
+export const HTML_LIMITED_BOTS = new RegExp(`${NEXT_HTML_LIMITED_BOTS}|${MORE_PREVIEW_FETCHERS}`, 'i')
 
 type FailedRequest = { path: string; method: string; headers: Record<string, string | string[] | undefined> }
 

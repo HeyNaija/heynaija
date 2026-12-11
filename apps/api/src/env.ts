@@ -273,6 +273,9 @@ const schema = z.object({
   // Games, chess tournaments (docs/adr/0028, phase 6): how often a live Lichess
   // tournament's standings are read. Two minutes; the end-to-end tests make it shorter.
   CHESS_STANDINGS_EVERY_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(120_000),
+  // The sitemap (docs/adr/0045): how long where its pages end, and each page, are
+  // kept before they are worked out again. An hour; the end-to-end tests make it shorter.
+  SITEMAP_KEPT_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(3_600_000),
   // Keke, HeyNaija's help bot (docs/adr/0030). Either key turns it on; with neither
   // it is off everywhere, whatever the keke flag says. With ANTHROPIC_API_KEY,
   // Claude Haiku 5.5 is asked directly at Anthropic; with OPENROUTER_API_KEY,
