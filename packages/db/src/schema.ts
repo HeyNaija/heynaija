@@ -604,6 +604,30 @@ export const follows = pgTable(
   ],
 )
 
+// A member's bell on someone else's profile (docs/adr/0047): each new post of
+// theirs becomes a notification. Only someone who follows them may ring it, and
+// unfollowing or a block either way takes it away. Nobody else is ever told who
+// has it on. The key finds everyone to tell about one member's post.
+export const profileBells = pgTable(
+  'profile_bells',
+  {
+    // Whose posts ring.
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => members.id),
+    // Who is told.
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.authorId, t.memberId] }),
+    // A member's own bells: their data export, and erasing their account.
+    index('profile_bells_member_idx').on(t.memberId),
+  ],
+)
+
 // A member following a story (docs/adr/0024): told about each new update. Nothing
 // to do with following its author. How many follow is public; who is not.
 export const storyFollows = pgTable(
@@ -764,6 +788,9 @@ export const NOTIFICATION_KINDS = [
   // How the morning's draft of Keke's daily news went (docs/adr/0030), to every site
   // moderator; detail is the draft's status: waiting, too_few, failed or over_budget.
   'keke_news',
+  // A member whose bell you rang posted (docs/adr/0047); post is the new post.
+  // Never emailed: the Notifications tab and push only.
+  'new_post',
 ] as const
 
 // Something that happened to a member: a reply, like, repost, quote, mention or follow by
@@ -863,6 +890,7 @@ export const OPTIONAL_NOTIFICATION_KINDS = [
   'chess_challenge',
   'chess_game_started',
   'community_announcement',
+  'new_post',
 ] as const satisfies readonly (typeof NOTIFICATION_KINDS)[number][]
 
 // A kind of notification a member has turned off. Everything is on until they
