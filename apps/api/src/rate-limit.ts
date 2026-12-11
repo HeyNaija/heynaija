@@ -20,6 +20,12 @@ export const LIMITS = {
   action: [{ max: 120, windowMs: MINUTE }],
   report: [{ max: 10, windowMs: HOUR }],
   search: [{ max: 60, windowMs: MINUTE }],
+  // Pages of the lists of people on profiles (followers, following): enough to
+  // scroll far through several, not to copy who follows whom across the site.
+  followList: [
+    { max: 120, windowMs: MINUTE },
+    { max: 1500, windowMs: HOUR },
+  ],
   // @mention suggestions: one per pause in typing, so more than full searches.
   mentionSuggest: [{ max: 240, windowMs: MINUTE }],
   // The card for a link in a post being written: one ask per pause in typing, then
