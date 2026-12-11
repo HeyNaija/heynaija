@@ -88,6 +88,7 @@ export async function cleanTestData(log = (_: string) => {}) {
         ['likes', `delete from likes where member_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
         ['reposts', `delete from reposts where member_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
         ['bookmarks', `delete from bookmarks where member_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
+        ['bells', `delete from profile_bells where member_id in (select id from e2e_m) or author_id in (select id from e2e_m)`],
         ['follows', `delete from follows where follower_id in (select id from e2e_m) or followee_id in (select id from e2e_m)`],
         ['blocks', `delete from blocks where blocker_id in (select id from e2e_m) or blocked_id in (select id from e2e_m)`],
         ['mutes', `delete from mutes where muter_id in (select id from e2e_m) or muted_id in (select id from e2e_m)`],

@@ -111,6 +111,8 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
       return { icon: <StoryIcon size={18} />, text: <>{who} added to their story</> }
     case 'community_announcement':
       return { icon: <MegaphoneIcon size={18} />, text: <>{who} posted an announcement in {n.community?.name ?? 'a community'}</> }
+    case 'new_post':
+      return { icon: <BellIcon size={18} />, text: <>{who} posted</> }
     case 'post_removed':
       return {
         icon: <ShieldIcon size={20} />,

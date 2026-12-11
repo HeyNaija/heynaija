@@ -2,18 +2,19 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { setBlock, setFollow, setMute } from '@/app/actions'
+import { setBell, setBlock, setFollow, setMute } from '@/app/actions'
 import { LichessLine } from '@/app/(main)/games/chess/_components/lichess-line'
 import { Avatar } from '@/app/ui/avatar'
 import { FounderBadge } from '@/app/ui/founder-badge'
 import { OfficialBadge } from '@/app/ui/official-badge'
 import { IdentityBadge } from '@/app/ui/identity-badge'
-import { DotsIcon } from '@/app/ui/icons'
+import { BellPlusIcon, BellRingIcon, DotsIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { Menu } from '@/app/ui/menu'
 import { PostItem, PostList, PostsSkeleton } from '@/app/ui/post-item'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { findProfile, getMemberPosts, getViewer, PROFILE_FILTERS, type ProfileFilter } from '@/lib/api'
+import { listHref } from '@/lib/follow-lists'
 import { profileDescription, profileImage, profileTitle, siteOpenGraph, siteOrigin } from '@/lib/previews'
 import { jsonLd, profileStructuredData } from '@/lib/structured-data'
 
@@ -63,6 +64,13 @@ const count = (n: number, one: string, many: string) => (
   <span>
     <span className="font-semibold text-ink">{n.toLocaleString('en-NG')}</span> {n === 1 ? one : many}
   </span>
+)
+
+/** A count that opens its list of people (docs/adr/0046), as on X. A visitor is asked to sign in first. */
+const countLink = (href: string, n: number, one: string, many: string) => (
+  <Link href={href} prefetch={false} className="profile-count">
+    <span className="font-semibold text-ink">{n.toLocaleString('en-NG')}</span> {n === 1 ? one : many}
+  </Link>
 )
 
 const TABS: Record<ProfileFilter, { label: string; listLabel: string; none: string; older: string }> = {
@@ -125,6 +133,25 @@ async function ProfileView({ params, searchParams }: Props) {
                   <SubmitButton className="btn btn-secondary">Unblock</SubmitButton>
                 </form>
               ) : (
+                <>
+                  {/* The bell (docs/adr/0047): offered only to someone who follows them, and on a minor's profile only to their circle. */}
+                  {typeof profile.viewerBell === 'boolean' ? (
+                    <form action={setBell}>
+                      <input type="hidden" name="handle" value={profile.handle} />
+                      <input type="hidden" name="on" value={profile.viewerBell ? '0' : '1'} />
+                      <SubmitButton
+                        pressed={profile.viewerBell}
+                        label={
+                          profile.viewerBell
+                            ? `Bell on: you are told about each new post from @${profile.handle}. Turn it off`
+                            : `Turn on the bell to be told about each new post from @${profile.handle}`
+                        }
+                        className="btn btn-ghost border-line profile-bell"
+                      >
+                        {profile.viewerBell ? <BellRingIcon size={18} /> : <BellPlusIcon size={18} />}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
                 <form action={setFollow}>
                   <input type="hidden" name="handle" value={profile.handle} />
                   <input type="hidden" name="on" value={profile.viewerFollows ? '0' : '1'} />
@@ -135,6 +162,7 @@ async function ProfileView({ params, searchParams }: Props) {
                     {profile.viewerFollows ? 'Following' : 'Follow'}
                   </SubmitButton>
                 </form>
+                </>
               )}
 
               <Menu label="More options" trigger={<DotsIcon />}>
@@ -176,8 +204,8 @@ async function ProfileView({ params, searchParams }: Props) {
         ) : null}
         <p className="profile-stats mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-muted">
           {count(profile.postCount, 'post', 'posts')}
-          {count(profile.followerCount, 'follower', 'followers')}
-          {count(profile.followingCount, 'following', 'following')}
+          {countLink(listHref(profile.handle, 'followers'), profile.followerCount, 'follower', 'followers')}
+          {countLink(listHref(profile.handle, 'following'), profile.followingCount, 'following', 'following')}
         </p>
       </header>
 

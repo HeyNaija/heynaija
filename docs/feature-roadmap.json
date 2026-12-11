@@ -195,6 +195,41 @@
       ]
     },
     {
+      "id": "follow-lists",
+      "name": "Followers and following lists",
+      "description": "Open the people who follow a member, the people they follow, and the followers you know, from the counts on their profile, as on X.",
+      "category": "discovery",
+      "priority": "P1",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "apps/api/src/members/members.service.ts",
+        "apps/api/src/members/follow-lists.test.ts",
+        "apps/web/app/(main)/u/[handle]/_lists/list-page.tsx",
+        "apps/web/app/ui/follow-list.tsx",
+        "e2e/tests/follow-lists.spec.ts",
+        "docs/adr/0046-followers-and-following-lists.md"
+      ],
+      "notes": "Built 11 Dec 2026 (ADR 0046): for signed-in members; newest follow first, 30 a page, more as you scroll; suspended and deleted accounts, anyone blocked either way, and minors (for anyone they do not follow) are left out; a minor's own lists show only to them (ADR 0020 amended). The apps have the same screen (heynaija-mobile)."
+    },
+    {
+      "id": "profile-bell",
+      "name": "The bell on profiles",
+      "description": "Turn on the bell on the profile of someone you follow to be told about each of their new posts, in Notifications and by push, as on X.",
+      "category": "discovery",
+      "priority": "P2",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "apps/api/src/posts/posts.service.ts",
+        "apps/api/src/members/bells.test.ts",
+        "apps/web/app/(main)/u/[handle]/page.tsx",
+        "e2e/tests/profile-bell.spec.ts",
+        "docs/adr/0047-the-bell-on-profiles.md"
+      ],
+      "notes": "Built 11 Dec 2026 (ADR 0047): only for someone you follow, and on a minor's profile only for their circle (ADR 0020 amended); new posts and quotes ring, replies, reposts, votes, Gists and games do not; at most 4 rings an hour per member; never emailed; one Settings box turns all bells' notices off; nobody sees who has it on. The apps have the same bell (heynaija-mobile)."
+    },
+    {
       "id": "reposts",
       "name": "Reposts",
       "description": "Pass an existing post to your followers without duplicating it in their feed.",

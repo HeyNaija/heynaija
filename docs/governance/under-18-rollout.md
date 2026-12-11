@@ -218,9 +218,11 @@ including for members who live outside Nigeria.
       14). Done once it is in production.
 - [ ] Profiles of minors show the minimum: no location, no age band, no follower
       lists to strangers unless counsel and safeguarding review agree otherwise.
-      Met: profiles have no age band, location or follower lists for anyone, and
-      `minors.test.ts` pins a profile's fields so a new one is decided in ADR 0020
-      first. Done once it is in production.
+      Met: profiles have no age band or location for anyone, and `minors.test.ts`
+      pins a profile's fields so a new one is decided in ADR 0020 first. A minor's
+      lists of followers and followings show only to the minor, and a minor is in
+      no one's list for a viewer they do not follow (ADR 0046). Done once it is in
+      production.
 
 ## 6. Moderation and safety
 
