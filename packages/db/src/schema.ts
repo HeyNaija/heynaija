@@ -1997,6 +1997,12 @@ export const triviaRounds = gamesSchema.table(
     secondsPerQuestion: integer('seconds_per_question').notNull().default(20),
     // The next question opens by itself a few seconds after each reveal.
     autoAdvance: boolean('auto_advance').notNull().default(false),
+    // An optional poster: an uploaded post image, kept out of the abandoned-upload
+    // sweep while the round waits, and put on The Arbiter's thread when the round
+    // goes on the schedule. Its description for screen readers is here until then.
+    // Gone with the uploader's account.
+    posterImageId: uuid('poster_image_id').references(() => media.id, { onDelete: 'set null' }),
+    posterAlt: text('poster_alt').notNull().default(''),
     threadPostId: uuid('thread_post_id'),
     resultPostId: uuid('result_post_id'),
     // Raised with every change players should see, for their long-polls.
@@ -2011,6 +2017,7 @@ export const triviaRounds = gamesSchema.table(
   (t) => [
     index('trivia_rounds_status_idx').on(t.status, t.startsAt),
     index('trivia_rounds_host_idx').on(t.hostId),
+    index('trivia_rounds_poster_idx').on(t.posterImageId).where(sql`poster_image_id is not null`),
     check('trivia_rounds_status_check', sql.raw(`status in ('draft', 'scheduled', 'live', 'reviewing', 'published', 'cancelled')`)),
     check('trivia_rounds_format_check', sql.raw(`format in ('live')`)),
     check('trivia_rounds_seconds_check', sql.raw('seconds_per_question between 10 and 60')),
