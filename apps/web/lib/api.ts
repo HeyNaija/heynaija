@@ -45,6 +45,8 @@ export type Me = {
    * their pictures and video are shown without a cover.
    */
   sensitive: { adult: boolean; markPosts: 'author' | 'moderator' | null; showMedia: boolean }
+  /** Whether other members see this member's games on their profile (docs/adr/0028); off until they turn it on. */
+  gamesOnProfile: boolean
   /**
    * What is switched on for this member: the API's feature flags by key (docs/feature-flags.md),
    * `games` among them (docs/adr/0028), and `gists` (docs/adr/0017). A missing key counts as off.
@@ -773,11 +775,16 @@ export type ChessOverview = {
 /** The chess page; null when Games is off for the member (the API answers 404). */
 export const getChessOverview = () => getOrNull<ChessOverview>('/v1/games/chess')
 
+/**
+ * The chess line on a profile (docs/adr/0028). `shown` is the member's choice to show their games there:
+ * while it is off, anyone else gets only a way to challenge them. They always get their own line.
+ */
+export type ProfileChess =
+  | { shown: boolean; username: string; ratings: ChessRatings; url: string; canChallenge: boolean; playing: { id: string } | null }
+  | { shown: false; canChallenge: true }
+
 /** A member's Lichess account for their profile; null if they have none, the viewer cannot see them, or Games is off. */
-export const getChessMember = (handle: string) =>
-  getOrNull<{ username: string; ratings: ChessRatings; url: string; canChallenge: boolean; playing: { id: string } | null }>(
-    `/v1/games/chess/members/${encodeURIComponent(handle)}`,
-  )
+export const getChessMember = (handle: string) => getOrNull<ProfileChess>(`/v1/games/chess/members/${encodeURIComponent(handle)}`)
 
 export type ChessPlayer = { handle: string; displayName: string | null; avatar: string | null; rating: number | null; provisional: boolean }
 

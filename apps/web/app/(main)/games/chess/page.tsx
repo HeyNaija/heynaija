@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { EmptyState } from '@/app/ui/empty-state'
+import { GamesOnProfileForm } from '@/app/ui/games-on-profile'
 import { ChessIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { PostsSkeleton } from '@/app/ui/post-item'
@@ -96,7 +97,7 @@ async function Chess({ searchParams }: Pick<PageProps<'/games/chess'>, 'searchPa
           {notice.text}
         </p>
       ) : null}
-      <LichessCard chess={chess} now={now} />
+      <LichessCard chess={chess} now={now} gamesOnProfile={viewer.me.gamesOnProfile} />
 
       <section className="content-panel" aria-labelledby="chess-live">
         <h2 id="chess-live" className="section-title">Live now</h2>
@@ -139,7 +140,7 @@ async function Chess({ searchParams }: Pick<PageProps<'/games/chess'>, 'searchPa
   )
 }
 
-function LichessCard({ chess, now }: { chess: ChessOverview; now: number }) {
+function LichessCard({ chess, now, gamesOnProfile }: { chess: ChessOverview; now: number; gamesOnProfile: boolean }) {
   const account = chess.account
   return (
     <section className="content-panel" aria-labelledby="chess-lichess">
@@ -181,13 +182,16 @@ function LichessCard({ chess, now }: { chess: ChessOverview; now: number }) {
               </SubmitButton>
             </form>
           </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <GamesOnProfileForm shown={gamesOnProfile} id="chess-games" small />
+          </div>
         </>
       ) : chess.linkingAvailable ? (
         <>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Connect a Lichess account to challenge members and show your ratings on your profile. You will be asked on
-            lichess.org; HeyNaija asks only to create and accept challenges and to play your games, and keeps that key
-            locked. Your Lichess username is shown to other members.
+            Connect a Lichess account to challenge members, and to show your ratings on your profile if you choose. You
+            will be asked on lichess.org; HeyNaija asks only to create and accept challenges and to play your games, and
+            keeps that key locked. Your Lichess username is shown to other members when they challenge or play you.
           </p>
           <form action={connectLichess} className="mt-4">
             <SubmitButton className="btn btn-primary">Connect Lichess</SubmitButton>

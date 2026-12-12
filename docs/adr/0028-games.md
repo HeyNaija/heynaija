@@ -173,7 +173,8 @@ linked, on demand (a Refresh button, six times an hour), and every six hours by 
 BullMQ job that reads up to 300 accounts in one call to Lichess's public
 `/api/users`, which needs no token. They are shown on the chess page and, to
 members with Games, on profiles, with the Lichess username: it is public on
-Lichess already.
+Lichess already. Since 12 December 2026 a profile shows them only when the member
+has chosen to (see "Games on profiles").
 
 ### Challenges, made on Lichess only when accepted
 
@@ -761,9 +762,36 @@ long-poll at least every 25 seconds. That ask is the sign that a member is here.
 - **Redis away** means `lobby: null`: the round goes on without a waiting room.
 - Older apps send no `lobby` and do not show the room, but still count as waiting.
 
+## Games on profiles (12 December 2026)
+
+The owner asked (25 November 2026) that profiles not show members' games unless
+they choose to. Profiles showed one thing from Games: the Lichess line (the
+Lichess name, the four ratings, "Playing now" and Challenge). No XP or Game
+Score is on a profile.
+
+- **One switch, off for everyone.** `members.show_games_on_profile` (migration
+  0068), default false, members who linked Lichess before today too. It is about
+  the member's profile, not about chess, so it is a member column, and it covers
+  any game a profile shows later. `PUT /v1/games/on-profile` with `{ show }`
+  (204, the `profile` rate limit) sets it; `/v1/me` gives it as `gamesOnProfile`.
+- **Off, others see a Challenge button at most** (owner's choice). The chess
+  members endpoint answers `{ shown: false, canChallenge: true }` to a viewer who
+  could challenge them (both linked, both with Games, no block), with no name,
+  ratings or game, and the same 404 as "not linked" to anyone else. Older apps
+  cannot read that answer and show nothing, which is what hiding asks for.
+- **The member always sees their own line**, with `shown` saying whether others
+  do. Their profile says "Your games are hidden from your profile" with **Show
+  them**; Settings has the box under "Games on your profile", and the Chess page
+  has it under the Lichess account.
+- **Profiles only** (owner's choice). The opponent picker on the Chess page,
+  challenges, live games, game pages, tournaments and leaderboards still name
+  members and their Lichess accounts as before: there a member has chosen to play.
+- Exported as `showGamesOnProfile` (format 27). Erasing an account needs
+  nothing new: it deletes the Lichess link, so there is nothing left to show.
+
 ## Data export and account deletion
 
-- The export is `heynaija-export/26` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters): a `games` section with the member's game
+- The export is `heynaija-export/27` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters, 27 the games-on-profile switch): a `games` section with the member's game
   profiles, season scores and competition entries, the linked Lichess account
   (username, when linked, ratings; never the token), their chess challenges and the
   games they played, with every move, their Keno tickets (round, numbers, hits,
@@ -789,6 +817,9 @@ long-poll at least every 25 seconds. That ask is the sign that a member is here.
 ## Known limitations
 
 - A game's status is code, so changing it needs a deploy.
+- Hiding your games hides them from your profile only. Members you play, those in
+  the opponent picker and anyone watching still see your Lichess name, and anyone
+  can look up a Lichess account on lichess.org.
 - Game slugs are not checked by the database; a typo in code would store rows
   for a game that does not exist.
 - Spectator replies are hidden from both players until a game ends as a courtesy,

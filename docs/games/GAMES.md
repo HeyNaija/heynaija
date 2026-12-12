@@ -152,6 +152,12 @@ Lichess owns chess, ratings and anti-cheat. HeyNaija owns the social layer.
    phase 2).
 2. **Profile:** the Lichess username, plus Blitz, Rapid, Classical and
    Correspondence ratings, cached and refreshed on a schedule and on demand.
+   Other members see them on a profile only when its member has turned on "Show
+   my games on my profile" (owner, 12 December 2026), which is off for everyone
+   until they do, in Settings or on the Chess page. Off, others see at most a
+   Challenge button, when they could challenge them. The member always sees
+   their own. Only profiles: the opponent picker, challenges, games and
+   leaderboards are unchanged (ADR 0028).
 3. **Challenges:** a member challenges another member who has linked Lichess
    (both with Games, no block either way). Rated or casual. Time controls are a
    fixed list of what the Board API allows (no Bullet; Blitz only for direct

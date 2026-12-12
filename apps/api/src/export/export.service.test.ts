@@ -167,6 +167,12 @@ test('an export says whether weekly highlights are on, and when any were last se
   assert.equal(later.emailNotifications, true)
 })
 
+test('an export says whether the member shows their games on their profile', async () => {
+  assert.equal((await service.export(ada, null))!.showGamesOnProfile, false)
+  await db.update(members).set({ showGamesOnProfile: true }).where(eq(members.id, ada))
+  assert.equal((await service.export(ada, null))!.showGamesOnProfile, true)
+})
+
 test('an export says whether notifications are also emailed', async () => {
   assert.equal((await service.export(ada, null))!.emailNotifications, true)
   await notificationsService.setPreferences(ada, { email: false })

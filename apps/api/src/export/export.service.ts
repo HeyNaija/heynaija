@@ -52,7 +52,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/26'
+export const EXPORT_FORMAT = 'heynaija-export/27'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -425,6 +425,8 @@ export class ExportService {
       // in posts marked sensitive are shown to you without a cover.
       markPostsSensitive: me.labelPosts,
       showSensitiveMedia: me.showSensitiveMedia,
+      // Whether other members see your games (your Lichess name and ratings) on your profile.
+      showGamesOnProfile: me.showGamesOnProfile,
       // The browsers they are pushed to: when each was turned on and last sent one.
       // A browser's push address is left out; it is only good for sending to it.
       pushNotifications: pushedTo,

@@ -58,10 +58,27 @@ test('two members connect, play a game watched by a third, and The Arbiter posts
   await expect(ada.page.locator('.chess-ratings')).toContainText('Rapid1620')
   await connect(bayo.page, bayo.handle)
 
+  // Games are off profiles until a member shows them (ADR 0028, 12 December 2026). Ada sees her own
+  // line with a way to show it, and shows it.
+  await ada.page.goto(`/u/${ada.handle}`)
+  await expect(ada.page.getByText(`Lichess ${ada.handle}`)).toBeVisible()
+  await expect(ada.page.getByText('Your games are hidden from your profile.')).toBeVisible()
+  await ada.page.getByRole('button', { name: 'Show them' }).click()
+  await expect(ada.page.getByText('Your games are hidden from your profile.')).toHaveCount(0)
+  await expect(ada.page.getByText(`Lichess ${ada.handle}`)).toBeVisible()
+
+  // Chi, who has no Lichess, sees nothing of Bayo's chess; Bayo shows his games from the Chess page, and then Chi does.
+  await chi.page.goto(`/u/${bayo.handle}`)
+  await expect(chi.page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(chi.page.getByText(`Lichess ${bayo.handle}`)).toHaveCount(0)
+  await expect(chi.page.getByRole('link', { name: 'Challenge to chess' })).toHaveCount(0)
+
   // Ada challenges Bayo from his profile, playing white, with a public thread (ticked by default).
+  // His games are hidden, so she sees only the way to challenge him.
   await ada.page.goto(`/u/${bayo.handle}`)
-  await expect(ada.page.getByText(`Lichess ${bayo.handle}`)).toBeVisible()
-  await ada.page.getByRole('link', { name: '· Challenge to chess' }).click()
+  await expect(ada.page.getByRole('link', { name: 'Challenge to chess', exact: true })).toBeVisible()
+  await expect(ada.page.getByText(`Lichess ${bayo.handle}`)).toHaveCount(0)
+  await ada.page.getByRole('link', { name: 'Challenge to chess', exact: true }).click()
   await expect(ada.page.getByLabel('Who')).toHaveValue(bayo.handle)
   await ada.page.getByLabel('Time').selectOption('10+5')
   await ada.page.getByLabel('You play').selectOption('white')
@@ -89,6 +106,15 @@ test('two members connect, play a game watched by a third, and The Arbiter posts
   await expect(bayo.page.getByText('Your move')).toBeVisible()
   await move(bayo.page, 'e7', 'e5', 'black')
   await expect(ada.page.getByRole('list', { name: 'Moves' })).toContainText('1. e4 e5')
+
+  // Bayo shows his games from the Chess page; Chi now sees them.
+  await bayo.page.goto('/games/chess')
+  await expect(bayo.page.getByLabel('Show my games on my profile')).not.toBeChecked()
+  await bayo.page.getByLabel('Show my games on my profile').check()
+  await bayo.page.getByRole('button', { name: 'Save' }).click()
+  await expect(bayo.page.getByText('Saved.')).toBeVisible()
+  await chi.page.goto(`/u/${bayo.handle}`)
+  await expect(chi.page.getByText(`Lichess ${bayo.handle}`)).toBeVisible()
 
   // Chi finds the game being played, watches, and talks about it in Chess Arena.
   await chi.page.goto(`/u/${ada.handle}`)

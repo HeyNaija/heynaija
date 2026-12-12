@@ -477,6 +477,13 @@
       "when": 1797015568955,
       "tag": "0067_trivia_poster",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797039732633,
+      "tag": "0068_games_on_profile",
+      "breakpoints": true
     }
   ]
 }

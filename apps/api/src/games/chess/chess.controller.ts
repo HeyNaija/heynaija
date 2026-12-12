@@ -137,12 +137,16 @@ export class ChessController {
     return run(() => this.chess.refreshMine(req.member.id))
   }
 
-  /** A member's Lichess account, for their profile; the same 404 whether they have none or cannot be seen. */
+  /**
+   * A member's Lichess account, for their profile; the same 404 whether they have none or cannot be seen.
+   * While they keep their games off their profile, someone else gets only `{ shown: false, canChallenge: true }`.
+   */
   @Get('members/:handle')
   async member(@Req() req: AuthedRequest, @Param('handle') handle: string) {
     const name = parse(handleParam, handle.toLowerCase())
     const account = await this.chess.memberAccount(req.member.id, name)
     if (!account) throw new NotFoundException()
+    if (!('username' in account)) return account
     // The game they are playing now, for "Playing now · Watch".
     return { ...account, playing: await this.games.playingNow(req.member.id, name) }
   }

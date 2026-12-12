@@ -404,6 +404,24 @@ export async function updateSensitiveSettings(_prev: FormState, formData: FormDa
   return { done: true }
 }
 
+/**
+ * Whether other members see your games on your profile (docs/adr/0028): the box in Settings and on
+ * the Chess page (`show` is "on" when ticked), and Show them on your own profile.
+ */
+export async function updateGamesOnProfile(_prev: FormState, formData: FormData): Promise<FormState> {
+  const res = await api('/v1/games/on-profile', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ show: formData.get('show') === 'on' }),
+  }).catch(() => null)
+  if (!res) return { error: 'Could not save. Check your connection and try again.' }
+  if (res.status === 401) redirect('/login')
+  if (res.status === 429) return { error: 'You are changing settings very fast. Wait a minute and try again.' }
+  if (!res.ok) return { error: 'Could not save. Try again in a moment.' }
+  refresh()
+  return { done: true }
+}
+
 // --- Push notifications: the browser subscribes with its push service, then tells the API. ---
 
 /** What `PushSubscription.toJSON()` gives, which is what the API takes. */

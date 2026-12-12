@@ -45,3 +45,18 @@ test('a game with its own flag is listed only where that flag is on for the memb
   assert.deepEqual(games.map((g) => g.slug), ['chess', 'keno'])
   assert.deepEqual(asked, ['trivia'])
 })
+
+test('PUT /v1/games/on-profile sets whether your games show on your profile, and takes only true or false', async () => {
+  const set: unknown[] = []
+  const db = { update: () => ({ set: (values: unknown) => ({ where: async () => void set.push(values) }) }) }
+  const hits: string[] = []
+  const limits = { hit: async (key: string) => void hits.push(key) }
+  const controller = new GamesController(db as never, {} as never, limits as never, { isEnabled: async () => true })
+  await controller.setOnProfile(viewer, { show: true })
+  await controller.setOnProfile(viewer, { show: false })
+  assert.deepEqual(set, [{ showGamesOnProfile: true }, { showGamesOnProfile: false }])
+  assert.deepEqual(hits, ['profile', 'profile'])
+  await assert.rejects(controller.setOnProfile(viewer, { show: 'yes' }), { status: 400 })
+  await assert.rejects(controller.setOnProfile(viewer, {}), { status: 400 })
+  assert.equal(set.length, 2)
+})
