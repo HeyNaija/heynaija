@@ -1,5 +1,6 @@
 // A round as the host's form edits it (docs/adr/0028, phase 7); shared by the server pages and the form.
 
+import type { TriviaHostsIn } from '@/lib/api'
 import type { FileQuestion } from '@/lib/trivia-file'
 
 /** A picture being added to a question, or as the round's poster: from choosing it to the server having checked it. */
@@ -39,6 +40,27 @@ export type RoundDraft = {
   poster: PictureDraft | null
   questions: QuestionDraft[]
 }
+
+type Place = { slug: string; name: string }
+
+/** Where the host may post a round: Game Night (the form's empty choice) or not, and which communities. */
+export type HostPlaces = { gameNight: boolean; communities: Place[] }
+
+/**
+ * The form's **Posted in** choices. A site moderator (`hostsIn` null) has Game Night and every
+ * community but Game Night and Chess Arena, chess's own. A community moderator has the
+ * communities they moderate, and Game Night only if they moderate it. `current`, the round's
+ * own community, is kept, so the choice shows what the round has.
+ */
+export function hostPlaces(hostsIn: TriviaHostsIn, all: Place[], current: Place | null = null): HostPlaces {
+  const places = hostsIn ? hostsIn.communities : all.filter((c) => c.slug !== 'game-night' && c.slug !== 'chess-arena')
+  const communities = places.map((c) => ({ slug: c.slug, name: c.name }))
+  if (current && !communities.some((c) => c.slug === current.slug)) communities.push({ slug: current.slug, name: current.name })
+  return { gameNight: hostsIn ? hostsIn.gameNight : true, communities }
+}
+
+/** The choice a new round starts with: Game Night where the host may post there, else their first community. */
+export const firstPlace = (places: HostPlaces): string => (places.gameNight ? '' : places.communities[0]?.slug ?? '')
 
 export const blankQuestion = (kind: QuestionDraft['kind'] = 'choice'): QuestionDraft => ({
   kind,

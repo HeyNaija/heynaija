@@ -6,6 +6,7 @@ import { PostsSkeleton } from '@/app/ui/post-item'
 import { getCommunities, getTriviaHost, getViewer, type TriviaPicture } from '@/lib/api'
 import { lagosInput } from '../../../../competitions/_bits'
 import { RoundForm } from '../../../_components/round-form'
+import { hostPlaces } from '../../../_components/round-draft'
 import { requireGames } from '../../../../_components/require-games'
 
 export const metadata: Metadata = { title: 'Edit trivia round', robots: { index: false } }
@@ -45,14 +46,14 @@ async function EditRound({ params }: Pick<PageProps<'/games/trivia/rounds/[id]/e
       </section>
     )
   }
-  // Game Night is the default; Chess Arena is chess's own.
-  const communities = (await getCommunities()).filter((c) => c.slug !== 'game-night' && c.slug !== 'chess-arena').map((c) => ({ slug: c.slug, name: c.name }))
+  // A site moderator may move a draft anywhere; a community moderator among their own communities.
+  const places = hostPlaces(round.hostsIn, round.hostsIn ? [] : await getCommunities(), round.community)
   return (
     <section className="content-panel">
       <RoundForm
         // A new version (a save here, or another host's) starts the form again from it.
         key={`${round.id}:${round.version}`}
-        communities={communities}
+        places={places}
         defaults={{
           id: round.id,
           title: round.title,

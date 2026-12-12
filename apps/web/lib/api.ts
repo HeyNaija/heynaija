@@ -886,7 +886,21 @@ export type TriviaRoundCard = {
   yourPlace: number | null
 }
 
-export type TriviaList = { live: TriviaRoundCard[]; upcoming: TriviaRoundCard[]; recent: TriviaRoundCard[]; hosting: TriviaRoundCard[]; mayHost: boolean }
+/**
+ * Where the viewer may post a round: null for anywhere (a site moderator); otherwise Game Night
+ * or not, and the communities they moderate.
+ */
+export type TriviaHostsIn = { gameNight: boolean; communities: { slug: string; name: string }[] } | null
+
+export type TriviaList = {
+  live: TriviaRoundCard[]
+  upcoming: TriviaRoundCard[]
+  recent: TriviaRoundCard[]
+  /** The rounds the viewer runs: their own, and as a community moderator every round in their communities. */
+  hosting: TriviaRoundCard[]
+  mayHost: boolean
+  hostsIn: TriviaHostsIn
+}
 
 export type TriviaStanding = TriviaPerson & { rank: number; points: number; you: boolean }
 
@@ -939,8 +953,12 @@ export type TriviaRound = {
   resultPostId: string | null
   version: number
   serverTime: string
-  /** `canAnswer` is false for the host and for anyone else who may see the answers (other hosts). */
-  you: { host: boolean; canAnswer: boolean; points: number }
+  /**
+   * `host`: the viewer wrote it. `runs`: they may run it from the console now (a host who has lost
+   * the role may not; older APIs leave it out). `canAnswer` is false for the host and for anyone else
+   * who may see the answers (other hosts).
+   */
+  you: { host: boolean; runs?: boolean; canAnswer: boolean; points: number }
   current: TriviaCurrent | null
   last: TriviaReveal | null
   standings: TriviaStanding[]
@@ -993,6 +1011,10 @@ export type TriviaHostView = {
   serverTime: string
   endedAt: string | null
   publishesAt: string | null
+  /** Where the member opening it may post a round: the edit form's choices. */
+  hostsIn: TriviaHostsIn
+  /** Who wrote the round; `you` is false for a moderator who runs someone else's. Older APIs leave it out. */
+  host?: { handle: string; you: boolean }
   questions: TriviaHostQuestion[]
 }
 

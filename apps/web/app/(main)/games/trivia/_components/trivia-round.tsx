@@ -189,7 +189,12 @@ export function TriviaRound({ initial }: { initial: Round }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="sr-only" aria-live="polite">{said}</p>
-      {!round.you.canAnswer ? (
+      {round.you.canAnswer ? null : round.you.runs === false ? (
+        <p className="content-panel text-sm">
+          You wrote this round, so you watch it here without answering. You no longer moderate where it is posted, so other
+          moderators run it.
+        </p>
+      ) : (
         <p className="content-panel text-sm">
           {round.you.host ? 'You are hosting this round' : 'As a Trivia host you can see this round’s answers'}, so you watch it here
           without answering.{' '}
@@ -197,7 +202,7 @@ export function TriviaRound({ initial }: { initial: Round }) {
             {round.you.host ? 'Open your console' : 'Open the host’s console'}
           </Link>
         </p>
-      ) : null}
+      )}
 
       <section ref={stage} className="content-panel trivia-stage" aria-labelledby="trivia-now">
         <h2 id="trivia-now" className="sr-only">Now</h2>
