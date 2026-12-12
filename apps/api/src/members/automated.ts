@@ -7,6 +7,14 @@ import { KEKE_HANDLES, KEKE_ID, NAIJA_TODAY_REFUSAL, NAIJA_TODAY_SLUG } from '..
  * own file, so a new one is added here once.
  */
 
+/**
+ * The automated accounts themselves. They have no age on record: what they post is written by
+ * HeyNaija's code, never by a member, so a community marked sensitive is open to them to post in
+ * (ADR 0020, question 8), as The Arbiter does for a Trivia round there. Those posts carry the
+ * community's mark like any other.
+ */
+export const AUTOMATED_IDS: ReadonlySet<string> = new Set([ARBITER_ID, KEKE_ID])
+
 /** Handles nobody may take by signing up or renaming. */
 export const RESERVED_HANDLES: readonly string[] = [...ARBITER_HANDLES, ...KEKE_HANDLES]
 

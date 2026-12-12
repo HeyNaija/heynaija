@@ -206,7 +206,7 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
         </div>
 
         {round.status === 'draft' ? (
-          <p className="text-sm text-muted">Only you can see this draft. Putting it on the schedule has The Arbiter post it, with a link to play.</p>
+          <p className="text-sm text-muted">Players cannot see this draft. Other moderators who can run this round can. Putting it on the schedule has The Arbiter post it, with a link to play.</p>
         ) : round.status === 'scheduled' ? (
           <p className="text-sm text-muted">Open the first question when you are ready; players see a 3-second countdown, then the question.</p>
         ) : round.status === 'live' && round.autoAdvance ? (

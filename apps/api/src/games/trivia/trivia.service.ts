@@ -1,9 +1,10 @@
 import { communities, type Db, media, members, triviaQuestions, triviaRounds } from '@heynaija/db'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 import type { Env } from '../../env.js'
 import { FeatureFlags } from '../../flags/feature-flags.js'
 import { ageStatusOf } from '../../governance/governance.service.js'
+import { communityOpenTo } from '../../governance/adult-content.js'
 import { isAdultFor } from '../../governance/age.js'
 import { isMinor } from '../../governance/minors.js'
 import { ALT_MAX, avatarPath, postImagePath } from '../../media/media.service.js'
@@ -83,6 +84,29 @@ export type RoundInput = {
   questions: QuestionInput[]
 }
 
+/**
+ * Where a member may host and run rounds. `anywhere`: an adult site moderator. `gameNight`:
+ * a moderator of the Game Night community, for rounds with no community. `communities`: the
+ * other active communities they moderate.
+ */
+export type HostRights = { anywhere: boolean; gameNight: boolean; communities: { id: string; slug: string; name: string }[] }
+
+const NO_RIGHTS: HostRights = { anywhere: false, gameNight: false, communities: [] }
+
+const hostsAnywhere = (r: HostRights) => r.anywhere || r.gameNight || r.communities.length > 0
+
+/** Whether these rights cover a round in this community; null is Game Night. */
+const mayHostIn = (r: HostRights, communityId: string | null) =>
+  r.anywhere || (communityId === null ? r.gameNight : r.communities.some((c) => c.id === communityId))
+
+/**
+ * Where the list says the viewer may post a round: null for anywhere (a site moderator);
+ * otherwise Game Night or not, and the communities they moderate.
+ */
+export type HostsIn = { gameNight: boolean; communities: { slug: string; name: string }[] } | null
+
+const hostsInOf = (r: HostRights): HostsIn => (r.anywhere ? null : { gameNight: r.gameNight, communities: r.communities.map((c) => ({ slug: c.slug, name: c.name })) })
+
 export type Person = { handle: string; displayName: string | null; avatar: string | null }
 
 export type RoundCard = {
@@ -149,8 +173,11 @@ export type RoundView = {
   version: number
   /** The database's clock now, so a screen counts down from the server's time, not the phone's. */
   serverTime: Date
-  /** `host`: the viewer hosts it. `canAnswer`: false for anyone who may see the answers (the host, and other hosts). */
-  you: { host: boolean; canAnswer: boolean; points: number }
+  /**
+   * `host`: the viewer wrote it. `runs`: they may run it from the console now (a host who has lost
+   * the role may not). `canAnswer`: false for anyone who may see the answers (the host, and other hosts).
+   */
+  you: { host: boolean; runs: boolean; canAnswer: boolean; points: number }
   current: CurrentQuestion | null
   last: Reveal | null
   standings: Standing[]
@@ -198,6 +225,10 @@ export type HostView = {
   endedAt: Date | null
   /** When the results publish themselves, if the host does not. */
   publishesAt: Date | null
+  /** Where the member opening it may post a round: the edit form's choices. */
+  hostsIn: HostsIn
+  /** Who wrote the round; `you` is false for a moderator who runs someone else's. */
+  host: { handle: string; you: boolean }
   questions: HostQuestion[]
 }
 
@@ -245,7 +276,11 @@ type ViewerPart = {
   /** The database's clock as it read this. */
   now: Date
   role: string | null
+  /** The player's role in the round's community (Game Night's for a round with none), if it is active. */
+  communityRole: string | null
   active: boolean | null
+  /** Whether the round's community is open to the player: false in an adult-only one, unless they count as an adult. */
+  open: boolean
   /** Members this player blocked, or who blocked them. */
   blocks: Set<string>
   /** Members this player muted. */
@@ -266,6 +301,15 @@ const pictureOf = (pictures: SharedRound['pictures'], q: QuestionRow): QuestionP
   const p = pictures.get(q.id)
   return p ? { src: p.src, alt: p.alt, width: p.width, height: p.height, animated: p.animated } : null
 }
+
+/**
+ * Whether a round in `community` (an id or a column; null is Game Night) may reach the viewer:
+ * a round in an adult-only community is for adults only, like the community itself.
+ */
+const roundOpenTo = (viewerId: string, community: SQL | string | null): SQL<boolean> =>
+  community === null
+    ? sql<boolean>`true`
+    : sql<boolean>`coalesce((select ${communityOpenTo(viewerId, sql`oc.adult_only`)} from communities oc where oc.id = ${community}), true)`
 
 /** Tells every API process's long-polls that a round changed; sent when the transaction commits. */
 export const notifyRound = (q: Pick<Db, 'execute'>, roundId: string) => q.execute(sql`select pg_notify('trivia_round', ${roundId})`)
@@ -310,23 +354,58 @@ export class TriviaService {
 
   // --- Who hosts ----------------------------------------------------------------
 
-  /** Site moderators who are adults by their stated age host rounds (owner, 15 November 2026). */
+  /**
+   * Where the member may host and run rounds (owner, 15 November and 12 December 2026). Only
+   * active adults, by their stated age, host: a site moderator anywhere; a community moderator
+   * in the communities they moderate, Game Night's included. Read again on every action, so
+   * someone who stops being a moderator stops at once, on their own rounds too.
+   */
+  async hostRights(memberId: string): Promise<HostRights> {
+    const { rows } = await this.db.execute<{ site: string; active: boolean; communities: { id: string; slug: string; name: string }[] }>(sql`
+      select m.role as site, m.active,
+        coalesce((
+          select json_agg(json_build_object('id', c.id, 'slug', c.slug, 'name', c.name) order by c.name)
+          from community_memberships cm join communities c on c.id = cm.community_id and c.active
+          where cm.member_id = m.id and cm.role = 'moderator'), '[]') as communities
+      from members m where m.id = ${memberId}`)
+    const m = rows[0]
+    const anywhere = m?.site === 'moderator'
+    if (!m?.active || (!anywhere && !m.communities.length)) return NO_RIGHTS
+    if (!isAdultFor(await ageStatusOf(this.db, memberId), 'trivia_host')) return NO_RIGHTS
+    return {
+      anywhere,
+      gameNight: m.communities.some((c) => c.slug === GAME_NIGHT_SLUG),
+      communities: m.communities.filter((c) => c.slug !== GAME_NIGHT_SLUG),
+    }
+  }
+
+  /** Whether the member may host anywhere at all. The apps read this as `mayHost`. */
   async mayHost(memberId: string): Promise<boolean> {
-    const [m] = await this.db.select({ role: members.role, active: members.active }).from(members).where(eq(members.id, memberId))
-    if (m?.role !== 'moderator' || !m.active) return false
-    return isAdultFor(await ageStatusOf(this.db, memberId), 'trivia_host')
+    return hostsAnywhere(await this.hostRights(memberId))
   }
 
-  private async requireHost(memberId: string): Promise<void> {
-    if (!(await this.mayHost(memberId))) throw new TriviaError('not_host', 'Only site moderators host trivia rounds for now.')
+  private async requireHost(memberId: string): Promise<HostRights> {
+    const rights = await this.hostRights(memberId)
+    if (!hostsAnywhere(rights)) throw new TriviaError('not_host', 'Only moderators who are 18 or over host trivia rounds.')
+    return rights
   }
 
-  /** The round, which `memberId` hosts (or, as a site moderator, may manage). */
-  private async ownRound(q: Queries, memberId: string, roundId: string, lock = false): Promise<RoundRow> {
+  /** Refuses a community (null: Game Night) these rights may not host in. */
+  private requireHostIn(rights: HostRights, communityId: string | null): void {
+    if (!mayHostIn(rights, communityId)) throw new TriviaError('not_host', 'You can host rounds only in the communities you moderate.')
+  }
+
+  /**
+   * The round, which the member may manage: as a site moderator, any; as a community
+   * moderator, any in a community they moderate. Its host is no exception.
+   */
+  private async ownRound(q: Queries, memberId: string, roundId: string, lock = false, rights?: HostRights): Promise<RoundRow> {
     const query = q.select().from(triviaRounds).where(eq(triviaRounds.id, roundId))
     const [round] = lock ? await query.for('update') : await query
     if (!round) throw new TriviaError('not_found', 'There is no such round.')
-    if (round.hostId !== memberId && !(await this.mayHost(memberId))) throw new TriviaError('not_host', 'This is not your round.')
+    if (!mayHostIn(rights ?? (await this.hostRights(memberId)), round.communityId)) {
+      throw new TriviaError('not_host', round.hostId === memberId ? 'You can no longer run this round: you do not moderate its community now.' : 'This is not your round.')
+    }
     return round
   }
 
@@ -376,8 +455,9 @@ export class TriviaService {
     return { ...input, title, poster, questions }
   }
 
+  /** The community a round posts in; null for Game Night, named or left out. */
   private async communityId(slug: string | null | undefined): Promise<string | null> {
-    if (!slug) return null
+    if (!slug || slug === GAME_NIGHT_SLUG) return null
     const [c] = await this.db.select({ id: communities.id }).from(communities).where(and(eq(communities.slug, slug), eq(communities.active, true)))
     if (!c) throw new TriviaError('invalid', 'There is no such community.')
     return c.id
@@ -460,10 +540,11 @@ export class TriviaService {
 
   /** A new round, as a draft nobody else sees. Returns its id. */
   async create(hostId: string, raw: RoundInput): Promise<string> {
-    await this.requireHost(hostId)
+    const rights = await this.requireHost(hostId)
     const input = this.checked(raw)
     await this.startNotPast(input.startsAt)
     const communityId = await this.communityId(input.community)
+    this.requireHostIn(rights, communityId)
     return this.db.transaction(async (tx) => {
       await this.checkPictures(tx, hostId, null, input.questions, input.poster)
       const [round] = await tx
@@ -494,8 +575,11 @@ export class TriviaService {
   async update(memberId: string, roundId: string, raw: RoundInput): Promise<void> {
     const input = this.checked(raw)
     const communityId = await this.communityId(input.community)
+    const rights = await this.hostRights(memberId)
     const told = await this.db.transaction(async (tx) => {
-      const round = await this.ownRound(tx, memberId, roundId, true)
+      const round = await this.ownRound(tx, memberId, roundId, true, rights)
+      // A community moderator may move a draft only among the communities they moderate.
+      this.requireHostIn(rights, communityId)
       const [count] = await tx
         .execute<{ n: number; opened: number }>(sql`select count(*)::int as n, count(opens_at)::int as opened from games.trivia_questions where round_id = ${roundId}`)
         .then((r) => r.rows)
@@ -656,9 +740,12 @@ export class TriviaService {
   async answer(memberId: string, roundId: string, questionId: string, given: { choice?: number; text?: string }): Promise<{ ms: number }> {
     const [round] = await this.db.select().from(triviaRounds).where(eq(triviaRounds.id, roundId))
     if (!round || !(await this.visible(memberId, round))) throw new TriviaError('not_found', 'There is no such round.')
-    // Whoever can open the host's view sees the answers: the host, and site moderators who may host.
+    // Whoever can open the host's view sees the answers: the host, site moderators who may host,
+    // and the moderators of the round's community. Anyone else plays.
     if (round.hostId === memberId) throw new TriviaError('invalid', 'You are hosting this round, so you cannot answer.')
-    if (await this.mayHost(memberId)) throw new TriviaError('invalid', 'Trivia hosts can see every round’s answers, so they watch without answering.')
+    if (mayHostIn(await this.hostRights(memberId), round.communityId)) {
+      throw new TriviaError('invalid', 'As a Trivia host you can see this round’s answers, so you watch without answering.')
+    }
     const [question] = await this.db.select().from(triviaQuestions).where(and(eq(triviaQuestions.id, questionId), eq(triviaQuestions.roundId, roundId)))
     if (!question) throw new TriviaError('not_found', 'There is no such question.')
     let choice: number | null = null
@@ -1052,20 +1139,28 @@ export class TriviaService {
 
   // --- What members see ------------------------------------------------------------
 
-  /** Whether the viewer may see a round: not a draft, and no block either way with its host. */
-  async visible(viewerId: string, round: Pick<RoundRow, 'hostId' | 'status'>): Promise<boolean> {
+  /**
+   * Whether the viewer may see a round: not a draft, no block either way with its host, and
+   * not in an adult-only community unless the viewer counts as an adult (ADR 0020, question 8).
+   */
+  async visible(viewerId: string, round: Pick<RoundRow, 'hostId' | 'status' | 'communityId'>): Promise<boolean> {
     if (round.hostId === viewerId) return true
     if (round.status === 'draft') return false
-    const { rows } = await this.db.execute<{ blocked: boolean }>(sql`select ${blockedEitherWay(viewerId, round.hostId)} as blocked`)
-    return !rows[0]?.blocked
+    const { rows } = await this.db.execute<{ seen: boolean }>(sql`
+      select not ${blockedEitherWay(viewerId, round.hostId)} and ${roundOpenTo(viewerId, round.communityId)} as seen`)
+    return Boolean(rows[0]?.seen)
   }
 
   private person(r: { handle: string; display_name: string | null; avatar_media_id: string | null }): Person {
     return { handle: r.handle, displayName: r.display_name, avatar: avatarPath(r.avatar_media_id) }
   }
 
-  /** Rounds live now, coming up and recently over, and the viewer's own as a host. */
-  async list(viewerId: string): Promise<{ live: RoundCard[]; upcoming: RoundCard[]; recent: RoundCard[]; hosting: RoundCard[]; mayHost: boolean }> {
+  /**
+   * Rounds live now, coming up and recently over; the ones the viewer runs as a host (their own,
+   * and as a community moderator every round in their communities); whether they may host, and where.
+   */
+  async list(viewerId: string): Promise<{ live: RoundCard[]; upcoming: RoundCard[]; recent: RoundCard[]; hosting: RoundCard[]; mayHost: boolean; hostsIn: HostsIn }> {
+    const rights = await this.hostRights(viewerId)
     const cards = async (where: ReturnType<typeof sql>, order: ReturnType<typeof sql>, limit: number) => {
       const { rows } = await this.db.execute<{
         id: string
@@ -1088,7 +1183,7 @@ export class TriviaService {
           (select place from games.trivia_results x where x.round_id = r.id and x.member_id = ${viewerId}) as your_place,
           m.handle, m.display_name, m.avatar_media_id, c.slug as community_slug, c.name as community_name
         from games.trivia_rounds r join members m on m.id = r.host_id left join communities c on c.id = r.community_id
-        where ${where} and not ${blockedEitherWay(viewerId, sql`r.host_id`)}
+        where ${where} and not ${blockedEitherWay(viewerId, sql`r.host_id`)} and ${communityOpenTo(viewerId, sql`coalesce(c.adult_only, false)`)}
         order by ${order} limit ${limit}`)
       return rows.map(
         (r): RoundCard => ({
@@ -1105,14 +1200,22 @@ export class TriviaService {
         }),
       )
     }
-    const [live, upcoming, recent, hosting, mayHost] = await Promise.all([
+    // A site moderator may run every round, but lists their own; a community moderator lists every
+    // round in the communities they moderate. Someone who may no longer host lists none.
+    const theirs = [
+      ...(rights.anywhere ? [sql`r.host_id = ${viewerId}`] : []),
+      ...(rights.communities.length ? [sql`r.community_id in (${sql.join(rights.communities.map((c) => sql`${c.id}`), sql`, `)})`] : []),
+      ...(rights.gameNight ? [sql`r.community_id is null`] : []),
+    ]
+    const [live, upcoming, recent, hosting] = await Promise.all([
       cards(sql`r.status in ('live', 'reviewing')`, sql`r.starts_at`, 20),
       cards(sql`r.status = 'scheduled'`, sql`r.starts_at`, 20),
       cards(sql`r.status = 'published'`, sql`r.published_at desc`, 10),
-      cards(sql`r.host_id = ${viewerId} and r.status in ('draft', 'scheduled', 'live', 'reviewing')`, sql`r.starts_at`, 30),
-      this.mayHost(viewerId),
+      theirs.length
+        ? cards(sql`(${sql.join(theirs, sql` or `)}) and r.status in ('draft', 'scheduled', 'live', 'reviewing')`, sql`r.starts_at`, 30)
+        : Promise.resolve([]),
     ])
-    return { live, upcoming, recent, hosting, mayHost }
+    return { live, upcoming, recent, hosting, mayHost: hostsAnywhere(rights), hostsIn: hostsInOf(rights) }
   }
 
   /**
@@ -1125,16 +1228,19 @@ export class TriviaService {
   async view(viewerId: string, roundId: string, here = false): Promise<RoundView | null> {
     for (let tries = 1; ; tries++) {
       const me = await this.viewerPart(viewerId, roundId)
-      // Not a draft, but to its host, and no block either way with the host.
-      if (!me || (me.hostId !== viewerId && (me.status === 'draft' || me.blocks.has(me.hostId)))) return null
+      // Not a draft, but to its host; no block either way with the host; and adults only in an adult-only community.
+      if (!me || (me.hostId !== viewerId && (me.status === 'draft' || me.blocks.has(me.hostId) || !me.open))) return null
       const shared = await this.sharedAt(roundId, me.version)
       if (!shared) return null
       // Both parts must be of one version. If the round changed between the two reads (a question
       // judged, say), this player's answers are read again, or a right answer could show as wrong.
       if (shared.version !== me.version && tries < 3) continue
-      const mayHost = me.hostId !== viewerId && me.role === 'moderator' && Boolean(me.active) && isAdultFor(await ageStatusOf(this.db, viewerId), 'trivia_host')
-      const canAnswer = me.hostId !== viewerId && !mayHost
-      const view = this.compose(shared, me, viewerId, canAnswer)
+      // Whoever may run the round sees its answers, so watches: a site moderator, or a moderator of
+      // the round's community, who is an adult: the rule hostRights reads, from this one statement.
+      const moderates = Boolean(me.active) && (me.role === 'moderator' || me.communityRole === 'moderator')
+      const runs = moderates && isAdultFor(await ageStatusOf(this.db, viewerId), 'trivia_host')
+      const canAnswer = me.hostId !== viewerId && !runs
+      const view = this.compose(shared, me, viewerId, canAnswer, runs)
       if (view.status === 'scheduled') {
         // Hosts never play, so they are never in it; they see who is.
         view.lobby = await this.lobby.of(roundId, { id: viewerId, plays: canAnswer, self: me.self, blocks: me.blocks, mutes: me.mutes }, here)
@@ -1166,6 +1272,8 @@ export class TriviaService {
       host_id: string
       now: Date | string
       role: string | null
+      community_role: string | null
+      open: boolean
       active: boolean | null
       handle: string | null
       display_name: string | null
@@ -1175,6 +1283,10 @@ export class TriviaService {
       mine: MyAnswer[]
     }>(sql`
       select r.version, r.status, r.host_id, clock_timestamp() as now, m.role, m.active, m.handle, m.display_name, m.avatar_media_id,
+        (select cm.role from community_memberships cm join communities hc on hc.id = cm.community_id and hc.active
+          where cm.member_id = ${viewerId}
+            and cm.community_id = coalesce(r.community_id, (select gn.id from communities gn where gn.slug = ${GAME_NIGHT_SLUG}))) as community_role,
+        ${roundOpenTo(viewerId, sql`r.community_id`)} as open,
         array(select (case when bl.blocker_id = ${viewerId} then bl.blocked_id else bl.blocker_id end)::text
               from blocks bl where bl.blocker_id = ${viewerId} or bl.blocked_id = ${viewerId}) as blocks,
         array(select mu.muted_id::text from mutes mu where mu.muter_id = ${viewerId}) as mutes,
@@ -1193,7 +1305,9 @@ export class TriviaService {
       hostId: row.host_id,
       now: new Date(row.now),
       role: row.role,
+      communityRole: row.community_role,
       active: row.active,
+      open: row.open,
       blocks: new Set(row.blocks),
       mutes: new Set(row.mutes),
       self: row.handle ? this.person({ handle: row.handle, display_name: row.display_name, avatar_media_id: row.avatar_media_id }) : null,
@@ -1323,7 +1437,7 @@ export class TriviaService {
   }
 
   /** One player's view from the round's shared part and their own. */
-  private compose(s: SharedRound, me: ViewerPart, viewerId: string, canAnswer: boolean): RoundView {
+  private compose(s: SharedRound, me: ViewerPart, viewerId: string, canAnswer: boolean, runs: boolean): RoundView {
     const { round, live } = s
     let current: CurrentQuestion | null = null
     if (live && round.status === 'live') {
@@ -1382,7 +1496,7 @@ export class TriviaService {
       // The player's version: should the shared part be newer, the page asks again at once.
       version: me.version,
       serverTime: me.now,
-      you: { host: round.hostId === viewerId, canAnswer, points: yours?.points ?? 0 },
+      you: { host: round.hostId === viewerId, runs, canAnswer, points: yours?.points ?? 0 },
       current,
       last,
       standings: top,
@@ -1412,11 +1526,13 @@ export class TriviaService {
 
   /** Everything about a round for its host: the questions with their answers, and the wrong typed answers to review. */
   async hostView(memberId: string, roundId: string): Promise<HostView> {
-    const round = await this.ownRound(this.db, memberId, roundId)
+    const rights = await this.hostRights(memberId)
+    const round = await this.ownRound(this.db, memberId, roundId, false, rights)
     const now = await this.dbNow()
     const community = round.communityId
       ? (await this.db.select({ slug: communities.slug, name: communities.name }).from(communities).where(eq(communities.id, round.communityId)))[0] ?? null
       : null
+    const [host] = await this.db.select({ handle: members.handle }).from(members).where(eq(members.id, round.hostId))
     const questions = await this.db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, roundId)).orderBy(asc(triviaQuestions.position))
     const { rows: wrong } = await this.db.execute<{ question_id: string; normalised: string; sample: string; n: number; fast: number }>(sql`
       select a.question_id, a.normalised, min(a.text) as sample, count(*)::int as n,
@@ -1443,6 +1559,8 @@ export class TriviaService {
       serverTime: now,
       endedAt: round.endedAt,
       publishesAt: round.status === 'reviewing' && round.endedAt ? new Date(round.endedAt.getTime() + REVIEW_MS) : null,
+      hostsIn: hostsInOf(rights),
+      host: { handle: host!.handle, you: round.hostId === memberId },
       questions: questions.map((q) => ({
         id: q.id,
         position: q.position,

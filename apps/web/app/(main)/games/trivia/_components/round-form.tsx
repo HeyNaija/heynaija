@@ -7,7 +7,7 @@ import { isGif, POST_IMAGE_TYPES, shrinkImage } from '@/app/ui/shrink-image'
 import { formatTime, HOME_ZONE } from '@/app/ui/time'
 import { EXAMPLE_FILE, MAX_QUESTIONS, readTriviaFile } from '@/lib/trivia-file'
 import { triviaCall } from './call'
-import { blankQuestion, draftFromFile, isBlankQuestion, pictureNotReady, type PictureDraft, type QuestionDraft, type RoundDraft, roundBody } from './round-draft'
+import { blankQuestion, draftFromFile, type HostPlaces, isBlankQuestion, pictureNotReady, type PictureDraft, type QuestionDraft, type RoundDraft, roundBody } from './round-draft'
 import { saveJsonFile } from './save-file'
 
 // A host writes a round (docs/adr/0028, phase 7): its title, when, where The
@@ -37,7 +37,7 @@ function YourTime({ lagos }: { lagos: string }) {
   return <span className="field-hint">That is {yours} where you are.</span>
 }
 
-export function RoundForm({ defaults, communities }: { defaults: RoundDraft; communities: { slug: string; name: string }[] }) {
+export function RoundForm({ defaults, places }: { defaults: RoundDraft; places: HostPlaces }) {
   const router = useRouter()
   const [draft, setDraft] = useState(defaults)
   const [busy, setBusy] = useState(false)
@@ -171,15 +171,17 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
       <label className="flex flex-col gap-1.5">
         <span className="field-label">Posted in</span>
         <select className="field" value={draft.community} disabled={draft.scheduled} onChange={(e) => set('community', e.target.value)}>
-          <option value="">Game Night</option>
-          {communities.map((c) => (
+          {places.gameNight ? <option value="">Game Night</option> : null}
+          {places.communities.map((c) => (
             <option key={c.slug} value={c.slug}>{c.name}</option>
           ))}
         </select>
         <span className="field-hint">
           {draft.scheduled
             ? 'The Arbiter has posted this round here, so it stays here. Changes to its time, title or questions are posted in its thread.'
-            : 'The Arbiter posts the round’s thread, each answer and the results there.'}
+            : places.gameNight
+              ? 'The Arbiter posts the round’s thread, each answer and the results there.'
+              : 'You can post rounds in the communities you moderate. The Arbiter posts the round’s thread, each answer and the results there.'}
         </span>
       </label>
       <PosterField
@@ -292,7 +294,7 @@ export function RoundForm({ defaults, communities }: { defaults: RoundDraft; com
       <p className="text-xs text-muted">
         {draft.scheduled
           ? 'It is on the schedule: saving changes it for everyone at once. '
-          : 'Saving keeps it as a draft only you see. Put it on the schedule from your console: The Arbiter then posts it. '}
+          : 'Saving keeps it as a draft that players cannot see. Put it on the schedule from your console: The Arbiter then posts it. '}
         A round cannot change once its first question has opened.
       </p>
       {error ? (

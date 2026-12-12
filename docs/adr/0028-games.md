@@ -615,6 +615,7 @@ a deleted account is "a member". Once only: the publish takes the round's row wi
 - A member blocked by the host, or who blocked them, does not see the round and
   cannot answer. A round whose host does nothing for 10 minutes ends by itself.
 - Hosting needs `trivia_host` adult assurance (`declared`, as Gists' hosting).
+  Who hosts where: below, 12 December 2026.
 
 ### Pictures (16 November 2026)
 
@@ -761,6 +762,53 @@ long-poll at least every 25 seconds. That ask is the sign that a member is here.
   18 show as in the standings.
 - **Redis away** means `lobby: null`: the round goes on without a waiting room.
 - Older apps send no `lobby` and do not show the room, but still count as waiting.
+
+### Community moderators host (12 December 2026)
+
+The owner asked for community moderators to run Trivia nights in their own
+communities, without making them site moderators. One rule now decides who may
+run a round (`TriviaService.hostRights`, read again on every action):
+
+- **Site moderators** who are adults, by their stated age (`trivia_host`), may host
+  anywhere and run every round, as before.
+- **Community moderators** who are adults may host in the active communities they
+  moderate, and run every round there, whoever wrote it, drafts included. Any
+  number of moderators share a community's rounds.
+- **Game Night** rounds (no community) are run by site moderators and by the Game
+  Night community's own moderators. A form that names `game-night` makes a round
+  with no community, as the website always did.
+- **The round's own host is no exception.** Someone who stops being a moderator,
+  or is suspended, loses the console at once, on their own rounds too; before,
+  a round's host kept it. Their rounds stay for the others to run, and a live round
+  nobody runs ends by itself after 10 minutes, as any.
+- **Who answers.** Whoever may run a round sees its answers, so watches it: its
+  host, site moderators who may host, and the moderators of its community. A
+  community moderator plays every other round. The player's view reads the
+  viewer's role in the round's community (Game Night's for a round with none) in
+  its one statement; the age is read only for moderators, as before.
+- **A host who lost the role.** The player's view adds `you.runs`: false for a
+  round's own host who may no longer run it. They still watch without answering,
+  since they know the answers, and the website shows no console link. The apps
+  ignore `runs`, so their line "Run it from the website" stays until a later app
+  version reads it; nothing breaks meanwhile.
+- **Who plays.** Every member, as before, wherever the round is posted, but for
+  the next point.
+- **Adult-only communities** (ADR 0020, question 8): a round in one is for adults
+  only, like the community. It is left out of the list, its page is not found and
+  answers are refused for anyone who does not count as an adult (`communityOpenTo`).
+  The Arbiter has no age on record, so `PostsService.create` now lets HeyNaija's
+  automated accounts (`members/automated.ts`, `AUTOMATED_IDS`) post in a community
+  marked sensitive; before, a round put there could not be scheduled. Their posts
+  carry the community's mark like any other.
+- **The list** (`GET /v1/games/trivia`) adds `hostsIn`: null for a site moderator
+  (anywhere); otherwise `{ gameNight, communities: [{ slug, name }] }`, the
+  website's **Posted in** choices. `hosting` adds the rounds in the communities the
+  viewer moderates. The host view adds the same `hostsIn`, for the edit form, and `host` (`handle`, and `you`), so a moderator running someone else's round sees whose it is.
+  `mayHost` keeps its name, and is true for a community moderator who may host.
+- **The apps** need no change: they read `mayHost`, `you.host` and `you.canAnswer`
+  from the API, ignore `hostsIn`, and hosting stays on the website.
+- No migration: the role is the existing `community_memberships.role`, which a site
+  moderator sets on Moderation → Community moderators.
 
 ## Games on profiles (12 December 2026)
 
