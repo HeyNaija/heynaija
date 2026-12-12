@@ -20,6 +20,7 @@ import { BookmarkIcon, BubbleIcon, DotsIcon, HeartIcon, PinIcon, RepostIcon } fr
 import { LikeButton } from './like-button'
 import { LinkCard } from './link-card'
 import { LocalTime } from './local-time'
+import { LongPostText } from './long-post-text'
 import { Menu } from './menu'
 import { MorePosts } from './more-posts'
 import { ComposeLink } from './new-post-link'
@@ -156,7 +157,8 @@ export function PostItem({
   const compact = inThread && !focused
   const openLabel = `Open ${post.replyParentId ? 'reply' : 'post'} by @${post.authorHandle}`
   const parts = textParts(post.text, post.mentions, post.links, post.hashtags)
-  // A long post shows only its start in a list; its own page shows all of it.
+  // A long post shows only its start in a list, and Show more shows the rest in place;
+  // its own page shows all of it.
   const shown = focused ? { parts, cut: false } : previewParts(parts)
   // Text with links of its own cannot sit inside the post's permalink.
   const rich = parts.some((part) => part.handle || part.tag || part.href)
@@ -391,26 +393,30 @@ export function PostItem({
 
       {replyLabel}
 
-      {post.text ? (
+      {shown.cut ? (
+        // Its start, and Show more for the rest in the same card.
+        <LongPostText
+          id={post.id}
+          href={href}
+          label={openLabel}
+          rich={rich}
+          start={shown.parts}
+          whole={parts}
+          of={` of this ${post.replyParentId ? 'reply' : 'post'} by @${post.authorHandle}`}
+        />
+      ) : post.text ? (
         <p className={`mt-3 whitespace-pre-wrap break-words ${focused ? 'text-base leading-relaxed' : 'post-body'}`}>
           {focused ? (
             <PostText parts={parts} />
           ) : rich ? (
             <PostPermalink href={href} label={openLabel} beside>
-              <PostText parts={shown.parts} />
+              <PostText parts={parts} />
             </PostPermalink>
           ) : (
-            <PostPermalink href={href}>{shown.cut ? shown.parts.map((part) => part.text).join('') : post.text}</PostPermalink>
+            <PostPermalink href={href}>{post.text}</PostPermalink>
           )}
         </p>
       ) : !focused ? <PostPermalink href={href} label={openLabel}><span className="sr-only">Open conversation</span></PostPermalink> : null}
-      {shown.cut ? (
-        <p className="mt-1">
-          <Link prefetch={false} href={href} className="post-more">
-            Show more<span className="sr-only"> of this {post.replyParentId ? 'reply' : 'post'} by @{post.authorHandle}</span>
-          </Link>
-        </p>
-      ) : null}
       {post.poll ? <PollCard postId={post.id} poll={post.poll} member={viewerId !== null} /> : null}
       {post.images.length ? (
         <div className="mt-3">

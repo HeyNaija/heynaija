@@ -885,9 +885,9 @@ This tracks product development, not formal governance decisions. Priority means
 - **ID:** `long-form`
 - **Priority:** P2 · **Status:** Partial · **Availability:** Availability not verified
 - **Description:** Write posts longer than a short post, up to 1,000 characters, with longer pieces to follow.
-- **Remaining work / caveat:** Posts can be up to 1,000 characters, and lists show the start of a long one with Show more; longer articles with formatting are not built yet.
-- **Inspected evidence:** `apps/api/src/posts/posts.service.ts`, `apps/web/app/ui/composer.tsx`, `apps/web/lib/post-length.ts`, `apps/web/app/ui/post-item.tsx`, `apps/api/src/posts/posts.service.test.ts`, `apps/web/tests/post-length.test.mjs`, `e2e/tests/posting.spec.ts`
-- **Audit notes:** PR #72 (1 November 2026) raised the limit from 300 to 1,000 graphemes (POST_MAX_GRAPHEMES in the API, POST_MAX in apps/web/lib/post-length.ts). In lists a post past 400 characters or 10 lines shows about its first 300 characters and 8 lines, then a Show more link to its page; mentions, hashtags and links are never cut. Not built: articles longer than a post, formatting, drafts. The change has no switch and is in main, which deploys to production (docs/deployment/production.md); the owner has not recorded checking it there.
+- **Remaining work / caveat:** Posts can be up to 1,000 characters, and lists show the start of a long one with Show more, which shows the rest in place; longer articles with formatting are not built yet.
+- **Inspected evidence:** `apps/api/src/posts/posts.service.ts`, `apps/web/app/ui/composer.tsx`, `apps/web/lib/post-length.ts`, `apps/web/app/ui/long-post-text.tsx`, `apps/web/app/ui/post-item.tsx`, `apps/api/src/posts/posts.service.test.ts`, `apps/web/tests/post-length.test.mjs`, `apps/web/tests/shown-in-full.test.mjs`, `e2e/tests/posting.spec.ts`
+- **Audit notes:** PR #72 (1 November 2026) raised the limit from 300 to 1,000 graphemes (POST_MAX_GRAPHEMES in the API, POST_MAX in apps/web/lib/post-length.ts). In lists a post past 400 characters or 10 lines shows about its first 300 characters and 8 lines, then Show more, which shows the rest in the same card (a link to its page without JavaScript; apps/web/app/ui/long-post-text.tsx, apps/web/lib/shown-in-full.ts); mentions, hashtags and links are never cut. Not built: articles longer than a post, formatting, drafts. The change has no switch and is in main, which deploys to production (docs/deployment/production.md); the owner has not recorded checking it there.
 
 #### Richer media and video
 
