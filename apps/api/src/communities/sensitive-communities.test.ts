@@ -8,6 +8,8 @@ import type { PlacementJobs } from '../media/media.service.js'
 import { MembersService } from '../members/members.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { OnboardingService } from '../onboarding/onboarding.service.js'
+import { ensureArena } from '../games/chess/arena-setup.js'
+import { ARBITER_ID } from '../games/chess/arena-ids.js'
 import { CommunityNotFoundError, NotACommunityModeratorError, PostsService } from '../posts/posts.service.js'
 import { bornYearsAgo, db, migrate, pool, reset } from '../test-db.js'
 import { CommunitiesService } from './communities.service.js'
@@ -133,6 +135,16 @@ test('it is not there for anyone who is not an adult: not listed, found, shown, 
   const seen = await posts_().post(bayo, post.id)
   assert.equal(seen?.sensitive, 'community')
   assert.equal(seen?.coverMedia, true)
+})
+
+test('HeyNaija’s automated accounts, which have no age, post in it, and their posts carry its mark', async () => {
+  // The Arbiter posts a Trivia round's thread in the round's community (docs/adr/0028).
+  await ensureArena(db)
+  await communities_().setSensitive(mod, 'lagos-nights', true)
+  const post = await posts_().create(ARBITER_ID, 'Trivia night: Friday at 20:00 Lagos time.', { communitySlug: 'lagos-nights', anyMember: true })
+  assert.equal(await label(post.id), 'community')
+  for (const [who, viewer] of NOT_ADULTS) assert.equal(await posts_().post(viewer, post.id), null, `${who}: its post`)
+  assert.ok(await posts_().post(bayo, post.id))
 })
 
 test("the community's mark is not the author's to take off, nor lost when a moderator's comes off", async () => {
