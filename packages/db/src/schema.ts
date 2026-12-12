@@ -107,6 +107,11 @@ export const members = pgTable(
     // Show the images and video of posts marked sensitive straight away, without
     // the cover. Only ever read for members who count as adults.
     showSensitiveMedia: boolean('show_sensitive_media').notNull().default(false),
+    // Whether other members see their games on their profile: the Lichess name,
+    // ratings and the game they are playing (docs/adr/0028, 12 December 2026).
+    // Off for everyone until they turn it on, in Settings or on the Chess page.
+    // Off, others see at most a Challenge button.
+    showGamesOnProfile: boolean('show_games_on_profile').notNull().default(false),
   },
   (t) => [
     check('members_label_posts_check', sql.raw(`label_posts in (${ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
