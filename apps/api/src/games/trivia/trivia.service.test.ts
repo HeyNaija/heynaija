@@ -61,6 +61,15 @@ const input = (over: Partial<RoundInput> = {}): RoundInput => ({
   ...over,
 })
 
+/** An uploaded post image of `owner`'s, as the upload path leaves it: `ready` only once it has been checked. */
+const upload = async (owner: string, status: 'ready' | 'processing' = 'ready') =>
+  (
+    await db
+      .insert(media)
+      .values({ ownerId: owner, kind: 'post_image', status, contentType: 'image/webp', bytes: 1000, width: 800, height: 600, readyAt: status === 'ready' ? new Date() : null })
+      .returning({ id: media.id })
+  )[0]!.id
+
 const questionsOf = (roundId: string) => db.select().from(triviaQuestions).where(eq(triviaQuestions.roundId, roundId)).orderBy(asc(triviaQuestions.position))
 
 // These move a question's times by hand, which the service never does without a new version
@@ -158,13 +167,6 @@ test('a start time that has passed is refused; changing a scheduled round reache
 })
 
 test('a question can have a picture: a ready one the host uploaded, hidden until it opens, then on The Arbiter’s update', async () => {
-  const upload = async (owner: string, status: 'ready' | 'processing' = 'ready') =>
-    (
-      await db
-        .insert(media)
-        .values({ ownerId: owner, kind: 'post_image', status, contentType: 'image/webp', bytes: 1000, width: 800, height: 600, readyAt: status === 'ready' ? new Date() : null })
-        .returning({ id: media.id })
-    )[0]!.id
   const [first, second] = input().questions
   const pictured = (image: { id: string; alt: string }) => input({ questions: [{ ...first!, image }, second!] })
   const mine = await upload(sam)
@@ -194,6 +196,71 @@ test('a question can have a picture: a ready one the host uploaded, hidden until
   const [file] = await db.select().from(media).where(eq(media.id, mine))
   assert.equal(file!.postId, judged!.revealPostId)
   assert.equal(file!.alt, 'A black notebook')
+})
+
+test('a round can have a poster: a ready one the host uploaded, put on The Arbiter’s thread when it goes on the schedule', async () => {
+  const mine = await upload(sam)
+  const withPoster = (poster: RoundInput['poster']) => input({ poster })
+  assert.equal(await refusal(() => trivia.create(sam, withPoster({ id: mine, alt: ' ' }))), 'invalid', 'described for screen readers')
+  assert.equal(await refusal(async () => trivia.create(sam, withPoster({ id: await upload(sam, 'processing'), alt: 'A poster' }))), 'invalid', 'still being checked')
+  assert.equal(await refusal(async () => trivia.create(sam, withPoster({ id: await upload(ada), alt: 'A poster' }))), 'invalid', 'someone else’s upload')
+  const onAPost = await upload(sam)
+  await postsService.create(sam, 'my own post', { images: [{ id: onAPost, alt: '' }] })
+  assert.equal(await refusal(() => trivia.create(sam, withPoster({ id: onAPost, alt: 'A poster' }))), 'invalid', 'already on a post')
+  const [first, second] = input().questions
+  assert.equal(
+    await refusal(() => trivia.create(sam, input({ poster: { id: mine, alt: 'A poster' }, questions: [{ ...first!, image: { id: mine, alt: 'A poster' } }, second!] }))),
+    'invalid',
+    'not also a question’s picture',
+  )
+
+  const id = await trivia.create(sam, withPoster({ id: mine, alt: '  Anime Trivia Night in green letters ' }))
+  const shown = { id: mine, src: `/media/posts/${mine}`, alt: 'Anime Trivia Night in green letters', width: 800, height: 600, animated: false }
+  assert.deepEqual((await trivia.hostView(sam, id)).poster, shown)
+  assert.equal(await refusal(() => trivia.create(sam, withPoster({ id: mine, alt: 'Again' }))), 'invalid', 'on one round only')
+  const questionPicture = await upload(sam)
+  await trivia.create(sam, input({ questions: [{ ...first!, image: { id: questionPicture, alt: 'A notebook' } }, second!] }))
+  assert.equal(await refusal(() => trivia.create(sam, withPoster({ id: questionPicture, alt: 'A notebook' }))), 'invalid', 'another round’s question has it')
+
+  // A draft's poster can be sent again, changed, taken off and put back.
+  await trivia.update(sam, id, withPoster({ id: mine, alt: 'Anime Trivia Night in green letters' }))
+  const other = await upload(sam)
+  await trivia.update(sam, id, withPoster({ id: other, alt: 'Another poster' }))
+  assert.equal((await trivia.hostView(sam, id)).poster!.id, other)
+  await trivia.update(sam, id, withPoster(null))
+  assert.equal((await trivia.hostView(sam, id)).poster, null)
+  await trivia.update(sam, id, withPoster({ id: mine, alt: 'Anime Trivia Night in green letters' }))
+
+  // On the schedule: The Arbiter's thread has it as its picture, described.
+  await trivia.publish(sam, id)
+  const [round] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  const [file] = await db.select().from(media).where(eq(media.id, mine))
+  assert.equal(file!.postId, round!.threadPostId)
+  assert.equal(file!.alt, 'Anime Trivia Night in green letters')
+  const thread = await postsService.thread(ada, round!.threadPostId!)
+  assert.deepEqual(thread!.post.images.map((i) => [i.src, i.alt]), [[`/media/posts/${mine}`, 'Anime Trivia Night in green letters']])
+  assert.deepEqual((await trivia.hostView(sam, id)).poster, shown, 'the console still shows it')
+
+  // Posts are never edited, so it stays: the form may send it again, or none, but not another.
+  await trivia.update(sam, id, withPoster({ id: mine, alt: 'Anime Trivia Night in green letters' }))
+  await trivia.update(sam, id, input({ poster: null, startsAt: new Date('2030-11-24T20:00:00Z') }))
+  assert.equal(await refusal(async () => trivia.update(sam, id, withPoster({ id: await upload(sam), alt: 'A new poster' }))), 'not_editable')
+  assert.equal(await refusal(() => trivia.update(sam, id, withPoster({ id: mine, alt: 'Described again' }))), 'not_editable')
+  const [kept] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  assert.deepEqual([kept!.posterImageId, kept!.posterAlt], [mine, 'Anime Trivia Night in green letters'])
+  assert.deepEqual((await postsService.thread(ada, round!.threadPostId!))!.post.images.map((i) => i.src), [`/media/posts/${mine}`])
+})
+
+test('a round without a poster is posted as before: The Arbiter’s thread has no picture', async () => {
+  const id = await trivia.create(sam, input())
+  assert.equal((await trivia.hostView(sam, id)).poster, null)
+  await trivia.publish(sam, id)
+  const [round] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  assert.deepEqual([round!.posterImageId, round!.posterAlt], [null, ''])
+  const thread = await postsService.thread(ada, round!.threadPostId!)
+  assert.deepEqual(thread!.post.images, [])
+  assert.match(thread!.post.text, /^Anime Trivia Night: /)
+  assert.equal((await db.select().from(media).where(eq(media.postId, round!.threadPostId!))).length, 0)
 })
 
 test('a long-poll answers at once when the page still shows the countdown of a question that has opened', async () => {

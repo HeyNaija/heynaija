@@ -12,7 +12,7 @@ import {
   type Refusal,
   refusalPath,
 } from '@/lib/account-deletion'
-import { api, FOLLOW_LISTS, type FollowList, type FollowListPage, getFollowList, getSignupAge, type PostVideo } from '@/lib/api'
+import { api, FOLLOW_LISTS, type FollowList, type FollowListPage, getFollowList, getSignupAge, getViewer, type PostVideo } from '@/lib/api'
 import { announcementWait } from '@/lib/announcements'
 import { DATA_COOKIE, DATA_COOKIE_MAX_AGE, dataMode } from '@/lib/low-data'
 import { AGE_COOKIE, AGE_COOKIE_VALUE, AGE_REFUSED_COOKIE, INVITE_COOKIE } from '@/lib/invite'
@@ -849,8 +849,32 @@ async function forgetBirthDate() {
 }
 
 /**
- * Step 2's form: joins the communities chosen in step 1 and follows the people
- * ticked in step 2, all at once, which finishes setup. Then comes the offer of
+ * The first step's form: the name typed there, then on to communities. The photo
+ * saves by itself as soon as it is chosen (AvatarUploader). A name left as it was
+ * saves nothing, so passing through the step uses none of the hourly profile changes.
+ */
+export async function saveWelcomeName(formData: FormData): Promise<void> {
+  const viewer = await getViewer()
+  if (viewer.state === 'anonymous') redirect('/login')
+  if (viewer.state !== 'member') redirect('/')
+  const name = String(formData.get('displayName') ?? '').trim()
+  if (name !== (viewer.me.displayName ?? '')) {
+    const res = await api('/v1/me/profile', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      // The bio is required by the API: send the one they have, unchanged.
+      body: JSON.stringify({ displayName: name, bio: viewer.me.bio }),
+    }).catch(() => null)
+    if (res?.status === 401) redirect('/login')
+    if (!res?.ok) redirect(welcomePath('profile', [], res?.status === 429 ? 'busy' : res?.status === 400 ? 'name' : 'failed'))
+    refresh()
+  }
+  redirect(welcomePath('communities', []))
+}
+
+/**
+ * Step 3's form: joins the communities chosen in step 2 and follows the people
+ * ticked in step 3, all at once, which finishes setup. Then comes the offer of
  * notifications, and after it the Following feed with a nudge to post. "Skip this
  * step" still joins the communities.
  */
@@ -873,7 +897,7 @@ export async function finishOnboarding(formData: FormData): Promise<void> {
 export async function skipOnboarding(): Promise<void> {
   const res = await api('/v1/me/onboarding/skip', { method: 'POST' }).catch(() => null)
   if (res?.status === 401) redirect('/login')
-  if (!res?.ok) redirect(welcomePath('communities', [], res?.status === 429 ? 'busy' : 'failed'))
+  if (!res?.ok) redirect(welcomePath('profile', [], res?.status === 429 ? 'busy' : 'failed'))
   await forgetBirthDate()
   redirect('/')
 }

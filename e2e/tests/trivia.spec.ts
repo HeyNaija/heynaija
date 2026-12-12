@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
 import { gif } from '../lib/gif.ts'
 import { newMember } from '../lib/members.ts'
+import { png } from '../lib/png.ts'
 
 // Trivia (docs/adr/0028, phase 7): a site moderator writes a round and runs it from
 // the console; a member plays it as it happens. Each question opens 3 seconds after
@@ -191,4 +192,111 @@ test('a moderator imports questions from a file, and downloads a saved round’s
   await expect(p.getByText(/^Downloaded e2e-import-.*\.json\. Import it from the form/)).toBeVisible()
 
   await host.context.close()
+})
+
+test('a round’s poster is the picture on The Arbiter’s post; a round without one is posted with no picture', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const host = await newMember(browser, 'trivia_poster')
+  grantModerator(host.handle)
+  const p = host.page
+  const stamp = Date.now().toString(36)
+
+  /** Writes a one-question round, puts it on the schedule and opens The Arbiter's post about it. */
+  const schedule = async (title: string, poster?: { file: Buffer; alt: string }) => {
+    await p.goto('/games/trivia/host')
+    await p.getByLabel('Title').fill(title)
+    await p.getByRole('textbox', { name: 'Question 1', exact: true }).fill('Who first writes a name in the Death Note?')
+    await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Light Yagami')
+    await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('Ryuk')
+    if (poster) {
+      await p.getByLabel('Poster', { exact: true }).setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: poster.file })
+      await p.getByRole('textbox', { name: 'Describe the poster' }).fill(poster.alt)
+      // Checked and resized like any post picture before it can be used.
+      await expect(p.getByText(/^Ready\. The Arbiter’s post shows it/)).toBeVisible({ timeout: 45_000 })
+    }
+    await p.getByRole('button', { name: 'Save draft' }).click()
+    await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+    // The console shows the poster before it goes out.
+    if (poster) await expect(p.getByRole('img', { name: poster.alt })).toBeVisible()
+    await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+    await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+    await p.getByRole('link', { name: 'The thread' }).click()
+    await p.waitForURL(/\/p\/[0-9a-f-]{36}$/)
+    const id = new URL(p.url()).pathname.split('/').pop()!
+    const post = p.locator(`#post-${id}`)
+    await expect(post).toContainText(`${title}:`)
+    return post
+  }
+
+  // A tall poster, so the post-media limit is what sets its height.
+  const alt = 'Anime Trivia Night in green letters'
+  const withPoster = await schedule(`E2E Poster ${stamp}`, { file: png(400, 1000), alt })
+  const picture = withPoster.getByRole('img', { name: alt })
+  await expect(picture).toBeVisible({ timeout: 30_000 })
+  // Never taller than 420 on a desktop screen, nor 320 on a phone's.
+  await p.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeGreaterThan(400)
+  expect((await picture.boundingBox())!.height).toBeLessThanOrEqual(421)
+  await p.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThanOrEqual(321)
+  expect((await picture.boundingBox())!.height).toBeGreaterThan(300)
+  await p.setViewportSize({ width: 1280, height: 720 })
+
+  // Without one, the post is as it always was: no picture.
+  const without = await schedule(`E2E No poster ${stamp}`)
+  await expect(without.locator('.post-images')).toHaveCount(0)
+  await expect(without.getByRole('img', { name: alt })).toHaveCount(0)
+
+  await host.context.close()
+})
+
+/** The names under the faces in a page's waiting room (each face's picture is decorative). */
+const faces = (page: Page) => page.getByRole('list', { name: 'Waiting to play' }).getByRole('listitem').locator('> span:last-child')
+
+test('players waiting for a round see each other; someone leaving goes; the host sees them all; the first question ends it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const host = await newMember(browser, 'trivia_lobby_host')
+  grantModerator(host.handle)
+  const ada = await newMember(browser, 'trivia_lobby_ada')
+  const bayo = await newMember(browser, 'trivia_lobby_bayo')
+
+  const p = host.page
+  await p.goto('/games/trivia/host')
+  await p.getByLabel('Title').fill(`E2E waiting room ${Date.now().toString(36)}`)
+  await p.getByLabel('Seconds a question').fill('10')
+  await p.getByRole('textbox', { name: 'Question 1' }).fill('Which river meets the Niger at Lokoja?')
+  await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Benue')
+  await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('Ogun')
+  await p.getByRole('button', { name: 'Save draft' }).click()
+  await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+  await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+  await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+  const round = p.url().replace(/\/host$/, '')
+  // Hosts never play: the host is not waiting.
+  await expect(p.getByRole('heading', { name: 'Nobody waiting yet' })).toBeVisible()
+
+  // Ada is first: just her.
+  await ada.page.goto(round)
+  await expect(ada.page.getByRole('heading', { name: '1 waiting' })).toBeVisible()
+  await expect(ada.page.getByText('Just you so far. Others show here as they arrive.')).toBeVisible()
+  await expect(faces(ada.page)).toHaveText(['You'])
+
+  // Bayo arrives: he sees Ada at once, and Ada's page shows him within a few seconds, without a reload.
+  await bayo.page.goto(round)
+  await expect(faces(bayo.page)).toHaveText(['You', `@${ada.handle}`])
+  await expect(ada.page.getByRole('heading', { name: '2 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(ada.page)).toHaveText(['You', `@${bayo.handle}`])
+  await expect(p.getByRole('heading', { name: '2 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(p)).toHaveText([`@${bayo.handle}`, `@${ada.handle}`])
+
+  // Bayo leaves the page: he goes from Ada's at once, not after the 40 seconds a page that stops asking takes.
+  await bayo.page.goto('/games/trivia')
+  await expect(ada.page.getByRole('heading', { name: '1 waiting' })).toBeVisible({ timeout: 10_000 })
+  await expect(faces(ada.page)).toHaveText(['You'])
+
+  // The first question opens: the waiting room is gone.
+  await p.getByRole('button', { name: 'Start: open question 1' }).click()
+  await expect(ada.page.getByText('Which river meets the Niger at Lokoja?', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(ada.page.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
+  await expect(p.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
 })

@@ -271,7 +271,7 @@ test('an export includes the linked Lichess account, never its token, and the ch
   assert.deepEqual([game!.colour, game!.opponent, game!.result, game!.moves, game!.time], ['white', 'bayo', 'won', ['e2e4', 'e7e5'], '10+5'])
 })
 
-test('the export has your Trivia answers and results, and the rounds you hosted with their questions', async () => {
+test('the export has your Trivia answers and results, and the rounds you hosted with their poster and questions', async () => {
   const opens = new Date('2026-11-15T19:00:00Z')
   const [round] = await db.insert(triviaRounds).values({ hostId: bayo, title: 'Anime night', status: 'published', startsAt: opens, publishedAt: new Date('2026-11-15T19:10:00Z') }).returning()
   const [q] = await db
@@ -285,9 +285,15 @@ test('the export has your Trivia answers and results, and the rounds you hosted 
   assert.deepEqual(mine.rounds.map((r) => [r.title, r.place, r.points, r.right, r.firsts]), [['Anime night', 1, 15, 1, 1]])
   assert.deepEqual(mine.answers.map((a) => [a.question, a.answer, a.right, a.points, a.place, a.msAfterOpening]), [[1, 'Light', true, 15, 1, 2410]])
   assert.deepEqual(mine.hosted, [])
+  // A later round of theirs, with a poster.
+  const [poster] = await db
+    .insert(media)
+    .values({ ownerId: bayo, kind: 'post_image', status: 'ready', contentType: 'image/webp', bytes: 1000, width: 800, height: 600, readyAt: new Date() })
+    .returning({ id: media.id })
+  await db.insert(triviaRounds).values({ hostId: bayo, title: 'Poster night', startsAt: new Date('2026-11-22T19:00:00Z'), posterImageId: poster!.id, posterAlt: 'A notebook' })
   const hosts = (await service.export(bayo, null))!.games.trivia
   assert.deepEqual(hosts.answers, [])
-  assert.equal(hosts.hosted.length, 1)
+  assert.deepEqual(hosts.hosted.map((r) => [r.title, r.poster]), [['Anime night', null], ['Poster night', { url: `/media/posts/${poster!.id}`, description: 'A notebook' }]])
   assert.deepEqual(hosts.hosted[0]!.questions, [{ position: 1, kind: 'choice', question: 'Who?', choices: ['Light', 'L'], rightChoice: 0, accepted: null, note: null, picture: null }])
 })
 

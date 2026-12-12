@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choicesFromForm, listOf, welcomePath } from '../lib/onboarding.ts'
+import { choicesFromForm, listOf, stepOf, welcomePath } from '../lib/onboarding.ts'
 
 const form = (entries) => {
   const data = new FormData()
@@ -8,7 +8,7 @@ const form = (entries) => {
   return data
 }
 
-test('the last form joins the communities from step 1 and follows everyone ticked, once each', () => {
+test('the last form joins the communities from step 2 and follows everyone ticked, once each', () => {
   const sent = choicesFromForm(
     form([
       ['community', 'lagos'],
@@ -29,11 +29,23 @@ test('"Skip this step" on people still joins the communities, and follows nobody
 })
 
 test('step links carry the communities chosen so far, and an error when one went wrong', () => {
-  assert.equal(welcomePath('communities', []), '/welcome')
+  assert.equal(welcomePath('profile', []), '/welcome')
+  assert.equal(welcomePath('communities', []), '/welcome?step=communities')
   assert.equal(welcomePath('people', []), '/welcome?step=people')
   assert.equal(welcomePath('people', ['lagos', 'abuja']), '/welcome?step=people&c=lagos&c=abuja')
   assert.equal(welcomePath('notifications', []), '/welcome?step=notifications')
-  assert.equal(welcomePath('communities', ['lagos'], 'busy'), '/welcome?c=lagos&error=busy')
+  assert.equal(welcomePath('communities', ['lagos'], 'busy'), '/welcome?step=communities&c=lagos&error=busy')
+  assert.equal(welcomePath('profile', [], 'name'), '/welcome?error=name')
+})
+
+test('the flow starts with the photo and name; any other step must be named', () => {
+  assert.equal(stepOf(undefined), 'profile')
+  assert.equal(stepOf('communities'), 'communities')
+  assert.equal(stepOf('people'), 'people')
+  assert.equal(stepOf('notifications'), 'notifications')
+  assert.equal(stepOf('profile'), 'profile')
+  assert.equal(stepOf('anything'), 'profile')
+  assert.equal(stepOf(['people', 'communities']), 'profile')
 })
 
 test('names read as a sentence', () => {

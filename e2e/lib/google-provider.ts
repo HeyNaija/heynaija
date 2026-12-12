@@ -7,6 +7,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { root } from './env.ts'
+import { COMPOSE } from './kratos-settings.ts'
 
 export async function googleProvider() {
   // Desktop and mobile projects can have separate workers. Only one may change
@@ -92,7 +93,7 @@ export async function googleProvider() {
     })
   } catch (error) { await release(); throw error }
   const reload = (testProvider: boolean) => {
-    const args = ['compose', '--env-file', '.env', '-f', 'infra/compose/docker-compose.dev.yml']
+    const args = [...COMPOSE]
     if (testProvider) args.push('-f', 'e2e/fixtures/google-compose.yml')
     args.push('up', '-d', '--no-deps', '--force-recreate', 'kratos')
     execFileSync('docker', args, { cwd: root, stdio: 'pipe', timeout: 60_000 })

@@ -5,22 +5,25 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { finishOnboarding, skipOnboarding } from '@/app/actions'
 import { Avatar } from '@/app/ui/avatar'
+import { AvatarUploader } from '@/app/ui/avatar-uploader'
 import { CommunityMark } from '@/app/ui/community-mark'
 import { EmptyState } from '@/app/ui/empty-state'
 import { PeopleIcon } from '@/app/ui/icons'
 import { SubmitButton } from '@/app/ui/submit-button'
+import { WelcomeName } from '@/app/ui/welcome-name'
 import { WelcomeNotifications } from '@/app/ui/welcome-notifications'
-import { type Community, getCommunities, getOnboardingSuggestions, getPushKey, getViewer, type Suggestion } from '@/lib/api'
-import { listOf, type OnboardingStep, WELCOMED_HOME, welcomePath } from '@/lib/onboarding'
+import { type Community, getCommunities, getOnboardingSuggestions, getPushKey, getViewer, type Me, type Suggestion } from '@/lib/api'
+import { listOf, type OnboardingStep, stepOf, WELCOMED_HOME, welcomePath } from '@/lib/onboarding'
 
 export const metadata: Metadata = { title: 'Welcome' }
 
 // A newcomer is sent here from the home page until they finish or skip (see
-// members.onboarded_at). Step 1 picks communities and carries them in the URL;
-// step 2 picks people, and its form joins and follows everything at once, which
-// finishes setup; step 3 offers push notifications on this device, where the
-// server can push; the last is the home page's nudge to post. Every form is a
-// plain form, so the flow works before JavaScript has loaded (bar push itself).
+// members.onboarded_at). Step 1 offers a photo and a name, each saved as it is
+// given; step 2 picks communities and carries them in the URL; step 3 picks
+// people, and its form joins and follows everything at once, which finishes
+// setup; step 4 offers push notifications on this device, where the server can
+// push; the last is the home page's nudge to post. Every form is a plain form, so
+// the flow works before JavaScript has loaded (bar choosing a photo, and push).
 export default function WelcomePage({ searchParams }: PageProps<'/welcome'>) {
   return (
     <div className="page-stack">
@@ -36,6 +39,7 @@ const all = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 const ERRORS: Record<string, string> = {
   busy: 'You are going a little fast. Wait a minute and try again.',
   failed: 'That did not go through. Check your connection and try again.',
+  name: 'Keep your name to 50 characters.',
 }
 
 async function Welcome({ searchParams }: Pick<PageProps<'/welcome'>, 'searchParams'>) {
@@ -48,7 +52,7 @@ async function Welcome({ searchParams }: Pick<PageProps<'/welcome'>, 'searchPara
   // Only communities that exist: the URL is the member's to edit.
   const asked = new Set(all(params.c))
   const chosen = communities.filter((c) => asked.has(c.slug) || c.viewerIsMember)
-  const step: OnboardingStep = params.step === 'people' || params.step === 'notifications' ? params.step : 'communities'
+  const step = stepOf(params.step)
   // Only where the server can push (it has VAPID keys); otherwise setup ends with step 2.
   if (step === 'notifications' && !pushKey) redirect(WELCOMED_HOME)
   const error = ERRORS[all(params.error)[0] ?? '']
@@ -73,7 +77,9 @@ async function Welcome({ searchParams }: Pick<PageProps<'/welcome'>, 'searchPara
         <Steps current={step} withNotifications={!!pushKey} />
       </header>
       {error ? <p role="alert" className="notice notice-danger">{error}</p> : null}
-      {step === 'communities' ? (
+      {step === 'profile' ? (
+        <ProfileStep me={viewer.me} />
+      ) : step === 'communities' ? (
         <CommunitiesStep communities={communities} chosen={chosen} />
       ) : step === 'people' ? (
         <Suspense fallback={<div aria-busy="true" className="skeleton h-96" />}>
@@ -87,12 +93,15 @@ async function Welcome({ searchParams }: Pick<PageProps<'/welcome'>, 'searchPara
 }
 
 const TITLES: Record<OnboardingStep, string> = {
+  profile: 'Put a face to your name',
   communities: 'Find your places',
   people: 'Find your people',
   notifications: 'Stay in the loop',
 }
 
 const DESCRIPTIONS: Record<OnboardingStep, string> = {
+  profile:
+    'Add a photo and the name people know you by, so friends can find you. Both are optional, and you can change them any time in Settings.',
   communities:
     'Join a few communities to fill your Following feed with conversations you care about. It takes a minute, and you can change everything later.',
   people: 'Follow a few people and their posts and reposts will show up in your Following feed.',
@@ -100,6 +109,7 @@ const DESCRIPTIONS: Record<OnboardingStep, string> = {
 }
 
 const STEPS = [
+  { key: 'profile', label: 'Profile' },
   { key: 'communities', label: 'Communities' },
   { key: 'people', label: 'People' },
   { key: 'notifications', label: 'Notifications' },
@@ -122,7 +132,26 @@ function Steps({ current, withNotifications }: { current: OnboardingStep; withNo
   )
 }
 
-/** Step 1: tick communities. A GET form, so the choice travels to step 2 in the URL. */
+/**
+ * Step 1: a photo and a name. The photo saves as soon as it is chosen, like in
+ * Settings; the name saves with Continue. Neither is needed to go on.
+ */
+function ProfileStep({ me }: { me: Me }) {
+  return (
+    <div className="content-panel settings-section">
+      <section aria-labelledby="welcome-photo" className="flex flex-col gap-3">
+        <div>
+          <h2 id="welcome-photo" className="section-title">Your photo</h2>
+          <p className="field-hint mt-1">A clear photo of your face helps people you know recognise you.</p>
+        </div>
+        <AvatarUploader handle={me.handle} avatar={me.avatar} />
+      </section>
+      <WelcomeName handle={me.handle} avatar={me.avatar} displayName={me.displayName} next={welcomePath('communities', [])} />
+    </div>
+  )
+}
+
+/** Step 2: tick communities. A GET form, so the choice travels to step 3 in the URL. */
 function CommunitiesStep({ communities, chosen }: { communities: Community[]; chosen: Community[] }) {
   const ticked = new Set(chosen.map((c) => c.slug))
   return (
@@ -171,6 +200,7 @@ function CommunitiesStep({ communities, chosen }: { communities: Community[]; ch
       <div className="welcome-actions">
         <button type="submit" className="btn btn-primary">Continue</button>
         <Link href={welcomePath('people', [])} className="btn btn-ghost">Skip this step</Link>
+        <Link href={welcomePath('profile', [])} className="welcome-back">Back</Link>
       </div>
     </Form>
   )
@@ -183,7 +213,7 @@ const reasonText = ({ reason }: Suggestion) =>
       ? `Posts in ${reason.community.name}`
       : 'Posting on HeyNaija lately'
 
-/** Step 2: tick people. Its form joins the step-1 communities and follows everyone ticked, at once. */
+/** Step 3: tick people. Its form joins the step-2 communities and follows everyone ticked, at once. */
 async function PeopleStep({ chosen }: { chosen: Community[] }) {
   const people = await getOnboardingSuggestions(chosen.map((c) => c.slug))
   const joining = chosen.filter((c) => !c.viewerIsMember)

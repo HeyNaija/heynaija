@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LocalTime } from '@/app/ui/local-time'
-import type { TriviaHostQuestion, TriviaHostView, TriviaRound } from '@/lib/api'
+import type { TriviaHostQuestion, TriviaHostView, TriviaLobby, TriviaRound } from '@/lib/api'
 import { type FileQuestion, triviaFileName, writeTriviaFile } from '@/lib/trivia-file'
-import { TRIVIA_STATUS } from './bits'
+import { TRIVIA_STATUS, WaitingRoom } from './bits'
 import { triviaCall } from './call'
 import { saveJsonFile } from './save-file'
 
@@ -24,8 +24,12 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [downloaded, setDownloaded] = useState<string | null>(null)
+  // Who is waiting to play, from the players' long-poll the console also wakes on.
+  const [lobby, setLobby] = useState<TriviaLobby | null>(null)
   const latest = useRef(round)
   latest.current = round
+  // Asks the long-poll again now: after the host's own change, which may not wake it (putting a draft on the schedule).
+  const askAgain = useRef<(() => void) | null>(null)
 
   const reload = useCallback(async () => {
     const res = await triviaCall<TriviaHostView>(`/rounds/${latest.current.id}/host`, 'GET')
@@ -40,19 +44,36 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
     let stopped = false
     let failures = 0
     let controller: AbortController | null = null
-    let version = latest.current.version
+    // The first ask has no version, so it answers at once with the waiting room.
+    let version = -1
+    let stamp: number | null = null
     const over = () => latest.current.status === 'published' || latest.current.status === 'cancelled'
     const loop = async () => {
       while (!stopped && !over()) {
         if (document.visibilityState !== 'visible') return
-        controller = new AbortController()
-        const res = await fetch(`/api/v1/games/trivia/rounds/${latest.current.id}?after=${version}`, { cache: 'no-store', signal: controller.signal }).catch(() => null)
+        const ask = new AbortController()
+        controller = ask
+        let again = false
+        askAgain.current = () => {
+          again = true
+          ask.abort()
+        }
+        const lobbyNow = stamp === null ? '' : `&lobby=${stamp}`
+        const res = await fetch(`/api/v1/games/trivia/rounds/${latest.current.id}?after=${version}${lobbyNow}`, { cache: 'no-store', signal: ask.signal }).catch(() => null)
+        askAgain.current = null
         if (stopped) return
+        if (again) continue
         if (res?.ok) {
           failures = 0
           const view = (await res.json()) as TriviaRound
-          version = view.version
-          await reload()
+          setLobby(view.lobby ?? null)
+          stamp = view.lobby?.stamp ?? null
+          // A newer waiting room alone leaves the round as it is.
+          if (view.version !== version) {
+            const was = version
+            version = view.version
+            if (was !== -1 || view.version !== latest.current.version) await reload()
+          }
           continue
         }
         if (res?.status === 404) return
@@ -94,6 +115,7 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
     setBusy(null)
     if (!res.ok) setError(res.message)
     await reload()
+    askAgain.current?.()
   }
 
   const id = round.id
@@ -139,6 +161,23 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
           </span>
         </div>
 
+        {round.poster ? (
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- already resized */}
+            <img
+              className="trivia-picture-thumb"
+              src={`${round.poster.src}/${round.poster.animated ? 'still' : '640'}.webp`}
+              alt={round.poster.alt}
+              width={round.poster.width ?? undefined}
+              height={round.poster.height ?? undefined}
+              loading="lazy"
+            />
+            <p className="text-sm text-muted">
+              {round.threadPostId ? 'The poster is the picture on The Arbiter’s post.' : 'The poster. The Arbiter’s post shows it when you put the round on the schedule.'}
+            </p>
+          </div>
+        ) : null}
+
         {running ? <RunningLine q={running} serverNow={serverNow} /> : null}
 
         <div className="flex flex-wrap gap-2">
@@ -183,6 +222,8 @@ export function HostConsole({ initial }: { initial: TriviaHostView }) {
           <p className="text-sm text-danger" role="alert">{error}</p>
         ) : null}
       </section>
+
+      {round.status === 'scheduled' && lobby ? <WaitingRoom lobby={lobby} /> : null}
 
       <ol className="flex flex-col gap-3" aria-label="Questions">
         {round.questions.map((q) => (

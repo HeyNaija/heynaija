@@ -637,6 +637,33 @@ text only), on the web and in the apps.
   removed and erased with it like any post's image. A question voided before it
   closes has no answer posted, so its picture is shown nowhere.
 
+### The poster (11 December 2026)
+
+At the owner's request a round may have a poster: the picture on The Arbiter's
+thread, the post that announces the round. Without one the thread is posted as
+before, with no picture.
+
+- It is an ordinary post image, like a question's picture: the same upload, the
+  same checks before it is used (Arachnid Shield's hash match, then resizing), and
+  a description for screen readers, which the host must write.
+  `trivia_rounds.poster_image_id` points at it and `poster_alt` holds the
+  description (migration 0067).
+- Only a ready image of the editor's that no round or question uses yet, or one
+  already on the round, can be its poster. It cannot also be one of the round's
+  question pictures.
+- The abandoned-upload sweep leaves it alone while a round has it. When the round
+  goes on the schedule, it goes on The Arbiter's thread in the same transaction as
+  the post; from then on it is that post's, reported, removed and erased with it
+  like any post's image. In feeds and on the thread it is drawn like any post
+  picture, within the post-media height (320 on phones, 420 on wide screens).
+- Posts are never edited, so once the round is on the schedule its poster stays
+  as it is: the API refuses another one (`not_editable`), and the form shows it
+  without the means to change it. A round put on the schedule without a poster
+  stays without one.
+- Only The Arbiter's thread shows it. The round's page, the Trivia list and the
+  apps' round screen do not (the apps show it on the post, like any post's
+  picture). The apps have no form for writing rounds, so nothing changed there.
+
 ### Results as a story update (19 November 2026)
 
 At first the results were a reply in the round's thread. Feeds list top-level
@@ -696,17 +723,55 @@ typing each one, and take a round's questions out again.
   a file without `format` and `version`, or a plain list of questions, since hosts
   write these by hand. `apps/web/lib/trivia-file.ts` reads and writes it.
 
+### The waiting room (11 December 2026)
+
+The owner asked to see who is waiting before a round starts. The server knew
+nobody until they answered, but every open round page already asks the round's
+long-poll at least every 25 seconds. That ask is the sign that a member is here.
+
+- **Kept in Redis, not the database.** Per round, two sorted sets: when each
+  member joined and when they last asked (`trivia:lobby:{<round>}:joined` and
+  `:seen`). Each ask from a member who can play, while the round is scheduled,
+  marks them here; one not seen for 40 seconds is swept out; both sets expire 40
+  seconds after the last ask. No migration, nothing to export or erase: the
+  sets are gone within a minute of a member leaving. Several API processes share
+  them. One Lua script per step keeps each change whole.
+- **Leaving** is its own call, `POST /v1/games/trivia/rounds/:id/leave` (204, no
+  body), sent when the page closes (`sendBeacon`) or the app's round screen goes
+  for good. A page in a background tab, or an app in the background, only stops
+  asking, and drops out after 40 seconds.
+- **Waking the others, bundled.** A change (an arrival, a leaving, a sweep) raises
+  the room's stamp and sends the round's NOTIFY, at most once every 3 seconds, or
+  5 ms for each member waiting up to 10 seconds. A change inside that gap is
+  marked due and sent when it ends. The NOTIFY is only sent while the round is
+  scheduled, so a leaving after the first question wakes nobody.
+- **Lost wakes.** The round's reply carries `lobby: { stamp, waiting, people }`.
+  A page sends the stamp it shows as `lobby=` with its next ask, and a newer stamp
+  answers at once, as `after` and `has` do.
+- **Read once per stamp.** Each API process keeps the room it last read for each
+  round, by stamp, for at most 30 seconds (1 second for an arrival, so a newcomer
+  sees the others), and requests that need it while it is read wait for that read.
+  It reads at most 1,000 ids, the newest, and their names from `members`
+  (active, not deleted).
+- **Per viewer**, as the leaderboards: the viewer first ("You"), then the others
+  newest first, leaving out members the viewer blocked or who blocked them, members
+  they muted, and suspended or deleted accounts; at most 12 faces in all, and
+  `waiting` counts the rest. Hosts read the room without joining it. Members under
+  18 show as in the standings.
+- **Redis away** means `lobby: null`: the round goes on without a waiting room.
+- Older apps send no `lobby` and do not show the room, but still count as waiting.
+
 ## Data export and account deletion
 
-- The export is `heynaija-export/22` (format 20 is ADR 0029's; 22 added Trivia pictures): a `games` section with the member's game
+- The export is `heynaija-export/26` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters): a `games` section with the member's game
   profiles, season scores and competition entries, the linked Lichess account
   (username, when linked, ratings; never the token), their chess challenges and the
   games they played, with every move, their Keno tickets (round, numbers, hits,
   points, when), their Game Score per season and all time, and the competitions
   they were invited to, and the Lichess teams they linked to a community; and a
   `trivia` section with the rounds they played (their answers, points and place)
-  and the rounds they hosted, with their questions and each question's picture
-  (its address and description).
+  and the rounds they hosted, with their poster and questions and each question's
+  picture (each picture's address and description).
 - No member foreign key in `games` cascades (ADR 0016). Erasing an account
   deletes the member's game profiles, season scores, competition entries and game
   events; competitions a moderator created stay, pointing at the tombstone. A
@@ -719,7 +784,7 @@ typing each one, and take a round's questions out again.
   Trivia answers and results are deleted; other players' places and points stay as
   published (a first they held names the tombstone). Rounds they host that are not
   over are cancelled, and every round they hosted keeps its rows with its title
-  and questions blanked.
+  and questions blanked and no poster.
 
 ## Known limitations
 
@@ -773,6 +838,11 @@ typing each one, and take a round's questions out again.
   starts the round; never past 30 seconds. While a round is on, a failed request
   is tried again within 2 seconds. The app sets its socket limit on purpose, since
   OkHttp's default of 10 seconds cut every Android wait short.
+- Trivia's waiting room: a member who closes the app or loses signal shows as
+  waiting for up to 40 seconds more. With more than 1,000 waiting, members blocked
+  or muted by a viewer beyond the newest 1,000 still count in that viewer's
+  number (never as faces). Changes reach pages up to 10 seconds late in a round
+  with 2,000 waiting, by design (see "The waiting room").
 - Keno: the operator could read a sealed seed before its draw (see Phase 4); the
   hash only proves the numbers were not changed afterwards. At every draw each open
   Keno page asks for it within a few seconds of the others.

@@ -119,6 +119,9 @@ test('a newcomer turns push on in the welcome flow, and lands on home', async ({
   const handle = handleFor('welcomed')
   await allowPush(context, test.info().project.use.baseURL!, service.subscription(handle))
   await signUpOverHttp(page, handle, { welcome: 'stay' })
+  // The photo and name, then communities: each page has its own "Skip this step" link.
+  await page.getByRole('link', { name: 'Skip this step' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
   await page.getByRole('link', { name: 'Skip this step' }).click()
   await page.getByRole('button', { name: 'Skip this step' }).click()
 

@@ -939,7 +939,16 @@ export type TriviaRound = {
   standings: TriviaStanding[]
   yourStanding: TriviaStanding | null
   final: boolean
+  /** Before the first question, who is waiting to play; null after it, or if it cannot be read (older APIs leave it out). */
+  lobby?: TriviaLobby | null
 }
+
+/**
+ * A round's waiting room (docs/adr/0028). `stamp` moves on with each update; the page sends it
+ * back as `lobby` so a newer one answers at once. `waiting` counts everyone the viewer may see,
+ * themselves included when they play; `people` is the first 12: the viewer, then the newest.
+ */
+export type TriviaLobby = { stamp: number; waiting: number; people: (TriviaPerson & { you: boolean })[] }
 
 export type TriviaHostQuestion = {
   id: string
@@ -970,6 +979,8 @@ export type TriviaHostView = {
   secondsPerQuestion: number
   autoAdvance: boolean
   community: { slug: string; name: string } | null
+  /** The picture on The Arbiter's post about the round; `id` is the uploaded image's, which the form sends back. Older APIs leave it out. */
+  poster?: (TriviaPicture & { id: string }) | null
   threadPostId: string | null
   version: number
   serverTime: string

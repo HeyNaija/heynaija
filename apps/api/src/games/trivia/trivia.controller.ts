@@ -12,8 +12,13 @@ import { ANSWER_MAX, CHOICE_MAX, MAX_QUESTIONS, PROMPT_MAX, TITLE_MAX, TriviaErr
 /** How long a page's request waits for the round to change before answering "nothing new", as chess's (docs/adr/0028). */
 export const LONG_POLL_MS = 25_000
 
-// `has`: the open question whose text the page shows ('' for none); see TriviaService.answersNow.
-const afterQuery = z.object({ after: z.coerce.number().int().min(-1).default(-1), has: z.string().max(64).optional() })
+// `has`: the open question whose text the page shows ('' for none); `lobby`: the waiting room's stamp it shows.
+// See TriviaService.answersNow.
+const afterQuery = z.object({
+  after: z.coerce.number().int().min(-1).default(-1),
+  has: z.string().max(64).optional(),
+  lobby: z.coerce.number().int().min(0).optional(),
+})
 const question = z.object({
   kind: z.enum(['choice', 'typed']),
   prompt: z.string().max(PROMPT_MAX * 2),
@@ -26,6 +31,7 @@ const question = z.object({
 const roundBody = z.object({
   title: z.string().max(TITLE_MAX * 2),
   community: z.string().max(60).nullish(),
+  poster: z.object({ id: z.uuid(), alt: z.string().max(ALT_MAX * 2) }).nullish(),
   startsAt: z.iso.datetime({ offset: true }),
   secondsPerQuestion: z.number().int().min(10).max(60).default(20),
   autoAdvance: z.boolean().default(false),
@@ -81,21 +87,23 @@ export class TriviaController {
   /**
    * A round as the player sees it. With `after`, the version the page has: answers
    * at once with anything newer, else when the next question appears or closes,
-   * or when the round changes, waiting at most LONG_POLL_MS.
+   * or when the round changes, waiting at most LONG_POLL_MS. Before the first
+   * question, each request also says the player is in the waiting room, and a
+   * change to the waiting room answers too.
    */
   @Get('rounds/:id')
   async view(@Req() req: AuthedRequest, @Param('id') id: string, @Query() query: unknown) {
     await this.gate(req.member.id)
-    const { after, has } = parse(afterQuery, query)
+    const { after, has, lobby } = parse(afterQuery, query)
     const roundId = uuid(id)
     // Listen before reading the round, not after. A question judged, opened or voided
     // elsewhere while the view is read sends its NOTIFY before the wait would start, and
     // the page would see it only at the next clock edge: the next question, or 25 s.
     const watch = this.changes.watch(roundId)
     try {
-      const view = await this.read(req.member.id, roundId)
+      const view = await this.read(req.member.id, roundId, true)
       if (!view) throw new NotFoundException()
-      if (this.trivia.answersNow(view, after, has)) return view
+      if (this.trivia.answersNow(view, after, has, lobby)) return view
       const edge = this.trivia.nextEdge(view)
       const ms = edge ? Math.max(250, Math.min(LONG_POLL_MS, edge.getTime() - view.serverTime.getTime() + 20)) : LONG_POLL_MS
       // Ends when the round changes or its next edge comes, spread over a moment when many pages wake at once.
@@ -111,11 +119,19 @@ export class TriviaController {
    * goes in a commit of its own, and its NOTIFY wakes every other page waiting on the round;
    * requests that find the same question due at the same time share one judging.
    */
-  private async read(memberId: string, roundId: string) {
-    const view = await this.trivia.view(memberId, roundId)
+  private async read(memberId: string, roundId: string, here = false) {
+    const view = await this.trivia.view(memberId, roundId, here)
     if (!view || !this.trivia.due(view)) return view
     await this.trivia.judgeRound(roundId)
     return this.trivia.view(memberId, roundId)
+  }
+
+  /** The page or screen is closing: the member leaves the round's waiting room now, not when they stop asking. */
+  @Post('rounds/:id/leave')
+  @HttpCode(204)
+  async leave(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.gate(req.member.id)
+    await this.trivia.leave(req.member.id, uuid(id))
   }
 
   @Post('rounds/:id/questions/:question/answer')

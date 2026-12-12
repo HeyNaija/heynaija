@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { expectNoHorizontalScroll } from '../lib/layout.ts'
 import { handleFor, newMember, post, signIn, signUpOverHttp } from '../lib/members.ts'
+import { png } from '../lib/png.ts'
 
 /** Joins a community from its own page, as a member would. */
 async function join(page: Page, slug: string) {
@@ -50,7 +51,12 @@ test('a newcomer chooses communities and people, then finds their posts in Follo
   await onPath(page, '/welcome')
   await page.setViewportSize({ width: 320, height: 720 })
 
-  // Step 1: communities, with what each is about and how many are in it.
+  // Step 1: a photo and a name, both optional (the next test fills them in).
+  await expect(page.getByRole('heading', { level: 1, name: /Put a face to your name/ })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current="step"]')).toHaveText(/Profile/)
+  await page.getByRole('link', { name: 'Skip this step' }).click()
+
+  // Step 2: communities, with what each is about and how many are in it.
   await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current="step"]')).toHaveText(/Communities/)
   const universities = page.getByRole('checkbox', { name: 'Join Universities' })
@@ -60,7 +66,7 @@ test('a newcomer chooses communities and people, then finds their posts in Follo
   await page.getByRole('checkbox', { name: 'Join Abuja' }).check()
   await page.getByRole('button', { name: 'Continue' }).click()
 
-  // Step 2: people from those communities, nothing joined yet.
+  // Step 3: people from those communities, nothing joined yet.
   await expect(page.getByRole('heading', { level: 1, name: /Find your people/ })).toBeVisible()
   await expect(page).toHaveURL(/step=people/)
   await expect(page.getByText('Finishing also joins Abuja and Universities.')).toBeVisible()
@@ -74,10 +80,10 @@ test('a newcomer chooses communities and people, then finds their posts in Follo
   await bayoBox.check()
   await page.getByRole('button', { name: 'Finish' }).click()
 
-  // Step 3: notifications. Setup is finished already, so leaving here loses nothing.
+  // Step 4: notifications. Setup is finished already, so leaving here loses nothing.
   await passNotifications(page)
 
-  // Step 4: home, on Following, with a nudge to say hello.
+  // Step 5: home, on Following, with a nudge to say hello.
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('feed') === 'following')
   await expect(page.getByRole('heading', { name: 'Say hello to the town square' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'New post' })).toHaveAttribute('placeholder', /Introduce yourself/)
@@ -103,6 +109,63 @@ test('a newcomer chooses communities and people, then finds their posts in Follo
   await bayo.context.close()
 })
 
+test('a newcomer adds a photo and a name first, and their posts carry them @mobile', async ({ page }) => {
+  const handle = handleFor('faced')
+  const name = `Ngozi ${handle.slice(-4)}`
+  await signUpOverHttp(page, handle, { welcome: 'stay' })
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(page.getByRole('heading', { level: 1, name: /Put a face to your name/ })).toBeVisible()
+
+  // Until a name is typed, the preview shows the handle alone.
+  const preview = page.getByRole('group', { name: 'How your posts will look' })
+  await expect(preview.locator('strong')).toHaveText(`@${handle}`)
+  await expect(preview.getByText(`@${handle}`)).toHaveCount(1)
+
+  // The photo saves as soon as it is chosen, as in Settings.
+  const photo = page.getByRole('region', { name: 'Your photo' })
+  await page.getByLabel('Profile photo').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png(600, 600) })
+  await expect(photo.getByRole('button', { name: 'Change photo' })).toBeVisible()
+  await expect(preview.locator('img.avatar-photo')).toBeVisible()
+
+  // The preview follows the name as it is typed.
+  await page.getByRole('textbox', { name: 'Your name' }).fill(name)
+  await expect(preview.locator('strong')).toHaveText(name)
+  await expect(preview.getByText(`@${handle}`, { exact: true })).toBeVisible()
+  await expectNoHorizontalScroll(page.locator('body'))
+  await page.getByRole('button', { name: 'Continue' }).click()
+
+  // Continue saved the name and went on to communities.
+  await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
+  await expect(page).toHaveURL(/step=communities/)
+  const me = await (await page.context().request.get('/api/v1/me')).json()
+  expect(me.displayName).toBe(name)
+  expect(me.avatar).toBeTruthy()
+
+  // Back shows what was saved.
+  await page.getByRole('link', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(name)
+  await expect(photo.getByRole('button', { name: 'Remove photo' })).toBeVisible()
+
+  // Posts show the name and photo.
+  await page.getByRole('button', { name: 'Skip setup' }).click()
+  await onPath(page, '/')
+  const article = await post(page, `First post from ${handle}`)
+  await expect(article.locator('.post-author')).toContainText(name)
+  await expect(article.locator('.post-header img.avatar-photo')).toBeVisible()
+})
+
+test('a name that is too long is refused before it is sent, and nothing is saved', async ({ page }) => {
+  const handle = handleFor('longname')
+  await signUpOverHttp(page, handle, { welcome: 'stay' })
+  await page.getByRole('textbox', { name: 'Your name' }).fill('N'.repeat(51))
+  await expect(page.getByText('Keep your name to 50 characters.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  // Skipping the step leaves the name unsaved.
+  await page.getByRole('link', { name: 'Skip this step' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
+  expect((await (await page.context().request.get('/api/v1/me')).json()).displayName).toBeNull()
+})
+
 test('the whole welcome flow can be skipped, and is not shown again @mobile', async ({ page }) => {
   const handle = handleFor('skipper')
   const email = await signUpOverHttp(page, handle, { welcome: 'stay' })
@@ -126,6 +189,8 @@ test('the whole welcome flow can be skipped, and is not shown again @mobile', as
 
 test('each step can be skipped on its own', async ({ page }) => {
   await signUpOverHttp(page, handleFor('stepper'), { welcome: 'stay' })
+  await page.getByRole('link', { name: 'Skip this step' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Find your places/ })).toBeVisible()
   await page.getByRole('link', { name: 'Skip this step' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Find your people/ })).toBeVisible()
   await page.getByRole('button', { name: 'Skip this step' }).click()

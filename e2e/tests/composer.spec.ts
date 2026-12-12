@@ -490,21 +490,62 @@ test('a poll or a picture that hides the GIF search closes it, so taking them aw
 })
 
 const PHONE = { width: 375, height: 667 }
+const NARROW = { width: 320, height: 640 }
 const USABLE = 36 + 3 * 44
 const FEWEST = 36 + 44 + 24
 const rect = (locator: import('@playwright/test').Locator) => locator.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect)
 
-/** The picker is on screen, tall enough to use, and clear of the box it writes into. */
-async function expectClearOfBox(page: import('@playwright/test').Page, box: import('@playwright/test').Locator) {
+/** The picker is on screen on every side, clear of the phone's bars, tall enough to use, and clear of the box it writes into. */
+async function expectClearOfBox(page: import('@playwright/test').Page, box: import('@playwright/test').Locator, screen = PHONE) {
   const picker = page.getByRole('dialog', { name: 'Emoji' })
   await expect(picker).toBeVisible()
+  // Measured once its opening slide has finished.
+  await picker.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   const [p, t] = [await rect(picker), await rect(box)]
   expect(p.bottom <= t.top || p.top >= t.bottom, `picker ${p.top}-${p.bottom} overlaps the box ${t.top}-${t.bottom}`).toBe(true)
   expect(p.top).toBeGreaterThanOrEqual(0)
-  expect(p.bottom).toBeLessThanOrEqual(PHONE.height)
+  expect(p.bottom).toBeLessThanOrEqual(screen.height)
+  expect(p.left).toBeGreaterThanOrEqual(0)
+  expect(p.right).toBeLessThanOrEqual(screen.width)
+  for (const selector of ['.square-topbar', '.square-bottom-nav']) {
+    const bar = await page.locator(selector).boundingBox()
+    if (!bar || !bar.height) continue
+    expect(p.bottom <= bar.y || p.top >= bar.y + bar.height, `picker ${p.top}-${p.bottom} overlaps ${selector} ${bar.y}-${bar.y + bar.height}`).toBe(true)
+  }
   // Room for the search box and three rows of emoji at least.
   expect(p.height).toBeGreaterThanOrEqual(USABLE)
 }
+
+// 320px is the narrowest screen the site supports (AGENTS.md), narrower than the picker's own width.
+test('on a 320x640 touch screen the emoji picker stays on screen, clear of the box and the phone bars, whether it opens above the box or below it', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'emojinarrow', { viewport: NARROW, hasTouch: true, isMobile: true })
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'New post' })
+  const emoji = page.getByRole('button', { name: 'Emoji', exact: true })
+  const picker = page.getByRole('dialog', { name: 'Emoji' })
+  const opensBelow = async () => (await rect(picker)).top >= (await rect(box)).bottom
+
+  // An empty draft, and then a tall one: too little room under the toolbar, so the picker opens above the box.
+  await box.tap()
+  await emoji.tap()
+  await expectClearOfBox(page, box, NARROW)
+  expect(await opensBelow()).toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await box.fill(`${handle}\n${lines(8)}`)
+  await emoji.tap()
+  await expectClearOfBox(page, box, NARROW)
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+
+  // The composer scrolled up to just under the top bar: the picker opens below it, down toward the bottom tabs.
+  await box.fill('')
+  await page.evaluate((by) => scrollBy(0, by), (await rect(box)).top - 100)
+  await emoji.tap()
+  await expectClearOfBox(page, box, NARROW)
+  expect(await opensBelow()).toBe(true)
+  await context.close()
+})
 
 test('the emoji picker never covers the box, in a tall feed draft or in the phone reply bar @mobile', async ({ browser }) => {
   const { page, handle, context } = await newMember(browser, 'emojiclear', { viewport: PHONE })

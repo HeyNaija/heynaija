@@ -73,8 +73,8 @@ follow, mute, block; community photos and pinned welcome posts; Latest, Followin
 community and trending feeds, and Discover, ranked by rules published at /about/discover; an ideas and problems board (/ideas) with votes and statuses set by Building HeyNaija's moderators; search across
 members, communities and posts; notifications in the app, by email (grouped, with a one-click unsubscribe) and by push in browsers and the apps; weekly highlights for members who have been away, chosen by rules published at /about/highlights (built, behind a flag that is off in production); reporting, moderation queue,
 appeals, moderator-only decision log, rate limits; light, dark and system themes;
-data export (format 24); a welcome flow for newcomers (choose communities, then
-suggested people to follow); public governance information and draft constitution;
+data export (format 24); a welcome flow for newcomers (a photo and a name, then choose
+communities, then suggested people to follow); public governance information and draft constitution;
 About and Progress pages. Voting, verification and the Public Treasury are not live.
 
 Not built (do not design them as if they work): interests or topics to follow
