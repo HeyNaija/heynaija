@@ -390,7 +390,7 @@
         "apps/api/src/posts/posts.service.test.ts",
         "apps/web/app/ui/profile-form.tsx"
       ],
-      "notes": "Profiles show the Founder badge (account-badges). HeyNaija's automated accounts (Keke, The Arbiter) show an Automated account label, and since 15 Nov 2026 an official tick. The Media tab lists posts with images, videos or GIFs (videos since #109, 7 Nov 2026). With Games open to the viewer, a member's linked Lichess account and ratings show in the header (games-chess). A profile with no posts asks search engines not to index it."
+      "notes": "Profiles show the Founder badge (account-badges). HeyNaija's automated accounts (Keke, The Arbiter) show an Automated account label, and since 15 Nov 2026 an official tick. The Media tab lists posts with images, videos or GIFs (videos since #109, 7 Nov 2026). With Games open to the viewer, a member's linked Lichess account and ratings show in the header (games-chess), only once that member has chosen to show their games (12 Dec 2026); until then others see at most a Challenge button. A profile with no posts asks search engines not to index it."
     },
     {
       "id": "search",
@@ -2113,12 +2113,14 @@
         "apps/api/src/games/chess/game-watcher.test.ts",
         "apps/web/app/lichess/return/route.ts",
         "apps/web/lib/chess-wait.ts",
-        "apps/web/tests/chess-wait.test.mjs"
+        "apps/web/tests/chess-wait.test.mjs",
+        "packages/db/drizzle/0068_games_on_profile.sql",
+        "apps/web/app/ui/games-on-profile.tsx"
       ],
       "dependency": [
         "games-core"
       ],
-      "notes": "Phase 2 built 3 Nov 2026: connect Lichess, ratings, challenges. Phase 3 built 3 Nov 2026: play and watch inside HeyNaija through the Lichess Board API (the browser long-polls; one watcher per game), Chess Arena threads by The Arbiter (an automated account) with spectators’ replies hidden from the players until the end, and the result posted there. Phase 6 built 5 Nov 2026: a community moderator who leads a Lichess team links it to the community and makes Arena and Swiss tournaments for it; members play on lichess.org, HeyNaija reads the standings and finishes them as community competitions (placement XP, The Arbiter's result post). Lichess runs the games, ratings and fair play. Connecting needs GAMES_TOKEN_KEY on the server. From 15 Nov, connecting Lichess from the apps comes back to the app through /lichess/return (#159). From 23 Nov the game page asks again when a reply is lost on the way (apps/web/lib/chess-wait.ts, #191). From 4 Dec a request listens for a game's changes before reading it (#226). The apps have chess with their own board, challenges, competitions and community teams (heynaija-mobile #25 to #27).",
+      "notes": "Phase 2 built 3 Nov 2026: connect Lichess, ratings, challenges. Phase 3 built 3 Nov 2026: play and watch inside HeyNaija through the Lichess Board API (the browser long-polls; one watcher per game), Chess Arena threads by The Arbiter (an automated account) with spectators’ replies hidden from the players until the end, and the result posted there. Phase 6 built 5 Nov 2026: a community moderator who leads a Lichess team links it to the community and makes Arena and Swiss tournaments for it; members play on lichess.org, HeyNaija reads the standings and finishes them as community competitions (placement XP, The Arbiter's result post). Lichess runs the games, ratings and fair play. Connecting needs GAMES_TOKEN_KEY on the server. From 15 Nov, connecting Lichess from the apps comes back to the app through /lichess/return (#159). From 23 Nov the game page asks again when a reply is lost on the way (apps/web/lib/chess-wait.ts, #191). From 4 Dec a request listens for a game's changes before reading it (#226). The apps have chess with their own board, challenges, competitions and community teams (heynaija-mobile #25 to #27). From 12 Dec 2026 games are off profiles until a member turns on \"Show my games on my profile\" (Settings, the Chess page, or Show them on their own profile; migration 0068): others see at most a Challenge button, and the member always sees their own line. Profiles only: the opponent picker, challenges, games and leaderboards are unchanged (ADR 0028).",
       "caveat": "Community tournaments are played on lichess.org, not inside HeyNaija. Chess is behind the Games switch and may not be open to every member yet."
     },
     {
