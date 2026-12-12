@@ -274,7 +274,10 @@ offer it, and their own mark or a moderator's coming off leaves it. Unmarked, th
 community's posts keep only their own or a moderator's mark. To anyone who is not
 an adult the community itself does not exist (`communityOpenTo`): not listed,
 found by search, shown, joined, posted in or suggested from in the welcome flow; a
-member under 18 can still leave it. Its page says "Sensitive community" in place
+member under 18 can still leave it. HeyNaija's own automated accounts (The Arbiter,
+Keke; `members/automated.ts`) have no age on record and may post in it, as The
+Arbiter does for a Trivia round there (ADR 0028, 12 December 2026); their posts
+carry the `community` mark like any other. Its page says "Sensitive community" in place
 of "Public community", and its composer offers no switch, since everything there
 is marked.
 

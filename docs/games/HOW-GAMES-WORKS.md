@@ -176,8 +176,20 @@ too.
 
 ### Who hosts
 
-For now, site moderators who are 18 or over host rounds. They write the
-questions, set the time, and run the round from the web. A question can have one
+Moderators who are 18 or over host rounds. Site moderators can post a round in
+Game Night or in any community. Community moderators can post rounds only in the
+communities they moderate. A site moderator makes someone a community moderator
+on **Moderation → Community moderators**, and a community can have several.
+
+Hosts write the questions, set the time, and run the round from the website. The
+moderators of a community can run each other's rounds there, so one can write the
+night's round and another can run it. Hosts do not answer in the rounds they can
+run, because they can see the answers; a community moderator plays rounds
+everywhere else. Someone who stops being a moderator can no longer run rounds,
+even their own; the other moderators can.
+
+A round in a community marked sensitive (18+) is only shown to adults, like the
+community itself. A question can have one
 picture, checked like any picture posted on HeyNaija, with a description for
 people who cannot see it. A round can have a poster too, checked and described the
 same way: it is the picture on The Arbiter's post about the round. The poster
