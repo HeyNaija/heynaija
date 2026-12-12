@@ -43,6 +43,11 @@ test('a member the games flag is off for is told it is not open to them, with a 
       await expect(page.getByRole('heading', { name: 'Nothing here' })).toHaveCount(0)
     }
     expect((await page.request.get('/api/v1/games')).status()).toBe(404)
+    // Nor can they choose whether their games show on their profile: they have none.
+    expect((await page.request.put('/api/v1/games/on-profile', { data: { show: true } })).status()).toBe(404)
+    await page.goto('/settings')
+    await expect(page.getByRole('heading', { name: 'Name and bio' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Games on your profile' })).toHaveCount(0)
     await page.goto('/')
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveCount(0)

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { setDataMode } from '@/app/actions'
 import { AvatarUploader } from '@/app/ui/avatar-uploader'
+import { GamesOnProfileForm } from '@/app/ui/games-on-profile'
 import { IdentityBadge } from '@/app/ui/identity-badge'
 import { InstallApp } from '@/app/ui/install-app'
 import { NotificationPreferencesForm } from '@/app/ui/notification-preferences-form'
@@ -43,6 +44,9 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
           <NameAndBio />
         </Suspense>
       </section>
+      <Suspense fallback={null}>
+        <GamesOnProfile />
+      </Suspense>
       <section className="content-panel settings-section" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className="section-title">Appearance</h2>
         <ThemeSwitch />
@@ -301,6 +305,24 @@ async function SensitiveContent() {
         </p>
       </div>
       <SensitiveSettingsForm settings={viewer.me.sensitive} offerMark={canMarkSensitive(viewer.me)} />
+    </section>
+  )
+}
+
+/**
+ * Whether other members see your games on your profile (docs/adr/0028). Only for members with
+ * Games: nobody else has any games to show.
+ */
+async function GamesOnProfile() {
+  const viewer = await getViewer()
+  if (viewer.state !== 'member' || !viewer.me.features.games) return null
+  return (
+    <section className="content-panel settings-section" aria-labelledby="profile-games-heading">
+      <div>
+        <h2 id="profile-games-heading" className="section-title">Games on your profile</h2>
+        <p className="field-hint mt-1">Choose whether other members see your games when they open your profile.</p>
+      </div>
+      <GamesOnProfileForm shown={viewer.me.gamesOnProfile} id="settings-games" />
     </section>
   )
 }

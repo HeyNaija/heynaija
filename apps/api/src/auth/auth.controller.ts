@@ -116,6 +116,7 @@ export class AuthController {
           onboardedAt: members.onboardedAt,
           labelPosts: members.labelPosts,
           showSensitiveMedia: members.showSensitiveMedia,
+          showGamesOnProfile: members.showGamesOnProfile,
           adult: seesAdultContent(req.member.id),
           minor: isMinor(req.member.id),
         })
@@ -159,6 +160,9 @@ export class AuthController {
         markPosts: row?.labelPosts ?? null,
         showMedia: row?.showSensitiveMedia ?? false,
       },
+      // Whether other members see this member's games on their profile (docs/adr/0028, 12 December 2026):
+      // the switch in Settings and on the Chess page. Off until they turn it on.
+      gamesOnProfile: row?.showGamesOnProfile ?? false,
       // Who the composer may let reply to a new post, the default first: a minor's
       // conversations open as far as "following" at most (ADR 0020).
       replyAudiences: row?.minor ? MINOR_REPLY_AUDIENCES : REPLY_AUDIENCES,

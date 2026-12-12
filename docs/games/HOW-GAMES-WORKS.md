@@ -36,8 +36,16 @@ adds the social side: challenges, watching, talking, results and tournaments.
 1. Go to **Games → Chess** and press **Connect Lichess**.
 2. Lichess asks you to say yes. HeyNaija only asks to make and accept
    challenges and to play your games.
-3. You come back to HeyNaija, connected. Your Lichess username and ratings
-   (Blitz, Rapid, Classical, Correspondence) now show on your profile.
+3. You come back to HeyNaija, connected. You see your Lichess username and
+   ratings (Blitz, Rapid, Classical, Correspondence) on your profile.
+
+- Other members don't see them there until you choose to show them: press
+  **Show them** on your profile, or turn on **Show my games on my profile** in
+  Settings or on the Chess page. Turn it off to hide them again.
+- While they are hidden, a member who could challenge you sees only a
+  **Challenge** button on your profile. Your Lichess username still shows where
+  you play: in challenges, in games, on leaderboards and in the list of members
+  to challenge.
 
 - Ratings update by themselves every few hours, or straight away with
   **Refresh ratings**.
