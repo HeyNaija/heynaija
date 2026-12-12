@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { newMember } from '../lib/members.ts'
+import { reloadSettings } from '../lib/settings.ts'
 
 // The games homepage for a member the `games` flag is on for (docs/adr/0028). The
 // flag is on in development, as in CI; games-dark.spec.ts covers it switched off.
@@ -48,5 +49,31 @@ test('a member finds Games in the sidebar: a grid of games, each with its own le
     await page.goto(path)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBeLessThanOrEqual(0)
   }
+  await context.close()
+})
+
+test('games stay off a member’s profile until they show them, from Settings', async ({ browser }) => {
+  const { page, context, handle } = await newMember(browser, 'game_shy')
+  // Off for everyone at first (ADR 0028, 12 December 2026), and the API says so.
+  expect(((await (await page.request.get('/api/v1/me')).json()) as { gamesOnProfile: boolean }).gamesOnProfile).toBe(false)
+  await page.goto('/settings')
+  const box = page.getByLabel('Show my games on my profile')
+  await expect(page.getByRole('heading', { name: 'Games on your profile' })).toBeVisible()
+  await expect(box).not.toBeChecked()
+  await box.check()
+  const section = page.getByRole('region', { name: 'Games on your profile' })
+  await section.getByRole('button', { name: 'Save' }).click()
+  await expect(section.getByText('Saved.')).toBeVisible()
+  await reloadSettings(page)
+  await expect(page.getByLabel('Show my games on my profile')).toBeChecked()
+  expect(((await (await page.request.get('/api/v1/me')).json()) as { gamesOnProfile: boolean }).gamesOnProfile).toBe(true)
+  // And off again.
+  await page.getByLabel('Show my games on my profile').uncheck()
+  await page.getByRole('region', { name: 'Games on your profile' }).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('region', { name: 'Games on your profile' }).getByText('Saved.')).toBeVisible()
+  expect(((await (await page.request.get('/api/v1/me')).json()) as { gamesOnProfile: boolean }).gamesOnProfile).toBe(false)
+  // Without Lichess there is nothing of their games on their profile either way.
+  await page.goto(`/u/${handle}`)
+  await expect(page.getByText('Your games are hidden from your profile.')).toHaveCount(0)
   await context.close()
 })
