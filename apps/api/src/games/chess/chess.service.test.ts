@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
+import { eq } from 'drizzle-orm'
 import { blocks, chessChallenges, lichessAccounts, lichessLinkAttempts, members } from '@heynaija/db'
 import { NotificationsService } from '../../notifications/notifications.service.js'
 import { db, migrate, pool, reset } from '../../test-db.js'
@@ -248,16 +249,41 @@ test('the scheduled refresh reads the stalest accounts in one call, and stops wh
   assert.equal(await service.refreshDue(now), 0, 'nothing is due straight after')
 })
 
-test('a profile shows a member’s Lichess account to members who can see them', async () => {
+test('a profile shows a member’s Lichess account to members who can see them, once they show their games', async () => {
   await link(ada, 'Ada')
+  await db.update(members).set({ showGamesOnProfile: true }).where(eq(members.id, ada))
   assert.equal(await service.memberAccount(bayo, 'chi'), null)
-  const seen = await service.memberAccount(bayo, 'ada')
-  assert.deepEqual([seen!.username, seen!.url, seen!.canChallenge], ['Ada', 'https://lichess.test/@/Ada', false])
+  assert.deepEqual(await service.memberAccount(bayo, 'ada'), { shown: true, username: 'Ada', ratings: { rapid: { rating: 1500, games: 20, provisional: false } }, url: 'https://lichess.test/@/Ada', canChallenge: false })
   await link(bayo, 'Bayo')
   assert.equal((await service.memberAccount(bayo, 'ada'))!.canChallenge, true)
   await db.insert(blocks).values({ blockerId: ada, blockedId: bayo })
   assert.equal(await service.memberAccount(bayo, 'ada'), null)
   assert.deepEqual(await service.opponents(bayo, 'a'), [], 'nor in the picker')
+})
+
+test('games are off profiles until the member shows them: others get at most a Challenge, the member sees their own', async () => {
+  await link(ada, 'Ada')
+  // Off by default: someone who could not challenge her sees nothing, the same as no account.
+  assert.equal(await service.memberAccount(bayo, 'ada'), null)
+  // Someone who could challenge her gets that, and nothing about her chess.
+  await link(bayo, 'Bayo')
+  assert.deepEqual(await service.memberAccount(bayo, 'ada'), { shown: false, canChallenge: true })
+  // Not when she has no Games, nor across a block.
+  gamesOff.add(ada)
+  assert.equal(await service.memberAccount(bayo, 'ada'), null)
+  gamesOff.delete(ada)
+  await db.insert(blocks).values({ blockerId: bayo, blockedId: ada })
+  assert.equal(await service.memberAccount(bayo, 'ada'), null)
+  await db.delete(blocks)
+  // She always sees her own, with `shown` saying others do not.
+  const own = await service.memberAccount(ada, 'ada')
+  assert.deepEqual(own && 'username' in own ? [own.shown, own.username, own.canChallenge] : own, [false, 'Ada', false])
+  // Profiles only: the picker still offers her by her Lichess name.
+  assert.deepEqual((await service.opponents(bayo, 'ad')).map((m) => [m.handle, m.lichess]), [['ada', 'Ada']])
+  // Turned on, others see the whole line.
+  await db.update(members).set({ showGamesOnProfile: true }).where(eq(members.id, ada))
+  const seen = await service.memberAccount(bayo, 'ada')
+  assert.deepEqual(seen && 'username' in seen ? [seen.shown, seen.username, seen.canChallenge] : seen, [true, 'Ada', true])
 })
 
 test('the picker offers only members who have linked Lichess', async () => {

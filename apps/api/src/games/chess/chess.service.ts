@@ -52,6 +52,13 @@ export type ChallengeView = {
 }
 
 export type LinkedAccount = { username: string; ratings: Ratings; ratingsRefreshedAt: Date | null; linkedAt: Date; url: string }
+/**
+ * The chess line on a profile. `shown` is the member's own choice to show their games there; while it is
+ * off, anyone else gets only `canChallenge` (always true then, or there is no line at all).
+ */
+export type ProfileChess =
+  | { shown: boolean; username: string; ratings: Ratings; url: string; canChallenge: boolean }
+  | { shown: false; canChallenge: true }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 const flipColor = (c: 'random' | 'white' | 'black') => (c === 'white' ? 'black' : c === 'black' ? 'white' : 'random')
@@ -274,21 +281,23 @@ export class ChessService {
     }
   }
 
-  /** Another member's Lichess account as a profile shows it; null if they have none or the viewer may not see them. */
-  async memberAccount(viewerId: string, handle: string): Promise<{ username: string; ratings: Ratings; url: string; canChallenge: boolean } | null> {
-    const { rows } = await this.db.execute<{ id: string; username: string; ratings: Ratings; viewer_linked: boolean }>(sql`
-      select m.id, la.username, la.ratings,
+  /**
+   * A member's Lichess account as a profile shows it; null if they have none or the viewer may not see them.
+   * A member who has not chosen to show their games on their profile (owner, 12 December 2026) shows others
+   * only a way to challenge them, and nothing at all to someone who could not; they always see their own.
+   */
+  async memberAccount(viewerId: string, handle: string): Promise<ProfileChess | null> {
+    const { rows } = await this.db.execute<{ id: string; shown: boolean; username: string; ratings: Ratings; viewer_linked: boolean }>(sql`
+      select m.id, m.show_games_on_profile as shown, la.username, la.ratings,
         exists(select 1 from games.lichess_accounts mine where mine.member_id = ${viewerId}) as viewer_linked
       from members m join games.lichess_accounts la on la.member_id = m.id
       where m.handle = ${handle.toLowerCase()} and m.active and not ${blockedEitherWay(sql`m.id`, viewerId)}`)
     const row = rows[0]
     if (!row) return null
-    return {
-      username: row.username,
-      ratings: row.ratings,
-      url: `${this.env.LICHESS_URL}/@/${row.username}`,
-      canChallenge: row.id !== viewerId && row.viewer_linked && (await this.flags.isEnabled('games', row.id)),
-    }
+    const self = row.id === viewerId
+    const canChallenge = !self && row.viewer_linked && (await this.flags.isEnabled('games', row.id))
+    if (!row.shown && !self) return canChallenge ? { shown: false, canChallenge: true } : null
+    return { shown: row.shown, username: row.username, ratings: row.ratings, url: `${this.env.LICHESS_URL}/@/${row.username}`, canChallenge }
   }
 
   /** Members the viewer could challenge, for the picker: linked, active, not blocked either way, handle or name starting with `query`. */

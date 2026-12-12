@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common'
-import type { Db } from '@heynaija/db'
+import { type Db, members } from '@heynaija/db'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { type AuthedRequest, SessionGuard } from '../../auth/session.guard.js'
 import { Feature, FeatureGuard } from '../../flags/feature.guard.js'
@@ -23,6 +24,7 @@ const boardQuery = z.object({
   community: z.string().max(60).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })
+const onProfileBody = z.object({ show: z.boolean() })
 const competitionBody = z.object({
   name: z.string().max(200),
   game: z.string().max(30),
@@ -99,6 +101,18 @@ export class GamesController {
   @Get('seasons')
   async seasons() {
     return { current: lagosMonth(new Date()).slug, seasons: await seasonsWithScores(this.db) }
+  }
+
+  /**
+   * Whether other members see your games on your profile (owner, 12 December 2026): off for
+   * everyone until they turn it on. `/v1/me` says which it is, as `gamesOnProfile`.
+   */
+  @Put('on-profile')
+  @HttpCode(204)
+  async setOnProfile(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const { show } = parse(onProfileBody, body)
+    await this.limits.hit('profile', req.member.id)
+    await this.db.update(members).set({ showGamesOnProfile: show }).where(eq(members.id, req.member.id))
   }
 
   // --- Competitions -------------------------------------------------------------
