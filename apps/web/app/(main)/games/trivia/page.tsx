@@ -73,8 +73,8 @@ async function Trivia({ searchParams }: Pick<PageProps<'/games/trivia'>, 'search
       {nothing ? (
         <section className="content-panel">
           <EmptyState icon={<TriviaIcon size={28} />} title="No rounds yet">
-            When a host schedules a round, it shows here and The Arbiter posts it in Game Night. Open it a little before it
-            starts.
+            When a host schedules a round, it shows here and The Arbiter posts it in Game Night or in the round’s community.
+            Open it a little before it starts.
           </EmptyState>
         </section>
       ) : null}

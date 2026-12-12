@@ -220,9 +220,13 @@ Lichess owns chess, ratings and anti-cheat. HeyNaija owns the social layer.
 
 ## Trivia (in-house, hosted live rounds)
 
-- **Hosts:** site moderators who are adults by their stated age (owner, 15
-  November 2026). Community moderators may host later; the round already belongs
-  to a community when it has one.
+- **Hosts:** moderators who are adults by their stated age. Site moderators host
+  anywhere (owner, 15 November 2026). Community moderators host in the communities
+  they moderate, Game Night's moderators in Game Night (owner, 12 December 2026),
+  and run every round there, drafts included. The right is read again on every
+  action, so someone who stops being a moderator loses the console at once, on
+  their own rounds too; the rounds stay for the others to run. A round in an
+  adult-only community is for adults only, like the community (ADR 0028).
 - **A round:** 1 to 30 questions, each multiple choice (2 to 4 choices, one right)
   or typed (1 to 10 accepted answers), with an optional note shown at the reveal
   and an optional picture (an uploaded post image, described for screen readers,
@@ -230,11 +234,11 @@ Lichess owns chess, ratings and anti-cheat. HeyNaija owns the social layer.
   10 to 60 seconds a question (20 by default). A round may have a poster (owner,
   11 December 2026): an uploaded post image, described for screen readers, that
   becomes the picture on The Arbiter's thread; without one the thread has no
-  picture. A draft is the host's alone; publishing it puts The Arbiter's thread in
+  picture. Players never see a draft, only those who may run it; publishing it puts The Arbiter's thread in
   the round's community, or in Game Night when it has none. From then on its
   community and poster stay as they are (the thread is posted), and nothing about
-  the round can change once a question has opened. Any host may run another host's round (if theirs goes quiet), so no
-  host answers in any round: they can all see the answers.
+  the round can change once a question has opened. Any host who may run a round may run another host's (if theirs goes quiet),
+  so whoever may run a round does not answer in it: they can see its answers. A community moderator plays every other round.
 - **Questions from a file:** the round form imports questions from a JSON file,
   and the host's console downloads a round's questions in the same format, to use
   them again. Pictures and the poster are not in the file (ADR 0028, 20 November 2026).

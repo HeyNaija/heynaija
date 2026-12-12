@@ -300,3 +300,50 @@ test('players waiting for a round see each other; someone leaving goes; the host
   await expect(ada.page.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
   await expect(p.getByRole('list', { name: 'Waiting to play' })).toHaveCount(0)
 })
+
+test('a community moderator hosts a round in their own community; a member plays it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const host = await newMember(browser, 'trivia_cmod')
+  grantModerator(host.handle, 'lagos')
+  const player = await newMember(browser, 'trivia_cplay')
+
+  // Hosting is open to them, and only in the community they moderate: no Game Night.
+  const title = `E2E Lagos Trivia ${Date.now().toString(36)}`
+  const p = host.page
+  await p.goto('/games/trivia')
+  await p.getByRole('link', { name: 'Host a round' }).click()
+  await p.waitForURL((url) => url.pathname === '/games/trivia/host')
+  await expect(p.getByLabel('Posted in').locator('option')).toHaveText(['Lagos'])
+  await expect(p.getByText(/^You can post rounds in the communities you moderate\./)).toBeVisible()
+  await p.getByLabel('Title').fill(title)
+  await p.getByLabel('Seconds a question').fill('10')
+  await p.getByRole('textbox', { name: 'Question 1' }).fill('Which bridge links Lagos Island to the mainland?')
+  await p.getByRole('textbox', { name: 'Choice 1', exact: true }).fill('Third Mainland Bridge')
+  await p.getByRole('textbox', { name: 'Choice 2', exact: true }).fill('Niger Bridge')
+  await p.getByRole('button', { name: 'Save draft' }).click()
+  await p.waitForURL(/\/games\/trivia\/rounds\/[0-9a-f-]{36}\/host$/)
+  const round = p.url().replace(/\/host$/, '')
+  await p.getByRole('button', { name: 'Put it on the schedule' }).click()
+  await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible()
+
+  // The Arbiter posted the round's thread in Lagos.
+  const thread = p.getByRole('link', { name: 'The thread' })
+  await expect(thread).toBeVisible()
+  const threadUrl = await thread.getAttribute('href')
+  await p.goto(threadUrl!)
+  await expect(p.getByText(`${title}:`, { exact: false }).first()).toBeVisible()
+  await expect(p.getByRole('link', { name: 'Lagos', exact: true }).first()).toHaveAttribute('href', '/c/lagos')
+
+  // A member plays it as usual.
+  const q = player.page
+  await q.goto(round)
+  await expect(q.getByText(/^Starts /)).toBeVisible()
+  await p.goto(`${round}/host`)
+  await p.getByRole('button', { name: 'Start: open question 1' }).click()
+  await expect(q.getByText('Which bridge links Lagos Island to the mainland?', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await q.getByRole('button', { name: 'Third Mainland Bridge' }).click()
+  await expect(q.getByText('Right, and 1st: +15 points')).toBeVisible({ timeout: 25_000 })
+
+  await host.context.close()
+  await player.context.close()
+})

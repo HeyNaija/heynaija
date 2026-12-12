@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { blocks, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds, xpTotals } from '@heynaija/db'
+import { blocks, communities, communityMemberships, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds, xpTotals } from '@heynaija/db'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { PostsService } from '../../posts/posts.service.js'
 import { db, giveBirthDates, migrate, pool, reset } from '../../test-db.js'
@@ -619,4 +619,176 @@ test('ending early drops the questions not asked; cancelling scores nothing', as
   const [cancelled] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, second.id))
   assert.equal(cancelled!.status, 'cancelled', 'a cancelled round never publishes')
   assert.deepEqual(await db.select().from(triviaResults).where(eq(triviaResults.roundId, second.id)), [])
+})
+
+// --- Community moderators host in their own communities (owner, 12 December 2026) ----------------
+
+/** A community, and its moderators. */
+async function community(slug: string, moderators: string[] = [], adultOnly = false) {
+  const [c] = await db.insert(communities).values({ slug, name: slug[0]!.toUpperCase() + slug.slice(1), description: `All about ${slug}`, adultOnly }).returning({ id: communities.id })
+  if (moderators.length) await db.insert(communityMemberships).values(moderators.map((memberId) => ({ communityId: c!.id, memberId, role: 'moderator' as const })))
+  return c!.id
+}
+
+const moderate = async (communityId: string, memberId: string, on: boolean) =>
+  db.update(communityMemberships).set({ role: on ? 'moderator' : 'member' }).where(and(eq(communityMemberships.communityId, communityId), eq(communityMemberships.memberId, memberId)))
+
+test('a community moderator who is an adult hosts in the communities they moderate, and nowhere else', async () => {
+  await giveBirthDates([ada])
+  const anime = await community('anime', [ada, bayo, chi]) // bayo has no age on record; chi is under 18
+  await community('books')
+  assert.equal(await trivia.mayHost(ada), true)
+  assert.equal(await trivia.mayHost(bayo), false, 'no age on record')
+  assert.equal(await trivia.mayHost(chi), false, 'under 18')
+  assert.equal(await refusal(() => trivia.create(bayo, input({ community: 'anime' }))), 'not_host')
+
+  const list = await trivia.list(ada)
+  assert.equal(list.mayHost, true)
+  assert.deepEqual(list.hostsIn, { gameNight: false, communities: [{ slug: 'anime', name: 'Anime' }] })
+  assert.equal((await trivia.list(sam)).hostsIn, null, 'a site moderator hosts anywhere')
+  assert.deepEqual((await trivia.list(bayo)).hostsIn, { gameNight: false, communities: [] }, 'nowhere')
+  assert.equal((await trivia.list(bayo)).mayHost, false)
+
+  assert.equal(await refusal(() => trivia.create(ada, input())), 'not_host', 'not Game Night')
+  assert.equal(await refusal(() => trivia.create(ada, input({ community: 'books' }))), 'not_host')
+  const id = await trivia.create(ada, input({ community: 'anime' }))
+  assert.equal(await refusal(() => trivia.update(ada, id, input({ community: 'books' }))), 'not_host', 'nor moved there')
+  assert.equal(await refusal(() => trivia.update(ada, id, input({ community: null }))), 'not_host')
+  assert.equal((await trivia.hostView(ada, id)).hostsIn?.communities.length, 1)
+
+  await trivia.publish(ada, id)
+  const [round] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  const [thread] = await db.select().from(posts).where(eq(posts.id, round!.threadPostId!))
+  assert.equal(thread!.communityId, anime, 'The Arbiter posts in their community')
+  // A site moderator still hosts anywhere, and runs this round too.
+  await trivia.open(sam, id)
+  await trivia.create(sam, input({ community: 'books' }))
+})
+
+test('moderators of a community run each other’s rounds, drafts too; a moderator of another community cannot', async () => {
+  const dayo = randomUUID()
+  const efe = randomUUID()
+  await db.insert(members).values([
+    { id: dayo, handle: 'dayo' },
+    { id: efe, handle: 'efe' },
+  ])
+  await giveBirthDates([ada, dayo, efe])
+  await community('anime', [ada, dayo])
+  await community('books', [efe])
+  const draft = await trivia.create(ada, input({ community: 'anime', title: 'Anime draft' }))
+  const id = await trivia.create(ada, input({ community: 'anime' }))
+  // Dayo lists both and edits the draft; Efe lists neither.
+  assert.deepEqual((await trivia.list(dayo)).hosting.map((r) => r.id).sort(), [draft, id].sort())
+  assert.deepEqual((await trivia.list(efe)).hosting, [])
+  assert.deepEqual((await trivia.list(sam)).hosting, [], 'a site moderator lists their own')
+  await trivia.update(dayo, draft, input({ community: 'anime', title: 'Anime draft 2' }))
+  assert.deepEqual((await trivia.hostView(dayo, draft)).host, { handle: 'ada', you: false }, 'the console says whose round it is')
+  assert.deepEqual((await trivia.hostView(ada, draft)).host, { handle: 'ada', you: true })
+  assert.equal(await refusal(() => trivia.hostView(efe, id)), 'not_host')
+
+  await trivia.publish(dayo, id)
+  await trivia.open(dayo, id)
+  const qs = await questionsOf(id)
+  await openNow(qs[0]!.id)
+  assert.equal(await refusal(() => trivia.open(efe, id)), 'not_host')
+  assert.equal(await refusal(() => trivia.void(efe, id, qs[0]!.id)), 'not_host')
+  await trivia.answer(efe, id, qs[0]!.id, { choice: 0 }) // a moderator elsewhere plays
+  await closeNow(qs[0]!.id)
+  await trivia.judgeDue(id)
+  await trivia.open(ada, id)
+  await openNow(qs[1]!.id)
+  await trivia.answer(bayo, id, qs[1]!.id, { text: 'AOT' })
+  await closeNow(qs[1]!.id)
+  await trivia.judgeDue(id)
+  await trivia.accept(dayo, id, qs[1]!.id, 'aot')
+  assert.equal(await refusal(() => trivia.accept(efe, id, qs[1]!.id, 'aot')), 'not_host')
+  await trivia.publishResults(dayo, id)
+  const [round] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  assert.equal(round!.status, 'published')
+})
+
+test('a community moderator watches their community’s rounds without answering, and plays every other round', async () => {
+  await giveBirthDates([ada])
+  await community('anime', [sam, ada])
+  const ours = await running({ community: 'anime' })
+  const elsewhere = await running()
+  assert.equal(await refusal(() => trivia.answer(ada, ours.id, ours.qs[0]!.id, { choice: 0 })), 'invalid')
+  assert.equal((await trivia.view(ada, ours.id))!.you.canAnswer, false)
+  assert.equal((await trivia.view(ada, elsewhere.id))!.you.canAnswer, true)
+  await trivia.answer(ada, elsewhere.id, elsewhere.qs[0]!.id, { choice: 0 })
+  // Bayo plays both.
+  assert.equal((await trivia.view(bayo, ours.id))!.you.canAnswer, true)
+  await trivia.answer(bayo, ours.id, ours.qs[0]!.id, { choice: 0 })
+})
+
+const pick = ({ host, runs, canAnswer }: { host: boolean; runs: boolean; canAnswer: boolean }) => ({ host, runs, canAnswer })
+
+test('a moderator who loses the role loses the console at once, on their own round too; the round stays for the others', async () => {
+  const dayo = randomUUID()
+  await db.insert(members).values({ id: dayo, handle: 'dayo' })
+  await giveBirthDates([ada, dayo])
+  const anime = await community('anime', [ada, dayo])
+  const id = await trivia.create(ada, input({ community: 'anime' }))
+  await trivia.publish(ada, id)
+  assert.deepEqual(pick((await trivia.view(ada, id))!.you), { host: true, runs: true, canAnswer: false })
+  await moderate(anime, ada, false)
+  // Ada still watches the round she wrote, and her page no longer offers the console.
+  assert.deepEqual(pick((await trivia.view(ada, id))!.you), { host: true, runs: false, canAnswer: false })
+  assert.equal(await refusal(() => trivia.hostView(ada, id)), 'not_host')
+  assert.equal(await refusal(() => trivia.open(ada, id)), 'not_host')
+  assert.equal(await refusal(() => trivia.create(ada, input({ community: 'anime' }))), 'not_host')
+  const list = await trivia.list(ada)
+  assert.equal(list.mayHost, false)
+  assert.deepEqual(list.hosting, [])
+  await trivia.open(dayo, id)
+  // A suspended moderator has no console either.
+  await db.update(members).set({ active: false }).where(eq(members.id, dayo))
+  assert.equal(await refusal(() => trivia.hostView(dayo, id)), 'not_host')
+  await trivia.end(sam, id)
+})
+
+test('Game Night’s own moderators host Game Night rounds, and only those', async () => {
+  await giveBirthDates([bayo])
+  const [gameNight] = await db.select({ id: communities.id }).from(communities).where(eq(communities.slug, 'game-night'))
+  await db.insert(communityMemberships).values({ communityId: gameNight!.id, memberId: bayo, role: 'moderator' })
+  await community('anime')
+  assert.deepEqual((await trivia.list(bayo)).hostsIn, { gameNight: true, communities: [] })
+  assert.equal(await refusal(() => trivia.create(bayo, input({ community: 'anime' }))), 'not_host')
+  const id = await trivia.create(bayo, input())
+  // Named, Game Night is a round with no community, as the form sends it.
+  const named = await trivia.create(bayo, input({ community: 'game-night' }))
+  const rounds = await db.select({ communityId: triviaRounds.communityId }).from(triviaRounds)
+  assert.deepEqual(rounds.map((r) => r.communityId), [null, null])
+  await trivia.publish(bayo, id)
+  await trivia.cancel(bayo, named)
+  // Sam's Game Night round is Bayo's to run too; Sam's round in Anime is not, and Bayo plays it.
+  const night = await running()
+  assert.equal((await trivia.view(bayo, night.id))!.you.canAnswer, false)
+  const anime = await running({ community: 'anime' })
+  assert.equal(await refusal(() => trivia.open(bayo, anime.id)), 'not_host')
+  assert.equal((await trivia.view(bayo, anime.id))!.you.canAnswer, true)
+})
+
+test('a round in an adult-only community is for adults only, as the community is', async () => {
+  await giveBirthDates([ada])
+  await community('late-night', [], true)
+  const { id, qs } = await running({ community: 'late-night' })
+  assert.ok(await trivia.view(ada, id))
+  assert.deepEqual((await trivia.list(ada)).live.map((r) => r.id), [id])
+  for (const viewer of [chi, bayo]) {
+    // Chidi is under 18; Bayo has no age on record, so does not count as an adult.
+    assert.equal(await trivia.view(viewer, id), null)
+    assert.deepEqual((await trivia.list(viewer)).live, [])
+    assert.equal(await refusal(() => trivia.answer(viewer, id, qs[0]!.id, { choice: 0 })), 'not_found')
+  }
+  // The whole round runs there: answers, The Arbiter's updates and the results.
+  await trivia.answer(ada, id, qs[0]!.id, { choice: 0 })
+  await closeNow(qs[0]!.id)
+  await trivia.judgeDue(id)
+  await trivia.end(sam, id)
+  await trivia.publishResults(sam, id)
+  const [round] = await db.select().from(triviaRounds).where(eq(triviaRounds.id, id))
+  assert.equal(round!.status, 'published')
+  const thread = await db.select({ label: posts.adultLabel }).from(posts).where(eq(posts.id, round!.threadPostId!))
+  assert.equal(thread[0]!.label, 'community', 'its posts carry the community’s mark')
 })

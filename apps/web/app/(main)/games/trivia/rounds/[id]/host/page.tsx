@@ -30,9 +30,15 @@ async function Console({ params }: Pick<PageProps<'/games/trivia/rounds/[id]/hos
     <>
       <header className="page-intro">
         <p className="page-eyebrow">
-          <Link href="/games/trivia" className="hover:underline">Trivia</Link> · Your console
+          <Link href="/games/trivia" className="hover:underline">Trivia</Link> · {round.host && !round.host.you ? 'Console' : 'Your console'}
         </p>
         <h1 className="page-title">{round.title}</h1>
+        {round.host && !round.host.you ? (
+          <p className="page-description">
+            Hosted by <Link href={`/u/${round.host.handle}`} className="underline">@{round.host.handle}</Link>. As a moderator of{' '}
+            {round.community ? round.community.name : 'Game Night'} you can run it too.
+          </p>
+        ) : null}
       </header>
       <HostConsole key={round.id} initial={round} />
     </>

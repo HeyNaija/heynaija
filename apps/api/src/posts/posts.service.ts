@@ -39,7 +39,7 @@ import { mayAnnounce, nextAnnouncementAt } from '../communities/announcements.js
 import { excerpt, notify, notifyCommunity } from '../notifications/notifications.service.js'
 import { graphemes } from '../text.js'
 import { Refreshing } from '../refreshing.js'
-import { BOT_ONLY } from '../members/automated.js'
+import { AUTOMATED_IDS, BOT_ONLY } from '../members/automated.js'
 import { KEKE_ID } from '../keke/keke-ids.js'
 import { KEKE_JOBS, type KekeJobs } from '../keke/keke-jobs.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
@@ -1995,8 +1995,9 @@ export class PostsService implements OnModuleDestroy {
           mayAnnounce: mayAnnounce(authorId, sql`"communities"."id"`),
         })
         .from(communities)
-        // One marked sensitive is not there for anyone who is not an adult (ADR 0020).
-        .where(and(eq(communities.slug, communitySlug), eq(communities.active, true), communityOpenTo(authorId)))
+        // One marked sensitive is not there for anyone who is not an adult (ADR 0020). HeyNaija's
+        // automated accounts have no age; what they post there carries the community's mark.
+        .where(and(eq(communities.slug, communitySlug), eq(communities.active, true), AUTOMATED_IDS.has(authorId) ? undefined : communityOpenTo(authorId)))
       if (!community) throw new CommunityNotFoundError('no such community')
       // Chess Arena and Game Night (docs/adr/0028): The Arbiter starts the posts; members reply.
       const botOnly = BOT_ONLY[communitySlug]

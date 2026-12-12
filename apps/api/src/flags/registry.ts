@@ -165,7 +165,7 @@ export const FLAGS = {
   },
   trivia: {
     description:
-      'Trivia in Games (docs/adr/0028, phase 7): live rounds of questions hosted by site moderators, answered at once by members, with who was first decided by the server. Needs `games` too. Turning it off hides Trivia and stops its background work; rounds and results stay.',
+      'Trivia in Games (docs/adr/0028, phase 7): live rounds of questions hosted by site moderators and, in their own communities, community moderators, answered at once by members, with who was first decided by the server. Needs `games` too. Turning it off hides Trivia and stops its background work; rounds and results stay.',
     owner: 'games',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
