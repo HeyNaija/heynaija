@@ -188,8 +188,9 @@ This tracks product development, not formal governance decisions. Priority means
 
 - **ID:** `communities`
 - **Priority:** P0 · **Status:** Implemented · **Availability:** Availability not verified
-- **Description:** Browse, join and leave communities, and read or post in their public feeds.
-- **Inspected evidence:** `apps/api/src/communities/communities.service.ts`, `apps/web/app/(main)/c/page.tsx`, `apps/web/app/(main)/c/[slug]/page.tsx`, `apps/api/src/communities/communities.service.test.ts`, `e2e/tests/posting.spec.ts`
+- **Description:** Browse, join and leave communities, and read or post in their public feeds. Site moderators create new communities, such as a department's or a club's, from the moderation page.
+- **Inspected evidence:** `apps/api/src/communities/communities.service.ts`, `apps/web/app/(main)/c/page.tsx`, `apps/web/app/(main)/c/[slug]/page.tsx`, `apps/api/src/communities/communities.service.test.ts`, `e2e/tests/posting.spec.ts`, `apps/api/src/moderation/moderation.service.ts`, `apps/web/app/ui/new-community-form.tsx`, `apps/api/src/moderation/moderation.controller.test.ts`
+- **Audit notes:** The launch communities come from the seed (packages/db/src/seed.ts). From 13 Dec 2026 site moderators create others from the moderation page: a name, an address that never changes, a description, rules (the standard ones when left empty) and, if they like, a first moderator, who is told. Each is public and open to everyone at once. Making one is logged in the decision log (create_community). Nothing is made if the address is taken, a closed community's included, or an open community has the same name. Communities cannot yet be renamed or closed from the app, and every one shows in the welcome steps.
 
 #### In-app notifications
 
@@ -227,9 +228,9 @@ This tracks product development, not formal governance decisions. Priority means
 
 - **ID:** `moderator-tools`
 - **Priority:** P0 · **Status:** Implemented · **Availability:** Availability not verified
-- **Description:** Moderators can remove a profile photo or clear a name and bio without suspending the account, and site moderators appoint community moderators in the app.
-- **Inspected evidence:** `apps/api/src/moderation/moderation.service.ts`, `apps/api/src/media/media.service.ts`, `apps/web/app/ui/moderator-roster.tsx`, `apps/api/src/moderation/moderation.service.test.ts`, `apps/api/src/media/media.service.test.ts`
-- **Audit notes:** Profile reports resolve as remove_avatar or clear_profile; only moderators can, and both are logged. Appointing community moderators is logged and the member is told; site-wide roles are still assigned from the command line (apps/api/src/cli/moderator.ts). Images taken down move out of public view and are kept privately as evidence, so a decision can be undone.
+- **Description:** Moderators can remove a profile photo or clear a name and bio without suspending the account, and site moderators create communities and appoint community moderators in the app.
+- **Inspected evidence:** `apps/api/src/moderation/moderation.service.ts`, `apps/api/src/media/media.service.ts`, `apps/web/app/ui/moderator-roster.tsx`, `apps/api/src/moderation/moderation.service.test.ts`, `apps/api/src/media/media.service.test.ts`, `apps/web/app/ui/new-community-form.tsx`
+- **Audit notes:** Profile reports resolve as remove_avatar or clear_profile; only moderators can, and both are logged. Creating a community and appointing community moderators are logged, and an appointed member is told; site-wide roles are still assigned from the command line (apps/api/src/cli/moderator.ts). Images taken down move out of public view and are kept privately as evidence, so a decision can be undone.
 
 #### Action rate limits
 

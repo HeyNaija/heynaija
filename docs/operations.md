@@ -1,7 +1,7 @@
 # Running the service
 
 This page is for whoever runs a HeyNaija server. It covers the roles that only the
-command line can give, and how members' pictures are stored. Setting up a server is
+command line can give, new communities, and how members' pictures are stored. Setting up a server is
 in [deployment/](deployment/staging.md).
 
 The commands below are for your own machine. On a server, run the same command inside
@@ -34,6 +34,27 @@ pnpm mod:grant ada --community lagos    # only reports about posts in that commu
 `pnpm mod:revoke` takes the same arguments.
 
 Moderators get a Moderation link in the app.
+
+## Communities
+
+`pnpm db:seed` makes the launch communities when a server is set up. Site moderators
+make any others from the Moderation page, under **New community**:
+
+- **Name:** up to 50 characters. Say whose group it is, so nobody takes it for an
+  official page.
+- **Address:** the part after `heynaija.ng/c/`. It is made from the name unless you
+  type one, and it never changes.
+- **Description:** shown under the name in lists and on the community's page.
+- **Rules:** one rule a line. Left empty, the community gets the standard rules.
+- **First moderator:** optional. They are told, as when they are appointed from the
+  list of community moderators.
+
+A new community is public and open to everyone at once. Making it is kept in the
+decision log. Nothing is made if the address is taken, by a closed community too, or
+if an open community has the same name.
+
+Renaming or closing a community is not in the app yet. Every community also shows in
+the welcome steps for new members.
 
 ## Founder badge
 
