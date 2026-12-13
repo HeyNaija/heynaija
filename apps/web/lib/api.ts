@@ -1359,6 +1359,8 @@ export type LogEntry = {
   postId: string | null
   memberHandle: string | null
   communityName: string | null
+  /** The community's address, /c/<slug>, for linking one just made. */
+  communitySlug: string | null
   /** Ending a Gist: its title. */
   gistTitle: string | null
 }
