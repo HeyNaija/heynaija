@@ -11,6 +11,7 @@ import {
   posts,
   REPORT_REASONS,
   reports,
+  STANDARD_COMMUNITY_RULES,
   URGENT_REPORT_REASONS,
 } from '@heynaija/db'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
@@ -55,6 +56,18 @@ export type Resolution = (typeof RESOLUTIONS)[number]
 
 export class NotAModeratorError extends Error {}
 export class ModerationTargetError extends Error {}
+
+/** A community a site moderator makes from the moderation page. */
+export type NewCommunity = {
+  /** Its address, /c/<slug>. Never changes. */
+  slug: string
+  name: string
+  description: string
+  /** One rule a line. Empty: the standard rules the seeded communities started with. */
+  rules: string
+  /** The handle of its first moderator, appointed as from the roster; null for none yet. */
+  moderator: string | null
+}
 
 // Reinstating lifts the suspension, but an account waiting to be deleted stays
 // off the site until its owner cancels the deletion (docs/adr/0016).
@@ -114,8 +127,10 @@ export type LogEntry = {
   actorHandle: string
   postId: string | null
   memberHandle: string | null
-  /** Role changes: the community concerned. */
+  /** Role changes, a new community, its photo: the community concerned. */
   communityName: string | null
+  /** Its address, /c/<slug>, so the log can link a community just made. */
+  communitySlug: string | null
   /** Ending a Gist: its title. */
   gistTitle: string | null
 }
@@ -849,10 +864,11 @@ export class ModerationService {
       post_id: string | null
       member_handle: string | null
       community_name: string | null
+      community_slug: string | null
       gist_title: string | null
     }>(sql`
       select a.id, a.action, a.note, a.created_at, actor.handle as actor_handle, a.post_id, tm.handle as member_handle,
-        c.name as community_name, g.title as gist_title
+        c.name as community_name, c.slug as community_slug, g.title as gist_title
       from moderation_actions a
       join members actor on actor.id = a.actor_id
       left join members tm on tm.id = a.member_id
@@ -870,11 +886,12 @@ export class ModerationService {
       postId: r.post_id,
       memberHandle: r.member_handle,
       communityName: r.community_name,
+      communitySlug: r.community_slug,
       gistTitle: r.gist_title,
     }))
   }
 
-  // --- Roles (used by the mod:grant / mod:revoke commands; there is no UI for this) ---
+  // --- Roles: site-wide ones only from the mod:grant / mod:revoke commands; community ones from the roster too ---
 
   private async memberIdForHandle(handle: string): Promise<string> {
     const [member] = await this.db
@@ -925,6 +942,54 @@ export class ModerationService {
     await notify(this.db, [
       { recipientId: memberId, kind: on ? 'moderator_granted' : 'moderator_revoked', communityId: community.id },
     ])
+  }
+
+  /**
+   * A site moderator makes a new community, such as a department's group or a
+   * club, and may name its first moderator at the same time. Both are logged, and
+   * the moderator is told, as when appointed from the roster. Nothing is made if
+   * the address or the name is taken, or the moderator cannot be one.
+   */
+  async createCommunity(actorId: string, input: NewCommunity, note = ''): Promise<{ slug: string }> {
+    if (!(await this.requireModerator(actorId)).siteWide) throw new NotAModeratorError()
+    const moderatorId = input.moderator ? await this.memberIdForHandle(input.moderator) : null
+    if (moderatorId) {
+      const [target] = await this.db.select({ active: members.active }).from(members).where(eq(members.id, moderatorId))
+      if (!target?.active) throw new ModerationTargetError('a suspended account cannot be a moderator')
+    }
+    // Two lists showing the same name would leave members guessing which is which.
+    const [sameName] = await this.db
+      .select({ id: communities.id })
+      .from(communities)
+      .where(and(eq(communities.active, true), sql`lower(${communities.name}) = lower(${input.name})`))
+    if (sameName) throw new ModerationTargetError(`there is already a community called ${input.name}`)
+
+    const communityId = await this.db.transaction(async (tx) => {
+      const [made] = await tx
+        .insert(communities)
+        .values({ slug: input.slug, name: input.name, description: input.description, rules: input.rules || STANDARD_COMMUNITY_RULES })
+        .onConflictDoNothing({ target: communities.slug })
+        .returning({ id: communities.id })
+      // Taken by another community, a closed one included: an address keeps its posts' links.
+      if (!made) throw new ModerationTargetError(`the address /c/${input.slug} is taken`)
+      // The clock, not the transaction's start, so the log lists the appointment after the community.
+      await tx
+        .insert(moderationActions)
+        .values({ actorId, action: 'create_community', communityId: made.id, note, createdAt: sql`clock_timestamp()` })
+      if (moderatorId) {
+        await tx.insert(communityMemberships).values({ communityId: made.id, memberId: moderatorId, role: 'moderator' })
+        await tx.insert(moderationActions).values({
+          actorId,
+          action: 'grant_community_moderator',
+          memberId: moderatorId,
+          communityId: made.id,
+          createdAt: sql`clock_timestamp()`,
+        })
+      }
+      return made.id
+    })
+    if (moderatorId) await notify(this.db, [{ recipientId: moderatorId, kind: 'moderator_granted', communityId }])
+    return { slug: input.slug }
   }
 
   /** Every active community and its moderators. Site moderators only. */
