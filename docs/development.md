@@ -21,7 +21,7 @@ pnpm infra:env          # writes or tops up .env with random local secrets
 pnpm infra:up           # Postgres :5433, Redis :6380, Kratos :4533/:4534, Mailpit :8026, MinIO :9100/:9101
 pnpm build
 pnpm db:migrate
-pnpm db:seed            # creates the communities (safe to re-run)
+pnpm db:seed            # creates the launch communities (safe to re-run)
 pnpm media:init         # creates the two storage buckets on the local MinIO
 pnpm demo:seed          # optional: 14 demo members, threads, images, likes and follows (re-run to refresh)
 ```

@@ -734,6 +734,8 @@ export const MODERATION_ACTIONS = [
   'remove_avatar',
   'clear_profile',
   'remove_community_photo',
+  // A site moderator made a new community from the moderation page.
+  'create_community',
   'grant_community_moderator',
   'revoke_community_moderator',
   'end_gist',

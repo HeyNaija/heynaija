@@ -160,6 +160,7 @@ Browser ──> Next.js web app
 
 ### Communities
 - [x] Five seeded communities: Tech & Careers, Universities, Lagos, Abuja, Entertainment
+- [x] Site moderators create more communities from the moderation page, with a first moderator if they like (13 December 2026)
 - [x] Building HeyNaija: the founding developers work in the open there; feedback and bug reports welcome (public like every community)
 - [x] Join, leave, post into; rules; moderators shown
 - [x] Pinned welcome post: a community's moderators keep one post at the top of it (25 October 2026)

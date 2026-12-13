@@ -139,3 +139,53 @@ test('a member reports a safety concern from Settings, and a moderator closes it
 
   await Promise.all([reporter, moderator].map((m) => m.context.close()))
 })
+
+test('a site moderator creates a community with its first moderator, who is told', async ({ browser }) => {
+  const admin = await newMember(browser, 'admin')
+  const first = await newMember(browser, 'clubmod')
+  grantModerator(admin.handle)
+  const name = `Anime Club ${first.handle}`
+  // Test communities' addresses start e2e-, so the clean-up removes them.
+  const slug = `${first.handle.replace(/_/g, '-')}-anime`
+
+  await admin.page.goto('/mod')
+  const form = admin.page.getByRole('region', { name: 'New community' })
+  await form.getByLabel('Name', { exact: true }).fill(name)
+  // The address follows the name until one is typed.
+  await expect(form.getByLabel('Address')).toHaveAttribute('placeholder', `anime-club-${first.handle.replace(/_/g, '-')}`)
+  await form.getByLabel('Address').fill(slug)
+  await form.getByLabel('Description').fill('Anime nights and trivia, made by an end-to-end test.')
+  await form.getByLabel('First moderator').fill(`@${first.handle}`)
+  await form.getByLabel('Why').fill('for the department trivia')
+  await form.getByRole('button', { name: 'Create community' }).click()
+  await expect(form.getByRole('status')).toContainText(`${name} is ready.`)
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue('')
+
+  // Kept in the decision log, and listed with its moderator.
+  const log = admin.page.getByRole('region', { name: 'Recent decisions' })
+  await expect(log.getByRole('listitem').filter({ hasText: 'created the community' }).first()).toContainText(name)
+  await expect(log.getByRole('link', { name })).toHaveAttribute('href', `/c/${slug}`)
+  const roster = admin.page.getByRole('region', { name: 'Community moderators' })
+  await expect(roster.getByRole('listitem').filter({ hasText: name })).toContainText(`@${first.handle}`)
+
+  // The same address again makes nothing, and what was typed stays.
+  await form.getByLabel('Name', { exact: true }).fill(`${name} 2`)
+  await form.getByLabel('Address').fill(slug)
+  await form.getByLabel('Description').fill('A second try at the same address.')
+  await form.getByRole('button', { name: 'Create community' }).click()
+  await expect(form.getByRole('alert')).toHaveText(`Could not create it: the address /c/${slug} is taken.`)
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue(`${name} 2`)
+
+  // Open to everyone at once, with the standard rules and its moderator.
+  await first.page.goto(`/c/${slug}`)
+  await expect(first.page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(first.page.getByText('Moderated by')).toContainText(`@${first.handle}`)
+  await first.page.getByText('Community rules').click()
+  await expect(first.page.getByText('Stay on topic for this community.')).toBeVisible()
+
+  // The new moderator is told.
+  await first.page.goto('/notifications')
+  await expect(first.page.getByText(`You are now a moderator of ${name}.`)).toBeVisible()
+
+  await Promise.all([admin, first].map((m) => m.context.close()))
+})

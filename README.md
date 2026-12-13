@@ -65,7 +65,7 @@ pnpm infra:env          # writes .env with random local secrets
 pnpm infra:up           # starts Postgres, Redis, Kratos, Mailpit and MinIO
 pnpm build
 pnpm db:migrate
-pnpm db:seed            # creates the communities
+pnpm db:seed            # creates the launch communities
 pnpm media:init         # creates the storage buckets
 ```
 

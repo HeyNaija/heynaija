@@ -18,6 +18,7 @@ import { z } from 'zod'
 import { type AuthedRequest, SessionGuard, SuspendedAllowedGuard } from '../auth/session.guard.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { handleParam, parse, slugParam } from '../http.js'
+import { cleanLine, cleanLines, graphemes } from '../text.js'
 import { RateLimiter } from '../rate-limit.js'
 import { ModerationService, ModerationTargetError, NotAModeratorError, RESOLUTIONS } from './moderation.service.js'
 
@@ -37,6 +38,28 @@ const reportBody = z.union([
 const concernBody = z.object({ reason: z.enum(unlabellable), details: z.string().trim().min(10).max(1000) })
 const appealBody = z.object({ message: z.string().trim().min(10).max(1000) })
 const resolveBody = note.extend({ resolution: z.enum(RESOLUTIONS) })
+
+/** Length as the person typing sees it, and never more than this many characters. */
+const line = (min: number, max: number, what: string) =>
+  z
+    .string()
+    .transform(cleanLine)
+    .refine((t) => graphemes(t) >= min, `${what} needs at least ${min} characters`)
+    .refine((t) => t.length <= max * 16 && graphemes(t) <= max, `${what} is longer than ${max} characters`)
+
+// A site moderator makes a community. The address is the web app's to suggest from the name.
+const newCommunityBody = note.extend({
+  slug: slugParam.min(3),
+  name: line(3, 50, 'the name'),
+  description: line(10, 300, 'the description'),
+  // Blank lines carry nothing: the community page shows one rule a line.
+  rules: z
+    .string()
+    .transform((t) => cleanLines(t).replace(/\n+/g, '\n'))
+    .refine((t) => t.length <= 2000, 'the rules are longer than 2,000 characters')
+    .default(''),
+  moderator: z.preprocess((v) => (v === '' ? null : v), handleParam.nullable().default(null)),
+})
 
 /** Maps the service's refusals onto HTTP: not allowed is 403, cannot be done is 400. */
 async function guarded<T>(run: () => Promise<T>): Promise<T> {
@@ -153,6 +176,14 @@ export class ModerationController {
   @UseGuards(SessionGuard)
   async removeCommunityPhoto(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
     await guarded(() => this.moderation.removeCommunityPhoto(req.member.id, parse(slugParam, slug), parse(note, body ?? {}).note))
+  }
+
+  /** A site moderator makes a new community, with its first moderator if one is named. */
+  @Post('moderation/communities')
+  @UseGuards(SessionGuard)
+  async createCommunity(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const { note: why, ...community } = parse(newCommunityBody, body)
+    return guarded(() => this.moderation.createCommunity(req.member.id, community, why))
   }
 
   @Put('moderation/communities/:slug/moderators/:handle')
