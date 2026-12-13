@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { communities, communityMemberships, gists, media, members, moderationActions, notifications, posts, reports } from '@heynaija/db'
+import { communities, communityMemberships, gists, media, members, moderationActions, notifications, posts, reports, STANDARD_COMMUNITY_RULES } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { CommunitiesService } from '../communities/communities.service.js'
 import { FakeRoomService } from '../gists/fake-room-service.js'
@@ -316,6 +316,71 @@ test('a site moderator assigns community moderators in the app; it is logged and
   await service.assignCommunityModerator(sam, 'ada', 'abuja', false)
   assert.deepEqual((await service.scope(ada)).communityIds, [])
   await assert.rejects(service.assignCommunityModerator(sam, 'ada', 'abuja', false), /does not moderate/)
+})
+
+const physics = {
+  slug: 'unn-physics-anime',
+  name: 'UNN Physics Anime Club',
+  description: 'Anime nights, trivia and arguments about endings, for UNN Physics students.',
+  rules: '',
+  moderator: null,
+}
+
+test('a site moderator creates a community with its first moderator; both are logged and the moderator told', async () => {
+  assert.deepEqual(await service.createCommunity(sam, { ...physics, moderator: 'ada' }, 'for the department trivia'), {
+    slug: 'unn-physics-anime',
+  })
+
+  // Open to everyone at once, with the standard rules, ada moderating and counted as a member.
+  const made = (await communitiesService.detail(null, 'unn-physics-anime'))!
+  assert.deepEqual([made.name, made.rules, made.moderators, made.memberCount], [physics.name, STANDARD_COMMUNITY_RULES, ['ada'], 1])
+  assert.ok((await communitiesService.list(null)).some((c) => c.slug === 'unn-physics-anime'))
+  assert.equal((await service.scope(ada)).communityIds.length, 1)
+
+  // Newest first: the appointment, then the community it was made with.
+  const [granted, created] = await service.log(sam)
+  assert.deepEqual([created!.action, created!.communityName, created!.communitySlug, created!.memberHandle, created!.note], [
+    'create_community',
+    'UNN Physics Anime Club',
+    'unn-physics-anime',
+    null,
+    'for the department trivia',
+  ])
+  assert.deepEqual([granted!.action, granted!.memberHandle, granted!.communityName], ['grant_community_moderator', 'ada', 'UNN Physics Anime Club'])
+  const told = await db.select().from(notifications).where(eq(notifications.recipientId, ada))
+  assert.deepEqual(told.map((n) => [n.kind, n.communityId]), [['moderator_granted', made.id]])
+})
+
+test('a community can be created with its own rules and no moderator yet', async () => {
+  await service.createCommunity(sam, { ...physics, rules: 'Spoilers in a spoiler tag.\nBe kind.' })
+  const made = (await communitiesService.detail(null, 'unn-physics-anime'))!
+  assert.deepEqual([made.rules, made.moderators, made.memberCount], ['Spoilers in a spoiler tag.\nBe kind.', [], 0])
+  assert.deepEqual((await service.log(sam)).map((e) => e.action), ['create_community'])
+  assert.equal((await db.select().from(notifications)).length, 0)
+})
+
+test('only site moderators create communities, and nothing is made when the address, name or moderator is wrong', async () => {
+  await assert.rejects(service.createCommunity(lola, physics), NotAModeratorError)
+  await assert.rejects(service.createCommunity(ada, physics), NotAModeratorError)
+
+  await assert.rejects(service.createCommunity(sam, { ...physics, slug: 'lagos' }), /address \/c\/lagos is taken/)
+  // A closed community keeps its address, so links to its posts never lead somewhere else.
+  await db.update(communities).set({ active: false }).where(eq(communities.slug, 'abuja'))
+  await assert.rejects(service.createCommunity(sam, { ...physics, slug: 'abuja' }), /address \/c\/abuja is taken/)
+  await assert.rejects(service.createCommunity(sam, { ...physics, name: 'lagos' }), /already a community called lagos/)
+  await assert.rejects(service.createCommunity(sam, { ...physics, moderator: 'nobody' }), /no member @nobody/)
+  await service.setSuspended(sam, 'bayo', true)
+  await assert.rejects(service.createCommunity(sam, { ...physics, moderator: 'bayo' }), /suspended/)
+
+  assert.equal((await db.select().from(communities)).length, 2)
+  assert.deepEqual(
+    (await db.select().from(moderationActions)).map((a) => a.action),
+    ['suspend_member'],
+  )
+
+  // A closed community's name is free again.
+  await service.createCommunity(sam, { ...physics, slug: 'abuja-again', name: 'Abuja' })
+  assert.equal((await communitiesService.detail(null, 'abuja-again'))!.name, 'Abuja')
 })
 
 test('only site moderators assign roles, and never to a suspended account', async () => {

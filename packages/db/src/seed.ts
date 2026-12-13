@@ -1,14 +1,9 @@
-// Creates the communities. Safe to re-run: existing ones are left as they
-// are, so edits made later (by moderators, or by hand) are never overwritten.
+// Creates the launch communities. Site moderators make the others from the
+// moderation page. Safe to re-run: existing ones are left as they are, so edits
+// made later (by moderators, or by hand) are never overwritten.
+import { STANDARD_COMMUNITY_RULES } from './community-rules.js'
 import { createDb } from './index.js'
 import { communities } from './schema.js'
-
-const RULES = [
-  'Be respectful. No harassment, hate speech or threats.',
-  'Stay on topic for this community.',
-  'No spam, scams or misleading promotions.',
-  'Do not share other people\'s private information.',
-].join('\n')
 
 // Where the people building HeyNaija work in the open. It is public like every
 // community, so its rules keep security problems and private matters out.
@@ -59,7 +54,7 @@ if (!url) throw new Error('DATABASE_URL is not set')
 const { db, pool } = createDb(url)
 const created = await db
   .insert(communities)
-  .values(SEED.map((c) => ({ ...c, rules: c.rules ?? RULES })))
+  .values(SEED.map((c) => ({ ...c, rules: c.rules ?? STANDARD_COMMUNITY_RULES })))
   .onConflictDoNothing({ target: communities.slug })
   .returning({ slug: communities.slug })
 await pool.end()

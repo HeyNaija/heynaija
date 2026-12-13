@@ -9,6 +9,7 @@ import { EmptyState } from '@/app/ui/empty-state'
 import { ShieldIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { ModeratorRoster } from '@/app/ui/moderator-roster'
+import { NewCommunityForm } from '@/app/ui/new-community-form'
 import { PostGif } from '@/app/ui/post-gif'
 import { gifProvider } from '@/lib/gif/providers'
 import { PostImages } from '@/app/ui/post-images'
@@ -44,6 +45,7 @@ const ACTIONS: Record<string, string> = {
   remove_avatar: 'removed the profile photo of',
   clear_profile: 'cleared the name and bio of',
   remove_community_photo: 'removed the community photo',
+  create_community: 'created the community',
   grant_community_moderator: 'made a moderator:',
   revoke_community_moderator: 'removed as moderator:',
   end_gist: 'ended the Gist',
@@ -93,6 +95,19 @@ async function Moderation() {
           data.queue.map((item) => <Report key={item.id} item={item} now={now} siteWide={data.roster !== null} />)
         )}
       </section>
+
+      {data.roster ? (
+        <section aria-labelledby="new-community-title" className="content-panel">
+          <h2 id="new-community-title" className="section-title">New community</h2>
+          <p className="mt-1 text-sm text-muted">
+            Make a community for a group, such as a department, a club or a city. It is public: anyone can find it, read it and
+            join it.
+          </p>
+          <div className="mt-3">
+            <NewCommunityForm />
+          </div>
+        </section>
+      ) : null}
 
       {data.roster ? (
         <section aria-label="Community moderators" className="content-panel">
@@ -387,7 +402,20 @@ function Decision({ entry, now }: { entry: LogEntry; now: number }) {
             <span className="font-medium">@{entry.memberHandle}</span>
           </>
         ) : null}
-        {entry.communityName ? ` in ${entry.communityName}` : null}
+        {entry.action === 'create_community' && entry.communityName ? (
+          <>
+            {' '}
+            {entry.communitySlug ? (
+              <Link href={`/c/${entry.communitySlug}`} className="font-medium hover:underline">
+                {entry.communityName}
+              </Link>
+            ) : (
+              <span className="font-medium">{entry.communityName}</span>
+            )}
+          </>
+        ) : entry.communityName ? (
+          ` in ${entry.communityName}`
+        ) : null}
         {entry.gistTitle ? <> “{entry.gistTitle}”</> : null}
       </span>
       <LocalTime at={entry.createdAt} now={now} className="text-muted" />

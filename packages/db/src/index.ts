@@ -6,6 +6,7 @@ import { nameStatements } from './named-statements.js'
 import * as schema from './schema.js'
 
 export * from './schema.js'
+export { STANDARD_COMMUNITY_RULES } from './community-rules.js'
 export { schema }
 export { MAX_NAMES, NAME_AFTER_RUNS, StatementNames, nameStatements, planRefused } from './named-statements.js'
 

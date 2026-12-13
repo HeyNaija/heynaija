@@ -23,6 +23,7 @@ import { siteOrigin } from '@/lib/previews'
 import { preferencesFromForm } from '@/lib/notification-preferences'
 import { PUSH_COOKIE } from '@/lib/push'
 import { choicesFromForm, welcomePath } from '@/lib/onboarding'
+import { isCommunityAddress, newCommunityFromForm } from '@/lib/new-community'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
@@ -798,6 +799,32 @@ export async function setCommunityModerator(_prev: FormState, formData: FormData
   if (!res.ok) return { error: 'Could not change that. Try again in a moment.' }
   refresh()
   return { done: true }
+}
+
+export type NewCommunityState = { error?: string; created?: { slug: string; name: string } }
+
+/** A site moderator makes a community, with its first moderator if one is named. */
+export async function createCommunity(_prev: NewCommunityState, formData: FormData): Promise<NewCommunityState> {
+  const community = newCommunityFromForm(formData)
+  if (!isCommunityAddress(community.slug)) {
+    return { error: 'The address needs 3 to 40 letters or numbers, with one hyphen between words.' }
+  }
+  const res = await api('/v1/moderation/communities', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(community),
+  })
+  if (res.status === 401) redirect('/login')
+  if (res.status === 403) return { error: 'Only site moderators can create communities.' }
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { message?: unknown }
+    // The API's own refusals are one plain line; an input check's report starts with ✖.
+    const line = typeof body.message === 'string' ? (body.message.split('\n')[0] ?? '').replace(/^✖\s*/, '') : ''
+    return { error: line && line.length < 120 ? `Could not create it: ${line}.` : 'Could not create it. Check each field.' }
+  }
+  if (!res.ok) return { error: 'Could not create it. Try again in a moment.' }
+  refresh()
+  return { created: { slug: community.slug, name: community.name } }
 }
 
 export async function restorePost(formData: FormData): Promise<void> {
