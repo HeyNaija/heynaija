@@ -689,7 +689,19 @@ export const mutes = pgTable(
 
 // needs_label: sensitive content that is not marked as sensitive (ADR 0020).
 // child_safety: child sexual abuse or exploitation (the /child-safety standards).
-export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'scam', 'child_safety', 'illegal', 'needs_label', 'other', 'appeal'] as const
+// false_election_info: breaks rule 7 on /rules (elections); first in the queue around polling days.
+export const REPORT_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'scam',
+  'child_safety',
+  'illegal',
+  'needs_label',
+  'false_election_info',
+  'other',
+  'appeal',
+] as const
 
 /**
  * Reasons that need a person soon: they alert whoever handles safety, come

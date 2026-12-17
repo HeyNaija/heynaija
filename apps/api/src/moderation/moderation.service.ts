@@ -25,6 +25,7 @@ import { type NewNotification, notify } from '../notifications/notifications.ser
 import { communityMark, gifOf, type ImageRow, imagesOf, type PostGif, type PostImage, toPostImages } from '../posts/posts.service.js'
 import { VideoService } from '../video/video.service.js'
 import { DB } from '../tokens.js'
+import { electionReportsFirst } from './election-days.js'
 import { SAFETY_ALERTS, type SafetyAlerts } from './safety-alerts.js'
 
 export type ReportReason = Exclude<(typeof REPORT_REASONS)[number], 'appeal'>
@@ -374,9 +375,14 @@ export class ModerationService {
     await this.db.insert(reports).values({ reporterId: memberId, memberId, reason: 'appeal', details: message })
   }
 
-  /** Open reports this moderator may act on: child abuse and illegal content first, then oldest first. */
-  async queue(moderatorId: string): Promise<QueueItem[]> {
+  /**
+   * Open reports this moderator may act on: child abuse and illegal content first,
+   * then false election information around polling days (election-days.ts), then
+   * oldest first.
+   */
+  async queue(moderatorId: string, now = new Date()): Promise<QueueItem[]> {
     const scope = await this.requireModerator(moderatorId)
+    const electionFirst = electionReportsFirst(now)
     const rows = await this.db.execute<{
       id: string
       reason: QueueItem['reason']
@@ -443,7 +449,8 @@ export class ModerationService {
       left join media ph on ph.id = r.photo_media_id
       where r.status = 'open'
         and (${scope.siteWide} or coalesce(p.community_id, g.community_id) in ${scope.communityIds.length ? sql`(${sql.join(scope.communityIds.map((id) => sql`${id}`), sql`, `)})` : sql`(null)`})
-      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc, r.created_at asc
+      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc,
+        ${electionFirst ? sql`r.reason = 'false_election_info' desc,` : sql``} r.created_at asc
       limit 200`)
 
     return rows.rows.map((r) => ({
