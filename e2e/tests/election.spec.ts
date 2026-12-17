@@ -25,3 +25,20 @@ test('the election guide is public, gives the two dates and sends people to INEC
   await page.goto('/about/keke')
   await expect(page.locator('#pages').getByRole('link', { name: '2027 general elections: a guide' })).toHaveAttribute('href', '/election')
 })
+
+// Rule 7 (elections) is on the rules page, which Keke also answers from, and the guide sends
+// people to it and to the report reason that goes with it.
+test('the rules say what is not allowed around elections, and the guide points to them @mobile', async ({ page }) => {
+  await page.goto('/rules')
+  const rules = page.locator('#rules ol > li')
+  await expect(rules).toHaveCount(7)
+  const elections = rules.nth(6)
+  await expect(elections.locator('strong').first()).toHaveText('Elections.')
+  await expect(elections).toContainText('Do not post a result as final before INEC declares it.')
+  await expect(elections).toContainText('(Electoral Act 2026, section 100)')
+
+  await page.goto('/election')
+  const checking = page.locator('#checking')
+  await expect(checking).toContainText('choose False election information')
+  await expect(checking.getByRole('link', { name: 'the rules' })).toHaveAttribute('href', '/rules#rules')
+})
