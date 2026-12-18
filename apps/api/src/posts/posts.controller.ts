@@ -51,6 +51,7 @@ import {
   PostsService,
   QuotedPostNotFoundError,
   ReplyNotAllowedError,
+  STORY_UPDATES_FROM,
   StoryNotFoundError,
   VideoNotReadyError,
 } from './posts.service.js'
@@ -65,6 +66,8 @@ const createPostBody = newPost(slugParam)
 const replyAudienceBody = z.object({ audience: z.enum(REPLY_AUDIENCES) })
 const pollVoteBody = z.object({ optionIds: z.array(z.uuid()).min(1).max(10) })
 const linkPreviewQuery = z.object({ url: z.string().min(1).max(LINK_MAX_LENGTH) })
+/** A post's page: its replies' order and, on a story, which updates come before the fold (`updates=first`). */
+const threadQuery = replyOrderQuery.extend({ updates: z.enum(STORY_UPDATES_FROM).default('newest') })
 
 // Same answer for "not yours", "deleted" and "never existed": nothing to learn by probing.
 const postId = (id: string): string => {
@@ -156,8 +159,8 @@ export class PostsController {
   @Get('posts/:id')
   @UseGuards(OptionalSessionGuard)
   async thread(@Req() req: MaybeAuthedRequest, @Param('id') id: string, @Query() query: unknown) {
-    const { order } = parse(replyOrderQuery, query)
-    const thread = await this.posts.thread(req.member?.id ?? null, postId(id), order)
+    const { order, updates } = parse(threadQuery, query)
+    const thread = await this.posts.thread(req.member?.id ?? null, postId(id), order, updates)
     if (!thread) throw new NotFoundException()
     return thread
   }

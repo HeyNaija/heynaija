@@ -8,6 +8,7 @@ import { renderThreadRow } from '@/app/ui/thread-row'
 import { IdeaPanel } from '@/app/ui/idea-panel'
 import { getIdea, getReplies, getStoryUpdates, getThread, getViewer, type Post } from '@/lib/api'
 import { defaultPreviewImage, postDescription, postImage, postShareTitle, postTitle, siteOpenGraph, siteOrigin } from '@/lib/previews'
+import { storyUpdateHref } from '@/lib/story-fold'
 import { jsonLd, postStructuredData } from '@/lib/structured-data'
 import type { ReplyOrder } from '@/lib/thread-state'
 import { ChevronIcon } from '@/app/ui/icons'
@@ -121,17 +122,18 @@ async function ThreadView({ params, searchParams }: Props) {
   // A truncated or unavailable root must not make the focused reply's author
   // look like the original poster. Only identify a visible top-level post.
   const original = [...thread.ancestors, thread.post].find((post) => !post.replyParentId && !post.deleted)
-  // A story's first post shows its updates under it (docs/adr/0024): the newest
-  // few, or all of them once asked.
-  const story = thread.post.story
-  const storyPage = story?.number === 0
-  const everyUpdate = storyPage && query.updates === 'all' && story.updates > thread.updates.length
-  const updates = everyUpdate ? await allUpdates(id) : thread.updates
-  const foldedUpdates = storyPage ? Math.max(0, story.updates - updates.length) : 0
   // Its author writes the next update at the end, where it will go. Any other
   // top-level post of theirs gets the same box from Add update in its menu
   // (?add=update), and becomes a story with the first.
   const me = viewer.state === 'member' && viewer.me.id === thread.post.authorId ? viewer.me : null
+  // A story's first post shows its updates under it (docs/adr/0024): the first
+  // few, the rest folded after them, or all of them once asked. Its author always
+  // sees them all, so the update they just added shows above their box.
+  const story = thread.post.story
+  const storyPage = story?.number === 0
+  const everyUpdate = storyPage && (query.updates === 'all' || !!me) && story.updates > thread.updates.length
+  const updates = everyUpdate ? await allUpdates(id) : thread.updates
+  const foldedUpdates = storyPage ? Math.max(0, story.updates - updates.length) : 0
   const starting = !!me && !story && query.add === 'update' && !thread.post.replyParentId && !thread.post.deleted
   const writer = me && (storyPage || starting) ? (
     <Composer
@@ -172,7 +174,7 @@ async function ThreadView({ params, searchParams }: Props) {
           <StoryStart story={story} />
           <p className="thread-context-note">
             Update {story.number} of {story.updates} ·{' '}
-            <Link prefetch={false} href={`/p/${story.id}#post-${thread.post.id}`}>Read the whole story</Link>
+            <Link prefetch={false} href={storyUpdateHref(story.id, { id: thread.post.id, number: story.number, updates: story.updates })}>Read the whole story</Link>
           </p>
         </div>
       ) : null}

@@ -19,7 +19,7 @@ import {
   storyFollows,
 } from '@heynaija/db'
 import { HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common'
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
 import { type LinkPreview, type LinkPreviewRow, linkPreviewOf, toLinkPreview } from '../links/links.service.js'
@@ -429,9 +429,11 @@ export type Thread = {
   ancestors: PostView[]
   post: PostView
   /**
-   * On a story's first post, its newest updates, oldest first: all of them up to
-   * STORY_UPDATES_SHOWN + 1, otherwise the newest STORY_UPDATES_SHOWN (the rest
-   * are folded, and paged with `storyUpdates`). Empty for other posts.
+   * On a story's first post, some of its updates, oldest first: all of them up to
+   * STORY_UPDATES_SHOWN + 1, otherwise STORY_UPDATES_SHOWN of them (the rest are
+   * folded, and paged with `storyUpdates`). Which ones is `StoryUpdatesFrom`:
+   * the first few, as the page reads, or the newest few, which apps up to 1.2.0
+   * still ask for. Empty for other posts.
    */
   updates: PostView[]
   replies: ThreadReply[]
@@ -784,8 +786,17 @@ const toReplyContext = (row: ReplyContextRow | null): ReplyContext | null => {
 
 type StoryRow = Omit<PostStory, 'start'> & { start: QuoteRow | null }
 
-/** How many of a story's newest updates its page shows before folding the rest. */
+/** How many of a story's updates its page shows before folding the rest. */
 export const STORY_UPDATES_SHOWN = 3
+
+/**
+ * Which updates a story's page shows before the fold (docs/adr/0024). 'first':
+ * updates 1 to 3, the rest folded after them, since a story is read from the
+ * start (18 December 2026). 'newest': the newest three, the earlier ones folded
+ * above them, as apps up to 1.2.0 still ask without saying.
+ */
+export const STORY_UPDATES_FROM = ['first', 'newest'] as const
+export type StoryUpdatesFrom = (typeof STORY_UPDATES_FROM)[number]
 
 const liveUpdate = (alias: string) =>
   sql.raw(`${alias}.deleted_at is null and ${alias}.removed_at is null and ${alias}.hidden_by_host_at is null`)
@@ -1543,7 +1554,7 @@ export class PostsService implements OnModuleDestroy {
   }
 
   /** A post with the conversation above it and the first page of direct replies below it, in `order`. */
-  async thread(viewerId: string | null, id: string, order: ReplyOrder = 'newest'): Promise<Thread | null> {
+  async thread(viewerId: string | null, id: string, order: ReplyOrder = 'newest', updatesFrom: StoryUpdatesFrom = 'newest'): Promise<Thread | null> {
     const post = await this.post(viewerId, id)
     if (!post) return null
 
@@ -1568,7 +1579,7 @@ export class PostsService implements OnModuleDestroy {
         ? this.select(viewerId, postIdIn(ancestorIds), { includeDeleted: true, withReplyContext: false })
         : Promise.resolve([]),
       this.replyPage(viewerId, id, REPLY_PAGE_SIZE, order),
-      post.story?.number === 0 ? this.newestUpdates(viewerId, id, post.story.updates) : Promise.resolve([]),
+      post.story?.number === 0 ? this.shownUpdates(viewerId, id, post.story.updates, updatesFrom) : Promise.resolve([]),
     ])
     // Root first. An ancestor by a now-inactive member is simply absent.
     ancestors.sort((a, b) => ancestorIds.indexOf(a.id) - ancestorIds.indexOf(b.id))
@@ -1585,9 +1596,19 @@ export class PostsService implements OnModuleDestroy {
     }
   }
 
-  /** A story's newest updates, oldest first: all of them when one more would be folded, otherwise the newest few. */
-  private async newestUpdates(viewerId: string | null, storyId: string, updates: number): Promise<PostView[]> {
+  /**
+   * The updates a story's page shows, oldest first: all of them when one more
+   * would be folded, otherwise the first few or the newest few (`from`).
+   */
+  private async shownUpdates(viewerId: string | null, storyId: string, updates: number, from: StoryUpdatesFrom): Promise<PostView[]> {
     const shown = updates <= STORY_UPDATES_SHOWN + 1 ? STORY_UPDATES_SHOWN + 1 : STORY_UPDATES_SHOWN
+    if (from === 'first') {
+      return this.select(viewerId, eq(posts.storyId, storyId), {
+        withReplyContext: false,
+        order: [asc(posts.createdAt), asc(posts.id)],
+        limit: shown,
+      })
+    }
     const rows = await this.select(viewerId, eq(posts.storyId, storyId), {
       withReplyContext: false,
       order: [desc(posts.createdAt), desc(posts.id)],
