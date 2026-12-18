@@ -7,6 +7,7 @@ import { getViewer, type Post } from '@/lib/api'
 import { currentDataSaver } from '@/lib/low-data-server'
 import { textParts } from '@/lib/mentions'
 import { previewParts } from '@/lib/post-length'
+import { storyUpdateHref } from '@/lib/story-fold'
 import { excerpt } from '@/lib/previews'
 import { REPLY_AUDIENCES } from '@/lib/reply-audience'
 import { replyContextView } from '@/lib/reply-context'
@@ -288,7 +289,7 @@ export function PostItem({
                   <>
                     <span aria-hidden="true">·</span>
                     {post.story.number > 0 ? (
-                      <Link prefetch={false} href={`/p/${post.story.id}#post-${post.id}`} className="story-label shrink-0 hover:underline">
+                      <Link prefetch={false} href={storyUpdateHref(post.story.id, { id: post.id, number: post.story.number, updates: post.story.updates })} className="story-label shrink-0 hover:underline">
                         Update {post.story.number}
                       </Link>
                     ) : (

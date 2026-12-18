@@ -289,7 +289,7 @@ export type PostStory = {
 export type Thread = {
   ancestors: Post[]
   post: Post
-  /** On a story's first post, its newest updates, oldest first (the rest are folded). Empty otherwise. */
+  /** On a story's first post, its first few updates, oldest first (the rest are folded after them). Empty otherwise. */
   updates: Post[]
   replies: ThreadReply[]
   replyCursor: string | null
@@ -1238,9 +1238,13 @@ export const getProfile = async (handle: string): Promise<Profile | null> => {
   return found && 'movedTo' in found ? null : found
 }
 
-/** The post, its context, and its first page of replies in `order` (the API's default is newest first). */
+/**
+ * The post, its context, and its first page of replies in `order` (the API's
+ * default is newest first). On a story's first post `updates` are its first few,
+ * oldest first, the rest folded after them (docs/adr/0024).
+ */
 export const getThread = (id: string, order: ReplyOrder = 'newest') =>
-  getOrNull<Thread>(`/v1/posts/${encodeURIComponent(id)}${order === 'oldest' ? '?order=oldest' : ''}`)
+  getOrNull<Thread>(`/v1/posts/${encodeURIComponent(id)}?updates=first${order === 'oldest' ? '&order=oldest' : ''}`)
 
 /** Hydrate one confirmed post without fetching its ancestors or replies. */
 export const getPost = (id: string) => getOrNull<Post>(`/v1/posts/${encodeURIComponent(id)}/post`)
