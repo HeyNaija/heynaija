@@ -1,5 +1,5 @@
 {
-  "id": "ef800009-2c8d-43f7-9760-0f265e981f95",
+  "id": "18d1dfcd-6132-4d2b-9db5-56a20c724d39",
   "prevId": "ef7ae528-0b21-491e-8095-8cf1855c9580",
   "version": "7",
   "dialect": "postgresql",
@@ -2323,6 +2323,89 @@
       },
       "isRLSEnabled": false
     },
+    "public.gist_reminders": {
+      "name": "gist_reminders",
+      "schema": "",
+      "columns": {
+        "gist_id": {
+          "name": "gist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gist_reminders_member_idx": {
+          "name": "gist_reminders_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gist_reminders_gist_id_gists_id_fk": {
+          "name": "gist_reminders_gist_id_gists_id_fk",
+          "tableFrom": "gist_reminders",
+          "tableTo": "gists",
+          "columnsFrom": [
+            "gist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gist_reminders_member_id_members_id_fk": {
+          "name": "gist_reminders_member_id_members_id_fk",
+          "tableFrom": "gist_reminders",
+          "tableTo": "members",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "gist_reminders_gist_id_member_id_pk": {
+          "name": "gist_reminders_gist_id_member_id_pk",
+          "columns": [
+            "gist_id",
+            "member_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.gist_report_participants": {
       "name": "gist_report_participants",
       "schema": "",
@@ -2524,6 +2607,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gists_scheduled_idx": {
+          "name": "gists_scheduled_idx",
+          "columns": [
+            {
+              "expression": "scheduled_for",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status = 'scheduled'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5015,6 +5114,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gist_id": {
+          "name": "gist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5308,6 +5413,50 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "notifications_gist_once_idx": {
+          "name": "notifications_gist_once_idx",
+          "columns": [
+            {
+              "expression": "gist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recipient_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "detail",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "kind = 'gist_reminder' and detail <> 'moved'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "notifications_gist_idx": {
+          "name": "notifications_gist_idx",
+          "columns": [
+            {
+              "expression": "gist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "gist_id is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -5397,6 +5546,19 @@
           "schemaTo": "games",
           "columnsFrom": [
             "game_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notifications_gist_id_gists_id_fk": {
+          "name": "notifications_gist_id_gists_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "gists",
+          "columnsFrom": [
+            "gist_id"
           ],
           "columnsTo": [
             "id"
@@ -6014,12 +6176,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "moderator_label": {
-          "name": "moderator_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -6243,34 +6399,6 @@
           "method": "btree",
           "with": {}
         },
-        "posts_moderator_label_idx": {
-          "name": "posts_moderator_label_idx",
-          "columns": [
-            {
-              "expression": "moderator_label",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "moderator_label is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "posts_sitemap_idx": {
           "name": "posts_sitemap_idx",
           "columns": [
@@ -6365,10 +6493,6 @@
         "posts_adult_label_check": {
           "name": "posts_adult_label_check",
           "value": "adult_label in ('author', 'moderator', 'community')"
-        },
-        "posts_moderator_label_check": {
-          "name": "posts_moderator_label_check",
-          "value": "moderator_label in ('unverified_result')"
         },
         "posts_gif_check": {
           "name": "posts_gif_check",

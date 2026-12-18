@@ -6,6 +6,8 @@ export const REPORT_REASONS = [
   ['scam', 'Scam or fraud'],
   ['child_safety', 'Child sexual abuse or exploitation'],
   ['illegal', 'Illegal content'],
+  // Rule 7 on /rules (elections).
+  ['false_election_info', 'False election information'],
   ['other', 'Something else'],
 ] as const
 

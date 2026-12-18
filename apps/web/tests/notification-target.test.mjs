@@ -57,3 +57,11 @@ test('a reply nested under another reply opens that reply as the conversation in
   assert.equal(notificationTarget(nested), '/gists/g1?reply=r2#post-r2')
   assert.equal(notificationTarget(nested), gistReplyHref('g1', 'r2'))
 })
+
+test('a reminder about a scheduled Gist opens the Gist, whatever became of it', () => {
+  const gist = { id: 'g1', title: 'How results are counted', status: 'live', scheduledFor: '2027-01-08T18:00:00Z' }
+  for (const detail of ['started', 'moved', 'cancelled', 'missed']) {
+    assert.equal(notificationTarget(notification('gist_reminder', { detail, gist })), '/gists/g1')
+  }
+  assert.equal(notificationTarget(notification('gist_reminder', { detail: 'started' })), null)
+})

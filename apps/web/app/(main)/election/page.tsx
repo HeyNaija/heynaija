@@ -351,7 +351,8 @@ async function Guide() {
               </ul>
               <p>
                 HeyNaija has no arrangement with any of them. On HeyNaija, you can report a post that gives false
-                information about voting. <Link href="/rules">The rules</Link> say how reports are handled.
+                information about voting: choose <strong>False election information</strong>. Rule 7 of{' '}
+                <Link href="/rules#rules">the rules</Link> says what is not allowed around elections.
               </p>
             </>
           ),

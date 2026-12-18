@@ -37,6 +37,37 @@ test('a reported post is removed by a moderator and its author is told', async (
   await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
 })
 
+test('a post reported as false election information reaches the queue under that reason, and its author is told why (rule 7)', async ({ browser }) => {
+  const author = await newMember(browser, 'rumour')
+  const reporter = await newMember(browser, 'report')
+  const moderator = await newMember(browser, 'mod')
+  grantModerator(moderator.handle)
+
+  const text = `INEC has moved polling day to Sunday, says ${author.handle}`
+  await post(author.page, text)
+
+  await reporter.page.goto('/?feed=latest')
+  const article = reporter.page.locator('article', { hasText: text })
+  await article.getByLabel('Post options').click()
+  await article.getByRole('link', { name: 'Report post' }).click()
+  await reporter.page.getByLabel('False election information').check()
+  await reporter.page.getByLabel('Anything a moderator should know?').fill('INEC has said nothing of the kind.')
+  await reporter.page.getByRole('button', { name: 'Send report' }).click()
+  await expect(reporter.page.getByRole('button', { name: 'Send report' })).toHaveCount(0)
+
+  await moderator.page.goto('/mod')
+  const item = moderator.page.locator('form', { hasText: text })
+  await expect(item).toContainText('False election information')
+  await expect(item).toContainText('INEC has said nothing of the kind.')
+  await item.getByRole('button', { name: 'Remove post' }).click()
+  await expect(moderator.page.locator('form', { hasText: text })).toHaveCount(0)
+
+  await author.page.goto('/notifications')
+  await expect(author.page.getByText('A moderator removed your post for false election information')).toBeVisible()
+
+  await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
+})
+
 test('a minor’s post reported as needing a sensitive mark can be removed, not marked', async ({ browser }) => {
   const author = await newMember(browser, 'young')
   const reporter = await newMember(browser, 'report')

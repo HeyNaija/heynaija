@@ -22,6 +22,7 @@ import {
   gameSeasons,
   gistMembers,
   gistReportParticipants,
+  gistReminders,
   gists,
   governanceAuditLog,
   ideas,
@@ -835,6 +836,37 @@ test('Gists: their place in other Gists goes, the Gists they hosted go with ever
   assert.equal(await count(gists, eq(gists.id, zaras!.id)), 1, 'another member’s Gist stays')
   const left = await db.select().from(gistMembers).where(eq(gistMembers.gistId, zaras!.id))
   assert.deepEqual(left.map((r) => [r.memberId, r.roleChangedBy]).sort(), [[yemi, xena], [zara, null]].sort(), 'a role change naming her stays, pointing at the tombstone')
+})
+
+test('Gists: their scheduled Gists end and go, with every reminder on them; their own reminders go too', async () => {
+  const later = new Date(now.getTime() + 3 * 24 * 3600_000)
+  const [theirs, zaras] = await db
+    .insert(gists)
+    .values([
+      { hostId: xena, title: 'Xena’s plan', status: 'scheduled', scheduledFor: later },
+      { hostId: zara, title: 'Zara’s plan', status: 'scheduled', scheduledFor: later },
+    ])
+    .returning({ id: gists.id })
+  await db.insert(gistMembers).values([
+    { gistId: theirs!.id, memberId: xena, role: 'host' },
+    { gistId: zaras!.id, memberId: zara, role: 'host' },
+  ])
+  await db.insert(gistReminders).values([
+    { gistId: theirs!.id, memberId: yemi },
+    { gistId: zaras!.id, memberId: xena },
+    { gistId: zaras!.id, memberId: yemi },
+  ])
+
+  await deletion.request(xena, { channel: 'self_service' }, now)
+  await deletion.erase(xena, days(14))
+
+  assert.equal(await count(gists, eq(gists.id, theirs!.id)), 0, 'their scheduled Gist goes')
+  assert.equal(await count(gistReminders, eq(gistReminders.memberId, xena)), 0)
+  assert.deepEqual(
+    (await db.select().from(gistReminders)).map((r) => [r.gistId, r.memberId]),
+    [[zaras!.id, yemi]],
+    'only another member’s reminder on another member’s Gist is left',
+  )
 })
 
 test('Gists: one they hosted that was reported stays as evidence, with the report’s record of who was in it', async () => {

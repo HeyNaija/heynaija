@@ -352,10 +352,20 @@ export function GistRoom({ initial, meId, mayTakeStage }: { initial: GistView; m
 
       {phase === 'ended' ? (
         <section className="square-card gist-section" role="status">
-          <h2 className="section-title">This Gist has ended</h2>
-          <p className="mt-2 text-sm text-muted">
-            {view.peakListeners > 0 ? `Up to ${listenerLabel(view.peakListeners)} listened. ` : ''}Thanks for being part of it. Gists are not recorded.
-          </p>
+          {view.startedAt ? (
+            <>
+              <h2 className="section-title">This Gist has ended</h2>
+              <p className="mt-2 text-sm text-muted">
+                {view.peakListeners > 0 ? `Up to ${listenerLabel(view.peakListeners)} listened. ` : ''}Thanks for being part of it. Gists are not recorded.
+              </p>
+            </>
+          ) : (
+            // A scheduled Gist that was cancelled, or that its host never started (docs/adr/0017).
+            <>
+              <h2 className="section-title">This Gist did not take place</h2>
+              <p className="mt-2 text-sm text-muted">It was cancelled, or its host did not start it.</p>
+            </>
+          )}
           <Link ref={homeRef} href="/" className="btn btn-primary gist-btn mt-4">
             Back to Home
           </Link>

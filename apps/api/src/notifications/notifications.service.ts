@@ -129,6 +129,8 @@ export type NotificationView = {
   challenge: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game: { id: string } | null
+  /** gist_reminder: the Gist, as it is now. */
+  gist: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
 }
 
 export type NotificationPage = { notifications: NotificationView[]; cursor: string | null }
@@ -175,7 +177,9 @@ export const visible = (viewerId: string, gistsOn: boolean, recipient: SQL = sql
   and (n.kind not in ('reply', 'mention') or not ${hiddenFromPlayer(viewerId, sql`p.root_id`, sql`p.author_id`)})
   and (n.kind <> 'community_announcement' or exists(select 1 from community_memberships cm join communities cc on cc.id = cm.community_id and cc.active
     where cm.community_id = n.community_id and cm.member_id = ${viewerId} and cm.announcements))
-  and (n.kind <> 'keke_news' or exists(select 1 from members sm where sm.id = ${viewerId} and sm.role = 'moderator'))`
+  and (n.kind <> 'keke_news' or exists(select 1 from members sm where sm.id = ${viewerId} and sm.role = 'moderator'))
+  -- A reminder about a scheduled Gist shows only to someone who can still open it (docs/adr/0017).
+  and (n.gist_id is null or (${gistsOn ? sql`true` : sql`false`} and ${memberOpensGist(viewerId, sql`n.gist_id`)}))`
 
 /**
  * Whether the post a notification names may be shown to its recipient: not in a Gist, or in one they can
@@ -199,7 +203,8 @@ export const joins = sql`
   left join communities c on c.id = n.community_id
   left join ideas i on i.post_id = n.post_id
   left join games.chess_challenges ch on ch.id = n.challenge_id
-  left join games.chess_games cg on cg.id = n.game_id`
+  left join games.chess_games cg on cg.id = n.game_id
+  left join gists ng on ng.id = n.gist_id`
 
 /** The challenge's columns, for `challengeOf`. */
 export const challengeColumns = sql`ch.id as challenge_id, ch.rated as challenge_rated,
@@ -214,6 +219,28 @@ export type ChallengeColumns = {
   challenge_days: number | null
   game_id: string | null
 }
+
+/** The reminded Gist's columns (gist_reminder), for `reminderGistOf`. */
+export const reminderGistColumns = sql`ng.id as reminder_gist_id, ng.title as reminder_gist_title,
+  ng.status as reminder_gist_status, ng.scheduled_for as reminder_gist_scheduled_for`
+
+export type ReminderGistColumns = {
+  reminder_gist_id: string | null
+  reminder_gist_title: string | null
+  reminder_gist_status: 'scheduled' | 'live' | 'ended' | null
+  reminder_gist_scheduled_for: Date | string | null
+}
+
+/** The Gist a reminder is about, from `reminderGistColumns`. */
+export const reminderGistOf = (r: ReminderGistColumns): NotificationView['gist'] =>
+  r.reminder_gist_id
+    ? {
+        id: r.reminder_gist_id,
+        title: r.reminder_gist_title ?? '',
+        status: r.reminder_gist_status ?? 'ended',
+        scheduledFor: r.reminder_gist_scheduled_for ? new Date(r.reminder_gist_scheduled_for).toISOString() : null,
+      }
+    : null
 
 /** A chess challenge as a notification shows it, from `challengeColumns`. */
 export const challengeOf = (r: ChallengeColumns): { id: string; phrase: string } | null =>
@@ -264,13 +291,13 @@ export class NotificationsService {
       community_name: string | null
       idea_kind: 'idea' | 'problem' | null
       idea_yours: boolean
-    } & ChallengeColumns>(sql`
+    } & ChallengeColumns & ReminderGistColumns>(sql`
       select n.id, n.kind, n.created_at, n.read_at, n.detail,
         a.handle as actor_handle, a.display_name as actor_name, a.avatar_media_id as actor_avatar,
         ${isFounder(sql`a.id`)} as actor_founder,
         case when ${shown} then p.id end as post_id, case when ${shown} then p.text end as post_text, case when ${shown} then p.gist_id end as gist_id, s.handle as subject_handle,
         c.slug as community_slug, c.name as community_name,
-        i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}
+        i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, ${reminderGistColumns}
       ${joins}
       where ${visible(viewerId, gistsOn)} and ${before}
       order by n.created_at desc, n.id desc
@@ -292,6 +319,7 @@ export class NotificationsService {
         idea: r.kind === 'idea_status' && r.idea_kind ? { kind: r.idea_kind, yours: r.idea_yours } : null,
         challenge: challengeOf(r),
         game: r.game_id ? { id: r.game_id } : null,
+        gist: reminderGistOf(r),
       }),
     )
     const last = page.at(-1)

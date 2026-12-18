@@ -18,6 +18,12 @@ import {
   POLL_BASE_MS,
   POLL_MAX_MS,
   titleProblem,
+  fromLagosInput,
+  lagosInput,
+  reminderCountLabel,
+  scheduleProblem,
+  startOpensAt,
+  upcomingMeta,
 } from '../lib/gists.ts'
 
 const view = (role, extra = {}) => ({
@@ -207,4 +213,30 @@ test('losing a Gist away from its page is explained; leaving it or never getting
   assert.equal(lostNotice('connecting', 'live'), null)
   assert.equal(lostNotice('prejoin', 'full'), null)
   assert.equal(lostNotice(null, 'ended'), null)
+})
+
+test('a scheduled Gist is set in Lagos time, from 10 minutes to 30 days ahead', () => {
+  const now = Date.parse('2027-01-08T17:00:00Z') // 6:00 pm in Lagos
+  assert.equal(lagosInput('2027-01-08T18:00:00Z'), '2027-01-08T19:00')
+  assert.equal(fromLagosInput('2027-01-08T19:00').toISOString(), '2027-01-08T18:00:00.000Z')
+  assert.equal(fromLagosInput(''), null)
+  assert.equal(fromLagosInput('tomorrow'), null)
+  assert.equal(scheduleProblem('', now), 'Choose a date and a time.')
+  assert.equal(scheduleProblem('2027-01-08T18:05', now), 'Schedule it at least 10 minutes ahead, or go live now.')
+  assert.equal(scheduleProblem('2027-01-08T18:10', now), null)
+  assert.equal(scheduleProblem('2027-02-07T18:00', now), null)
+  assert.equal(scheduleProblem('2027-02-07T18:01', now), 'A Gist can be scheduled up to 30 days ahead.')
+})
+
+test('the host may start it from 15 minutes before, and is told how many wait', () => {
+  assert.equal(startOpensAt('2027-01-08T18:00:00Z'), Date.parse('2027-01-08T17:45:00Z'))
+  assert.equal(reminderCountLabel(0), 'Nobody has asked for a reminder yet.')
+  assert.equal(reminderCountLabel(1), '1 member wants a reminder.')
+  assert.equal(reminderCountLabel(1200), '1,200 members want a reminder.')
+})
+
+test('Coming up says who hosts it, and where', () => {
+  const host = { id: 'h', handle: 'ada', displayName: 'Ada' }
+  assert.equal(upcomingMeta({ host, community: null }), 'Hosted by Ada')
+  assert.equal(upcomingMeta({ host: { ...host, displayName: null }, community: { id: 'c', slug: 'lagos', name: 'Lagos' } }), 'Hosted by @ada · in Lagos')
 })

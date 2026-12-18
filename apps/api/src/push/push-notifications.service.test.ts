@@ -537,3 +537,11 @@ test('it throws when no device could be reached and trying again may work, and n
   services.failing.set(laptop, new Error('push service answered 503'))
   await assert.rejects(push.sendTo(ada, [news]), /503/)
 })
+
+test('a Gist reminder is pushed with the Gist as its link, and each newer one replaces the last on the device', async () => {
+  const { pushMessages } = await import('./push-message.js')
+  const gist = { id: 'g1', title: 'How results are counted', scheduledFor: '2027-01-08T18:00:00.000Z' }
+  const base = { kind: 'gist_reminder' as const, actor: 'ada', postId: null, excerpt: null, community: null, gist, pending: true }
+  const { messages } = pushMessages([{ ...base, id: 'n1', detail: 'started' }])
+  assert.deepEqual(messages, [{ title: '@ada’s Gist has started', body: '“How results are counted”', url: '/gists/g1', tag: 'gist_reminder:g1' }])
+})

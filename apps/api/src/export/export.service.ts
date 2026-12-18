@@ -38,6 +38,8 @@ import {
   seasonScores,
   storyFollows,
   profileBells,
+  gistReminders,
+  gists,
   xpTotals,
 } from '@heynaija/db'
 import { Inject, Injectable, Optional } from '@nestjs/common'
@@ -94,6 +96,7 @@ export class ExportService {
       followers,
       followedStories,
       bells,
+      reminders,
       muted,
       blocked,
       joined,
@@ -214,6 +217,12 @@ export class ExportService {
         .innerJoin(other, eq(other.id, profileBells.authorId))
         .where(eq(profileBells.memberId, memberId))
         .orderBy(asc(profileBells.createdAt)),
+      db
+        .select({ gistId: gistReminders.gistId, title: gists.title, scheduledFor: gists.scheduledFor, since: gistReminders.createdAt })
+        .from(gistReminders)
+        .innerJoin(gists, eq(gists.id, gistReminders.gistId))
+        .where(eq(gistReminders.memberId, memberId))
+        .orderBy(asc(gistReminders.createdAt)),
       db
         .select({ handle: other.handle, since: mutes.createdAt })
         .from(mutes)
@@ -408,6 +417,8 @@ export class ExportService {
       storiesFollowed: followedStories,
       // The profiles whose bell you turned on (docs/adr/0047): told about each of their new posts.
       bells,
+      // The scheduled Gists you asked to be reminded of (docs/adr/0017), with their titles and times.
+      gistReminders: reminders,
       muted,
       blocked,
       communities: joined,

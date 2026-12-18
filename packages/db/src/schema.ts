@@ -702,7 +702,19 @@ export const mutes = pgTable(
 
 // needs_label: sensitive content that is not marked as sensitive (ADR 0020).
 // child_safety: child sexual abuse or exploitation (the /child-safety standards).
-export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'scam', 'child_safety', 'illegal', 'needs_label', 'other', 'appeal'] as const
+// false_election_info: breaks rule 7 on /rules (elections); first in the queue around polling days.
+export const REPORT_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'scam',
+  'child_safety',
+  'illegal',
+  'needs_label',
+  'false_election_info',
+  'other',
+  'appeal',
+] as const
 
 /**
  * Reasons that need a person soon: they alert whoever handles safety, come
@@ -820,6 +832,10 @@ export const NOTIFICATION_KINDS = [
   // A member whose bell you rang posted (docs/adr/0047); post is the new post.
   // Never emailed: the Notifications tab and push only.
   'new_post',
+  // A scheduled Gist you asked to be reminded of (docs/adr/0017); gist_id is the Gist,
+  // the actor its host, and detail what happened: started, moved, cancelled or missed.
+  // Never emailed: a digest comes too late for a Gist that has started.
+  'gist_reminder',
 ] as const
 
 // Something that happened to a member: a reply, like, repost, quote, mention or follow by
@@ -850,6 +866,8 @@ export const notifications = pgTable(
     challengeId: uuid('challenge_id').references((): AnyPgColumn => chessChallenges.id, { onDelete: 'cascade' }),
     // chess_game_started: the game. Goes with it when it is deleted.
     gameId: text('game_id').references((): AnyPgColumn => chessGames.id, { onDelete: 'cascade' }),
+    // gist_reminder: the Gist. Goes with it when it is deleted.
+    gistId: uuid('gist_id').references((): AnyPgColumn => gists.id, { onDelete: 'cascade' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     readAt: ts('read_at'),
     // Null until the email side has dealt with it: sent in a digest, or passed
@@ -902,6 +920,13 @@ export const notifications = pgTable(
     uniqueIndex('notifications_game_started_once_idx')
       .on(t.gameId)
       .where(sql`kind = 'chess_game_started'`),
+    // A Gist's start, cancelling or no-show tells each member once; deleting a Gist finds its notifications.
+    uniqueIndex('notifications_gist_once_idx')
+      .on(t.gistId, t.recipientId, t.detail)
+      .where(sql`kind = 'gist_reminder' and detail <> 'moved'`),
+    index('notifications_gist_idx')
+      .on(t.gistId)
+      .where(sql`gist_id is not null`),
   ],
 )
 
@@ -1388,6 +1413,10 @@ export const gists = pgTable(
       .on(t.hostId)
       .where(sql`status = 'live'`),
     index('gists_status_idx').on(t.status, t.startedAt),
+    // Coming up, and the job that ends a scheduled Gist nobody started.
+    index('gists_scheduled_idx')
+      .on(t.scheduledFor)
+      .where(sql`status = 'scheduled'`),
     check('gists_status_check', sql.raw(`status in (${GIST_STATUSES.map((value) => `'${value}'`).join(', ')})`)),
     check('gists_title_check', sql`char_length(${t.title}) between 1 and 120`),
     check('gists_listener_cap_check', sql`${t.listenerCap} is null or ${t.listenerCap} between 1 and 10000`),
@@ -1426,6 +1455,27 @@ export const gistMembers = pgTable(
     primaryKey({ columns: [t.gistId, t.memberId] }),
     index('gist_members_member_idx').on(t.memberId),
     check('gist_members_role_check', sql.raw(`role in (${GIST_ROLES.map((value) => `'${value}'`).join(', ')})`)),
+  ],
+)
+
+// A member asking to be told when a scheduled Gist starts (docs/adr/0017): Remind me.
+// They are also told if its time moves, or it is cancelled or never starts. Only
+// a Gist that has not started takes new ones; the rows go with the Gist.
+export const gistReminders = pgTable(
+  'gist_reminders',
+  {
+    gistId: uuid('gist_id')
+      .notNull()
+      .references(() => gists.id, { onDelete: 'cascade' }),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gistId, t.memberId] }),
+    // A member's own reminders: their data export, and erasing their account.
+    index('gist_reminders_member_idx').on(t.memberId),
   ],
 )
 

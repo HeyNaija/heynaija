@@ -76,6 +76,8 @@ export const LIMITS = {
   gistJoinBurst: [{ max: 120, windowMs: MINUTE }],
   gistRequest: [{ max: 10, windowMs: MINUTE }],
   gistSync: [{ max: 20, windowMs: MINUTE }],
+  // A host moving a scheduled Gist's time: each move tells everyone waiting for it.
+  gistReschedule: [{ max: 6, windowMs: HOUR }],
   // Chess on Lichess (docs/adr/0028): linking an account, reading ratings again
   // on demand, and challenging. Each asks Lichess on the member's behalf.
   lichessLink: [{ max: 10, windowMs: HOUR }],

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { GistReplies } from '@/app/ui/gists/gist-replies'
 import { GistRoom } from '@/app/ui/gists/gist-room'
+import { ScheduledGist } from '@/app/ui/gists/scheduled-gist'
 import { getGist, getGistReplies, getGistReply, getGistReplyBranch, getViewer } from '@/lib/api'
 import { isUuid } from '@/lib/uuid'
 import type { ReplyOrder } from '@/lib/thread-state'
@@ -48,7 +49,8 @@ async function GistView({ params, searchParams }: Pick<PageProps<'/gists/[id]'>,
   const writable = viewer.me.features.gistReplies === true
   return (
     <>
-      <GistRoom initial={gist} meId={viewer.me.id} mayTakeStage={viewer.me.gistStage === true} />
+      {/* A scheduled Gist has no room yet: once it starts or ends, the page is drawn again as one. */}
+      {gist.status === 'scheduled' ? <ScheduledGist initial={gist} /> : <GistRoom initial={gist} meId={viewer.me.id} mayTakeStage={viewer.me.gistStage === true} />}
       {replies && (writable || replies.count > 0) ? (
         <GistReplies
           gistId={id}
