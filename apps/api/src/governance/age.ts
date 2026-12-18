@@ -113,6 +113,13 @@ export const ADULT_ASSURANCE_REQUIRED = {
   video_posting: 'declared',
   /** Hosting a trivia round: writing the questions everyone sees (docs/adr/0028, phase 7). Under 18 play, never host. */
   trivia_host: 'declared',
+  /**
+   * Find your set (docs/adr/0050): adding schools, searching them and, later,
+   * being found by the people from your years. A school search is where an adult
+   * could look for a child, so the whole feature is for adults, whatever
+   * UNDER_18_ACCOUNTS_ENABLED says. A stated age, as for posting video.
+   */
+  find_your_set: 'declared',
   /** Draft constitution Article 2: voting members are verified adults. */
   governance_vote: 'verified',
 } as const satisfies Record<string, AgeAssurance>

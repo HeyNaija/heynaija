@@ -181,6 +181,12 @@ export const FLAGS = {
     owner: 'games',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  findYourSet: {
+    description:
+      'Find your set (docs/adr/0050): adding the schools you went to, by place and years, on /schools and in Settings, and searching them. Adults only, whatever the flag says. Read per member. Off: /schools is not found, Settings has no Schools section, and every /v1/schools and /v1/me/schools route answers 404; schools and members\' years already added stay.',
+    owner: 'schools',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
 } as const satisfies Record<string, FlagDefinition>
 
 export type FlagKey = keyof typeof FLAGS
