@@ -488,7 +488,7 @@
       "availability": "not_live",
       "evidence": [
         "docs/adr/0049-unverified-result-label.md",
-        "packages/db/drizzle/0069_irev_label.sql",
+        "packages/db/drizzle/0070_irev_label.sql",
         "apps/api/src/moderation/moderator-labels.ts",
         "apps/api/src/moderation/moderation.service.ts",
         "apps/api/src/moderation/moderation.service.test.ts",
@@ -827,7 +827,7 @@
         "apps/api/src/export/export.service.test.ts",
         "e2e/tests/governance.spec.ts"
       ],
-      "notes": "Format 28: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, since format 26 each hosted Trivia round's poster (address and description), since format 27 whether your games show on your profile, and since format 28 the scheduled Gists you asked to be reminded of (title and time); restricted person keys and reports about someone stay excluded."
+      "notes": "Format 29: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, since format 26 each hosted Trivia round's poster (address and description), since format 27 whether your games show on your profile, since format 28 the scheduled Gists you asked to be reminded of (title and time), and since format 29 the moderator's label on each of your posts; restricted person keys and reports about someone stay excluded."
     },
     {
       "id": "member-onboarding",

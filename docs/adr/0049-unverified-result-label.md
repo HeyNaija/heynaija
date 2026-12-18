@@ -71,7 +71,7 @@ repository) on 18 December 2026.
 - **The column** `posts.moderator_label`: null, or `unverified_result`, checked
   by `posts_moderator_label_check`. One label at a time, separate from the
   sensitive mark. A partial index on labelled posts serves the moderation page's
-  list. Migration 0069. Who added it, and when, is in `moderation_actions`.
+  list. Migration 0070. Who added it, and when, is in `moderation_actions`.
 - **Deciding:** the resolution `label_unverified` (refused for a report that is
   not about a post, and for a post that already has a label), logged as
   `label_unverified` with the post's author. Taking it off:
@@ -84,7 +84,7 @@ repository) on 18 December 2026.
   after it (so a post labelled since the minute's ranking is still left out),
   Trending's candidates and the Trending list as read, and the highlights'
   candidates all require `moderator_label is null`.
-- **Export** (`heynaija-export/28`): each of the member's posts has
+- **Export** (`heynaija-export/29`): each of the member's posts has
   `moderatorLabel`.
 
 ## Costs and limits

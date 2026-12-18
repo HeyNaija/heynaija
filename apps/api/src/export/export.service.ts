@@ -54,7 +54,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/28'
+export const EXPORT_FORMAT = 'heynaija-export/29'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
