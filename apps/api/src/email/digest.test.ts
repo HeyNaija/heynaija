@@ -131,3 +131,18 @@ test('Keke’s news: the site moderators are told how the morning went, with a l
   assert.match(said('over_budget').headline, /spending cap$/)
   assert.equal(said('failed').href, '/mod#keke-news')
 })
+
+test('a Gist reminder says what happened to the Gist, quotes its title and opens it', () => {
+  const gist = { id: 'g1', title: 'How results are counted', scheduledFor: '2027-01-08T18:00:00.000Z' }
+  const lineFor = (detail: string) => linesFor([item({ kind: 'gist_reminder', actor: 'inec_explainer', postId: null, detail, gist })], 'https://x')[0]!
+  assert.equal(lineFor('started').headline, '@inec_explainer’s Gist has started')
+  assert.equal(lineFor('moved').headline, '@inec_explainer moved their Gist to Fri 8 Jan, 7:00 pm (Nigerian time)')
+  assert.equal(lineFor('cancelled').headline, '@inec_explainer cancelled their Gist')
+  assert.equal(lineFor('missed').headline, '@inec_explainer’s Gist did not take place')
+  for (const detail of ['started', 'moved', 'cancelled', 'missed']) {
+    assert.equal(lineFor(detail).href, 'https://x/gists/g1')
+    assert.equal(lineFor(detail).quote, 'How results are counted')
+  }
+  // Two reminders about one Gist are two lines, not "2 people…".
+  assert.equal(linesFor([item({ kind: 'gist_reminder', detail: 'moved', gist }), item({ kind: 'gist_reminder', detail: 'started', gist })], '').length, 2)
+})

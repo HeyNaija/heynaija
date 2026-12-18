@@ -20,8 +20,39 @@ export type DigestItem = {
   challenge?: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game?: { id: string } | null
-  /** keke_news: how the morning's draft went (waiting, too_few, failed, over_budget). */
+  /** keke_news: how the morning's draft went (waiting, too_few, failed, over_budget). gist_reminder: started, moved, cancelled or missed. */
   detail?: string | null
+  /** gist_reminder: the Gist, its title and when it is meant to start. */
+  gist?: { id: string; title: string; scheduledFor: string | null } | null
+}
+
+const nigerianTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Lagos',
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+})
+
+/** "Fri 8 Jan, 7:00 pm (Nigerian time)": the server does not know the member's clock, so it says whose it uses. */
+export const inNigerianTime = (iso: string): string => `${nigerianTime.format(new Date(iso))} (Nigerian time)`
+
+/** gist_reminder (docs/adr/0017): what happened to a scheduled Gist the member asked to be reminded of. */
+export function gistReminderHeadline(who: string, detail: string | null | undefined, scheduledFor: string | null | undefined): string {
+  switch (detail) {
+    case 'started':
+      return `${who}’s Gist has started`
+    case 'moved':
+      return scheduledFor ? `${who} moved their Gist to ${inNigerianTime(scheduledFor)}` : `${who} moved their Gist to another time`
+    case 'cancelled':
+      return `${who} cancelled their Gist`
+    case 'missed':
+      return `${who}’s Gist did not take place`
+    default:
+      return `${who}’s Gist`
+  }
 }
 
 export type Digest = { subject: string; text: string; html: string }
@@ -85,6 +116,7 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
       case 'story_update':
       case 'community_announcement':
       case 'new_post':
+      case 'gist_reminder':
         return `${item.kind}:${i}`
       case 'moderator_granted':
       case 'moderator_revoked':
@@ -168,6 +200,12 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
         }
       case 'keke_news':
         return { headline: kekeNewsHeadline(item.detail), quote: null, href: `${webUrl}/mod#keke-news` }
+      case 'gist_reminder':
+        return {
+          headline: gistReminderHeadline(who, item.detail, item.gist?.scheduledFor),
+          quote: item.gist?.title ?? null,
+          href: item.gist ? `${webUrl}/gists/${item.gist.id}` : inApp,
+        }
     }
   }
 }

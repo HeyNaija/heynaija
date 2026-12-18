@@ -388,7 +388,11 @@ export class AccountDeletionService {
       // with replies from other members stays too, its title blanked: their replies are theirs,
       // and PostsService reads them only through a Gist whose host is still a member.
       // Their place in other people's Gists goes; `role_changed_by` and `removed_by`
-      // naming them stay, pointing at the tombstone.
+      // naming them stay, pointing at the tombstone. A Gist of theirs still scheduled is
+      // ended (GistsService.endHostedBy did so first; this covers a retry), and the
+      // reminders on their Gists go, as do their own reminders on other people's.
+      await run(sql`update gists set status = 'ended', ended_at = coalesce(ended_at, ${now}::timestamptz) where host_id = ${memberId} and status = 'scheduled'`)
+      await run(sql`delete from gist_reminders where member_id = ${memberId} or gist_id in (select id from gists where host_id = ${memberId})`)
       await run(sql`delete from gist_members where gist_id in (select id from gists where host_id = ${memberId})`)
       await run(sql`update gists set title = 'Deleted Gist'
         where host_id = ${memberId} and id in (select gist_id from posts where gist_id is not null and author_id <> ${memberId})

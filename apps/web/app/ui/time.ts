@@ -4,7 +4,7 @@
 export const HOME_ZONE = 'Africa/Lagos'
 
 /** How a moment is shown: how long ago, when a post was posted, or its day or month. */
-export type TimeFormat = 'ago' | 'posted' | 'date' | 'dayMonth' | 'month'
+export type TimeFormat = 'ago' | 'posted' | 'date' | 'dayMonth' | 'month' | 'starts'
 
 const OPTIONS = {
   clock: { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
@@ -14,6 +14,7 @@ const OPTIONS = {
   dayMonth: { day: 'numeric', month: 'long' },
   month: { month: 'long', year: 'numeric' },
   year: { year: 'numeric' },
+  starts: { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
   exact: {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZoneName: 'short',
   },
