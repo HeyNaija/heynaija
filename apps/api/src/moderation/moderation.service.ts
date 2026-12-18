@@ -18,6 +18,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { managesPhoto } from '../communities/photo-managers.js'
 import { countsAsAdult } from '../governance/adult-content.js'
+import { memberOpensGist } from '../gists/gist-open.js'
 import { GistsService } from '../gists/gists.service.js'
 import { avatarPath, communityPhotoPath, MEDIA_JOBS, MediaService, type PlacementJobs } from '../media/media.service.js'
 import { localMediaUrls, MEDIA_URLS, type MediaUrls } from '../media/media-urls.js'
@@ -302,17 +303,23 @@ export class ModerationService {
 
   /**
    * A report about a Gist (docs/adr/0017). Only someone who has been in it may
-   * report it, and not its host. It records who is in the Gist at that moment,
-   * the evidence a moderator decides on, since no audio is kept.
+   * report it, and not its host; a scheduled Gist, which nobody has been in yet,
+   * by anyone who can open it (its title is all there is to report). It records
+   * who is in the Gist at that moment, the evidence a moderator decides on, since
+   * no audio is kept.
    */
   private async reportGist(reporterId: string, gistId: string, reason: ReportReason, details: string): Promise<void> {
     const [gist] = await this.db
-      .select({ hostId: gists.hostId, inside: gistMembers.joinedAt })
+      .select({
+        hostId: gists.hostId,
+        inside: gistMembers.joinedAt,
+        waiting: sql<boolean>`${gists.status} = 'scheduled' and ${memberOpensGist(reporterId, sql`${gists.id}`)}`,
+      })
       .from(gists)
       .leftJoin(gistMembers, and(eq(gistMembers.gistId, gists.id), eq(gistMembers.memberId, reporterId)))
       .where(eq(gists.id, gistId))
     // The same answer for a Gist that does not exist as for one they were never in.
-    if (!gist || !gist.inside) throw new ModerationTargetError('you can only report a Gist you have been in')
+    if (!gist || !(gist.inside || gist.waiting)) throw new ModerationTargetError('you can only report a Gist you have been in')
     if (gist.hostId === reporterId) throw new ModerationTargetError('you cannot report your own Gist')
 
     const [existing] = await this.db

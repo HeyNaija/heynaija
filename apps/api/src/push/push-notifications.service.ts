@@ -3,7 +3,20 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { EXCERPT_MAX, KINDS_WITH_EXCERPT } from '../email/digest.js'
 import { GistsGate } from '../gists/gists-enabled.guard.js'
-import { type ChallengeColumns, challengeColumns, challengeOf, excerpt, gistsOpenTo, joins, type NotificationKind, postShown, visible } from '../notifications/notifications.service.js'
+import {
+  type ChallengeColumns,
+  challengeColumns,
+  challengeOf,
+  excerpt,
+  gistsOpenTo,
+  joins,
+  type NotificationKind,
+  postShown,
+  type ReminderGistColumns,
+  reminderGistColumns,
+  reminderGistOf,
+  visible,
+} from '../notifications/notifications.service.js'
 import { DB } from '../tokens.js'
 import { type PushItem, pushMessages } from './push-message.js'
 import {
@@ -366,11 +379,11 @@ export class PushNotificationsService {
       idea_kind: string | null
       idea_yours: boolean
       pending: boolean
-    } & ChallengeColumns>(sql`
+    } & ChallengeColumns & ReminderGistColumns>(sql`
       select n.id, n.kind, a.handle as actor_handle, case when ${shown} then n.post_id end as post_id, case when ${shown} then p.gist_id end as gist_id,
         -- The text of a post is read only for the kinds that quote it.
         case when n.kind in (${excerptKinds}) then p.text end as post_text,
-        c.name as community_name, n.detail, i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, n.push_settled_at is null as pending
+        c.name as community_name, n.detail, i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, ${reminderGistColumns}, n.push_settled_at is null as pending
       ${joins}
       where ${visible(memberId, gistsOn)} and n.read_at is null
         and (n.kind not in (${optional})
@@ -393,6 +406,7 @@ export class PushNotificationsService {
       challenge: challengeOf(r),
       game: r.game_id ? { id: r.game_id } : null,
       detail: r.detail,
+      gist: reminderGistOf(r),
     }))
   }
 }
