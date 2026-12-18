@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Post } from '@/lib/api'
 import { foldLabel } from '@/lib/story-fold'
 import { ChevronIcon } from './icons'
+import { LinkedUpdateScroll } from './linked-update-scroll'
 import { renderThreadRow } from './thread-row'
 
 /**
@@ -25,21 +26,25 @@ export function StorySpine({ story, updates, folded, viewerId, now, writer }: {
 }) {
   const next = updates.length + 1
   return (
-    <ol id="updates" className="story-spine" aria-label="Updates">
-      {updates.map((update, index) => (
-        // One level in from the first post, as its replies are. The fold below
-        // opens the story at the first update it held.
-        <li key={update.id} id={`update-${index + 1}`}>{renderThreadRow(update, viewerId, now, 1, null).node}</li>
-      ))}
-      {folded > 0 ? (
-        <li className="story-fold">
-          <Link prefetch={false} href={`/p/${story.id}?updates=all#update-${next}`} scroll={false}>
-            <ChevronIcon size={16} />
-            {foldLabel(next, next + folded - 1)}
-          </Link>
-        </li>
-      ) : null}
-      {writer ? <li className="story-add">{writer}</li> : null}
-    </ol>
+    <>
+      <ol id="updates" className="story-spine" aria-label="Updates">
+        {updates.map((update, index) => (
+          // One level in from the first post, as its replies are. The fold below
+          // opens the story at the first update it held.
+          <li key={update.id} id={`update-${index + 1}`}>{renderThreadRow(update, viewerId, now, 1, null).node}</li>
+        ))}
+        {folded > 0 ? (
+          <li className="story-fold">
+            <Link prefetch={false} href={`/p/${story.id}?updates=all#update-${next}`} scroll={false}>
+              <ChevronIcon size={16} />
+              {foldLabel(next, next + folded - 1)}
+            </Link>
+          </li>
+        ) : null}
+        {writer ? <li className="story-add">{writer}</li> : null}
+      </ol>
+      {/* A link to one update (#post-<id>) opens the story there, once the updates have come. */}
+      <LinkedUpdateScroll />
+    </>
   )
 }

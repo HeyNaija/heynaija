@@ -137,7 +137,9 @@ by tomorrow.
     rest, with exact-time keyset cursors.
   - A link to an update on its story's page (the "Update 7" label in feeds,
     "Read the whole story") adds `?updates=all` when that update is folded, so
-    the page opens at it.
+    the page opens at it. The updates stream in after the page's frame, later
+    than Next scrolls to a link's target, so the story page brings the update
+    into view itself once they arrive (`LinkedUpdateScroll`), once a visit.
   - `PUT` and `DELETE /v1/posts/:id/story-follow`.
 - **Notifications:** a new kind, `story_update`, added to
   `OPTIONAL_NOTIFICATION_KINDS`. Posting an update writes one row per follower

@@ -164,7 +164,8 @@ test('a long story shows its first updates and folds the later ones after them; 
     const whole = reader.page.getByRole('link', { name: 'Read the whole story' })
     await expect(whole).toHaveAttribute('href', `/p/${storyId}?updates=all#post-${partFive}`)
     await whole.click()
-    await expect(reader.page.locator(`#post-${partFive}`)).toBeInViewport()
+    // The page just left can stay in the document, hidden, with its own copy of the post.
+    await expect(reader.page.locator(`#post-${partFive}`).filter({ visible: true })).toBeInViewport()
   } finally {
     await author.context.close()
     await reader.context.close()
