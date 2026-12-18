@@ -336,14 +336,23 @@ test('08:00: one announcement in Naija Today and a reply per story; members repl
   const made = await db.select().from(posts).where(eq(posts.authorId, KEKE_ID)).orderBy(posts.createdAt)
   const [main, ...replies] = made
   assert.equal(main!.communityId, community!.id)
-  assert.match(main!.text, /^Naija today, \w+day \d+ \w+\n\n1\. Story 0\.\n2\. Story 1\.\n3\. Story 2\./)
+  // A blank line between headlines, so each reads as its own on a phone.
+  assert.match(main!.text, /^Naija today, \w+day \d+ \w+\n\n1\. Story 0\.\n\n2\. Story 1\.\n\n3\. Story 2\.\n\n/)
   // "Headline", not "story": a story is a member's post and its updates (ADR 0024).
   // Then the election guide's fixed line, while its flag is on and the season lasts.
   const guide = electionGuideLine(day, site)
   assert.ok(main!.text.endsWith(`\n\nReply under a headline to talk about it.${guide ? `\n\n${guide}` : ''}`), main!.text)
   assert.equal(replies.length, 3)
   assert.ok(replies.every((r) => r.replyParentId === main!.id))
-  assert.equal(replies[0]!.text, 'Story 0.\n\nCarried by Outlet A, Outlet B, Outlet C, Outlet D and Outlet E\n\nhttps://a.example/fuel')
+  // Posted last headline first, so the thread lists them as the post numbers them:
+  // the author's replies come first, newest first (ADR 0014).
+  assert.deepEqual(replies.map((r) => r.text.split('\n')[0]), ['Story 2.', 'Story 1.', 'Story 0.'])
+  assert.equal(replies[2]!.text, 'Story 0.\n\nCarried by Outlet A, Outlet B, Outlet C, Outlet D and Outlet E\n\nhttps://a.example/fuel')
+  const thread = (await postsService.thread(ada, main!.id))!
+  assert.deepEqual(thread.replies.map((r) => ('text' in r ? r.text : '').split('\n')[0]), ['Story 0.', 'Story 1.', 'Story 2.'])
+  // Lists show the day's post whole (no Show more); its headlines are ordinary replies.
+  assert.equal(thread.post.wholeInLists, true)
+  assert.ok(thread.replies.every((r) => !('wholeInLists' in r)))
   // The day's announcement: Naija Today's member is told, once.
   const told = await db.select().from(notifications).where(and(eq(notifications.recipientId, ada), eq(notifications.kind, 'community_announcement')))
   assert.equal(told.length, 1)
@@ -358,7 +367,7 @@ test('08:00: one announcement in Naija Today and a reply per story; members repl
 
   // Only Keke starts posts there; members reply.
   await assert.rejects(postsService.create(ada, 'my own news', { communitySlug: NAIJA_TODAY_SLUG }), NotACommunityMemberError)
-  await postsService.create(ada, 'Na wa for this flood', { replyTo: replies[2]!.id })
+  await postsService.create(ada, 'Na wa for this flood', { replyTo: replies[0]!.id })
 })
 
 test('a reply that failed half way is posted on the next run, the rest are not posted twice', async () => {
@@ -393,6 +402,10 @@ test('the election guide’s line: the same words each morning until a week afte
   assert.equal(electionGuideLine('2027-02-14', site), null)
   const story = { sentence: 'Fuel price falls.', outlets: [], link: 'https://a.example/fuel' }
   assert.equal(newsPostText('2026-12-01', [story]), 'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.')
+  assert.equal(
+    newsPostText('2026-12-01', [story, { ...story, sentence: 'Grid restored.' }]),
+    'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\n2. Grid restored.\n\nReply under a headline to talk about it.',
+  )
   assert.equal(
     newsPostText('2026-12-01', [story], [electionGuideLine('2026-12-01', site)!]),
     `Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.\n\nElection dates and how to vote: ${site}/election`,
