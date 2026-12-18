@@ -5,7 +5,7 @@ import { type ReactNode, Suspense } from 'react'
 import { Avatar } from '@/app/ui/avatar'
 import { EmptyState } from '@/app/ui/empty-state'
 import { FounderBadge } from '@/app/ui/founder-badge'
-import { BellIcon, BubbleIcon, ChessIcon, FlagIcon, FollowIcon, HeartIcon, IdeaIcon, MegaphoneIcon, MentionIcon, QuoteIcon, RepostIcon, ShieldIcon, StoryIcon } from '@/app/ui/icons'
+import { BellIcon, BellRingIcon, BubbleIcon, ChessIcon, FlagIcon, FollowIcon, HeartIcon, IdeaIcon, LiveIcon, MegaphoneIcon, MentionIcon, QuoteIcon, RepostIcon, ShieldIcon, StoryIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { MarkRead } from '@/app/ui/mark-read'
 import { PostsSkeleton } from '@/app/ui/post-item'
@@ -176,6 +176,30 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
       return { icon: <ChessIcon size={18} />, text: <>{who} accepted your challenge. Your game has started.</> }
     case 'keke_news':
       return { icon: <ShieldIcon size={18} />, text: KEKE_NEWS[n.detail ?? ''] ?? 'Keke’s news for today.' }
+    case 'gist_reminder': {
+      // A scheduled Gist the member asked to be reminded of (ADR 0017). The push says the same (apps/api/src/email/digest.ts).
+      const title = n.gist?.title ? <>: {n.gist.title}</> : null
+      switch (n.detail) {
+        case 'started':
+          return { icon: <LiveIcon size={18} />, text: <>{who}’s Gist has started{title}</> }
+        case 'moved':
+          return {
+            icon: <BellRingIcon size={18} />,
+            text: n.gist?.scheduledFor ? (
+              <>
+                {who} moved their Gist to <LocalTime at={n.gist.scheduledFor} as="starts" />
+                {title}
+              </>
+            ) : (
+              <>{who} moved their Gist{title}</>
+            ),
+          }
+        case 'cancelled':
+          return { icon: <BellIcon size={18} />, text: <>{who} cancelled their Gist{title}</> }
+        default:
+          return { icon: <BellIcon size={18} />, text: <>{who}’s Gist did not take place{title}</> }
+      }
+    }
   }
 }
 
@@ -213,7 +237,7 @@ function NotificationRow({ notification: n, now }: { notification: Notification;
         )}
       </div>
       {n.post?.excerpt ? <p className="line-clamp-2 break-words text-[13px] leading-5 text-muted">{n.post.excerpt}</p> : null}
-      {href ? <span className="notification-destination">{n.kind === 'reply' ? 'View reply' : n.kind === 'quote' ? 'View quote' : n.kind === 'mention' ? 'View mention' : n.kind === 'story_update' ? 'View update' : n.kind === 'community_announcement' ? 'View announcement' : n.kind === 'follow' ? 'View profile' : n.kind === 'chess_challenge' ? 'View challenge' : n.kind === 'chess_game_started' ? 'Play' : n.kind === 'keke_news' ? 'View the news' : n.post ? 'View post' : 'View details'} →</span> : null}
+      {href ? <span className="notification-destination">{n.kind === 'reply' ? 'View reply' : n.kind === 'quote' ? 'View quote' : n.kind === 'mention' ? 'View mention' : n.kind === 'story_update' ? 'View update' : n.kind === 'community_announcement' ? 'View announcement' : n.kind === 'follow' ? 'View profile' : n.kind === 'chess_challenge' ? 'View challenge' : n.kind === 'chess_game_started' ? 'Play' : n.kind === 'keke_news' ? 'View the news' : n.kind === 'gist_reminder' ? (n.detail === 'started' && n.gist?.status === 'live' ? 'Join the Gist' : 'View the Gist') : n.post ? 'View post' : 'View details'} →</span> : null}
     </>
   )
   const className = `notification-row ${n.read ? '' : 'is-unread'}`
