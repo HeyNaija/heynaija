@@ -216,6 +216,14 @@ test('nothing from anyone blocked, muted or suspended, taken down, deleted, mark
   assert.deepEqual(await picked(), ['fine (Active on HeyNaija)'])
 })
 
+test('nothing with a moderator’s label (docs/adr/0049)', async () => {
+  const labelled = await post(ada, 'PU 004: 212, 187, 40', 1)
+  const fine = await post(bayo, 'fine', 1)
+  for (const id of [labelled, fine]) await postsService.like(gbenga, id)
+  await db.update(posts).set({ moderatorLabel: 'unverified_result' }).where(eq(posts.id, labelled))
+  assert.deepEqual(await picked(), ['fine (Active on HeyNaija)'])
+})
+
 test('someone who blocked the member is left out too', async () => {
   const theirs = await post(ada, 'from someone who blocked kemi', 1)
   await postsService.like(bayo, theirs)

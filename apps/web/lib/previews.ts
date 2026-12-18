@@ -100,6 +100,8 @@ export type PreviewedPost = {
   authorAvatar?: string | null
   sensitive: 'author' | 'moderator' | 'community' | null
   coverMedia?: boolean
+  /** A moderator's label (ADR 0049): its title leads the description and is drawn on the picture. */
+  moderatorLabel?: { title: string } | null
   images: PreviewImage[]
   video: { posterUrl: string; durationMs: number; width: number; height: number; description?: string } | null
   gif: { provider: string; id: string; alt?: string | null } | null
@@ -190,6 +192,8 @@ export function postDescription(post: PreviewedPost, replyingTo: string | null =
   if (!mayDescribe(post)) return `A post by @${post.authorHandle} on HeyNaija.`
   const words = previewText(post)
   const parts: string[] = []
+  // A moderator's label first (ADR 0049): a shared link says what the post itself says.
+  if (post.moderatorLabel) parts.push(post.moderatorLabel.title)
   if (replyingTo) parts.push(`Replying to @${replyingTo}`)
   if (post.story && post.story.number > 0) parts.push(`Update ${post.story.number} of ${post.story.updates}`)
   if (words) return [...parts, excerpt(words, DESCRIPTION_MAX)].join(' · ')
@@ -221,12 +225,19 @@ export function postImage(post: PreviewedPost, replyingTo: string | null = null)
     post.quote && !post.quote.unavailable ? [post.quote.id, post.quote.text] : null,
     post.story && [post.story.number, post.story.updates],
     replyingTo,
+    // A label put on or taken off changes the picture's address, so new shares show it.
+    post.moderatorLabel?.title ?? null,
   ])
   return { url: `/preview/p/${post.id}.jpg?v=${v}`, ...PREVIEW_SIZE, alt: postImageAlt(post), type: 'image/jpeg' }
 }
 
 /** Words for those who cannot see the picture: what it shows. */
 function postImageAlt(post: PreviewedPost): string {
+  const alt = postImageWords(post)
+  return post.moderatorLabel ? excerpt(`${post.moderatorLabel.title}. ${alt}`, 300) : alt
+}
+
+function postImageWords(post: PreviewedPost): string {
   const name = memberName(post.authorName, post.authorHandle)
   if (mayShowMedia(post)) {
     const described = post.images.find((i) => i.alt.trim())?.alt ?? post.video?.description ?? ''

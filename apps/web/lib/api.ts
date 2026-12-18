@@ -95,6 +95,20 @@ export type PostVideo = {
   renditions: VideoRendition[]
 }
 
+/**
+ * A moderator's label on a post (ADR 0049 in docs/adr), with the words to show:
+ * drawn as the API sends them, so the wording is the API's. `kind` is only for
+ * telling labels apart; a kind this site does not know is drawn the same way.
+ */
+export type ModeratorLabel = {
+  kind: string
+  /** The first line, in bold; all a card with room for one line shows. */
+  title: string
+  text: string
+  /** `site` is shown after the words, as for links behind words in posts. */
+  link: { text: string; url: string; site: string }
+}
+
 /** The post a quote post quotes, or a placeholder when the reader cannot see it. */
 export type QuotedPost =
   | {
@@ -113,6 +127,8 @@ export type QuotedPost =
       hasVideo: boolean
       /** Its images, GIF and video wait behind a cover (see `Post.coverMedia`). */
       coverMedia: boolean
+      /** A moderator's label: the quote card shows its title. Missing from an API older than ADR 0049. */
+      moderatorLabel?: ModeratorLabel | null
       createdAt: string
       replyParentId: string | null
     }
@@ -197,6 +213,8 @@ export type Post = {
   sensitive: 'author' | 'moderator' | 'community' | null
   /** Its pictures and video wait behind a cover until the reader taps Show (`MediaCover`). The text never does. */
   coverMedia: boolean
+  /** A moderator's label (ADR 0049), shown under the post to everyone; it hides nothing. Missing from an API older than that. */
+  moderatorLabel?: ModeratorLabel | null
   /** Mentions of members the viewer can see, in order. Other @text stays plain. */
   mentions: PostMention[]
   /** Hashtags in the text, in order. */
@@ -1382,7 +1400,7 @@ export type QueueItem = {
   concern: boolean
   reportCount: number
   /** `markable`: its author counts as an adult; a minor's post that needs a mark is removed instead. */
-  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean } | null
+  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean; moderatorLabel?: ModeratorLabel | null } | null
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** A reported community photo; `photo` is null if the community no longer has one. */
   communityPhoto: { slug: string; name: string; photo: string | null } | null
@@ -1433,6 +1451,19 @@ export type ModeratorRoster = { slug: string; name: string; moderators: { handle
  * Null when the viewer is not a moderator. `roster` (who moderates which
  * community) is only there for site moderators, who are the ones who can assign.
  */
+/** A post that carries a moderator's label now (ADR 0049), for site moderators to find and take off. */
+export type LabelledPost = {
+  postId: string
+  text: string
+  label: ModeratorLabel
+  authorHandle: string
+  communityName: string | null
+  /** Deleted or taken down since. */
+  gone: boolean
+  labelledAt: string | null
+  labelledBy: string | null
+}
+
 export async function getModeration(): Promise<{ queue: QueueItem[]; log: LogEntry[]; roster: ModeratorRoster | null } | null> {
   const [queue, log, roster] = await Promise.all([
     api('/v1/moderation/reports'),
@@ -1441,6 +1472,12 @@ export async function getModeration(): Promise<{ queue: QueueItem[]; log: LogEnt
   ])
   if (!queue.ok || !log.ok) return null
   return { queue: await queue.json(), log: await log.json(), roster: roster.ok ? await roster.json() : null }
+}
+
+/** The posts that carry a moderator's label now (ADR 0049): site moderators only, null for everyone else. */
+export async function getLabelledPosts(): Promise<LabelledPost[] | null> {
+  const res = await api('/v1/moderation/labelled')
+  return res.ok ? ((await res.json()) as { posts: LabelledPost[] }).posts : null
 }
 
 export type NotificationKind =
@@ -1453,6 +1490,7 @@ export type NotificationKind =
   | 'post_removed'
   | 'post_restored'
   | 'post_labelled'
+  | 'post_unverified'
   | 'report_resolved'
   | 'account_reinstated'
   | 'avatar_removed'

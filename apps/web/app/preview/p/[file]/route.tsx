@@ -56,6 +56,7 @@ async function postCard(post: Post, replyingTo: string | null): Promise<ReactEle
           video={post.video && post.images.length === 0 ? { duration: duration(post.video.durationMs) } : null}
           label={tiles.label}
           author={{ avatar, name }}
+          note={post.moderatorLabel?.title ?? null}
         />
       )
     }
@@ -103,6 +104,7 @@ async function postCard(post: Post, replyingTo: string | null): Promise<ReactEle
       text={excerpt(text, 300)}
       extra={extra}
       extraSize={extraSize}
+      note={post.moderatorLabel?.title ?? null}
     />
   )
 }

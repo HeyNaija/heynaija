@@ -181,6 +181,42 @@ export function LinkBox({ site, title, picture, big }: { site: string; title: st
   )
 }
 
+/** The site's shield (lucide's, as app/ui/icons.tsx draws it), for a moderator's label. */
+const ShieldMark = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={C.accentStrong} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  </svg>
+)
+
+/** The height of the band a moderator's label makes across a picture of a post. */
+const NOTE_BAND_H = 84
+
+/**
+ * A moderator's label (ADR 0049) as one line across the picture, so a link shared
+ * elsewhere says what the post itself says: "Unverified result: check INEC's IReV".
+ */
+export function NoteBand({ text, style }: { text: string; style?: CSSProperties }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 16,
+        height: NOTE_BAND_H,
+        padding: '0 28px',
+        background: C.surface,
+        color: C.ink,
+        fontSize: 32,
+        fontWeight: 700,
+        ...style,
+      }}
+    >
+      <ShieldMark size={40} />
+      <div style={oneLine}>{text}</div>
+    </div>
+  )
+}
+
 /** A text post (with its poll, quote or link card): the words are the picture. */
 export function TextPostCard(props: {
   wordmark: string
@@ -192,8 +228,12 @@ export function TextPostCard(props: {
   text: string
   extra: ReactNode | null
   extraSize: 'none' | 'small' | 'large'
+  /** A moderator's label on the post (ADR 0049): a band at the foot of the card. */
+  note?: string | null
 }) {
-  const room = props.extraSize === 'none' ? 'all' : props.extraSize === 'small' ? 'some' : 'little'
+  const sized = props.extraSize === 'none' ? 'all' : props.extraSize === 'small' ? 'some' : 'little'
+  // The band takes the room of a few lines of words.
+  const room = props.note ? (sized === 'all' ? 'some' : 'little') : sized
   return (
     <CardFrame wordmark={props.wordmark}>
       <Byline avatar={props.avatar} name={props.name} handle={props.handle} when={props.when} />
@@ -208,6 +248,7 @@ export function TextPostCard(props: {
         {props.text ? <PostWords text={props.text} room={room} /> : null}
         {props.extra}
       </div>
+      {props.note ? <NoteBand text={props.note} style={{ marginTop: 20, borderRadius: 16, background: C.ground }} /> : null}
     </CardFrame>
   )
 }
@@ -268,7 +309,10 @@ export function MediaPostCard(props: {
   /** "GIF", "GIF via GIPHY": top left, where a video's length goes. */
   label: string | null
   author: { avatar: string | null; name: string }
+  /** A moderator's label on the post (ADR 0049): a band across the foot of the picture. */
+  note?: string | null
 }) {
+  const foot = props.note ? NOTE_BAND_H : 0
   const [a, b, c, d] = props.tiles
   const gap = 8
   const half = (W - gap) / 2
@@ -323,10 +367,11 @@ export function MediaPostCard(props: {
       {props.video ? <PlayMark /> : null}
       {props.video ? <Label style={{ left: 28, top: 28 }}>{props.video.duration}</Label> : null}
       {props.label && !props.video ? <Label style={{ left: 28, top: 28 }}>{props.label}</Label> : null}
-      <Label style={{ right: 28, bottom: 28, padding: '8px 18px 8px 8px' }}>
+      <Label style={{ right: 28, bottom: 28 + foot, padding: '8px 18px 8px 8px' }}>
         <Avatar src={props.author.avatar} name={props.author.name} size={44} />
         <div style={{ ...oneLine, maxWidth: 420 }}>{props.author.name}</div>
       </Label>
+      {props.note ? <NoteBand text={props.note} style={{ position: 'absolute', left: 0, bottom: 0, width: W }} /> : null}
     </div>
   )
 }

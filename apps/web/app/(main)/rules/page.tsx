@@ -14,7 +14,7 @@ export default function RulesPage() {
       eyebrow="How we treat each other"
       title="HeyNaija rules"
       summary="HeyNaija is for real conversations between Nigerians, at home and abroad. These rules apply everywhere on the site. Every post is public, so write as you would in a town square."
-      updated="17 December 2026"
+      updated="18 December 2026"
       draft={false}
       sections={[
         {
@@ -177,9 +177,14 @@ export default function RulesPage() {
                 reinstated.
               </p>
               <p>
-                You are told when a decision affects you: when your post is marked sensitive, removed or
-                restored, when a report you made is resolved, and when your account is reinstated. Every decision is kept
-                in a permanent record that moderators can see, so decisions can be checked later.
+                Moderators can also label a post as an <strong>unverified result</strong> instead of removing it. They do this
+                for election figures that nobody has checked. The post stays up. Everyone who sees it also sees the label
+                and a link to INEC’s results portal, IReV. A labelled post is not recommended in Discover or Trending.
+              </p>
+              <p>
+                You are told when a decision affects you: when your post is marked sensitive, labelled as an unverified
+                result, removed or restored, when a report you made is resolved, and when your account is reinstated. Every
+                decision is kept in a permanent record that moderators can see, so decisions can be checked later.
               </p>
             </>
           ),
@@ -191,7 +196,7 @@ export default function RulesPage() {
             <p>
               If your account is suspended, you can appeal from the home page: say why the decision
               should be looked at again, and a moderator will review it. Removed posts can be restored,
-              and a moderator’s sensitive mark taken off, when the decision was a mistake. If you think a decision is unfair and an appeal did not help,
+              and a moderator’s sensitive mark or unverified result label taken off, when the decision was a mistake. If you think a decision is unfair and an appeal did not help,
               write to <ContactEmail />.
             </p>
           ),

@@ -1,5 +1,5 @@
 {
-  "id": "c4a93652-6618-461d-bd1c-9c60fc985637",
+  "id": "24881fb1-b6e3-4552-ad38-871139823a08",
   "prevId": "18d1dfcd-6132-4d2b-9db5-56a20c724d39",
   "version": "7",
   "dialect": "postgresql",
@@ -909,32 +909,9 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "featured_rank": {
-          "name": "featured_rank",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "communities_featured_rank_idx": {
-          "name": "communities_featured_rank_idx",
-          "columns": [
-            {
-              "expression": "featured_rank",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"communities\".\"featured_rank\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "communities_pinned_post_id_posts_id_fk": {
           "name": "communities_pinned_post_id_posts_id_fk",
@@ -6199,6 +6176,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "moderator_label": {
+          "name": "moderator_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -6422,6 +6405,34 @@
           "method": "btree",
           "with": {}
         },
+        "posts_moderator_label_idx": {
+          "name": "posts_moderator_label_idx",
+          "columns": [
+            {
+              "expression": "moderator_label",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "moderator_label is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "posts_sitemap_idx": {
           "name": "posts_sitemap_idx",
           "columns": [
@@ -6516,6 +6527,10 @@
         "posts_adult_label_check": {
           "name": "posts_adult_label_check",
           "value": "adult_label in ('author', 'moderator', 'community')"
+        },
+        "posts_moderator_label_check": {
+          "name": "posts_moderator_label_check",
+          "value": "moderator_label in ('unverified_result')"
         },
         "posts_gif_check": {
           "name": "posts_gif_check",

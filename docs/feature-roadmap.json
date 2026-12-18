@@ -426,7 +426,7 @@
         "apps/web/app/ui/new-community-form.tsx",
         "apps/api/src/moderation/moderation.controller.test.ts"
       ],
-      "notes": "The launch communities come from the seed (packages/db/src/seed.ts). From 13 Dec 2026 site moderators create others from the moderation page: a name, an address that never changes, a description, rules (the standard ones when left empty) and, if they like, a first moderator, who is told. Each is public and open to everyone at once. Making one is logged in the decision log (create_community). Nothing is made if the address is taken, a closed community's included, or an open community has the same name. Communities cannot yet be renamed or closed from the app, and every one shows in the welcome steps. Since 18 Dec 2026 site moderators feature up to five communities on /mod (migration 0070, Naija Today first): they come first in every list of communities, so first in the welcome steps (web and apps, with no app build) and first beside the feed; each change is logged (feature_community, unfeature_community)."
+      "notes": "The launch communities come from the seed (packages/db/src/seed.ts). From 13 Dec 2026 site moderators create others from the moderation page: a name, an address that never changes, a description, rules (the standard ones when left empty) and, if they like, a first moderator, who is told. Each is public and open to everyone at once. Making one is logged in the decision log (create_community). Nothing is made if the address is taken, a closed community's included, or an open community has the same name. Communities cannot yet be renamed or closed from the app, and every one shows in the welcome steps. Since 18 Dec 2026 site moderators feature up to five communities on /mod (migration 0071, Naija Today first): they come first in every list of communities, so first in the welcome steps (web and apps, with no app build) and first beside the feed; each change is logged (feature_community, unfeature_community)."
     },
     {
       "id": "in-app-notifications",
@@ -477,6 +477,30 @@
         "apps/api/src/moderation/election-days.ts"
       ],
       "notes": "The permanent moderation log is role-restricted, not a public decision feed. Posts, accounts, community photos and Gists can be reported. Since 20 Nov 2026 members can also report from Settings (Report a safety concern, POST /v1/reports/concern), about nothing in particular. Only site moderators see those. They close them as dealt with or with nothing to do, and the reporter is told either way. Every report form has a \"Child sexual abuse or exploitation\" reason (child_safety), handled like illegal content: first in the queue, emailed to the safety address, and a reported post's video hidden at once (PR #178). The apps have the same (heynaija-mobile #36). Built 17 Dec 2026: every report form also has \"False election information\" (false_election_info), for rule 7 on /rules. It is not urgent: no alert and no video hidden. From 00:00 on the day before each 2027 polling day until results are in (15–20 January and 5–9 February 2027, Nigerian time, apps/api/src/moderation/election-days.ts), it comes next after the urgent reasons in the queue; otherwise it waits its turn. The apps list it too (heynaija-mobile, feat/election-rule)."
+    },
+    {
+      "id": "unverified-result-label",
+      "name": "\"Unverified result\" label",
+      "description": "Moderators can label a post \"Unverified result: check INEC's IReV\" instead of removing it. The post stays up, shows the label and a link to INEC's results portal to everyone, and is not recommended in Discover or Trending.",
+      "category": "safety",
+      "priority": "P1",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "docs/adr/0049-unverified-result-label.md",
+        "packages/db/drizzle/0070_irev_label.sql",
+        "apps/api/src/moderation/moderator-labels.ts",
+        "apps/api/src/moderation/moderation.service.ts",
+        "apps/api/src/moderation/moderation.service.test.ts",
+        "apps/api/src/posts/moderator-label.test.ts",
+        "apps/web/app/ui/moderator-label.tsx",
+        "apps/web/app/(main)/mod/page.tsx",
+        "e2e/tests/moderation.spec.ts"
+      ],
+      "dependency": [
+        "reports-moderation"
+      ],
+      "notes": "Built 18 Dec 2026 (ADR 0049) for the 2027 elections. Added from a report about a post, whatever its reason, by site moderators and by community moderators in their own communities; taken off only by site moderators, from the decision log or the list of labelled posts on /mod. It hides nothing: signed-out readers and minors see the post as before, with the label. Discover, Trending and the weekly highlights leave it out. The author is told; nobody is told when it comes off. The words come from the API, so the apps draw them as sent. A link preview's description starts with the label and its drawn picture carries it. Keke is told about the label. The apps' box ships in their next build (heynaija-mobile)."
     },
     {
       "id": "suspension-appeals",
@@ -803,7 +827,7 @@
         "apps/api/src/export/export.service.test.ts",
         "e2e/tests/governance.spec.ts"
       ],
-      "notes": "Format 28: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, since format 26 each hosted Trivia round's poster (address and description), since format 27 whether your games show on your profile, and since format 28 the scheduled Gists you asked to be reminded of (title and time); restricted person keys and reports about someone stay excluded."
+      "notes": "Format 29: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, since format 26 each hosted Trivia round's poster (address and description), since format 27 whether your games show on your profile, since format 28 the scheduled Gists you asked to be reminded of (title and time), and since format 29 the moderator's label on each of your posts; restricted person keys and reports about someone stay excluded."
     },
     {
       "id": "member-onboarding",
