@@ -345,7 +345,7 @@ export class KekeNews {
 
   /**
    * At 08:00: posts the approved draft in Naija Today as its announcement for the
-   * day, then a reply per story. A draft still waiting is missed. Safe to run
+   * day, then a reply per story, the last first. A draft still waiting is missed. Safe to run
    * again: what was posted is recorded as it goes, and is not posted twice.
    */
   async publish(now = new Date()): Promise<'none' | 'off' | 'missed' | 'published' | 'not_approved'> {
@@ -363,7 +363,9 @@ export class KekeNews {
 
     let postId = row.postId
     if (!postId) postId = await this.postAnnouncement(day, stories)
-    for (const [i, story] of stories.entries()) {
+    // Last headline first: the post author's replies are listed first, newest
+    // first (ADR 0014), so headline 1 ends up at the top, as in the post.
+    for (const [i, story] of [...stories.entries()].reverse()) {
       if (story.replyId) continue
       const { id, linkUrl } = await this.posts.create(KEKE_ID, storyReplyText(story), {
         replyTo: postId,

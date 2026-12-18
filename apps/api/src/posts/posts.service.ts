@@ -41,7 +41,7 @@ import { excerpt, notify, notifyCommunity } from '../notifications/notifications
 import { graphemes } from '../text.js'
 import { Refreshing } from '../refreshing.js'
 import { AUTOMATED_IDS, BOT_ONLY } from '../members/automated.js'
-import { KEKE_ID } from '../keke/keke-ids.js'
+import { KEKE_ID, NAIJA_TODAY_SLUG } from '../keke/keke-ids.js'
 import { KEKE_JOBS, type KekeJobs } from '../keke/keke-jobs.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
 import { memberOpensGist } from '../gists/gist-open.js'
@@ -259,6 +259,10 @@ export type ReplyContext =
 /** How much of the parent a reply's preview quotes. */
 const REPLY_CONTEXT_EXCERPT = 80
 
+/** Keke's day's post in Naija Today (docs/adr/0030), not its replies under it. */
+const isDailyNews = (authorId: string, communitySlug: string | null, replyParentId: string | null) =>
+  authorId === KEKE_ID && communitySlug === NAIJA_TODAY_SLUG && replyParentId === null
+
 export type PostView = {
   unavailable?: false
   /** Thread-only structural expansion hint; direct counts exclude deleted children. */
@@ -359,6 +363,12 @@ export type PostView = {
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
   story: PostStory | null
+  /**
+   * Lists show it whole instead of its start and Show more: Keke's daily news
+   * in Naija Today (docs/adr/0030), five headlines a reader takes in at once.
+   * Sent only when true.
+   */
+  wholeInLists?: true
   /**
    * Why it is in the viewer's Following feed or Discover. On a profile, 'repost'
    * marks the member's reposts. Null everywhere else.
@@ -966,6 +976,7 @@ export class PostsService implements OnModuleDestroy {
       story: toStory(story, this.urls),
       poll: toPoll(poll),
       repostedBy: null,
+      ...(isDailyNews(row.authorId, communitySlug, row.replyParentId) ? { wholeInLists: true as const } : {}),
     }))
   }
 
