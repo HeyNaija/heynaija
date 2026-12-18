@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 67 | 20 | 12 | 11 | 110 |
+| 68 | 20 | 12 | 11 | 111 |
 
 ## Priority order
 
@@ -692,6 +692,16 @@ This tracks product development, not formal governance decisions. Priority means
 - **Dependencies:** `keke`, `keke-news`
 - **Inspected evidence:** `docs/adr/0030-keke.md`, `apps/web/app/(main)/election/page.tsx`, `apps/api/src/keke/knowledge.ts`, `apps/api/src/keke/answer.ts`, `apps/api/src/keke/news-rule.ts`, `apps/api/src/keke/knowledge.test.ts`, `apps/api/src/keke/answer.test.ts`, `apps/api/src/keke/news.service.test.ts`, `apps/api/src/keke/keke.controller.ts`, `e2e/tests/election.spec.ts`
 - **Audit notes:** Built 29 Nov 2026 (ADR 0030, "Guides"), behind the electionGuide flag: on in development and staging, off in production. /election is the first guide: a page about something other than HeyNaija that Keke also answers from. With the flag off the page is not found, Keke does not read it and the headline line is left out. Keke's rule widened only as far as a guide's own text: it gives the guide's facts, and no opinion, prediction or advice on who to vote for; anything about candidates or parties still gets the fixed off-topic wording. The 08:00 post ends with one fixed line linking to the guide until 13 Feb 2027. Facts checked against INEC's pages on 29 Nov 2026; the owner has still to read the page before it is switched on in production. No candidates, results or polling-unit addresses are on the page: it links to INEC for those.
+
+#### Promise Book
+
+- **ID:** `promise-book`
+- **Priority:** P2 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Public pages that quote what each Nigerian president since 1979 promised, in their own words, with the date, the occasion and a source, and a table of the military rulers' handover pledges. Each entry is a story members can follow. HeyNaija quotes and links, and never rates a promise. A method page explains the rules, and Keke answers from it.
+- **Remaining work / caveat:** Pages go up one at a time, each after two people have checked every link and quote.
+- **Dependencies:** `election-guide`
+- **Inspected evidence:** `docs/adr/0048-promise-book.md`, `apps/web/lib/promise-book.ts`, `apps/web/content/promise-book.json`, `apps/web/app/(main)/promises/page.tsx`, `apps/web/app/(main)/promises/[leader]/page.tsx`, `apps/web/app/(main)/about/promises/page.tsx`, `apps/web/app/ui/promise-book-desk.tsx`, `apps/api/src/promise-book/promise-book.service.ts`, `apps/api/src/promise-book/promise-book.controller.ts`, `apps/api/src/promise-book/promise-book.service.test.ts`, `apps/api/src/promise-book/promise-book.controller.test.ts`, `apps/web/tests/promise-book.test.mjs`, `e2e/tests/promises.spec.ts`, `e2e/tests/promises-dark.spec.ts`
+- **Audit notes:** Built 17 Dec 2026 (ADR 0048), behind the promiseBook flag: on in development and staging, off in production. Pages come from a data file checked when it loads; production shows only pages marked checked. Entries are stories posted by @promisebook, an official account nobody signs in to: site moderators post entries and updates as it from /mod, and close or open replies on every Promise Book post at once for the quiet days around the 2027 votes. Each is in the moderation log. Keke reads the method page, never the leader pages. The sitting President's page is held until INEC declares the presidential result. First drafts: the method page, Yar'Adua's page and the military table, not yet checked.
 
 #### Keke quotes its sources
 

@@ -7,6 +7,7 @@ import { LichessLine } from '@/app/(main)/games/chess/_components/lichess-line'
 import { Avatar } from '@/app/ui/avatar'
 import { FounderBadge } from '@/app/ui/founder-badge'
 import { OfficialBadge } from '@/app/ui/official-badge'
+import { officialAccountLabel } from '@/lib/automated'
 import { IdentityBadge } from '@/app/ui/identity-badge'
 import { BellPlusIcon, BellRingIcon, DotsIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
@@ -116,7 +117,7 @@ async function ProfileView({ params, searchParams }: Props) {
                 {profile.automatedBadge ? <> <OfficialBadge handle={profile.handle} size={18} onProfile /></> : null}
               </h1>
               {profile.displayName ? <p className="mt-1 break-words text-sm text-muted">@{profile.handle}</p> : null}
-              {profile.automatedBadge ? <span className="chip mt-2">Automated account</span> : null}
+              {profile.automatedBadge ? <span className="chip mt-2">{officialAccountLabel(profile.handle)}</span> : null}
             </div>
           </div>
 

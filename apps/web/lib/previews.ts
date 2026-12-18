@@ -38,6 +38,7 @@ export const PAGE_COPY = {
   charter: { eyebrow: 'Charter', title: 'HeyNaija Community Governance Charter', line: 'What HeyNaija is for, the promises it makes to members now, and who is responsible for it today.' },
   'child-safety': { eyebrow: 'Child safety', title: 'Child safety standards', line: 'HeyNaija does not allow child sexual abuse and exploitation. How we find it, remove it and report it.' },
   election: { eyebrow: 'Election guide', title: '2027 general elections: a guide', line: 'The two election days, how to collect your PVC, how to vote, and how results reach INEC’s results portal. Every fact links to its source.' },
+  promises: { eyebrow: 'Promise Book', title: 'The Promise Book', line: 'What Nigeria’s presidents since 1979 promised, in their own words, each with its date and a source. HeyNaija quotes and links. It does not rate.' },
   sources: { eyebrow: 'Keke’s sources', title: 'What Keke quotes from', line: 'The documents Keke, HeyNaija’s help bot, quotes when it answers, kept section by section.' },
   games: { eyebrow: 'Games', title: 'Games on HeyNaija', line: 'Chess, Trivia and more with other HeyNaija members. Free to play. Sign in to play.' },
   chess: { eyebrow: 'Games', title: 'Chess on HeyNaija', line: 'Play chess with other HeyNaija members through your Lichess account. Sign in to play.' },

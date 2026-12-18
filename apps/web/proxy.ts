@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { gamesGate, gamesReturnPath } from './lib/games-gate'
 import { SESSION_COOKIE, gistReturnPath, gistsGate } from './lib/gists-gate'
+import { isPromisePage, isSignal } from './lib/promise-book'
 
 // Gists are dark for anyone not on the list (docs/adr/0017 section 4a): with the
 // switch off, or for a member without `features.gists`, /gists/* must look like a
@@ -20,6 +21,23 @@ const API_URL = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'
 const ask = (path: string, headers: HeadersInit = {}) =>
   fetch(`${API_URL}${path}`, { headers, cache: 'no-store', signal: AbortSignal.timeout(2000) })
 
+// The Promise Book (docs/adr/0048) is not found in the same way while its flag is
+// off, and so is a page production may not show yet (one not checked). Its pages
+// are public, so nobody is asked to sign in.
+async function promiseBookShown(pathname: string): Promise<boolean> {
+  try {
+    const res = await ask('/v1/promise-book')
+    if (!res.ok) {
+      await res.body?.cancel()
+      return false
+    }
+    const signal: unknown = await res.json()
+    return isSignal(signal) && isPromisePage(pathname, signal)
+  } catch {
+    return false
+  }
+}
+
 // Games (docs/adr/0028) runs first in the same way, for /games/*, but follows the
 // rule every link follows (docs/deployment/app-links.md): someone signed out is asked
 // to sign in at the same address and comes back to it after; a member Games is not
@@ -28,6 +46,9 @@ const ask = (path: string, headers: HeadersInit = {}) =>
 export async function proxy(request: NextRequest) {
   const session = request.cookies.get(SESSION_COOKIE)?.value
   const { pathname, search } = request.nextUrl
+  if (pathname === '/promises' || pathname.startsWith('/promises/') || pathname === '/about/promises') {
+    return (await promiseBookShown(pathname)) ? NextResponse.next() : NextResponse.rewrite(new URL('/__not-found', request.url))
+  }
   if (pathname === '/games' || pathname.startsWith('/games/')) {
     const verdict = await gamesGate(session, (cookie) => ask('/v1/me', { cookie }))
     if (verdict === 'allow') return NextResponse.next()
@@ -62,4 +83,4 @@ export async function proxy(request: NextRequest) {
 }
 
 // Not the prompt's own path: a rewrite target that matches runs this again.
-export const config = { matcher: ['/gists/:path*', '/games/:path*'] }
+export const config = { matcher: ['/gists/:path*', '/games/:path*', '/promises', '/promises/:path*', '/about/promises'] }

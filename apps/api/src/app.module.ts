@@ -47,7 +47,7 @@ import { JobLock, jobLockFor } from './jobs/job-lock.js'
 import { KekeWorker } from './keke/keke-queue.js'
 import { KekeController } from './keke/keke.controller.js'
 import { KEKE_ALERTS, KEKE_SETTINGS, KekeService } from './keke/keke.service.js'
-import { GUIDE_PAGES, Knowledge } from './keke/knowledge.js'
+import { FLAGGED_PAGES, Knowledge } from './keke/knowledge.js'
 import { kekeModels } from './keke/models.js'
 import { NEWS_SOURCES } from './keke/news-sources.js'
 import { KekeNews, NEWS_FETCHER, NEWS_SOURCE_LIST } from './keke/news.service.js'
@@ -78,6 +78,8 @@ import { PushController } from './push/push.controller.js'
 import { PUSH_JOBS, PushNotificationsService } from './push/push-notifications.service.js'
 import { BullPushJobs, PushWorker } from './push/push-queue.js'
 import { PlatformModule } from './platform.module.js'
+import { PromiseBookController } from './promise-book/promise-book.controller.js'
+import { PROMISE_BOOK_ENV, PromiseBookService } from './promise-book/promise-book.service.js'
 import { appPushSender } from './push/app-push-sender.js'
 import { APP_PUSH_SENDER, PUSH_SENDER, webPushSender } from './push/push-sender.js'
 import { SearchController } from './search/search.controller.js'
@@ -102,7 +104,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule, DiscoveryModule],
-  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController, SitemapController],
+  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController, SitemapController, PromiseBookController],
   providers: [
     // Background jobs run in the one API process holding this lock (docs/adr/0036); main.ts starts it.
     {
@@ -242,10 +244,10 @@ class HealthController {
     { provide: KEKE_MODELS, useFactory: (env: Env) => kekeModels(env), inject: [ENV] },
     {
       provide: Knowledge,
-      // A guide page is read only while its flag is on for everyone (GUIDE_PAGES).
+      // A page with a flag (a guide, the Promise Book's method) is read only while it is on for everyone (FLAGGED_PAGES).
       useFactory: (env: Env, flags: FeatureFlags) =>
         new Knowledge(env.WEB_PUBLIC_URL, undefined, undefined, async (path) => {
-          const flag = GUIDE_PAGES[path]
+          const flag = FLAGGED_PAGES[path]
           return flag ? flags.isEnabled(flag, null) : true
         }),
       inject: [ENV, FeatureFlags],
@@ -261,6 +263,9 @@ class HealthController {
       inject: [ENV, MAILER],
     },
     KekeService,
+    // The Promise Book (promise-book.service.ts): pages not yet checked show everywhere but production.
+    { provide: PROMISE_BOOK_ENV, useFactory: (env: Env) => env.APP_ENV, inject: [ENV] },
+    PromiseBookService,
     // The daily news reads outlets' feeds, from the public internet only, like link previews.
     { provide: NEWS_FETCHER, useFactory: () => new SafeFetcher() },
     { provide: NEWS_SOURCE_LIST, useValue: NEWS_SOURCES },

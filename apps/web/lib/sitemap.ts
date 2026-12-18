@@ -2,6 +2,7 @@ import 'server-only'
 import type { Community } from './api'
 import { siteOrigin } from './previews'
 import { SITEMAP_PAGES, type SitemapPages, type SitemapPart } from './search'
+import { CLOSED, isSignal, MILITARY_SLUG, PROMISE_BOOK, shelf } from './promise-book'
 import { isSourceContents, sourceHref, unitHref, type SourceSummary } from './sources'
 import { asVisitor } from './visitor-api'
 
@@ -31,12 +32,29 @@ export async function sitemapEntries(part: SitemapPart): Promise<Entry[] | null>
   return body && body.profiles.map((profile) => ({ url: at(`/u/${encodeURIComponent(profile.handle)}`), lastModified: profile.at }))
 }
 
-/** The site's own pages, every community, and each section of Keke's sources while they are open. */
+/**
+ * The Promise Book's pages while it is open: only those two people have checked,
+ * which on production are the only ones shown at all.
+ */
+function promisePages(signal: unknown): string[] {
+  const open = isSignal(signal) ? signal : CLOSED
+  if (!open.open) return []
+  const checked = { ...open, drafts: false }
+  return [
+    '/promises',
+    ...(PROMISE_BOOK.method.checked ? ['/about/promises'] : []),
+    ...shelf(checked).map((leader) => `/promises/${leader.slug}`),
+    ...(PROMISE_BOOK.military.checked ? [`/promises/${MILITARY_SLUG}`] : []),
+  ]
+}
+
+/** The site's own pages, every community, the Promise Book's and each section of Keke's sources while they are open. */
 async function sitePages(): Promise<Entry[]> {
-  const [communities, guides, sources] = await Promise.all([
+  const [communities, guides, sources, promises] = await Promise.all([
     asVisitor<Community[]>('/v1/communities').catch(() => null),
     asVisitor<{ election: boolean }>('/v1/keke/guides').catch(() => null),
     asVisitor<{ sources: SourceSummary[] }>('/v1/keke/sources').catch(() => null),
+    asVisitor<unknown>('/v1/promise-book').catch(() => null),
   ])
   const contents = await Promise.all(
     (sources?.sources ?? []).map((source) =>
@@ -50,6 +68,7 @@ async function sitePages(): Promise<Entry[]> {
   return [
     ...SITEMAP_PAGES.map(page),
     ...(guides?.election ? [page('/election')] : []),
+    ...promisePages(promises).map(page),
     // The API lists a visitor no community marked sensitive (ADR 0020).
     ...(communities ?? []).map((c) => page(`/c/${encodeURIComponent(c.slug)}`)),
     ...(contents.some(Boolean) ? [page('/sources')] : []),
