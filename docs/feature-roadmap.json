@@ -478,6 +478,30 @@
       "notes": "The permanent moderation log is role-restricted, not a public decision feed. Posts, accounts, community photos and Gists can be reported. Since 20 Nov 2026 members can also report from Settings (Report a safety concern, POST /v1/reports/concern), about nothing in particular. Only site moderators see those. They close them as dealt with or with nothing to do, and the reporter is told either way. Every report form has a \"Child sexual abuse or exploitation\" reason (child_safety), handled like illegal content: first in the queue, emailed to the safety address, and a reported post's video hidden at once (PR #178). The apps have the same (heynaija-mobile #36)."
     },
     {
+      "id": "unverified-result-label",
+      "name": "\"Unverified result\" label",
+      "description": "Moderators can label a post \"Unverified result: check INEC's IReV\" instead of removing it. The post stays up, shows the label and a link to INEC's results portal to everyone, and is not recommended in Discover or Trending.",
+      "category": "safety",
+      "priority": "P1",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "docs/adr/0049-unverified-result-label.md",
+        "packages/db/drizzle/0069_irev_label.sql",
+        "apps/api/src/moderation/moderator-labels.ts",
+        "apps/api/src/moderation/moderation.service.ts",
+        "apps/api/src/moderation/moderation.service.test.ts",
+        "apps/api/src/posts/moderator-label.test.ts",
+        "apps/web/app/ui/moderator-label.tsx",
+        "apps/web/app/(main)/mod/page.tsx",
+        "e2e/tests/moderation.spec.ts"
+      ],
+      "dependency": [
+        "reports-moderation"
+      ],
+      "notes": "Built 18 Dec 2026 (ADR 0049) for the 2027 elections. Added from a report about a post, whatever its reason, by site moderators and by community moderators in their own communities; taken off only by site moderators, from the decision log or the list of labelled posts on /mod. It hides nothing: signed-out readers and minors see the post as before, with the label. Discover, Trending and the weekly highlights leave it out. The author is told; nobody is told when it comes off. The words come from the API, so the apps draw them as sent. A link preview's description starts with the label and its drawn picture carries it. Keke is told about the label. The apps' box ships in their next build (heynaija-mobile)."
+    },
+    {
       "id": "suspension-appeals",
       "name": "Suspension appeals",
       "description": "Ask moderators to review an account suspension and receive the outcome.",

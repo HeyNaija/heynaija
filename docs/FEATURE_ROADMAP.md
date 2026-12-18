@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 66 | 20 | 12 | 11 | 109 |
+| 67 | 20 | 12 | 11 | 110 |
 
 ## Priority order
 
@@ -551,6 +551,17 @@ This tracks product development, not formal governance decisions. Priority means
 - **Dependencies:** `chronological-feeds`, `basic-trending`
 - **Inspected evidence:** `apps/api/src/posts/discover.ts`, `apps/api/src/posts/discover-ranking.ts`, `packages/db/drizzle/0063_discover_likes_created.sql`, `apps/api/src/posts/posts.service.ts`, `apps/api/src/posts/posts.controller.ts`, `apps/web/app/(main)/page.tsx`, `apps/web/app/(main)/about/discover/page.tsx`, `apps/web/app/ui/post-item.tsx`, `apps/api/src/posts/discover.test.ts`, `apps/api/src/posts/discover-ranking.test.ts`, `e2e/tests/discover.spec.ts`, `docs/adr/0014-discover-and-top-replies.md`
 - **Audit notes:** Built 28 Oct 2026 (ADR 0014, amended the same day). Discover is the first tab and what Home opens on, for members and signed-out visitors; Latest and Following stay in time order, and Home remembers the tab last chosen (hn_feed cookie). It ranks top-level posts from the last 72 hours: every post starts with 1 point, 2 more for each member who replied in the conversation or quoted it, 1 for each like and repost, 3 more for each person you follow among those who replied, quoted or reposted, 2 if you follow the author, 1 if it is in a community you joined, divided by (hours old + 2)^1.5, with each author’s later posts halved. Your own posts from the last hour come first, unranked. Who liked a post is not public, so likes count only as totals. Posts with open reports from two or more members, or one from the image scanner, wait out of it, and it ends after 100 posts. Pages are ranked as of the start of the minute it was opened, kept in the address (at=). Since 4 Dec 2026 (ADR 0014 amendment, after the 1M-member load test), the points that are the same for everyone are worked out once a minute for every post in the window and kept in the API's memory, and each member's own points (follows, communities, blocks, mutes, what the people they follow did) are added when they open it, over a bounded set that gives the same list as ranking every post. Visitors get the shared points alone. A post someone just wrote can take a minute or two to appear; your own show at once. It stores nothing about reading; the rules are sent with every page and shown on /about/discover. The charter, privacy policy, About and draft constitution v0.3.1 say what it uses. No learned model.
+
+### Safety and privacy
+
+#### "Unverified result" label
+
+- **ID:** `unverified-result-label`
+- **Priority:** P1 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Moderators can label a post "Unverified result: check INEC's IReV" instead of removing it. The post stays up, shows the label and a link to INEC's results portal to everyone, and is not recommended in Discover or Trending.
+- **Dependencies:** `reports-moderation`
+- **Inspected evidence:** `docs/adr/0049-unverified-result-label.md`, `packages/db/drizzle/0069_irev_label.sql`, `apps/api/src/moderation/moderator-labels.ts`, `apps/api/src/moderation/moderation.service.ts`, `apps/api/src/moderation/moderation.service.test.ts`, `apps/api/src/posts/moderator-label.test.ts`, `apps/web/app/ui/moderator-label.tsx`, `apps/web/app/(main)/mod/page.tsx`, `e2e/tests/moderation.spec.ts`
+- **Audit notes:** Built 18 Dec 2026 (ADR 0049) for the 2027 elections. Added from a report about a post, whatever its reason, by site moderators and by community moderators in their own communities; taken off only by site moderators, from the decision log or the list of labelled posts on /mod. It hides nothing: signed-out readers and minors see the post as before, with the label. Discover, Trending and the weekly highlights leave it out. The author is told; nobody is told when it comes off. The words come from the API, so the apps draw them as sent. A link preview's description starts with the label and its drawn picture carries it. Keke is told about the label. The apps' box ships in their next build (heynaija-mobile).
 
 ### Reliability and access
 
