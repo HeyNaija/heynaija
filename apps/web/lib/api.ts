@@ -232,6 +232,8 @@ export type Post = {
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
   story: PostStory | null
+  /** Lists show it whole, with no Show more: Keke's daily news in Naija Today (docs/adr/0030). */
+  wholeInLists?: true
   /**
    * Why the post is in the Following feed or Discover, or 'repost' on a profile;
    * null elsewhere. 'network', 'active' and 'recent' are Discover's.

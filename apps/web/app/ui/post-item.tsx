@@ -159,7 +159,8 @@ export function PostItem({
   const parts = textParts(post.text, post.mentions, post.links, post.hashtags)
   // A long post shows only its start in a list, and Show more shows the rest in place;
   // its own page shows all of it.
-  const shown = focused ? { parts, cut: false } : previewParts(parts)
+  // Keke's daily news is shown whole in lists too: five headlines read at once (docs/adr/0030).
+  const shown = focused || post.wholeInLists ? { parts, cut: false } : previewParts(parts)
   // Text with links of its own cannot sit inside the post's permalink.
   const rich = parts.some((part) => part.handle || part.tag || part.href)
   const likes = post.likeCount === 1 ? '1 like' : `${post.likeCount} likes`
