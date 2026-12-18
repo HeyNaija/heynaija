@@ -2626,6 +2626,14 @@ a.result-row:hover { color: var(--accent-strong); }
 .policy-body .source-list a { display: block; padding-block: 5px; font-weight: 500; line-height: 1.5; text-decoration: none; }
 .policy-body .source-list a:hover { text-decoration: underline; }
 .source-group { scroll-margin-top: 88px; }
+/* The Promise Book: the shelf, a leader's entries, and the sources in the military table. */
+.policy-body .promise-shelf { list-style: none; padding-left: 0; }
+.policy-body .promise-shelf li + li { margin-top: 14px; }
+.policy-body .promise-entries li + li { margin-top: 14px; }
+.policy-body .promise-table td, .policy-body .promise-table th { font-size: 14px; }
+.policy-body .promise-table td { color: var(--ink); }
+.policy-body .promise-cites { list-style: none; padding-left: 0; }
+.policy-body .promise-cites li + li { margin-top: 6px; }
 .policy-body .source-group-title { margin-top: 0; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .policy-body .source-group .source-group .source-group-title { color: var(--muted); font-size: 13px; font-weight: 600; }
 .source-group-body { margin-top: 4px; border-left: 2px solid var(--line-strong); padding-left: 12px; }

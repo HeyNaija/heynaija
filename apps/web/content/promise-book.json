@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "method": {
+    "checked": null
+  },
+  "corrections": [],
+  "leaders": [
+    {
+      "slug": "yaradua",
+      "name": "Umaru Musa Yar’Adua",
+      "office": "President of Nigeria",
+      "from": "2007-05-29",
+      "to": "2010-05-05",
+      "came": "Elected in April 2007 as the candidate of the Peoples Democratic Party (PDP). He died in office on 5 May 2010.",
+      "checked": null,
+      "documents": [
+        {
+          "title": "Inaugural Address of Umaru Musa Yar'adua",
+          "publisher": "Nairametrics (a copy of the prepared text)",
+          "date": "2007-05-29",
+          "url": "https://nairametrics.com/wp-content/uploads/2012/01/Inaugural-Address-of-Umaru-Musa-Yar.pdf",
+          "archive": "https://web.archive.org/web/20230403135818/https://nairametrics.com/wp-content/uploads/2012/01/Inaugural-Address-of-Umaru-Musa-Yar.pdf",
+          "note": "The original link returns 404. News reports of the speech as he gave it quote words that differ from this text."
+        },
+        {
+          "title": "Nigeria's New President Calls for Reconciliation, Electoral Reform",
+          "publisher": "Voice of America (Nico Colombant)",
+          "date": "2007-05-29",
+          "url": "https://www.voanews.com/a/a-13-2007-05-29-voa22/402553.html",
+          "archive": "https://web.archive.org/web/20260613192635/https://www.voanews.com/a/a-13-2007-05-29-voa22/402553.html",
+          "note": "A report of the speech as he gave it, in Eagle Square, Abuja."
+        },
+        {
+          "title": "No cash for Nigerian power without plan",
+          "publisher": "Reuters (Felix Onuah), in the Mail & Guardian",
+          "date": "2008-01-15",
+          "url": "https://mg.co.za/business/2008-01-15-no-cash-for-nigerian-power-without-plan/",
+          "archive": "https://web.archive.org/web/20250621133937/https://mg.co.za/article/2008-01-15-no-cash-for-nigerian-power-without-plan/",
+          "note": "The earliest report found of the 6,000 MW goal. The archive copy is of the page’s older address."
+        },
+        {
+          "title": "October 1, 2009 Independence Day Speech by Umaru Musa Yar’Adua",
+          "publisher": "Archivi.ng",
+          "date": "2009-10-01",
+          "url": "https://archivi.ng/the-archivist/stories/issue-4/independence-day-speeches-nigeria/2009-independence-day-speech",
+          "note": "No archive copy was found."
+        },
+        {
+          "title": "Late President Umaru Musa Yar‘Adua, on the Proclamation of Amnesty for Niger Delta Militants 25th June, 2009",
+          "publisher": "Office of the Administrator, Presidential Amnesty Programme",
+          "date": "2009-06-25",
+          "url": "https://osapnd.gov.ng/the-proclamation/",
+          "archive": "https://web.archive.org/web/20260810083147/https://osapnd.gov.ng/the-proclamation/"
+        }
+      ],
+      "selection": [
+        "Three entries. One is from his inaugural address of 29 May 2007. Two are from his time in office: his Independence Day speech of 1 October 2009, and the amnesty proclamation of 25 June 2009.",
+        "Two versions of the inaugural address are in circulation: the prepared text, and news reports of the speech as he gave it. Their words differ. The entry quotes the speech as Voice of America reported it, and links the prepared text too."
+      ],
+      "pool": "His inaugural address holds one promise specific enough to check: the panel on the electoral process. Its other aims name no result that can be checked, such as “dramatic improvements in power generation, transmission and distribution” over four years, and “the 7-point agenda that formed the basis of our compact with voters”. Two promises he made in office are entries: 6,000 MW by December 2009, and the amnesty of 25 June 2009.",
+      "entries": [
+        {
+          "id": "electoral-reform-panel",
+          "label": "Promise: a panel to reform the electoral process",
+          "promised": "2007-05-29",
+          "occasion": "inaugural address, Eagle Square, Abuja",
+          "text": "Promise: a panel to reform the electoral process\n\n“I will set up a panel to examine the entire electoral process with a view to effective reforms and to ensure that we raise our general elections to meet international standards.”\n\n“I will make this a national priority at the conclusion of the legal processes.”\n\nUmaru Musa Yar’Adua, 29 May 2007, inaugural address, Eagle Square, Abuja, as reported by Voice of America.\n\nSource: https://www.voanews.com/a/a-13-2007-05-29-voa22/402553.html\nArchive copy: https://web.archive.org/web/20260613192635/https://www.voanews.com/a/a-13-2007-05-29-voa22/402553.html\n\nThe prepared text of the speech words this differently: https://web.archive.org/web/20230403135818/https://nairametrics.com/wp-content/uploads/2012/01/Inaugural-Address-of-Umaru-Musa-Yar.pdf",
+          "post": null
+        },
+        {
+          "id": "power-6000-mw",
+          "label": "Promise: 6,000 MW by December 2009",
+          "promised": "2009-10-01",
+          "occasion": "Independence Day speech, repeating a goal first reported in January 2008",
+          "text": "Promise: 6,000 MW by December 2009\n\n“… we shall succeed in our commitment to provide stable electricity on a sustainable basis and the attainment of our goal of generating 6,000 mega watts by December 2009.”\n\nUmaru Musa Yar’Adua, 1 October 2009, Independence Day speech.\n\nSource: https://archivi.ng/the-archivist/stories/issue-4/independence-day-speeches-nigeria/2009-independence-day-speech\n\nThe goal was older. Reuters reported on 15 January 2008 that Yar’Adua said his government aimed to lift power generation to 6,000 megawatts by 2009: https://mg.co.za/business/2008-01-15-no-cash-for-nigerian-power-without-plan/",
+          "post": null
+        },
+        {
+          "id": "niger-delta-amnesty",
+          "label": "Promise: a pardon for Niger Delta militants who accept the amnesty",
+          "promised": "2009-06-25",
+          "occasion": "proclamation of amnesty for Niger Delta militants",
+          "text": "Promise: a pardon for Niger Delta militants who accept the amnesty\n\n“I hereby grant amnesty and unconditional pardon to all persons who have directly or indirectly participated in the commission of offences associated with militant activities in the Niger Delta”\n\nUmaru Musa Yar’Adua, 25 June 2009, proclamation of amnesty. It says it “shall cease to have effect from Sunday, 4th October 2009.”\n\nSource: the Presidential Amnesty Programme’s copy: https://osapnd.gov.ng/the-proclamation/\nArchive copy: https://web.archive.org/web/20260810083147/https://osapnd.gov.ng/the-proclamation/",
+          "post": null
+        }
+      ],
+      "trackers": [],
+      "trackersNote": "No tracker followed his promises. The trackers in the research began after he left office.",
+      "notPromised": [],
+      "notFound": [
+        "The text of his inaugural address as he gave it. The prepared text is in an archive copy, and news reports quote words that differ from it.",
+        "The day and the words of his first 6,000 MW pledge. Reports from 2008 differ: “by 2009” (Reuters, January 2008), and an “additional 6,000 megawatts” within 18 months (The Guardian, February 2008, read only as copied on a blog).",
+        "The day in December 2008 the Uwais committee handed him its report.",
+        "A news report of 25 or 26 June 2009 that quotes the amnesty proclamation.",
+        "The targets of Vision 20:2020, and a source for what happened to land reform."
+      ]
+    }
+  ],
+  "military": {
+    "checked": null,
+    "intro": [
+      "Soldiers ruled Nigeria from 1966 to 1979 and from 1983 to 1999. This table sets each military ruler’s pledge to hand power to an elected government beside what happened, with a source for each.",
+      "The rows up to 1996 rely on one academic chapter: Chidi A. Odinkalu, “The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)”, written in 1996. Its online text was made by automatic character recognition. Where another source gives a different date, both are given. The rows after 1996 rely on news reports.",
+      "The table covers pledges to hand over power, and nothing else. Other pledges of military rulers were not researched."
+    ],
+    "rows": [
+      {
+        "ruler": "Yakubu Gowon",
+        "held": "1966–1975",
+        "pledge": "In a broadcast on 1 October 1970 he announced a six-year plan to return the country to an elected government in 1976.",
+        "outcome": "In a broadcast on 1 October 1974 he called the 1976 date “unrealistic” and named no new one. He was overthrown in July 1975: on 19 July, as the chapter gives it, or on 29 July, as Nowa Omoigui gives it.",
+        "sources": [
+          {
+            "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+            "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+            "date": "2001",
+            "url": "https://books.openedition.org/ifra/634?lang=en",
+            "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en"
+          },
+          {
+            "title": "Military Rebellion of July 29, 1975: The Coup Against Gowon - Part 4",
+            "publisher": "Nowa Omoigui, on dawodu.com",
+            "url": "https://dawodu.com/omoigui41.htm",
+            "archive": "https://web.archive.org/web/20250918184801/http://www.dawodu.com/omoigui41.htm",
+            "note": "For the date of the coup."
+          }
+        ]
+      },
+      {
+        "ruler": "Murtala Mohammed, then Olusegun Obasanjo",
+        "held": "1975–1979",
+        "pledge": "In October 1975 Murtala Mohammed announced a programme to “hand over power to a democratically elected government of the people by October 1979”.",
+        "outcome": "Olusegun Obasanjo’s government followed the programme after him. Shehu Shagari, the elected President, took office on 1 October 1979, when the new constitution came into force.",
+        "sources": [
+          {
+            "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+            "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+            "date": "2001",
+            "url": "https://books.openedition.org/ifra/634?lang=en",
+            "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en"
+          }
+        ]
+      },
+      {
+        "ruler": "Muhammadu Buhari",
+        "held": "1983–1985",
+        "pledge": "No programme was announced. Asked twice in 1984 how soon government would return to civilians, he replied that the ruling Supreme Military Council had not considered the question.",
+        "outcome": "He was overthrown on 27 August 1985, before any programme was announced.",
+        "sources": [
+          {
+            "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+            "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+            "date": "2001",
+            "url": "https://books.openedition.org/ifra/634?lang=en",
+            "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en"
+          }
+        ]
+      },
+      {
+        "ruler": "Ibrahim Babangida",
+        "held": "1985–1993",
+        "pledge": "In December 1985, in an interview with Time magazine, he said “there is no doubt that this country will go back to civilian rule”. Decree No. 19 of 28 July 1987 set the handover for the fourth quarter of 1992.",
+        "outcome": "The handover date was changed four times, last to 27 August 1993. The presidential election took place on 12 June 1993, and he annulled it on 23 June 1993. He stepped aside on 26 August 1993, the day an Interim National Government was to take over.",
+        "sources": [
+          {
+            "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+            "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+            "date": "2001",
+            "url": "https://books.openedition.org/ifra/634?lang=en",
+            "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en"
+          },
+          {
+            "title": "Nigerians Wary as Military Delays Transfer of Power",
+            "publisher": "The Christian Science Monitor (Robert M. Press)",
+            "date": "1992-11-19",
+            "url": "https://www.csmonitor.com/1992/1119/19051.html",
+            "archive": "https://web.archive.org/web/20260103040328/https://www.csmonitor.com/1992/1119/19051.html",
+            "note": "For the move of the handover from 2 January 1993 to 27 August 1993."
+          }
+        ]
+      },
+      {
+        "ruler": "Sani Abacha",
+        "held": "1993–1998",
+        "pledge": "His transition programme, announced in 1995 and made law early in 1996, set 1 October 1998 for handing power to an elected civilian president.",
+        "outcome": "He died on 8 June 1998.",
+        "sources": [
+          {
+            "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+            "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+            "date": "2001",
+            "url": "https://books.openedition.org/ifra/634?lang=en",
+            "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en"
+          }
+        ]
+      },
+      {
+        "ruler": "Abdulsalami Abubakar",
+        "held": "1998–1999",
+        "pledge": "On 20 July 1998, after taking over in June, he said: “The new elected president will be sworn into office on the 29th of May, 1999”.",
+        "outcome": "He handed power to the elected President, Olusegun Obasanjo, on 29 May 1999.",
+        "sources": [
+          {
+            "title": "General promises democratic rule from next May",
+            "publisher": "The Irish Times (David Orr)",
+            "date": "1998-07-21",
+            "url": "https://www.irishtimes.com/news/general-promises-democratic-rule-from-next-may-1.175325",
+            "archive": "https://web.archive.org/web/20160321183549/http://www.irishtimes.com/news/general-promises-democratic-rule-from-next-may-1.175325"
+          },
+          {
+            "title": "Civilian Takes Nigeria Helm",
+            "publisher": "CBS News (Associated Press)",
+            "date": "1999-05-29",
+            "url": "https://www.cbsnews.com/news/civilian-takes-nigeria-helm/",
+            "archive": "https://web.archive.org/web/20260701031138/https://www.cbsnews.com/news/civilian-takes-nigeria-helm/"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "title": "The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)",
+        "publisher": "Chidi A. Odinkalu, in Nigeria during the Abacha Years (1993-1998), IFRA-Nigeria, OpenEdition Books",
+        "date": "2001",
+        "url": "https://books.openedition.org/ifra/634?lang=en",
+        "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en",
+        "note": "Its text is under the OpenEdition Books licence; this table quotes a few words and links to it. The online text was made by automatic character recognition."
+      }
+    ],
+    "notFound": [
+      "A handover pledge by Johnson Aguiyi-Ironsi, head of the military government from January to July 1966. None was found, so he is not in the table.",
+      "The day of Murtala Mohammed’s broadcast in October 1975. The chapter gives only the month.",
+      "The day in 1995 Sani Abacha’s transition programme was announced.",
+      "Pledges of the First Republic (1960–1966): no speech or party manifesto of the time was found, so it has no page."
+    ],
+    "post": null
+  }
+}

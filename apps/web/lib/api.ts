@@ -8,6 +8,7 @@ import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
 import type { ReplyAudience } from './reply-audience'
 import type { ReplyContext } from './reply-context'
+import { CLOSED, isSignal, type PromiseBookSignal } from './promise-book'
 import { isSourceContents, isSourceParam, isSourceSummary, isUnitPage, type SourceContents, type SourceSummary, type UnitPage } from './sources'
 import type { VideoLimits, VideoRendition } from './video'
 import type { ReplyOrder } from './thread-state'
@@ -543,6 +544,40 @@ export async function getGuides(): Promise<{ election: boolean }> {
   } catch {
     return { election: false }
   }
+}
+
+/**
+ * The Promise Book's line from the API (GET /v1/promise-book): whether its pages
+ * are open, whether pages not yet checked may show, and each entry's story. The
+ * same for everyone, so asked without the viewer's session. Closed if the API
+ * cannot say or says something else: a page is never shown on a guess.
+ */
+export const getPromiseBook = cache(async (): Promise<PromiseBookSignal> => {
+  try {
+    const res = await fetch(`${API_URL}/v1/promise-book`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    if (!res.ok) {
+      await res.body?.cancel()
+      return CLOSED
+    }
+    const body: unknown = await res.json()
+    return isSignal(body) ? body : CLOSED
+  } catch {
+    return CLOSED
+  }
+})
+
+/** An entry on /mod's Promise Book section: its first line to choose it by, and where replies stand. */
+export type PromiseBookDeskEntry = { id: string; postedAt: string; updates: number; lastUpdateAt: string | null; firstLine: string; repliesOpen: boolean }
+export type PromiseBookDesk = { entries: PromiseBookDeskEntry[]; replies: { open: number; closed: number } }
+
+/** The Promise Book section of /mod, for site moderators it is open to; null for anyone else. */
+export async function getPromiseBookDesk(): Promise<PromiseBookDesk | null> {
+  const res = await api('/v1/moderation/promise-book')
+  if (!res.ok) {
+    await res.body?.cancel()
+    return null
+  }
+  return res.json()
 }
 
 /**

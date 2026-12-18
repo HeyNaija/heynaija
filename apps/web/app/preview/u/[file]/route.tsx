@@ -1,5 +1,6 @@
 import { connection } from 'next/server'
 import type { Profile } from '@/lib/api'
+import { officialAccountLabel } from '@/lib/automated'
 import { excerpt, memberName } from '@/lib/previews'
 import { cover, ownPicture, wordmark } from '@/lib/preview-cards/assets'
 import { asVisitor } from '@/lib/visitor-api'
@@ -27,7 +28,7 @@ export async function GET(_request: Request, { params }: RouteContext<'/preview/
   const badges = [
     ...(profile.founderBadge ? ['Founder'] : []),
     ...(profile.identityBadge ? ['NIN verified'] : []),
-    ...(profile.automatedBadge ? ['Automated account'] : []),
+    ...(profile.automatedBadge ? [officialAccountLabel(profile.handle)] : []),
   ]
   const joined = new Intl.DateTimeFormat('en-NG', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(profile.joinedAt))
   return previewJpeg(
