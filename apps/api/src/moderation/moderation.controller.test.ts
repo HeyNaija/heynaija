@@ -105,3 +105,18 @@ test('a post or an account can be reported for false election information; a rea
   const filed = await db.select({ reason: reports.reason }).from(reports)
   assert.deepEqual(filed.map((r) => r.reason), ['false_election_info', 'false_election_info'])
 })
+
+test('featuring communities: site moderators only; a bad list is a 400 that changes nothing', async () => {
+  await db.insert(communities).values([
+    { slug: 'naija-today', name: 'Naija Today', description: '' },
+    { slug: 'lagos', name: 'Lagos', description: '' },
+  ])
+  assert.equal(await status(() => controller.setFeaturedCommunities(as(ada), { slugs: ['naija-today'] })), 403)
+  for (const bad of [{}, { slugs: 'naija-today' }, { slugs: ['Naija Today'] }, { slugs: ['a', 'b', 'c', 'd', 'e', 'f'] }, { slugs: ['nowhere'] }]) {
+    assert.equal(await status(() => controller.setFeaturedCommunities(as(sam), bad)), 400, JSON.stringify(bad))
+  }
+  assert.ok((await db.select().from(communities)).every((c) => c.featuredRank === null))
+
+  assert.equal(await status(() => controller.setFeaturedCommunities(as(sam), { slugs: ['naija-today', 'lagos'] })), 200)
+  assert.deepEqual([(await stored('naija-today'))?.featuredRank, (await stored('lagos'))?.featuredRank], [1, 2])
+})

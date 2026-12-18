@@ -383,6 +383,50 @@ test('only site moderators create communities, and nothing is made when the addr
   assert.equal((await communitiesService.detail(null, 'abuja-again'))!.name, 'Abuja')
 })
 
+test('a site moderator features communities in order; lists put them first, and each change is logged', async () => {
+  await service.createCommunity(sam, physics)
+  const listed = async () => (await communitiesService.list(null)).map((c) => [c.slug, c.featured])
+  // None featured: by name.
+  assert.deepEqual(await listed(), [['abuja', false], ['lagos', false], ['unn-physics-anime', false]])
+
+  await service.setFeaturedCommunities(sam, ['unn-physics-anime', 'lagos'], 'for new members')
+  assert.deepEqual(await listed(), [['unn-physics-anime', true], ['lagos', true], ['abuja', false]])
+  // Newest first: each community featured, with the note.
+  assert.deepEqual((await service.log(sam)).slice(0, 2).map((e) => [e.action, e.communitySlug, e.note]), [
+    ['feature_community', 'lagos', 'for new members'],
+    ['feature_community', 'unn-physics-anime', 'for new members'],
+  ])
+
+  // Lagos moves up and the club is taken off: only what changed is logged.
+  const before = (await service.log(sam)).length
+  await service.setFeaturedCommunities(sam, ['lagos'])
+  assert.deepEqual(await listed(), [['lagos', true], ['abuja', false], ['unn-physics-anime', false]])
+  const changed = (await service.log(sam)).slice(0, -before)
+  assert.deepEqual(changed.map((e) => [e.action, e.communitySlug]), [
+    ['unfeature_community', 'unn-physics-anime'],
+    ['feature_community', 'lagos'],
+  ])
+  // The same list again changes nothing and logs nothing.
+  await service.setFeaturedCommunities(sam, ['lagos'])
+  assert.equal((await service.log(sam)).length, before + 2)
+
+  // An empty list features none.
+  await service.setFeaturedCommunities(sam, [])
+  assert.deepEqual(await listed(), [['abuja', false], ['lagos', false], ['unn-physics-anime', false]])
+})
+
+test('only site moderators feature communities: open ones, each once, five at most', async () => {
+  await assert.rejects(service.setFeaturedCommunities(lola, ['lagos']), NotAModeratorError)
+  await assert.rejects(service.setFeaturedCommunities(ada, ['lagos']), NotAModeratorError)
+  await assert.rejects(service.setFeaturedCommunities(sam, ['lagos', 'lagos']), /chosen twice/)
+  await assert.rejects(service.setFeaturedCommunities(sam, ['lagos', 'nowhere']), /no open community at \/c\/nowhere/)
+  await db.update(communities).set({ active: false }).where(eq(communities.slug, 'abuja'))
+  await assert.rejects(service.setFeaturedCommunities(sam, ['abuja']), /no open community at \/c\/abuja/)
+  await assert.rejects(service.setFeaturedCommunities(sam, ['a', 'b', 'c', 'd', 'e', 'f']), /at most 5/)
+  assert.ok((await db.select().from(communities)).every((c) => c.featuredRank === null))
+  assert.equal((await db.select().from(moderationActions)).length, 0)
+})
+
 test('only site moderators assign roles, and never to a suspended account', async () => {
   await assert.rejects(service.assignCommunityModerator(lola, 'ada', 'lagos', true), NotAModeratorError)
   await assert.rejects(service.assignCommunityModerator(ada, 'bayo', 'lagos', true), NotAModeratorError)

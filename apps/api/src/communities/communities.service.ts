@@ -20,6 +20,11 @@ export type CommunitySummary = {
   /** Always false for anonymous viewers. */
   viewerIsMember: boolean
   /**
+   * Featured by a site moderator: lists of communities put the featured ones
+   * first, in their order, so first when a new member chooses some.
+   */
+  featured: boolean
+  /**
    * Announcements (docs/adr/0029), all three "no" while they are not offered to
    * the viewer (the communityAnnouncements flag). Whether the viewer may notify
    * its members of a new post: one of its moderators, or a site moderator who has joined.
@@ -84,6 +89,7 @@ export class CommunitiesService {
       // Active members only, matching every other count in the app. Kept by
       // triggers (migration 0062): counting memberships here took seconds a call at 1M members.
       memberCount: communities.memberCount,
+      featured: sql<boolean>`(${communities.featuredRank} is not null)`,
       viewerIsMember: viewerId
         ? sql<boolean>`exists(select 1 from community_memberships cm where cm.community_id = ${outerId} and cm.member_id = ${viewerId})`
         : sql<boolean>`false`,
@@ -98,12 +104,13 @@ export class CommunitiesService {
     }
   }
 
+  /** Featured communities first, in their order, then the rest by name. */
   async list(viewerId: string | null, announcements = false): Promise<CommunitySummary[]> {
     const rows = await this.db
       .select(this.summary(viewerId, announcements))
       .from(communities)
       .where(and(eq(communities.active, true), communityOpenTo(viewerId)))
-      .orderBy(asc(communities.name))
+      .orderBy(sql`${communities.featuredRank} asc nulls last`, asc(communities.name))
     return rows.map(withPhoto)
   }
 
