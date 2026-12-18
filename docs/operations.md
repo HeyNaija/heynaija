@@ -56,6 +56,27 @@ if an open community has the same name.
 Renaming or closing a community is not in the app yet. Every community also shows in
 the welcome steps for new members.
 
+## Promise Book
+
+The Promise Book ([ADR 0048](adr/0048-promise-book.md)) is behind the `promiseBook`
+flag. It is off in production until the owner turns it on.
+
+Its pages come from `apps/web/content/promise-book.json`. Every change to a page is a
+pull request. Production shows a page only once its `checked` field holds the date two
+people checked every link and quote on it.
+
+Site moderators post as @promisebook from the Moderation page, under **Promise Book**:
+
+- **New entry:** the first post of a story, up to 1,000 characters, with a preview. It
+  can start from an entry in the data file that is not posted yet. Once it is posted,
+  put its ID in that entry's `post` field, in a pull request, so the page links it.
+- **Add update:** to one of its entries. One dated fact and one named source.
+- **Close replies** and **Open replies:** for every Promise Book post at once. Close them
+  for the quiet days around the 2027 votes, which the section lists.
+
+Each of these is kept in the decision log under the moderator's name. To let some
+moderators post before the pages open, keep the flag to them in the flags list.
+
 ## Founder badge
 
 The people who founded HeyNaija carry a **Founder** badge for good. It shows next to
