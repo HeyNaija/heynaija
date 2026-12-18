@@ -10,6 +10,7 @@ import { ShieldIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { ModeratorRoster } from '@/app/ui/moderator-roster'
 import { NewCommunityForm } from '@/app/ui/new-community-form'
+import { PromiseBookDesk } from '@/app/ui/promise-book-desk'
 import { PostGif } from '@/app/ui/post-gif'
 import { gifProvider } from '@/lib/gif/providers'
 import { PostImages } from '@/app/ui/post-images'
@@ -18,7 +19,8 @@ import { SubmitButton } from '@/app/ui/submit-button'
 import { FlagControls } from '@/app/ui/flag-controls'
 import { KekeMonthPanel } from '@/app/ui/keke-month'
 import { KekeNewsPanel } from '@/app/ui/keke-news'
-import { getFlags, getKekeMonth, getKekeNews, getModeration, getViewer, type LogEntry, type QueueItem } from '@/lib/api'
+import { getFlags, getKekeMonth, getKekeNews, getModeration, getPromiseBook, getPromiseBookDesk, getViewer, type LogEntry, type QueueItem } from '@/lib/api'
+import { unposted } from '@/lib/promise-book'
 import { signInUrl } from '@/lib/auth/server'
 import { siteOrigin } from '@/lib/previews'
 
@@ -53,7 +55,14 @@ const ACTIONS: Record<string, string> = {
   label_post: 'marked sensitive a post',
   unlabel_post: 'took the sensitive mark off a post',
   close_report: 'closed a safety concern as dealt with',
+  promise_book_entry: 'posted a Promise Book entry',
+  promise_book_update: 'added an update to a Promise Book entry',
+  promise_book_close_replies: 'closed replies on every Promise Book post',
+  promise_book_open_replies: 'opened replies on every Promise Book post',
 }
+
+/** Actions whose note is a count the API wrote, not a moderator's words. */
+const PROMISE_BOOK_COUNTS = new Set(['promise_book_close_replies', 'promise_book_open_replies'])
 
 const GIST_ROLES: Record<string, string> = { host: 'Host', cohost: 'Co-host', speaker: 'Speaker', listener: 'Listener' }
 
@@ -79,7 +88,9 @@ async function Moderation() {
   // To anyone who is not a moderator this page does not exist.
   if (!data) notFound()
   // Site moderators only: everyone else gets null.
-  const [flags, keke, news] = data.roster ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews()]) : [null, null, undefined]
+  const [flags, keke, news, promiseDesk, promiseSignal] = data.roster
+    ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews(), getPromiseBookDesk(), getPromiseBook()])
+    : [null, null, undefined, null, null]
   const now = Date.now()
 
   return (
@@ -96,6 +107,22 @@ async function Moderation() {
           data.queue.map((item) => <Report key={item.id} item={item} now={now} siteWide={data.roster !== null} />)
         )}
       </section>
+
+      {promiseDesk && promiseSignal ? (
+        <section aria-labelledby="promise-book-title" className="content-panel">
+          <h2 id="promise-book-title" className="section-title">Promise Book</h2>
+          <p className="mt-1 text-sm text-muted">
+            Post as @promisebook. Every entry and update is public, and the moderation log records who posted it. Add an update
+            in the form “[Source] reported on [date] that [fact].” Never say whether a promise was kept.{' '}
+            <Link href="/about/promises" className="font-semibold text-accent-strong hover:underline">
+              How the Promise Book works
+            </Link>
+          </p>
+          <div className="mt-4">
+            <PromiseBookDesk desk={promiseDesk} drafts={unposted(promiseSignal)} />
+          </div>
+        </section>
+      ) : null}
 
       {data.roster ? (
         <section aria-labelledby="new-community-title" className="content-panel">
@@ -418,9 +445,19 @@ function Decision({ entry, now }: { entry: LogEntry; now: number }) {
           ` in ${entry.communityName}`
         ) : null}
         {entry.gistTitle ? <> “{entry.gistTitle}”</> : null}
+        {/* The Promise Book's posts are public: the log links them. Its reply changes count the posts they changed. */}
+        {entry.action.startsWith('promise_book_') && entry.postId ? (
+          <>
+            {' '}
+            <Link href={`/p/${entry.postId}`} className="font-medium hover:underline">
+              Open it
+            </Link>
+          </>
+        ) : null}
+        {PROMISE_BOOK_COUNTS.has(entry.action) && entry.note ? ` (${entry.note})` : null}
       </span>
       <LocalTime at={entry.createdAt} now={now} className="text-muted" />
-      {entry.note ? <span className="w-full text-muted">“{entry.note}”</span> : null}
+      {entry.note && !PROMISE_BOOK_COUNTS.has(entry.action) ? <span className="w-full text-muted">“{entry.note}”</span> : null}
       {entry.action === 'remove_post' && entry.postId ? (
         <form action={restorePost} className="w-full">
           <input type="hidden" name="id" value={entry.postId} />

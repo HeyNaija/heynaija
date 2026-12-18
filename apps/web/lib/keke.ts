@@ -14,6 +14,7 @@ export const PAGE_NAMES: Record<string, string> = {
   '/governance': 'Governance',
   '/progress': 'Progress (the product roadmap)',
   '/election': '2027 general elections: a guide',
+  '/about/promises': 'How the Promise Book works',
 }
 
 /**

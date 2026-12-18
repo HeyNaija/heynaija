@@ -827,6 +827,65 @@ export async function createCommunity(_prev: NewCommunityState, formData: FormDa
   return { created: { slug: community.slug, name: community.name } }
 }
 
+export type PromiseBookPostState = { error?: string; posted?: { id: string; kind: 'entry' | 'update' } }
+
+/** What the API's refusal of a Promise Book post means, in one line for the moderator. */
+async function promiseBookRefusal(res: Response): Promise<PromiseBookPostState> {
+  if (res.status === 401) redirect('/login')
+  if (res.status === 403) return { error: 'Only site moderators can post as the Promise Book.' }
+  if (res.status === 404) return { error: 'The Promise Book is not open to you. Its flag is off.' }
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { code?: unknown }
+    if (body.code === 'story_gone') return { error: 'That entry is no longer there. Reload the page and choose another.' }
+    return { error: `Could not post it. Check the text: 1 to ${POST_MAX} characters.` }
+  }
+  return { error: 'Could not post it. Try again in a moment.' }
+}
+
+/** A new Promise Book entry, posted as @promisebook by a site moderator (promise-book-plan.md). */
+export async function postPromiseEntry(_prev: PromiseBookPostState, formData: FormData): Promise<PromiseBookPostState> {
+  const text = String(formData.get('text') ?? '').trim()
+  if (!text) return { error: 'Write the entry first.' }
+  const res = await api('/v1/moderation/promise-book/entries', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!res.ok) return promiseBookRefusal(res)
+  const { id } = (await res.json()) as { id: string }
+  refresh()
+  return { posted: { id, kind: 'entry' } }
+}
+
+/** An update to one of the Promise Book's entries. Its followers are told. */
+export async function addPromiseUpdate(_prev: PromiseBookPostState, formData: FormData): Promise<PromiseBookPostState> {
+  const story = String(formData.get('story') ?? '')
+  const text = String(formData.get('text') ?? '').trim()
+  if (!/^[0-9a-f-]{36}$/.test(story)) return { error: 'Choose the entry to update.' }
+  if (!text) return { error: 'Write the update first.' }
+  const res = await api(`/v1/moderation/promise-book/entries/${encodeURIComponent(story)}/updates`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!res.ok) return promiseBookRefusal(res)
+  const { id } = (await res.json()) as { id: string }
+  refresh()
+  return { posted: { id, kind: 'update' } }
+}
+
+/** Closes or opens replies on every Promise Book post at once. */
+export async function setPromiseReplies(formData: FormData): Promise<void> {
+  const res = await api('/v1/moderation/promise-book/replies', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ open: formData.get('replies') === 'open' }),
+  })
+  if (res.status === 401) redirect('/login')
+  await res.body?.cancel()
+  refresh()
+}
+
 export async function restorePost(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   await api(`/v1/moderation/posts/${encodeURIComponent(id)}/restore`, {

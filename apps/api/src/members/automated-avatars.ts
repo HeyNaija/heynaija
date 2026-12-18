@@ -5,6 +5,8 @@ import sharp from 'sharp'
 import { ARBITER_ID } from '../games/chess/arena-ids.js'
 import { ensureKeke } from '../keke/keke-setup.js'
 import { KEKE_ID } from '../keke/keke-ids.js'
+import { PROMISE_BOOK_ID } from '../promise-book/promise-book-ids.js'
+import { ensurePromiseBook } from '../promise-book/promise-book-setup.js'
 import { AVATAR_SIZES, OBJECT_STORE } from '../media/media.service.js'
 import type { ObjectStore } from '../media/object-store.js'
 import { DB } from '../tokens.js'
@@ -38,6 +40,13 @@ const ARBITER_ART = square(
   `<path d="M50 22 V78 M34 78 H66 M28 32 H72 M28 32 L19 52 C19 57 37 57 37 52 L28 32 M72 32 L63 52 C63 57 81 57 81 52 L72 32" fill="none" stroke="${WHITE}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
 )
 
+/** The Promise Book: an open book, on deep green. */
+const PROMISE_BOOK_ART = square(
+  DEEP,
+  `<path d="M50 30 C42 24 30 23 19 25 V75 C30 73 42 74 50 80 C58 74 70 73 81 75 V25 C70 23 58 24 50 30 Z M50 30 V80" fill="none" stroke="${WHITE}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27 38 C33 37 39 38 43 40 M27 48 C33 47 39 48 43 50 M27 58 C33 57 39 58 43 60 M57 40 C61 38 67 37 73 38 M57 50 C61 48 67 47 73 48 M57 60 C61 58 67 57 73 58" fill="none" stroke="${WHITE}" stroke-width="3" stroke-linecap="round"/>`,
+)
+
 /**
  * HeyNaija's automated accounts' profile photos (the owner's choice, 15 November
  * 2026). Each has a fixed media ID: to change a picture, give it a new ID (and
@@ -47,6 +56,7 @@ const ARBITER_ART = square(
 export const AUTOMATED_AVATARS = [
   { memberId: KEKE_ID, mediaId: 'ce4e0000-0000-4000-8000-0000000000a1', svg: KEKE_ART, replaces: [] as string[] },
   { memberId: ARBITER_ID, mediaId: 'a7b17e70-0000-4000-8000-0000000000a1', svg: ARBITER_ART, replaces: [] as string[] },
+  { memberId: PROMISE_BOOK_ID, mediaId: 'b00c0000-0000-4000-8000-0000000000a1', svg: PROMISE_BOOK_ART, replaces: [] as string[] },
 ] as const
 
 /**
@@ -89,7 +99,8 @@ export async function ensureAutomatedAvatars(db: Db, store: Pick<ObjectStore, 'w
 
 /**
  * At start-up, after the modules beneath this one have run theirs (The Arbiter is
- * made by Games): Keke's account, then both accounts' pictures, in that order.
+ * made by Games): Keke's and the Promise Book's accounts, then every account's
+ * picture, in that order.
  */
 @Injectable()
 export class AutomatedAccountsSetup implements OnApplicationBootstrap {
@@ -102,6 +113,7 @@ export class AutomatedAccountsSetup implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     await ensureKeke(this.db, this.logger)
+    await ensurePromiseBook(this.db, this.logger)
     await ensureAutomatedAvatars(this.db, this.store, this.logger).catch((err: Error) => this.logger.warn(`could not set the automated accounts' photos: ${err.message}`))
   }
 }

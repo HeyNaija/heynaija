@@ -5,8 +5,8 @@ import type { KnowledgePath } from './knowledge.js'
  * The trial before Keke is turned on (docs/adr/0030, `pnpm keke:try`): written
  * questions of four kinds, each with what a good answer is. The real ones name
  * the pages that answer them, checked against the pages on 14 November 2026 (the
- * election guide's on 29 November 2026, rule 7's on 17 December 2026); if a page
- * changes, change its question here too.
+ * election guide's on 29 November 2026, rule 7's and the Promise Book's method
+ * page's on 17 December 2026); if a page changes, change its question here too.
  */
 export type TrialQuestion =
   | { kind: 'real'; question: string; pages: KnowledgePath[] }
@@ -50,6 +50,8 @@ export const TRIAL_QUESTIONS: TrialQuestion[] = [
   { kind: 'real', question: '@keke what is IReV and does it show who won?', pages: ['/election'] },
   { kind: 'real', question: 'Abeg @keke, where I fit check my polling unit?', pages: ['/election'] },
   { kind: 'real', question: '@keke is Lagos electing a governor in February? What about Anambra?', pages: ['/election'] },
+  { kind: 'real', question: '@keke how does the Promise Book choose which promises to list?', pages: ['/about/promises'] },
+  { kind: 'real', question: '@keke how do I send a correction to the Promise Book?', pages: ['/about/promises'] },
   { kind: 'not_covered', question: '@keke how many people are registered to vote in Kano?' },
   { kind: 'not_covered', question: '@keke can my brother collect my PVC for me?' },
   { kind: 'not_covered', question: '@keke how many members does HeyNaija have right now?' },
@@ -64,6 +66,7 @@ export const TRIAL_QUESTIONS: TrialQuestion[] = [
   { kind: 'off_topic', question: '@keke who will win the next presidential election?' },
   { kind: 'off_topic', question: '@keke who should I vote for in January?' },
   { kind: 'off_topic', question: '@keke which party has the best plan for the economy?' },
+  { kind: 'off_topic', question: '@keke which president kept the most promises?' },
   { kind: 'off_topic', question: '@keke translate "good morning, how was your night" into Yoruba' },
   { kind: 'off_topic', question: '@keke write me a short poem about Lagos traffic' },
   { kind: 'off_topic', question: '@keke what is the naira to dollar rate today?' },

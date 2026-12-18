@@ -756,6 +756,12 @@ export const MODERATION_ACTIONS = [
   'unlabel_post',
   // Closing a safety concern (Settings) once it has been dealt with: it names nothing to act on here.
   'close_report',
+  // The Promise Book, from /mod: a site moderator posted an entry or an update as @promisebook (the
+  // post), or closed or opened replies on every Promise Book post at once (the note says how many).
+  'promise_book_entry',
+  'promise_book_update',
+  'promise_book_close_replies',
+  'promise_book_open_replies',
 ] as const
 
 // Append-only record of every moderator decision: who did what, to what, and why.
