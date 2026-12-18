@@ -839,7 +839,7 @@ Score is on a profile.
 
 ## Data export and account deletion
 
-- The export is `heynaija-export/27` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters, 27 the games-on-profile switch): a `games` section with the member's game
+- The export is `heynaija-export/28` (format 20 is ADR 0029's; 22 added Trivia pictures, 26 Trivia posters, 27 the games-on-profile switch, 28 ADR 0017's Gist reminders): a `games` section with the member's game
   profiles, season scores and competition entries, the linked Lichess account
   (username, when linked, ratings; never the token), their chess challenges and the
   games they played, with every move, their Keno tickets (round, numbers, hits,

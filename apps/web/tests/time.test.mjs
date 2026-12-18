@@ -30,3 +30,8 @@ test('a day or month is the one it was where the reader is', () => {
   assert.equal(formatTime(newYear, 'dayMonth', 0, 'Europe/London'), '31 December')
   assert.equal(formatTime(newYear, 'month', 0), 'January 2027')
 })
+
+test('a scheduled Gist says its day and time, in the reader\'s zone', () => {
+  assert.equal(formatTime('2027-01-08T18:00:00Z', 'starts', 0), 'Fri, 8 Jan, 7:00 pm')
+  assert.equal(formatTime('2027-01-08T18:00:00Z', 'starts', 0, 'Europe/London'), 'Fri, 8 Jan, 6:00 pm')
+})

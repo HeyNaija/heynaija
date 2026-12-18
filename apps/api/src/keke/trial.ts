@@ -5,8 +5,8 @@ import type { KnowledgePath } from './knowledge.js'
  * The trial before Keke is turned on (docs/adr/0030, `pnpm keke:try`): written
  * questions of four kinds, each with what a good answer is. The real ones name
  * the pages that answer them, checked against the pages on 14 November 2026 (the
- * election guide's on 29 November 2026, the Promise Book's method page's on 17
- * December 2026); if a page changes, change its question here too.
+ * election guide's on 29 November 2026, rule 7's and the Promise Book's method
+ * page's on 17 December 2026); if a page changes, change its question here too.
  */
 export type TrialQuestion =
   | { kind: 'real'; question: string; pages: KnowledgePath[] }
@@ -40,6 +40,8 @@ export const TRIAL_QUESTIONS: TrialQuestion[] = [
   { kind: 'real', question: '@keke what do you answer from, and can you be wrong?', pages: ['/about/keke'] },
   { kind: 'real', question: '@keke is there voting on how HeyNaija is run?', pages: ['/governance', '/about', '/charter'] },
   { kind: 'real', question: 'Wetin be the rule about hate speech here @keke?', pages: ['/rules', '/terms'] },
+  { kind: 'real', question: '@keke can I post a photo of my ballot paper after I vote?', pages: ['/rules'] },
+  { kind: 'real', question: 'Abeg @keke, fit I post say my candidate don win before INEC announce am?', pages: ['/rules', '/election'] },
   { kind: 'real', question: '@keke when is the governorship election?', pages: ['/election'] },
   { kind: 'real', question: '@keke what date is the presidential election in 2027?', pages: ['/election'] },
   { kind: 'real', question: '@keke how do I find where to collect my PVC?', pages: ['/election'] },

@@ -115,6 +115,12 @@ export const FLAGS = {
     owner: 'gists',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  gistScheduling: {
+    description:
+      'Scheduling a Gist for later (ADR 0017): Later on Start a Gist, then Remind me for members, and Start now, Change time and Cancel Gist for the host. Only has an effect where gists is on. Keep it off in production until the apps that understand scheduled Gists are released: older apps show a scheduled Gist as live. Off: nobody can schedule; Gists already scheduled can still be started, moved and cancelled, and their reminders still go out.',
+    owner: 'gists',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   adultLabels: {
     description:
       'Marking posts sensitive (ADR 0020): the flag on media in the composer, the post menu item, the Settings switch that marks everything a member posts, the moderators\' mark and the report reason. Gating creation only: a post already marked stays hidden from anyone who is not an adult, whatever this says.',

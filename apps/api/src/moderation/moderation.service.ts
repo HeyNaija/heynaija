@@ -18,6 +18,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { managesPhoto } from '../communities/photo-managers.js'
 import { countsAsAdult } from '../governance/adult-content.js'
+import { memberOpensGist } from '../gists/gist-open.js'
 import { GistsService } from '../gists/gists.service.js'
 import { avatarPath, communityPhotoPath, MEDIA_JOBS, MediaService, type PlacementJobs } from '../media/media.service.js'
 import { localMediaUrls, MEDIA_URLS, type MediaUrls } from '../media/media-urls.js'
@@ -25,6 +26,7 @@ import { type NewNotification, notify } from '../notifications/notifications.ser
 import { communityMark, gifOf, type ImageRow, imagesOf, type PostGif, type PostImage, toPostImages } from '../posts/posts.service.js'
 import { VideoService } from '../video/video.service.js'
 import { DB } from '../tokens.js'
+import { electionReportsFirst } from './election-days.js'
 import { SAFETY_ALERTS, type SafetyAlerts } from './safety-alerts.js'
 
 export type ReportReason = Exclude<(typeof REPORT_REASONS)[number], 'appeal'>
@@ -302,17 +304,23 @@ export class ModerationService {
 
   /**
    * A report about a Gist (docs/adr/0017). Only someone who has been in it may
-   * report it, and not its host. It records who is in the Gist at that moment,
-   * the evidence a moderator decides on, since no audio is kept.
+   * report it, and not its host; a scheduled Gist, which nobody has been in yet,
+   * by anyone who can open it (its title is all there is to report). It records
+   * who is in the Gist at that moment, the evidence a moderator decides on, since
+   * no audio is kept.
    */
   private async reportGist(reporterId: string, gistId: string, reason: ReportReason, details: string): Promise<void> {
     const [gist] = await this.db
-      .select({ hostId: gists.hostId, inside: gistMembers.joinedAt })
+      .select({
+        hostId: gists.hostId,
+        inside: gistMembers.joinedAt,
+        waiting: sql<boolean>`${gists.status} = 'scheduled' and ${memberOpensGist(reporterId, sql`${gists.id}`)}`,
+      })
       .from(gists)
       .leftJoin(gistMembers, and(eq(gistMembers.gistId, gists.id), eq(gistMembers.memberId, reporterId)))
       .where(eq(gists.id, gistId))
     // The same answer for a Gist that does not exist as for one they were never in.
-    if (!gist || !gist.inside) throw new ModerationTargetError('you can only report a Gist you have been in')
+    if (!gist || !(gist.inside || gist.waiting)) throw new ModerationTargetError('you can only report a Gist you have been in')
     if (gist.hostId === reporterId) throw new ModerationTargetError('you cannot report your own Gist')
 
     const [existing] = await this.db
@@ -374,9 +382,14 @@ export class ModerationService {
     await this.db.insert(reports).values({ reporterId: memberId, memberId, reason: 'appeal', details: message })
   }
 
-  /** Open reports this moderator may act on: child abuse and illegal content first, then oldest first. */
-  async queue(moderatorId: string): Promise<QueueItem[]> {
+  /**
+   * Open reports this moderator may act on: child abuse and illegal content first,
+   * then false election information around polling days (election-days.ts), then
+   * oldest first.
+   */
+  async queue(moderatorId: string, now = new Date()): Promise<QueueItem[]> {
     const scope = await this.requireModerator(moderatorId)
+    const electionFirst = electionReportsFirst(now)
     const rows = await this.db.execute<{
       id: string
       reason: QueueItem['reason']
@@ -443,7 +456,8 @@ export class ModerationService {
       left join media ph on ph.id = r.photo_media_id
       where r.status = 'open'
         and (${scope.siteWide} or coalesce(p.community_id, g.community_id) in ${scope.communityIds.length ? sql`(${sql.join(scope.communityIds.map((id) => sql`${id}`), sql`, `)})` : sql`(null)`})
-      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc, r.created_at asc
+      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc,
+        ${electionFirst ? sql`r.reason = 'false_election_info' desc,` : sql``} r.created_at asc
       limit 200`)
 
     return rows.rows.map((r) => ({

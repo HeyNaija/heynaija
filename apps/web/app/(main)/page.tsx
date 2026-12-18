@@ -14,6 +14,7 @@ import { FeedTab } from '@/app/ui/feed-tab'
 import { ArrowUpRightIcon, PeopleIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { card, PostList, PostsSkeleton } from '@/app/ui/post-item'
+import { ComingUp } from '@/app/ui/gists/coming-up'
 import { LiveNow } from '@/app/ui/gists/live-now'
 import {
   type Feed,
@@ -228,6 +229,7 @@ async function HomeFeed({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
     <>
       {/* Start a Gist is in the Gists button's panel in the top bar, not here. */}
       {me?.features.gists ? <LiveNow /> : null}
+      {me?.features.gists ? <ComingUp meId={me.id} /> : null}
       {me ? (
         <Composer
           handle={me.handle}

@@ -137,6 +137,22 @@ while the flag is off. Before rolling back past 0037 on an environment that has 
 soft-hide them (`update posts set removed_at = now() where gist_id is not null`) or accept
 that they appear. Do not give them a sentinel `reply_parent_id`.
 
+## `gistScheduling`
+
+`gistScheduling` (off in production, on in staging and development) gates scheduling a
+Gist for later (ADR 0017, "Scheduling"): **Later** on Start a Gist, and `scheduledFor` on
+`POST /v1/gists`. Like `gistReplies`, it only has an effect where `gists` is on. `/v1/me`
+reports it in `features.gistScheduling`.
+
+Off stops new scheduling only. Gists already scheduled keep their pages, reminders and
+**Coming up**, and their hosts can still start, move and cancel them; the job still ends
+one that is not started within an hour.
+
+Keep it off in production until the apps that understand a scheduled Gist (1.3.0) are
+out on both stores. Older apps treat every status but `ended` as live: a scheduled Gist
+opened from a link would show "LIVE" and a Join that fails. After the release, an old app
+meets a scheduled Gist only through a shared link.
+
 ## `adultLabels`
 
 `adultLabels` (off in production, on in staging and development) gates marking posts

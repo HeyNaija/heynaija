@@ -1466,6 +1466,8 @@ export type NotificationKind =
   | 'keke_news'
   /** Someone whose bell you turned on posted (ADR 0047); `post` is the new post. */
   | 'new_post'
+  /** A scheduled Gist you asked to be reminded of (ADR 0017); `detail` is started, moved, cancelled or missed, `gist` the Gist. */
+  | 'gist_reminder'
 
 export type Notification = {
   id: string
@@ -1486,6 +1488,8 @@ export type Notification = {
   challenge?: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game?: { id: string } | null
+  /** gist_reminder: the Gist, as it is now. */
+  gist?: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
 }
 
 /** Null when the visitor is not a signed-in member. */

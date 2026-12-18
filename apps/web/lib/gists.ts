@@ -21,7 +21,11 @@ export type GistView = {
   peakListeners: number
   startedAt: string | null
   endedAt: string | null
-  viewer: { role: GistRole | null; requestedToSpeak: boolean }
+  /** When a scheduled Gist is meant to start; null for one that went live at once. */
+  scheduledFor: string | null
+  /** How many asked to be reminded: told to the host and co-hosts only, null for everyone else. */
+  reminderCount: number | null
+  viewer: { role: GistRole | null; requestedToSpeak: boolean; reminded: boolean }
 }
 
 export type JoinResult = { url: string; token: string; role: GistRole; gist: GistView }
@@ -136,6 +140,56 @@ export const liveMeta = (gist: Pick<LiveGist, 'host' | 'community' | 'listenerCo
 
 /** How often Home asks for the Live now list, while the tab is visible. */
 export const LIVE_POLL_MS = 30_000
+
+// ---- scheduled Gists (docs/adr/0017) -------------------------------------------
+
+/** A Gist in the Coming up list (GET /v1/gists/upcoming). */
+export type UpcomingGist = {
+  id: string
+  title: string
+  host: Person
+  community: { id: string; slug: string; name: string } | null
+  scheduledFor: string
+  reminded: boolean
+}
+
+/** The API's limits (GistsService SCHEDULE): it checks them again. */
+export const SCHEDULE = {
+  minAheadMs: 10 * 60_000,
+  maxAheadMs: 30 * 24 * 3600_000,
+  earlyStartMs: 15 * 60_000,
+  missedAfterMs: 60 * 60_000,
+} as const
+
+/** The line under a Coming up title: who hosts it, and where. */
+export const upcomingMeta = (gist: Pick<UpcomingGist, 'host' | 'community'>) =>
+  [`Hosted by ${personName(gist.host)}`, gist.community ? `in ${gist.community.name}` : null].filter(Boolean).join(' · ')
+
+/** When the host may press Start now: 15 minutes before the time. */
+export const startOpensAt = (scheduledFor: string) => new Date(scheduledFor).getTime() - SCHEDULE.earlyStartMs
+
+/** What the host is told about reminders. */
+export const reminderCountLabel = (n: number) =>
+  n <= 0 ? 'Nobody has asked for a reminder yet.' : `${n.toLocaleString('en-NG')} ${n === 1 ? 'member wants' : 'members want'} a reminder.`
+
+/** A datetime-local value in Lagos time ("2027-01-08T18:00") for an instant: forms ask for Lagos time, as Trivia's do. */
+export const lagosInput = (at: string | Date): string => new Date(new Date(at).getTime() + 3_600_000).toISOString().slice(0, 16)
+
+/** The instant a Lagos datetime-local value names, or null if it names none. */
+export function fromLagosInput(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null
+  const at = new Date(`${value}:00+01:00`)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+/** Why a start time cannot be used, in the API's words, or null. */
+export function scheduleProblem(value: string, now: number): string | null {
+  const at = fromLagosInput(value)
+  if (!at) return 'Choose a date and a time.'
+  if (at.getTime() < now + SCHEDULE.minAheadMs) return 'Schedule it at least 10 minutes ahead, or go live now.'
+  if (at.getTime() > now + SCHEDULE.maxAheadMs) return 'A Gist can be scheduled up to 30 days ahead.'
+  return null
+}
 
 type Connection = { type?: string; saveData?: boolean } | undefined
 

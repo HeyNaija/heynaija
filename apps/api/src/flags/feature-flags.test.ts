@@ -56,6 +56,7 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   videoPosts: false,
   gists: false,
   gistReplies: false,
+  gistScheduling: false,
   adultLabels: false,
   weeklyHighlights: false,
   communityAnnouncements: false,

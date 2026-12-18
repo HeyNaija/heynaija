@@ -56,6 +56,24 @@ if an open community has the same name.
 Renaming or closing a community is not in the app yet. Every community also shows in
 the welcome steps for new members.
 
+## The moderation queue around elections
+
+Reports of child sexual abuse or exploitation and of illegal content always come
+first. Then the oldest report comes first.
+
+Around each 2027 polling day, reports of **False election information** (rule 7 on
+`/rules`) come next after those, ahead of everything else. The windows are in Nigerian
+time:
+
+- 00:00 on Friday 15 January to the end of Wednesday 20 January 2027.
+- 00:00 on Friday 5 February to the end of Tuesday 9 February 2027.
+
+Outside the windows, these reports wait their turn like any other. They are not
+urgent: nobody is emailed, and a reported video stays up until a moderator decides.
+
+The windows are in `apps/api/src/moderation/election-days.ts`. A presidential run-off,
+or a moved polling day, needs a window added or changed there, and a deploy.
+
 ## Promise Book
 
 The Promise Book ([ADR 0048](adr/0048-promise-book.md)) is behind the `promiseBook`

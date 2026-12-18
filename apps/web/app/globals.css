@@ -1756,7 +1756,8 @@ a.notification-row:hover {
 .notification-icon.is-mention,
 .notification-icon.is-follow,
 .notification-icon.is-chess_challenge,
-.notification-icon.is-chess_game_started {
+.notification-icon.is-chess_game_started,
+.notification-icon.is-gist_reminder {
   color: var(--accent-strong);
 }
 .notification-dot {
@@ -2770,6 +2771,12 @@ a.result-row:hover { color: var(--accent-strong); }
 /* Gists room: stage, speaking state, sheets, controls. State is never colour alone: each one also has a word or an icon. */
 .gist-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .gist-live-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--danger); }
+/* A scheduled Gist: when it starts, in place of the Live line. */
+.gist-soon { color: var(--accent-strong); font-size: 13px; font-weight: 700; }
+/* Coming up on Home: the Gist's link, then its Remind me button, which drops below it on a narrow screen. */
+.gist-soon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.gist-soon-row > .gist-live-item { min-width: 0; flex: 1 1 16rem; }
+.gist-soon-row > .btn { margin-left: auto; }
 .gist-elapsed { margin-left: 4px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .gist-count { max-width: 100%; }
 /* Live now on Home: one 52px link per live Gist, its title and who hosts it. */
