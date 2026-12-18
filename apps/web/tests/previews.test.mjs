@@ -182,3 +182,16 @@ test('text is cut at a word, never through an emoji', () => {
   assert.ok(!cut.includes('�'))
   assert.equal([...cut].length, 11)
 })
+
+test('a moderator’s label leads the description, is in the picture’s words, and changes its address (ADR 0049)', () => {
+  const labelled = { ...post, moderatorLabel: { title: 'Unverified result: check INEC’s IReV' } }
+  assert.equal(postDescription(labelled), 'Unverified result: check INEC’s IReV · Evening in Balogun')
+  assert.equal(postDescription(labelled, 'bayo'), 'Unverified result: check INEC’s IReV · Replying to @bayo · Evening in Balogun')
+  assert.equal(postDescription({ ...post, moderatorLabel: null }), 'Evening in Balogun')
+  assert.notEqual(postImage(labelled).url, postImage(post).url, 'putting it on or taking it off draws a new picture')
+  assert.match(postImage(labelled).alt, /^Unverified result: check INEC’s IReV\. Ada Obi: Evening in Balogun$/)
+  // The title stays X's: the label is in the description and on the picture.
+  assert.equal(postTitle(labelled), postTitle(post))
+  // A post a visitor is not shown the words of says nothing more.
+  assert.equal(postDescription({ ...labelled, sensitive: 'author' }), 'A post by @ada on HeyNaija.')
+})

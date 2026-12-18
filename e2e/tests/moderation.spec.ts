@@ -94,6 +94,55 @@ test('a minor’s post reported as needing a sensitive mark can be removed, not 
   await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
 })
 
+test('a moderator labels a post as an unverified result instead of removing it, and takes the label off', async ({ browser }) => {
+  const author = await newMember(browser, 'tally')
+  const reporter = await newMember(browser, 'report')
+  const moderator = await newMember(browser, 'mod')
+  grantModerator(moderator.handle)
+
+  const text = `Ward 4 result: 1,204 to 987, from ${author.handle}`
+  const id = (await (await post(author.page, text)).getAttribute('id'))!.replace('post-', '')
+
+  await reporter.page.goto(`/report?post=${id}`)
+  await reporter.page.getByLabel('Something else').check()
+  await reporter.page.getByRole('button', { name: 'Send report' }).click()
+  await expect(reporter.page.getByRole('button', { name: 'Send report' })).toHaveCount(0)
+
+  // Any report about a post offers the label (ADR 0049); deciding it closes the report.
+  await moderator.page.goto('/mod')
+  const item = moderator.page.locator('form', { hasText: text })
+  await item.getByRole('button', { name: 'Label as unverified result' }).click()
+  await expect(moderator.page.locator('form', { hasText: text })).toHaveCount(0)
+  const labelled = moderator.page.getByRole('region', { name: /Posts labelled Unverified result/ }).locator('li', { hasText: text })
+  await expect(labelled).toContainText(`Labelled by @${moderator.handle}`)
+
+  // The post stays up for everyone, signed out too, with the label and the link to IReV.
+  const visitor = await browser.newContext()
+  const page = await visitor.newPage()
+  await page.goto(`/p/${id}`)
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
+  const note = page.getByRole('note').filter({ hasText: 'Unverified result: check INEC’s IReV' })
+  await expect(note).toContainText('HeyNaija’s moderators have not checked these figures. Only INEC declares results.')
+  await expect(note.getByRole('link', { name: /Look up the result forms on IReV/ })).toHaveAttribute('href', 'https://inecelectionresults.ng/')
+  // A link shared elsewhere says so too.
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /^Unverified result: check INEC’s IReV · Ward 4 result/)
+  await visitor.close()
+
+  // Its author is told, and the notice opens the post.
+  await author.page.goto('/notifications')
+  await expect(author.page.getByText('A moderator labelled your post as an unverified result.')).toBeVisible()
+
+  // A site moderator takes it off from the list of labelled posts; the post shows no label.
+  await labelled.getByRole('button', { name: 'Take the label off' }).click()
+  await expect(labelled).toHaveCount(0)
+  await expect(moderator.page.getByText(`took the Unverified result label off a post by @${author.handle}`)).toBeVisible()
+  await author.page.goto(`/p/${id}`)
+  await expect(author.page.getByText(text, { exact: true })).toBeVisible()
+  await expect(author.page.getByRole('note').filter({ hasText: 'Unverified result' })).toHaveCount(0)
+
+  await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
+})
+
 test('a suspended member appeals and the moderator sees the appeal', async ({ browser }) => {
   const author = await newMember(browser, 'suspect')
   const reporter = await newMember(browser, 'witness')

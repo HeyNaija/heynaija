@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
+import { chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { GovernanceService } from '../governance/governance.service.js'
 import { MembersService } from '../members/members.service.js'
@@ -84,6 +84,20 @@ test('an export holds what the member made and chose, by handle', async () => {
   assert.deepEqual(
     data.reportsYouMade.map((r) => [r.postId, r.reason, r.details]),
     [[theirs.id, 'spam', 'selling followers']],
+  )
+})
+
+test('a moderator’s label on the member’s post is in the export (docs/adr/0049)', async () => {
+  const labelled = await postsService.create(ada, 'PU 004: 212, 187, 40')
+  const plain = await postsService.create(ada, 'good morning')
+  await db.update(posts).set({ moderatorLabel: 'unverified_result' }).where(eq(posts.id, labelled.id))
+  const data = (await service.export(ada, null))!
+  assert.deepEqual(
+    data.posts.map((p) => [p.id, p.moderatorLabel]),
+    [
+      [labelled.id, 'unverified_result'],
+      [plain.id, null],
+    ],
   )
 })
 
