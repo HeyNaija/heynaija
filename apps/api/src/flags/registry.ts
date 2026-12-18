@@ -163,6 +163,12 @@ export const FLAGS = {
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  promiseBook: {
+    description:
+      'The Promise Book: the public pages /promises (one page per past president, in their own words, with sources) and /about/promises (how it works), Keke answering from the method page, and the Promise Book section on /mod where site moderators post entries and updates as @promisebook. Pages, and Keke, read it for everyone, not per member. On for a list of members, the pages stay hidden and only those site moderators get the /mod section. Off: the pages are not found and the section is gone; posts already made stay. Keke takes up to an hour to follow a change.',
+    owner: 'promise-book',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   trivia: {
     description:
       'Trivia in Games (docs/adr/0028, phase 7): live rounds of questions hosted by site moderators and, in their own communities, community moderators, answered at once by members, with who was first decided by the server. Needs `games` too. Turning it off hides Trivia and stops its background work; rounds and results stay.',

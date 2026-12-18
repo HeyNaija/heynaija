@@ -25,12 +25,21 @@ export const KNOWLEDGE_PAGES = [
   '/governance',
   '/progress',
   '/election',
+  '/about/promises',
 ] as const
 
 export type KnowledgePath = (typeof KNOWLEDGE_PAGES)[number]
 
 /** The guides among the pages, and the flag each needs: off, the page is not there and is not read. */
 export const GUIDE_PAGES: Partial<Record<KnowledgePath, FlagKey>> = { '/election': 'electionGuide' }
+
+/**
+ * Every page that has a flag, and that flag: off, the page is not there and is
+ * not read. The guides, and the Promise Book's method page, which is about how
+ * HeyNaija works and so not a guide. Keke never reads the Promise Book's leader
+ * pages: a summary of a leader's record could read as a verdict.
+ */
+export const FLAGGED_PAGES: Partial<Record<KnowledgePath, FlagKey>> = { ...GUIDE_PAGES, '/about/promises': 'promiseBook' }
 
 /** What each guide covers, in a line, for the step that only decides where an answer would be found (source-answer.ts). */
 export const GUIDE_TOPICS: Partial<Record<KnowledgePath, string>> = {
