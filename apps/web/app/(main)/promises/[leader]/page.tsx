@@ -239,27 +239,27 @@ function MilitaryBody({ military, signal }: { military: Military; signal: Promis
               {military.intro.slice(1).map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
-              <div className="threshold-table-wrap">
-                <table className="threshold-table promise-table">
-                  <caption className="sr-only">{MILITARY_TITLE}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Ruler</th>
-                      <th scope="col">The pledge</th>
-                      <th scope="col">What happened</th>
-                      <th scope="col">Sources</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {military.rows.map((row) => (
-                      <tr key={row.ruler}>
-                        <th scope="row">
-                          {row.ruler}
-                          <span className="block font-normal text-muted">{row.held}</span>
-                        </th>
-                        <td>{row.pledge}</td>
-                        <td>{row.outcome}</td>
-                        <td>
+              {/* One block per ruler, not a table: four columns of long text left the names
+                  a few letters wide on a computer and ran off the screen on a phone. */}
+              <ol className="promise-rulers">
+                {military.rows.map((row) => (
+                  <li key={row.ruler}>
+                    <h3 className="promise-ruler">
+                      {row.ruler}{' '}
+                      <span className="block font-normal text-muted">{row.held}</span>
+                    </h3>
+                    <dl className="promise-ruler-facts">
+                      <div>
+                        <dt>The pledge</dt>
+                        <dd>{row.pledge}</dd>
+                      </div>
+                      <div>
+                        <dt>What happened</dt>
+                        <dd>{row.outcome}</dd>
+                      </div>
+                      <div className="promise-ruler-sources">
+                        <dt>Sources</dt>
+                        <dd>
                           <ul className="promise-cites">
                             {row.sources.map((source) => (
                               <li key={source.url}>
@@ -267,15 +267,15 @@ function MilitaryBody({ military, signal }: { military: Military; signal: Promis
                               </li>
                             ))}
                           </ul>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ol>
               {story ? (
                 <p>
-                  Corrections to this table go in one story: <Link href={`/p/${story.id}`}>open it</Link>.
+                  Corrections to this page go in one story: <Link href={`/p/${story.id}`}>open it</Link>.
                 </p>
               ) : null}
             </>

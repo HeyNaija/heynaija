@@ -210,10 +210,11 @@ function PostField({ id, text, setText, label, hint }: { id: string; text: strin
         <div className="flex flex-col gap-1.5">
           <p className="field-label">Preview</p>
           <div className="post-card">
-            <p className="post-author flex items-center gap-1 text-[14px] leading-5">
-              <span className="font-semibold">Promise Book</span>
+            {/* On a narrow phone the handle goes to its own line, whole. */}
+            <p className="post-author flex flex-wrap items-center gap-x-1 text-[14px] leading-5">
+              <span className="whitespace-nowrap font-semibold">Promise Book</span>
               <OfficialBadge handle="promisebook" />
-              <span className="text-muted">@promisebook</span>
+              <span className="whitespace-nowrap text-muted">@promisebook</span>
             </p>
             <p className="post-body mt-2 whitespace-pre-wrap break-words">
               <PostText parts={previewParts(text.trim())} />

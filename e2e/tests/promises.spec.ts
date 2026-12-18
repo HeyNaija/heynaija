@@ -43,10 +43,11 @@ test('the shelf leads to a leader’s page, the military table and the method pa
   await expect(page.locator('#corrections')).toBeVisible()
 
   await page.goto('/promises/military')
-  const rows = page.locator('table.promise-table tbody tr')
-  await expect(rows).toHaveCount(6)
-  await expect(rows.first().getByRole('rowheader')).toContainText('Yakubu Gowon')
-  await expect(rows.last().getByRole('rowheader')).toContainText('Abdulsalami Abubakar')
+  const rulers = page.locator('.promise-rulers > li')
+  await expect(rulers).toHaveCount(6)
+  await expect(rulers.first().getByRole('heading', { level: 3 })).toContainText('Yakubu Gowon')
+  await expect(rulers.last().getByRole('heading', { level: 3 })).toContainText('Abdulsalami Abubakar')
+  await expect(rulers.first().getByRole('definition')).toHaveCount(3)
   await expect(page.getByText('Draft, not checked.').first()).toBeVisible()
 })
 

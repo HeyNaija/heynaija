@@ -99,9 +99,9 @@
   "military": {
     "checked": null,
     "intro": [
-      "Soldiers ruled Nigeria from 1966 to 1979 and from 1983 to 1999. This table sets each military ruler’s pledge to hand power to an elected government beside what happened, with a source for each.",
-      "The rows up to 1996 rely on one academic chapter: Chidi A. Odinkalu, “The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)”, written in 1996. Its online text was made by automatic character recognition. Where another source gives a different date, both are given. The rows after 1996 rely on news reports.",
-      "The table covers pledges to hand over power, and nothing else. Other pledges of military rulers were not researched."
+      "Soldiers ruled Nigeria from 1966 to 1979 and from 1983 to 1999. This page sets each military ruler’s pledge to hand power to an elected government beside what happened, with a source for each.",
+      "The rulers up to 1996 rely on one academic chapter: Chidi A. Odinkalu, “The Management of Transition to Civil Rule by the Military in Nigeria (1966-1996)”, written in 1996. Its online text was made by automatic character recognition. Where another source gives a different date, both are given. The rulers after 1996 rely on news reports.",
+      "This page covers pledges to hand over power, and nothing else. Other pledges of military rulers were not researched."
     ],
     "rows": [
       {
@@ -224,11 +224,11 @@
         "date": "2001",
         "url": "https://books.openedition.org/ifra/634?lang=en",
         "archive": "https://web.archive.org/web/20260308172804/https://books.openedition.org/ifra/634?lang=en",
-        "note": "Its text is under the OpenEdition Books licence; this table quotes a few words and links to it. The online text was made by automatic character recognition."
+        "note": "Its text is under the OpenEdition Books licence; this page quotes a few words and links to it. The online text was made by automatic character recognition."
       }
     ],
     "notFound": [
-      "A handover pledge by Johnson Aguiyi-Ironsi, head of the military government from January to July 1966. None was found, so he is not in the table.",
+      "A handover pledge by Johnson Aguiyi-Ironsi, head of the military government from January to July 1966. None was found, so he is not listed.",
       "The day of Murtala Mohammed’s broadcast in October 1975. The chapter gives only the month.",
       "The day in 1995 Sani Abacha’s transition programme was announced.",
       "Pledges of the First Republic (1960–1966): no speech or party manifesto of the time was found, so it has no page."

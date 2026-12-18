@@ -2630,8 +2630,18 @@ a.result-row:hover { color: var(--accent-strong); }
 .policy-body .promise-shelf { list-style: none; padding-left: 0; }
 .policy-body .promise-shelf li + li { margin-top: 14px; }
 .policy-body .promise-entries li + li { margin-top: 14px; }
-.policy-body .promise-table td, .policy-body .promise-table th { font-size: 14px; }
-.policy-body .promise-table td { color: var(--ink); }
+/* The military handover pledges: a block per ruler; the pledge and what happened side by side where they fit. */
+.policy-body .promise-rulers { container-type: inline-size; list-style: none; padding-left: 0; }
+.policy-body .promise-rulers > li { border-top: 1px solid var(--line); padding-top: 16px; }
+.policy-body .promise-rulers > li + li { margin-top: 16px; }
+.policy-body .promise-ruler { margin-top: 0; }
+.policy-body .promise-ruler-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; font-size: 14px; }
+.policy-body .promise-ruler-facts dt { color: var(--muted); font-size: 12px; }
+.policy-body .promise-ruler-facts dd { color: var(--ink); }
+@container (min-width: 560px) {
+  .policy-body .promise-ruler-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .policy-body .promise-ruler-sources { grid-column: 1 / -1; }
+}
 .policy-body .promise-cites { list-style: none; padding-left: 0; }
 .policy-body .promise-cites li + li { margin-top: 6px; }
 .policy-body .source-group-title { margin-top: 0; font-size: 14px; font-weight: 700; line-height: 1.5; }

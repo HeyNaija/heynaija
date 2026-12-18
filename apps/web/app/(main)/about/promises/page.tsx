@@ -88,7 +88,7 @@ async function Method() {
           body: (
             <ul>
               <li>Each president since 1979 who has left office. Pages go up one at a time, each after two people have checked it.</li>
-              <li>The military rulers from 1966 to 1999, in one table of the dates each gave for handing over to an elected government.</li>
+              <li>The military rulers from 1966 to 1999, on one page of the dates each gave for handing over to an elected government.</li>
               <li>
                 The sitting President’s page waits until INEC declares the result of the presidential election of 16 January 2027.
                 After that, the President INEC declares elected has a page.
