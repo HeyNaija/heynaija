@@ -556,7 +556,7 @@ export const getPromiseBook = cache(async (): Promise<PromiseBookSignal> => {
   try {
     const res = await fetch(`${API_URL}/v1/promise-book`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
     if (!res.ok) {
-      await res.body?.cancel()
+      letGo(res)
       return CLOSED
     }
     const body: unknown = await res.json()
@@ -574,10 +574,21 @@ export type PromiseBookDesk = { entries: PromiseBookDeskEntry[]; replies: { open
 export async function getPromiseBookDesk(): Promise<PromiseBookDesk | null> {
   const res = await api('/v1/moderation/promise-book')
   if (!res.ok) {
-    await res.body?.cancel()
+    letGo(res)
     return null
   }
   return res.json()
+}
+
+/**
+ * Lets go of an answer the page will not read. Never awaited: while a page renders,
+ * Next.js keeps a copy of each GET's answer, and cancelling one copy only finishes
+ * once the other is cancelled too, so awaiting it would hold the page open for good
+ * (a site moderator the Promise Book's flag is not on for got a /mod that never
+ * finished loading).
+ */
+function letGo(res: Response): void {
+  void res.body?.cancel().catch(() => undefined)
 }
 
 /**
