@@ -77,6 +77,22 @@ if an open community has the same name.
 Renaming or closing a community is not in the app yet. Every community also shows in
 the welcome steps for new members.
 
+### Featured communities
+
+Site moderators choose up to five featured communities on the Moderation page, under
+**Featured communities**: one community for each place, **First** to **Fifth**, then
+**Save featured communities**. **None** leaves a place empty.
+
+- Featured communities come first, in their order, wherever communities are listed:
+  the **Choose communities** welcome step on the web and in the apps, **Find your
+  community** beside the feed, and the communities page. The rest follow as before:
+  by name, or beside the feed by most members.
+- Nobody is joined to them. New members still tick what they want. Joining Naija
+  Today means its notice of the day's news each morning.
+- Each community featured, moved or taken off is kept in the decision log.
+- Naija Today was made the first featured community when this arrived (migration 0071),
+  where it already existed.
+
 ## The moderation queue around elections
 
 Reports of child sexual abuse or exploitation and of illegal content always come

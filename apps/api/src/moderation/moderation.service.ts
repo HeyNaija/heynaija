@@ -15,7 +15,7 @@ import {
   URGENT_REPORT_REASONS,
 } from '@heynaija/db'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { and, desc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { managesPhoto } from '../communities/photo-managers.js'
 import { countsAsAdult } from '../governance/adult-content.js'
 import { memberOpensGist } from '../gists/gist-open.js'
@@ -61,6 +61,9 @@ export type Resolution = (typeof RESOLUTIONS)[number]
 
 export class NotAModeratorError extends Error {}
 export class ModerationTargetError extends Error {}
+
+/** How many communities may be featured at once: the most the list beside the feed shows. */
+export const FEATURED_COMMUNITIES_MAX = 5
 
 /** A community a site moderator makes from the moderation page. */
 export type NewCommunity = {
@@ -1101,6 +1104,50 @@ export class ModerationService {
     })
     if (moderatorId) await notify(this.db, [{ recipientId: moderatorId, kind: 'moderator_granted', communityId }])
     return { slug: input.slug }
+  }
+
+  /**
+   * A site moderator chooses the featured communities, in order: they come first
+   * in every list of communities. An empty list features none. Each community
+   * newly featured or moved is logged as feature_community, each taken off as
+   * unfeature_community, with the moderator's note.
+   */
+  async setFeaturedCommunities(actorId: string, slugs: string[], note = ''): Promise<void> {
+    if (!(await this.requireModerator(actorId)).siteWide) throw new NotAModeratorError()
+    if (slugs.length > FEATURED_COMMUNITIES_MAX) throw new ModerationTargetError(`at most ${FEATURED_COMMUNITIES_MAX} communities are featured`)
+    if (new Set(slugs).size !== slugs.length) throw new ModerationTargetError('a community is chosen twice')
+    const open = slugs.length
+      ? await this.db
+          .select({ id: communities.id, slug: communities.slug })
+          .from(communities)
+          .where(and(eq(communities.active, true), inArray(communities.slug, slugs)))
+      : []
+    const missing = slugs.find((slug) => !open.some((c) => c.slug === slug))
+    if (missing) throw new ModerationTargetError(`there is no open community at /c/${missing}`)
+    const ids = slugs.map((slug) => open.find((c) => c.slug === slug)!.id)
+
+    await this.db.transaction(async (tx) => {
+      const before = await tx
+        .select({ id: communities.id, rank: communities.featuredRank })
+        .from(communities)
+        .where(isNotNull(communities.featuredRank))
+        .for('update')
+      // Cleared first, so a community moving to another's place never meets it there.
+      await tx.update(communities).set({ featuredRank: null }).where(isNotNull(communities.featuredRank))
+      const was = new Map(before.map((row) => [row.id, row.rank]))
+      for (const [index, id] of ids.entries()) {
+        await tx.update(communities).set({ featuredRank: index + 1 }).where(eq(communities.id, id))
+        if (was.get(id) === index + 1) continue
+        await tx
+          .insert(moderationActions)
+          .values({ actorId, action: 'feature_community', communityId: id, note, createdAt: sql`clock_timestamp()` })
+      }
+      for (const { id } of before.filter((row) => !ids.includes(row.id))) {
+        await tx
+          .insert(moderationActions)
+          .values({ actorId, action: 'unfeature_community', communityId: id, note, createdAt: sql`clock_timestamp()` })
+      }
+    })
   }
 
   /** Every active community and its moderators. Site moderators only. */

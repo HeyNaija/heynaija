@@ -314,7 +314,11 @@ export const communities = pgTable('communities', {
   // same transaction as the join, leave, suspension or reinstatement that changes
   // it, like posts.like_count, so the list on every page never counts memberships.
   memberCount: integer('member_count').notNull().default(0),
-})
+  // Featured by a site moderator on the moderation page: 1 first, up to 5; null
+  // when not. Featured communities come first in every list of communities, so
+  // first when a new member chooses some, and first beside the feed.
+  featuredRank: smallint('featured_rank'),
+}, (t) => [uniqueIndex('communities_featured_rank_idx').on(t.featuredRank).where(sql`${t.featuredRank} is not null`)])
 
 export const communityMemberships = pgTable(
   'community_memberships',
@@ -761,6 +765,9 @@ export const MODERATION_ACTIONS = [
   'remove_community_photo',
   // A site moderator made a new community from the moderation page.
   'create_community',
+  // A site moderator put a community among the featured ones, or moved it there, or took it off.
+  'feature_community',
+  'unfeature_community',
   'grant_community_moderator',
   'revoke_community_moderator',
   'end_gist',

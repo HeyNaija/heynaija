@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { type ComponentType, Suspense } from 'react'
 import { getCommunities, getTrending, getTrendingTopics, getViewer, type Viewer } from '@/lib/api'
 import { getLogoutUrl } from '@/lib/auth/server'
+import { railCommunities } from '@/lib/featured-communities'
 import { Avatar } from './avatar'
 import { CommunityMark } from './community-mark'
 import { GistsButton } from './gists/gists-button'
@@ -395,7 +396,8 @@ export function RightRail() {
 
 async function PopularCommunities() {
   const [communities, viewer] = await Promise.all([getCommunities(), getViewer()])
-  const popular = [...communities].sort((a, b) => b.memberCount - a.memberCount).slice(0, 5)
+  // Featured by the site moderators first, then the most members.
+  const popular = railCommunities(communities)
   if (popular.length === 0) return null
 
   return (

@@ -269,3 +269,47 @@ test('a site moderator creates a community with its first moderator, who is told
 
   await Promise.all([admin, first].map((m) => m.context.close()))
 })
+
+test('a site moderator features a community: first at sign-up and beside the feed, and logged', async ({ browser }) => {
+  const admin = await newMember(browser, 'featurer')
+  grantModerator(admin.handle)
+  const api = admin.page.request
+  // Put back whatever was featured before, so the shared database is as it was.
+  const before = ((await (await api.get('/api/v1/communities')).json()) as { slug: string; featured?: boolean }[])
+    .filter((c) => c.featured)
+    .map((c) => c.slug)
+  // Test communities' addresses start e2e-, so the clean-up removes them.
+  const slug = `${admin.handle.replace(/_/g, '-')}-news`
+  const name = `Morning News ${admin.handle}`
+  const made = await api.post('/api/v1/moderation/communities', {
+    data: { slug, name, description: 'The news each morning, made by an end-to-end test.', rules: '', moderator: '', note: '' },
+  })
+  expect(made.ok()).toBe(true)
+  try {
+    await admin.page.goto('/mod')
+    const form = admin.page.getByRole('region', { name: 'Featured communities' })
+    await form.getByLabel('First', { exact: true }).selectOption({ label: name })
+    await form.getByLabel('Why').fill('the news first for new members')
+    await form.getByRole('button', { name: 'Save featured communities' }).click()
+    await expect(form.getByRole('status')).toContainText('Saved.')
+    await expect(form.getByLabel('First', { exact: true })).toHaveValue(slug)
+
+    // Kept in the decision log, with a link to it.
+    const log = admin.page.getByRole('region', { name: 'Recent decisions' })
+    await expect(log.getByRole('listitem').filter({ hasText: 'featured the community' }).first()).toContainText(name)
+    await expect(log.getByRole('link', { name }).first()).toHaveAttribute('href', `/c/${slug}`)
+
+    // First beside the feed, and first when choosing communities in the welcome steps.
+    await admin.page.goto('/')
+    await expect(admin.page.locator('.rail-communities .community-row').first()).toContainText(name)
+    await admin.page.goto('/welcome?step=communities')
+    const choose = admin.page.getByRole('group', { name: 'Choose communities' })
+    await expect(choose.getByRole('checkbox').first()).toHaveAccessibleName(new RegExp(`^(Join|Joined) ${name}$`))
+    // Featured is not joined: the new member still chooses.
+    await expect(choose.getByRole('checkbox', { name: `Join ${name}` })).not.toBeChecked()
+  } finally {
+    const put = await api.put('/api/v1/moderation/communities/featured', { data: { slugs: before, note: '' } })
+    expect(put.ok()).toBe(true)
+    await admin.context.close()
+  }
+})

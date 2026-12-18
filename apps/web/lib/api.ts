@@ -326,6 +326,8 @@ export type Community = {
   /** Photo path without the size suffix; null for the subject icon. */
   photo: string | null
   viewerIsMember: boolean
+  /** Featured by a site moderator: lists put featured communities first, in their order. Missing from an older API. */
+  featured?: boolean
   /**
    * Announcements (docs/adr/0029). Whether the viewer may notify its members of
    * a new post: one of its moderators, while announcements are switched on.

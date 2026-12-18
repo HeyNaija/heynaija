@@ -24,6 +24,7 @@ import { preferencesFromForm } from '@/lib/notification-preferences'
 import { PUSH_COOKIE } from '@/lib/push'
 import { choicesFromForm, welcomePath } from '@/lib/onboarding'
 import { isCommunityAddress, newCommunityFromForm } from '@/lib/new-community'
+import { featuredFromForm } from '@/lib/featured-communities'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
@@ -884,6 +885,29 @@ export async function setPromiseReplies(formData: FormData): Promise<void> {
   if (res.status === 401) redirect('/login')
   await res.body?.cancel()
   refresh()
+}
+
+export type FeaturedState = { error?: string; saved?: number; count?: number }
+
+/** A site moderator sets the featured communities, in order: first in every list of communities. */
+export async function setFeaturedCommunities(_prev: FeaturedState, formData: FormData): Promise<FeaturedState> {
+  const slugs = featuredFromForm(formData)
+  const note = String(formData.get('note') ?? '').trim()
+  const res = await api('/v1/moderation/communities/featured', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ slugs, note }),
+  })
+  if (res.status === 401) redirect('/login')
+  if (res.status === 403) return { error: 'Only site moderators can choose the featured communities.' }
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { message?: unknown }
+    const line = typeof body.message === 'string' ? (body.message.split('\n')[0] ?? '').replace(/^✖\s*/, '') : ''
+    return { error: line && line.length < 120 ? `Could not save them: ${line}.` : 'Could not save them. Choose each community once.' }
+  }
+  if (!res.ok) return { error: 'Could not save them. Try again in a moment.' }
+  refresh()
+  return { saved: Date.now(), count: slugs.length }
 }
 
 export async function restorePost(formData: FormData): Promise<void> {
