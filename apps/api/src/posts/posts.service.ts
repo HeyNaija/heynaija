@@ -19,7 +19,7 @@ import {
   storyFollows,
 } from '@heynaija/db'
 import { HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common'
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { checkTextLinks, findLinks, type FoundLink, LINK_MAX_LENGTH, previewUrlOf, TEXT_LINKS_MAX, type TextLink, TextLinksError } from '../links/link-text.js'
 import { type LinkPreview, type LinkPreviewRow, linkPreviewOf, toLinkPreview } from '../links/links.service.js'
@@ -31,6 +31,7 @@ import { assertVideoEligible } from '../video/video-eligibility.js'
 import { VIDEO_CONFIG } from '../video/video.service.js'
 import { type PostVideo, toPostVideo, type VideoRow, videoOf } from '../video/video-view.js'
 import { isAutomated, isFounder } from '../members/badges.js'
+import { type ModeratorLabel, moderatorLabel } from '../moderation/moderator-labels.js'
 import { decodeCursor, decodeExactCursor, encodeCursor, encodeExactCursor, InvalidCursorError } from '../cursor.js'
 import { adultContentAllowed, communityOpenTo, LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
 import { isMinor, reachesViewer, ReplyAudienceNotAllowedError, strangerToMinor } from '../governance/minors.js'
@@ -40,7 +41,7 @@ import { excerpt, notify, notifyCommunity } from '../notifications/notifications
 import { graphemes } from '../text.js'
 import { Refreshing } from '../refreshing.js'
 import { AUTOMATED_IDS, BOT_ONLY } from '../members/automated.js'
-import { KEKE_ID } from '../keke/keke-ids.js'
+import { KEKE_ID, NAIJA_TODAY_SLUG } from '../keke/keke-ids.js'
 import { KEKE_JOBS, type KekeJobs } from '../keke/keke-jobs.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
 import { memberOpensGist } from '../gists/gist-open.js'
@@ -224,6 +225,8 @@ export type QuotedPost =
       hasVideo: boolean
       /** Its images, GIF and video wait behind a cover (see `PostView.coverMedia`). */
       coverMedia: boolean
+      /** A moderator's label (see `PostView.moderatorLabel`): the quote card shows its title. */
+      moderatorLabel: ModeratorLabel | null
       createdAt: Date
       replyParentId: string | null
     }
@@ -255,6 +258,10 @@ export type ReplyContext =
 
 /** How much of the parent a reply's preview quotes. */
 const REPLY_CONTEXT_EXCERPT = 80
+
+/** Keke's day's post in Naija Today (docs/adr/0030), not its replies under it. */
+const isDailyNews = (authorId: string, communitySlug: string | null, replyParentId: string | null) =>
+  authorId === KEKE_ID && communitySlug === NAIJA_TODAY_SLUG && replyParentId === null
 
 export type PostView = {
   unavailable?: false
@@ -289,6 +296,11 @@ export type PostView = {
    * Settings to see such media straight away. The text is never covered.
    */
   coverMedia: boolean
+  /**
+   * A moderator's label (docs/adr/0049), shown with the post to everyone who sees
+   * it, with the words to draw; null when none. It hides nothing. Null when `deleted`.
+   */
+  moderatorLabel: ModeratorLabel | null
   /**
    * The @handles in `text` that lead to a member the viewer can see, in order,
    * each with the handle that member has now. Empty when `deleted`.
@@ -351,6 +363,12 @@ export type PostView = {
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
   story: PostStory | null
+  /**
+   * Lists show it whole instead of its start and Show more: Keke's daily news
+   * in Naija Today (docs/adr/0030), five headlines a reader takes in at once.
+   * Sent only when true.
+   */
+  wholeInLists?: true
   /**
    * Why it is in the viewer's Following feed or Discover. On a profile, 'repost'
    * marks the member's reposts. Null everywhere else.
@@ -421,9 +439,11 @@ export type Thread = {
   ancestors: PostView[]
   post: PostView
   /**
-   * On a story's first post, its newest updates, oldest first: all of them up to
-   * STORY_UPDATES_SHOWN + 1, otherwise the newest STORY_UPDATES_SHOWN (the rest
-   * are folded, and paged with `storyUpdates`). Empty for other posts.
+   * On a story's first post, some of its updates, oldest first: all of them up to
+   * STORY_UPDATES_SHOWN + 1, otherwise STORY_UPDATES_SHOWN of them (the rest are
+   * folded, and paged with `storyUpdates`). Which ones is `StoryUpdatesFrom`:
+   * the first few, as the page reads, or the newest few, which apps up to 1.2.0
+   * still ask for. Empty for other posts.
    */
   updates: PostView[]
   replies: ThreadReply[]
@@ -583,10 +603,11 @@ export const toPostImages = (rows: ImageRow[], urls: MediaUrls): PostImage[] =>
   rows.map(({ id, alt, width, height, animated, servedPrivately }) => ({ src: urls.postImage(id, servedPrivately), alt, width, height, animated }))
 
 type QuoteRow =
-  | (Omit<Extract<QuotedPost, { id: string }>, 'images' | 'createdAt' | 'authorAvatar'> & {
+  | (Omit<Extract<QuotedPost, { id: string }>, 'images' | 'createdAt' | 'authorAvatar' | 'moderatorLabel'> & {
       images: ImageRow[]
       createdAt: string
       authorAvatarId: string | null
+      moderatorLabel: string | null
     })
   | { unavailable: true }
 
@@ -598,7 +619,7 @@ const quoteOf = (viewerId: string | null, quotePostId: SQL) => sql<QuoteRow | nu
   select json_build_object('id', q.id, 'authorId', q.author_id, 'authorHandle', qa.handle, 'authorName', qa.display_name,
     'authorAvatarId', qa.avatar_media_id, 'authorFounder', ${isFounder(sql`q.author_id`)}, 'text', q.text, 'images', ${imagesOf(sql`q.id`)},
     'gif', ${gifOf('q')}, 'hasVideo', exists(select 1 from media qv where qv.post_id = q.id and qv.kind = 'post_video' and qv.status = 'ready'),
-    'coverMedia', ${coverMediaFor(viewerId, sql`q.adult_label`, sql`q.author_id`)},
+    'coverMedia', ${coverMediaFor(viewerId, sql`q.adult_label`, sql`q.author_id`)}, 'moderatorLabel', q.moderator_label,
     'createdAt', q.created_at, 'replyParentId', q.reply_parent_id)
   from posts q join members qa on qa.id = q.author_id
   where q.id = ${quotePostId} and q.deleted_at is null and q.removed_at is null and q.gist_id is null
@@ -610,8 +631,14 @@ const quoteOf = (viewerId: string | null, quotePostId: SQL) => sql<QuoteRow | nu
 const toQuote = (row: QuoteRow | null, urls: MediaUrls): QuotedPost | null => {
   if (!row) return null
   if ('unavailable' in row) return { unavailable: true }
-  const { images, createdAt, authorAvatarId, ...quote } = row
-  return { ...quote, images: toPostImages(images, urls), createdAt: new Date(createdAt), authorAvatar: avatarPath(authorAvatarId) }
+  const { images, createdAt, authorAvatarId, moderatorLabel: label, ...quote } = row
+  return {
+    ...quote,
+    images: toPostImages(images, urls),
+    moderatorLabel: moderatorLabel(label),
+    createdAt: new Date(createdAt),
+    authorAvatar: avatarPath(authorAvatarId),
+  }
 }
 
 type PollRow = Omit<PollView, 'expiresAt'> & { expiresAt: string | null }
@@ -769,8 +796,17 @@ const toReplyContext = (row: ReplyContextRow | null): ReplyContext | null => {
 
 type StoryRow = Omit<PostStory, 'start'> & { start: QuoteRow | null }
 
-/** How many of a story's newest updates its page shows before folding the rest. */
+/** How many of a story's updates its page shows before folding the rest. */
 export const STORY_UPDATES_SHOWN = 3
+
+/**
+ * Which updates a story's page shows before the fold (docs/adr/0024). 'first':
+ * updates 1 to 3, the rest folded after them, since a story is read from the
+ * start (18 December 2026). 'newest': the newest three, the earlier ones folded
+ * above them, as apps up to 1.2.0 still ask without saying.
+ */
+export const STORY_UPDATES_FROM = ['first', 'newest'] as const
+export type StoryUpdatesFrom = (typeof STORY_UPDATES_FROM)[number]
 
 const liveUpdate = (alias: string) =>
   sql.raw(`${alias}.deleted_at is null and ${alias}.removed_at is null and ${alias}.hidden_by_host_at is null`)
@@ -867,6 +903,7 @@ export class PostsService implements OnModuleDestroy {
         video: sql<VideoRow | null>`case when ${shownTo} then ${videoOf(outerId)} end`,
         sensitive: sql<PostView['sensitive']>`case when ${shownTo} then ${posts.adultLabel} end`,
         coverMedia: sql<boolean>`(${shownTo} and ${coverMediaFor(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`)})`,
+        labelKind: sql<string | null>`case when ${shownTo} then ${posts.moderatorLabel} end`,
         mentions: sql<PostMention[]>`case when ${shownTo} then ${mentionsOf(viewerId, outerId)} else '[]'::json end`,
         hashtags: sql<PostHashtag[]>`case when ${shownTo} then ${hashtagsOf(outerId)} else '[]'::json end`,
         linkPreview: sql<LinkPreviewRow | null>`case when ${shownTo} then ${linkPreviewOf(sql`"posts"."link_url"`)} end`,
@@ -925,8 +962,9 @@ export class PostsService implements OnModuleDestroy {
       .orderBy(...(opts.order ?? []))
       .limit(opts.limit ?? 1000)
 
-    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, textLinks, ...row }) => ({
+    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, textLinks, labelKind, ...row }) => ({
       ...row,
+      moderatorLabel: moderatorLabel(labelKind),
       replyTo: toReplyContext(replyContext),
       images: toPostImages(images, this.urls),
       video: toPostVideo(video, this.urls),
@@ -938,6 +976,7 @@ export class PostsService implements OnModuleDestroy {
       story: toStory(story, this.urls),
       poll: toPoll(poll),
       repostedBy: null,
+      ...(isDailyNews(row.authorId, communitySlug, row.replyParentId) ? { wholeInLists: true as const } : {}),
     }))
   }
 
@@ -1146,8 +1185,8 @@ export class PostsService implements OnModuleDestroy {
       page.length
         ? this.select(
             viewerId,
-            // Reported or marked since the minute's ranking was worked out: still never recommended.
-            and(postIdIn(page.map((row) => row.id)), isNull(posts.adultLabel), sql`not ${heldForReports(sql`${posts.id}`)}`),
+            // Reported, marked or labelled since the minute's ranking was worked out: still never recommended.
+            and(postIdIn(page.map((row) => row.id)), isNull(posts.adultLabel), isNull(posts.moderatorLabel), sql`not ${heldForReports(sql`${posts.id}`)}`),
             { limit: page.length },
           )
         : [],
@@ -1218,8 +1257,9 @@ export class PostsService implements OnModuleDestroy {
         from posts p join members a on a.id = p.author_id
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.created_at > ${since} and p.created_at <= ${until}
           and p.deleted_at is null and p.removed_at is null and a.active
-          -- Posts marked sensitive are never recommended, to anyone (ADR 0020).
-          and p.adult_label is null
+          -- Posts marked sensitive are never recommended, to anyone (ADR 0020), nor
+          -- posts with a moderator's label (docs/adr/0049).
+          and p.adult_label is null and p.moderator_label is null
           and not exists(select 1 from held h where h.post_id = p.id)
       ),
       -- Under 18, worked out once for each author rather than for each post.
@@ -1485,7 +1525,8 @@ export class PostsService implements OnModuleDestroy {
   async trending(viewerId: string | null, limit: number): Promise<PostView[]> {
     const ids = await this.trendingRanking.get()
     if (ids.length === 0) return []
-    return this.select(viewerId, postIdIn(ids), {
+    // Labelled since the minute's ranking was worked out: gone from Trending at once (docs/adr/0049).
+    return this.select(viewerId, and(postIdIn(ids), isNull(posts.moderatorLabel)), {
       order: [sql`array_position(${sql.param(ids)}::uuid[], "posts"."id")`],
       limit,
     })
@@ -1507,8 +1548,8 @@ export class PostsService implements OnModuleDestroy {
       join members m on m.id = p.author_id and m.active
       where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.deleted_at is null and p.removed_at is null and p.created_at > ${since}
         and p.like_count + p.reply_count > 0
-        -- Posts marked sensitive never trend (ADR 0020).
-        and p.adult_label is null
+        -- Posts marked sensitive never trend (ADR 0020), nor posts with a moderator's label (docs/adr/0049).
+        and p.adult_label is null and p.moderator_label is null
       order by p.reply_count * 2 + p.like_count desc, p.created_at desc, p.id desc
       limit ${TRENDING_CANDIDATES}`)
     return rows.map((r) => r.id)
@@ -1524,7 +1565,7 @@ export class PostsService implements OnModuleDestroy {
   }
 
   /** A post with the conversation above it and the first page of direct replies below it, in `order`. */
-  async thread(viewerId: string | null, id: string, order: ReplyOrder = 'newest'): Promise<Thread | null> {
+  async thread(viewerId: string | null, id: string, order: ReplyOrder = 'newest', updatesFrom: StoryUpdatesFrom = 'newest'): Promise<Thread | null> {
     const post = await this.post(viewerId, id)
     if (!post) return null
 
@@ -1549,7 +1590,7 @@ export class PostsService implements OnModuleDestroy {
         ? this.select(viewerId, postIdIn(ancestorIds), { includeDeleted: true, withReplyContext: false })
         : Promise.resolve([]),
       this.replyPage(viewerId, id, REPLY_PAGE_SIZE, order),
-      post.story?.number === 0 ? this.newestUpdates(viewerId, id, post.story.updates) : Promise.resolve([]),
+      post.story?.number === 0 ? this.shownUpdates(viewerId, id, post.story.updates, updatesFrom) : Promise.resolve([]),
     ])
     // Root first. An ancestor by a now-inactive member is simply absent.
     ancestors.sort((a, b) => ancestorIds.indexOf(a.id) - ancestorIds.indexOf(b.id))
@@ -1566,9 +1607,19 @@ export class PostsService implements OnModuleDestroy {
     }
   }
 
-  /** A story's newest updates, oldest first: all of them when one more would be folded, otherwise the newest few. */
-  private async newestUpdates(viewerId: string | null, storyId: string, updates: number): Promise<PostView[]> {
+  /**
+   * The updates a story's page shows, oldest first: all of them when one more
+   * would be folded, otherwise the first few or the newest few (`from`).
+   */
+  private async shownUpdates(viewerId: string | null, storyId: string, updates: number, from: StoryUpdatesFrom): Promise<PostView[]> {
     const shown = updates <= STORY_UPDATES_SHOWN + 1 ? STORY_UPDATES_SHOWN + 1 : STORY_UPDATES_SHOWN
+    if (from === 'first') {
+      return this.select(viewerId, eq(posts.storyId, storyId), {
+        withReplyContext: false,
+        order: [asc(posts.createdAt), asc(posts.id)],
+        limit: shown,
+      })
+    }
     const rows = await this.select(viewerId, eq(posts.storyId, storyId), {
       withReplyContext: false,
       order: [desc(posts.createdAt), desc(posts.id)],
@@ -1764,8 +1815,9 @@ export class PostsService implements OnModuleDestroy {
       grp: 0 | 1
       hidden: boolean
       cursor_timestamp: string
-      view: (Omit<PostView, 'images' | 'video' | 'createdAt' | 'authorAvatar' | 'quote' | 'poll' | 'links' | 'linkPreview'> & {
+      view: (Omit<PostView, 'images' | 'video' | 'createdAt' | 'authorAvatar' | 'quote' | 'poll' | 'links' | 'linkPreview' | 'moderatorLabel'> & {
         textLinks: TextLink[] | null
+        moderatorLabel: string | null
         images: ImageRow[]
         video: VideoRow | null
         createdAt: string
@@ -1814,6 +1866,7 @@ export class PostsService implements OnModuleDestroy {
           'authorName', a.display_name, 'authorAvatarId', a.avatar_media_id, 'authorFounder', ${isFounder(sql`p.author_id`)}, 'authorAutomated', ${isAutomated(sql`p.author_id`)},
           'text', p.text, 'textLinks', p.text_links, 'images', ${imagesOf(sql`p.id`)}, 'video', ${videoOf(sql`p.id`)}, 'mentions', ${mentionsOf(viewerId, sql`p.id`)},
           'sensitive', p.adult_label, 'coverMedia', ${coverMediaFor(viewerId, sql`p.adult_label`, sql`p.author_id`)},
+          'moderatorLabel', p.moderator_label,
           'hashtags', ${hashtagsOf(sql`p.id`)},
           'linkPreview', ${linkPreviewOf(sql`p.link_url`)},
           'gif', ${gifOf('p')},
@@ -1851,9 +1904,10 @@ export class PostsService implements OnModuleDestroy {
             ...(row.hidden ? { hiddenByHost: true as const } : {}),
           }
         }
-        const { images, video, createdAt, authorAvatarId, quote, poll, linkPreview, textLinks, ...post } = row.view
+        const { images, video, createdAt, authorAvatarId, quote, poll, linkPreview, textLinks, moderatorLabel: label, ...post } = row.view
         return {
           ...post,
+          moderatorLabel: moderatorLabel(label),
           images: toPostImages(images, this.urls),
           video: toPostVideo(video, this.urls),
           links: linksOf(post.text, textLinks),

@@ -8,6 +8,7 @@ import type { GistView } from './gists'
 import type { NotificationPreferences } from './notification-preferences'
 import type { ReplyAudience } from './reply-audience'
 import type { ReplyContext } from './reply-context'
+import { CLOSED, isSignal, type PromiseBookSignal } from './promise-book'
 import { isSourceContents, isSourceParam, isSourceSummary, isUnitPage, type SourceContents, type SourceSummary, type UnitPage } from './sources'
 import type { VideoLimits, VideoRendition } from './video'
 import type { ReplyOrder } from './thread-state'
@@ -94,6 +95,20 @@ export type PostVideo = {
   renditions: VideoRendition[]
 }
 
+/**
+ * A moderator's label on a post (ADR 0049 in docs/adr), with the words to show:
+ * drawn as the API sends them, so the wording is the API's. `kind` is only for
+ * telling labels apart; a kind this site does not know is drawn the same way.
+ */
+export type ModeratorLabel = {
+  kind: string
+  /** The first line, in bold; all a card with room for one line shows. */
+  title: string
+  text: string
+  /** `site` is shown after the words, as for links behind words in posts. */
+  link: { text: string; url: string; site: string }
+}
+
 /** The post a quote post quotes, or a placeholder when the reader cannot see it. */
 export type QuotedPost =
   | {
@@ -112,6 +127,8 @@ export type QuotedPost =
       hasVideo: boolean
       /** Its images, GIF and video wait behind a cover (see `Post.coverMedia`). */
       coverMedia: boolean
+      /** A moderator's label: the quote card shows its title. Missing from an API older than ADR 0049. */
+      moderatorLabel?: ModeratorLabel | null
       createdAt: string
       replyParentId: string | null
     }
@@ -196,6 +213,8 @@ export type Post = {
   sensitive: 'author' | 'moderator' | 'community' | null
   /** Its pictures and video wait behind a cover until the reader taps Show (`MediaCover`). The text never does. */
   coverMedia: boolean
+  /** A moderator's label (ADR 0049), shown under the post to everyone; it hides nothing. Missing from an API older than that. */
+  moderatorLabel?: ModeratorLabel | null
   /** Mentions of members the viewer can see, in order. Other @text stays plain. */
   mentions: PostMention[]
   /** Hashtags in the text, in order. */
@@ -231,6 +250,8 @@ export type Post = {
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
   story: PostStory | null
+  /** Lists show it whole, with no Show more: Keke's daily news in Naija Today (docs/adr/0030). */
+  wholeInLists?: true
   /**
    * Why the post is in the Following feed or Discover, or 'repost' on a profile;
    * null elsewhere. 'network', 'active' and 'recent' are Discover's.
@@ -288,7 +309,7 @@ export type PostStory = {
 export type Thread = {
   ancestors: Post[]
   post: Post
-  /** On a story's first post, its newest updates, oldest first (the rest are folded). Empty otherwise. */
+  /** On a story's first post, its first few updates, oldest first (the rest are folded after them). Empty otherwise. */
   updates: Post[]
   replies: ThreadReply[]
   replyCursor: string | null
@@ -305,6 +326,8 @@ export type Community = {
   /** Photo path without the size suffix; null for the subject icon. */
   photo: string | null
   viewerIsMember: boolean
+  /** Featured by a site moderator: lists put featured communities first, in their order. Missing from an older API. */
+  featured?: boolean
   /**
    * Announcements (docs/adr/0029). Whether the viewer may notify its members of
    * a new post: one of its moderators, while announcements are switched on.
@@ -543,6 +566,51 @@ export async function getGuides(): Promise<{ election: boolean }> {
   } catch {
     return { election: false }
   }
+}
+
+/**
+ * The Promise Book's line from the API (GET /v1/promise-book): whether its pages
+ * are open, whether pages not yet checked may show, and each entry's story. The
+ * same for everyone, so asked without the viewer's session. Closed if the API
+ * cannot say or says something else: a page is never shown on a guess.
+ */
+export const getPromiseBook = cache(async (): Promise<PromiseBookSignal> => {
+  try {
+    const res = await fetch(`${API_URL}/v1/promise-book`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    if (!res.ok) {
+      letGo(res)
+      return CLOSED
+    }
+    const body: unknown = await res.json()
+    return isSignal(body) ? body : CLOSED
+  } catch {
+    return CLOSED
+  }
+})
+
+/** An entry on /mod's Promise Book section: its first line to choose it by, and where replies stand. */
+export type PromiseBookDeskEntry = { id: string; postedAt: string; updates: number; lastUpdateAt: string | null; firstLine: string; repliesOpen: boolean }
+export type PromiseBookDesk = { entries: PromiseBookDeskEntry[]; replies: { open: number; closed: number } }
+
+/** The Promise Book section of /mod, for site moderators it is open to; null for anyone else. */
+export async function getPromiseBookDesk(): Promise<PromiseBookDesk | null> {
+  const res = await api('/v1/moderation/promise-book')
+  if (!res.ok) {
+    letGo(res)
+    return null
+  }
+  return res.json()
+}
+
+/**
+ * Lets go of an answer the page will not read. Never awaited: while a page renders,
+ * Next.js keeps a copy of each GET's answer, and cancelling one copy only finishes
+ * once the other is cancelled too, so awaiting it would hold the page open for good
+ * (a site moderator the Promise Book's flag is not on for got a /mod that never
+ * finished loading).
+ */
+function letGo(res: Response): void {
+  void res.body?.cancel().catch(() => undefined)
 }
 
 /**
@@ -1192,9 +1260,13 @@ export const getProfile = async (handle: string): Promise<Profile | null> => {
   return found && 'movedTo' in found ? null : found
 }
 
-/** The post, its context, and its first page of replies in `order` (the API's default is newest first). */
+/**
+ * The post, its context, and its first page of replies in `order` (the API's
+ * default is newest first). On a story's first post `updates` are its first few,
+ * oldest first, the rest folded after them (docs/adr/0024).
+ */
 export const getThread = (id: string, order: ReplyOrder = 'newest') =>
-  getOrNull<Thread>(`/v1/posts/${encodeURIComponent(id)}${order === 'oldest' ? '?order=oldest' : ''}`)
+  getOrNull<Thread>(`/v1/posts/${encodeURIComponent(id)}?updates=first${order === 'oldest' ? '&order=oldest' : ''}`)
 
 /** Hydrate one confirmed post without fetching its ancestors or replies. */
 export const getPost = (id: string) => getOrNull<Post>(`/v1/posts/${encodeURIComponent(id)}/post`)
@@ -1334,7 +1406,7 @@ export type QueueItem = {
   concern: boolean
   reportCount: number
   /** `markable`: its author counts as an adult; a minor's post that needs a mark is removed instead. */
-  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean } | null
+  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean; moderatorLabel?: ModeratorLabel | null } | null
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** A reported community photo; `photo` is null if the community no longer has one. */
   communityPhoto: { slug: string; name: string; photo: string | null } | null
@@ -1385,6 +1457,19 @@ export type ModeratorRoster = { slug: string; name: string; moderators: { handle
  * Null when the viewer is not a moderator. `roster` (who moderates which
  * community) is only there for site moderators, who are the ones who can assign.
  */
+/** A post that carries a moderator's label now (ADR 0049), for site moderators to find and take off. */
+export type LabelledPost = {
+  postId: string
+  text: string
+  label: ModeratorLabel
+  authorHandle: string
+  communityName: string | null
+  /** Deleted or taken down since. */
+  gone: boolean
+  labelledAt: string | null
+  labelledBy: string | null
+}
+
 export async function getModeration(): Promise<{ queue: QueueItem[]; log: LogEntry[]; roster: ModeratorRoster | null } | null> {
   const [queue, log, roster] = await Promise.all([
     api('/v1/moderation/reports'),
@@ -1393,6 +1478,12 @@ export async function getModeration(): Promise<{ queue: QueueItem[]; log: LogEnt
   ])
   if (!queue.ok || !log.ok) return null
   return { queue: await queue.json(), log: await log.json(), roster: roster.ok ? await roster.json() : null }
+}
+
+/** The posts that carry a moderator's label now (ADR 0049): site moderators only, null for everyone else. */
+export async function getLabelledPosts(): Promise<LabelledPost[] | null> {
+  const res = await api('/v1/moderation/labelled')
+  return res.ok ? ((await res.json()) as { posts: LabelledPost[] }).posts : null
 }
 
 export type NotificationKind =
@@ -1405,6 +1496,7 @@ export type NotificationKind =
   | 'post_removed'
   | 'post_restored'
   | 'post_labelled'
+  | 'post_unverified'
   | 'report_resolved'
   | 'account_reinstated'
   | 'avatar_removed'
@@ -1420,6 +1512,8 @@ export type NotificationKind =
   | 'keke_news'
   /** Someone whose bell you turned on posted (ADR 0047); `post` is the new post. */
   | 'new_post'
+  /** A scheduled Gist you asked to be reminded of (ADR 0017); `detail` is started, moved, cancelled or missed, `gist` the Gist. */
+  | 'gist_reminder'
 
 export type Notification = {
   id: string
@@ -1440,6 +1534,8 @@ export type Notification = {
   challenge?: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game?: { id: string } | null
+  /** gist_reminder: the Gist, as it is now. */
+  gist?: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
 }
 
 /** Null when the visitor is not a signed-in member. */

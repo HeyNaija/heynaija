@@ -137,6 +137,22 @@ while the flag is off. Before rolling back past 0037 on an environment that has 
 soft-hide them (`update posts set removed_at = now() where gist_id is not null`) or accept
 that they appear. Do not give them a sentinel `reply_parent_id`.
 
+## `gistScheduling`
+
+`gistScheduling` (off in production, on in staging and development) gates scheduling a
+Gist for later (ADR 0017, "Scheduling"): **Later** on Start a Gist, and `scheduledFor` on
+`POST /v1/gists`. Like `gistReplies`, it only has an effect where `gists` is on. `/v1/me`
+reports it in `features.gistScheduling`.
+
+Off stops new scheduling only. Gists already scheduled keep their pages, reminders and
+**Coming up**, and their hosts can still start, move and cancel them; the job still ends
+one that is not started within an hour.
+
+Keep it off in production until the apps that understand a scheduled Gist (1.3.0) are
+out on both stores. Older apps treat every status but `ended` as live: a scheduled Gist
+opened from a link would show "LIVE" and a Join that fails. After the release, an old app
+meets a scheduled Gist only through a shared link.
+
 ## `adultLabels`
 
 `adultLabels` (off in production, on in staging and development) gates marking posts
@@ -277,6 +293,32 @@ before. The public pages `/sources`, `/sources/constitution` and one for each se
 there while the flag is on for anyone at all (a list of handles counts); otherwise they
 answer "not found". Turn it on in production only once a person has checked the copy of
 the Constitution and `checked` is set in `apps/api/src/keke/sources/constitution.json`.
+
+## `promiseBook`
+
+The Promise Book (ADR 0048): a shelf of leader pages, `/promises`, one page per past
+president at `/promises/<leader>`, the military handover table at `/promises/military`,
+and the method page `/about/promises`. Off in production, on in staging and development.
+
+- **The pages** read it for everyone, not per member, through the public
+  `GET /v1/promise-book`. Off, or the API down: every page is a real 404 (the web
+  proxy asks before a page streams, as for Gists) and none is in the sitemap. On: a page shows only if two people have checked it (`checked` in
+  `apps/web/content/promise-book.json`), except outside production, where drafts show
+  with a "Draft, not checked" notice so the checkers can read them.
+- **Keke** reads `/about/promises` while it is on for everyone, as a page about HeyNaija
+  (`FLAGGED_PAGES`), not a guide. It never reads the leader pages. It follows a change
+  within the hour.
+- **The Promise Book section on `/mod`** is read per member: site moderators the flag is
+  on for post entries and updates as @promisebook there, and close or open replies on
+  every Promise Book post. The `/v1/moderation/promise-book` routes answer 404 to anyone
+  else who is a site moderator, and 403 to anyone who is not.
+- **To launch:** put the site moderators who will post on the flag's list of handles.
+  The pages stay hidden while they post the first entries. Put each entry's post ID in
+  the data file by pull request, then turn the flag on for everyone. The posts are
+  public once made, and their badge links the method page, so post them shortly before.
+
+Turning it off hides the pages and the section at once. Posts already made stay on
+@promisebook's profile and in feeds.
 
 ## `trivia`
 

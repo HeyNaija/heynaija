@@ -7,6 +7,7 @@ import { getViewer, type Post } from '@/lib/api'
 import { currentDataSaver } from '@/lib/low-data-server'
 import { textParts } from '@/lib/mentions'
 import { previewParts } from '@/lib/post-length'
+import { storyUpdateHref } from '@/lib/story-fold'
 import { excerpt } from '@/lib/previews'
 import { REPLY_AUDIENCES } from '@/lib/reply-audience'
 import { replyContextView } from '@/lib/reply-context'
@@ -19,6 +20,7 @@ import { OfficialBadge } from './official-badge'
 import { BookmarkIcon, BubbleIcon, DotsIcon, HeartIcon, PinIcon, RepostIcon } from './icons'
 import { LikeButton } from './like-button'
 import { LinkCard } from './link-card'
+import { ModeratorLabelNote } from './moderator-label'
 import { LocalTime } from './local-time'
 import { LongPostText } from './long-post-text'
 import { Menu } from './menu'
@@ -159,7 +161,8 @@ export function PostItem({
   const parts = textParts(post.text, post.mentions, post.links, post.hashtags)
   // A long post shows only its start in a list, and Show more shows the rest in place;
   // its own page shows all of it.
-  const shown = focused ? { parts, cut: false } : previewParts(parts)
+  // Keke's daily news is shown whole in lists too: five headlines read at once (docs/adr/0030).
+  const shown = focused || post.wholeInLists ? { parts, cut: false } : previewParts(parts)
   // Text with links of its own cannot sit inside the post's permalink.
   const rich = parts.some((part) => part.handle || part.tag || part.href)
   const likes = post.likeCount === 1 ? '1 like' : `${post.likeCount} likes`
@@ -288,7 +291,7 @@ export function PostItem({
                   <>
                     <span aria-hidden="true">·</span>
                     {post.story.number > 0 ? (
-                      <Link prefetch={false} href={`/p/${post.story.id}#post-${post.id}`} className="story-label shrink-0 hover:underline">
+                      <Link prefetch={false} href={storyUpdateHref(post.story.id, { id: post.id, number: post.story.number, updates: post.story.updates })} className="story-label shrink-0 hover:underline">
                         Update {post.story.number}
                       </Link>
                     ) : (
@@ -453,6 +456,8 @@ export function PostItem({
           </MediaCover>
         </div>
       ) : null}
+      {/* A moderator's label (ADR 0049): under everything the post shows, above its buttons. */}
+      {post.moderatorLabel ? <ModeratorLabelNote label={post.moderatorLabel} /> : null}
       {!post.replyParentId && post.replyAudience !== 'everyone' ? (
         <p className="reply-audience-note"><BubbleIcon size={14} /> {replyAudienceNote(post, viewerId)}</p>
       ) : null}

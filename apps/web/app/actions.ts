@@ -24,6 +24,7 @@ import { preferencesFromForm } from '@/lib/notification-preferences'
 import { PUSH_COOKIE } from '@/lib/push'
 import { choicesFromForm, welcomePath } from '@/lib/onboarding'
 import { isCommunityAddress, newCommunityFromForm } from '@/lib/new-community'
+import { featuredFromForm } from '@/lib/featured-communities'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
@@ -827,6 +828,88 @@ export async function createCommunity(_prev: NewCommunityState, formData: FormDa
   return { created: { slug: community.slug, name: community.name } }
 }
 
+export type PromiseBookPostState = { error?: string; posted?: { id: string; kind: 'entry' | 'update' } }
+
+/** What the API's refusal of a Promise Book post means, in one line for the moderator. */
+async function promiseBookRefusal(res: Response): Promise<PromiseBookPostState> {
+  if (res.status === 401) redirect('/login')
+  if (res.status === 403) return { error: 'Only site moderators can post as the Promise Book.' }
+  if (res.status === 404) return { error: 'The Promise Book is not open to you. Its flag is off.' }
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { code?: unknown }
+    if (body.code === 'story_gone') return { error: 'That entry is no longer there. Reload the page and choose another.' }
+    return { error: `Could not post it. Check the text: 1 to ${POST_MAX} characters.` }
+  }
+  return { error: 'Could not post it. Try again in a moment.' }
+}
+
+/** A new Promise Book entry, posted as @promisebook by a site moderator (promise-book-plan.md). */
+export async function postPromiseEntry(_prev: PromiseBookPostState, formData: FormData): Promise<PromiseBookPostState> {
+  const text = String(formData.get('text') ?? '').trim()
+  if (!text) return { error: 'Write the entry first.' }
+  const res = await api('/v1/moderation/promise-book/entries', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!res.ok) return promiseBookRefusal(res)
+  const { id } = (await res.json()) as { id: string }
+  refresh()
+  return { posted: { id, kind: 'entry' } }
+}
+
+/** An update to one of the Promise Book's entries. Its followers are told. */
+export async function addPromiseUpdate(_prev: PromiseBookPostState, formData: FormData): Promise<PromiseBookPostState> {
+  const story = String(formData.get('story') ?? '')
+  const text = String(formData.get('text') ?? '').trim()
+  if (!/^[0-9a-f-]{36}$/.test(story)) return { error: 'Choose the entry to update.' }
+  if (!text) return { error: 'Write the update first.' }
+  const res = await api(`/v1/moderation/promise-book/entries/${encodeURIComponent(story)}/updates`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!res.ok) return promiseBookRefusal(res)
+  const { id } = (await res.json()) as { id: string }
+  refresh()
+  return { posted: { id, kind: 'update' } }
+}
+
+/** Closes or opens replies on every Promise Book post at once. */
+export async function setPromiseReplies(formData: FormData): Promise<void> {
+  const res = await api('/v1/moderation/promise-book/replies', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ open: formData.get('replies') === 'open' }),
+  })
+  if (res.status === 401) redirect('/login')
+  await res.body?.cancel()
+  refresh()
+}
+
+export type FeaturedState = { error?: string; saved?: number; count?: number }
+
+/** A site moderator sets the featured communities, in order: first in every list of communities. */
+export async function setFeaturedCommunities(_prev: FeaturedState, formData: FormData): Promise<FeaturedState> {
+  const slugs = featuredFromForm(formData)
+  const note = String(formData.get('note') ?? '').trim()
+  const res = await api('/v1/moderation/communities/featured', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ slugs, note }),
+  })
+  if (res.status === 401) redirect('/login')
+  if (res.status === 403) return { error: 'Only site moderators can choose the featured communities.' }
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { message?: unknown }
+    const line = typeof body.message === 'string' ? (body.message.split('\n')[0] ?? '').replace(/^✖\s*/, '') : ''
+    return { error: line && line.length < 120 ? `Could not save them: ${line}.` : 'Could not save them. Choose each community once.' }
+  }
+  if (!res.ok) return { error: 'Could not save them. Try again in a moment.' }
+  refresh()
+  return { saved: Date.now(), count: slugs.length }
+}
+
 export async function restorePost(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   await api(`/v1/moderation/posts/${encodeURIComponent(id)}/restore`, {
@@ -841,6 +924,17 @@ export async function restorePost(formData: FormData): Promise<void> {
 export async function unlabelPost(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   await api(`/v1/moderation/posts/${encodeURIComponent(id)}/unlabel`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  refresh()
+}
+
+/** Takes a moderator's Unverified result label off a post (ADR 0049). Site moderators only. */
+export async function unlabelUnverified(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '')
+  await api(`/v1/moderation/posts/${encodeURIComponent(id)}/unlabel-unverified`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: '{}',

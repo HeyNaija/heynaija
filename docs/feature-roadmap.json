@@ -426,7 +426,7 @@
         "apps/web/app/ui/new-community-form.tsx",
         "apps/api/src/moderation/moderation.controller.test.ts"
       ],
-      "notes": "The launch communities come from the seed (packages/db/src/seed.ts). From 13 Dec 2026 site moderators create others from the moderation page: a name, an address that never changes, a description, rules (the standard ones when left empty) and, if they like, a first moderator, who is told. Each is public and open to everyone at once. Making one is logged in the decision log (create_community). Nothing is made if the address is taken, a closed community's included, or an open community has the same name. Communities cannot yet be renamed or closed from the app, and every one shows in the welcome steps."
+      "notes": "The launch communities come from the seed (packages/db/src/seed.ts). From 13 Dec 2026 site moderators create others from the moderation page: a name, an address that never changes, a description, rules (the standard ones when left empty) and, if they like, a first moderator, who is told. Each is public and open to everyone at once. Making one is logged in the decision log (create_community). Nothing is made if the address is taken, a closed community's included, or an open community has the same name. Communities cannot yet be renamed or closed from the app, and every one shows in the welcome steps. Since 18 Dec 2026 site moderators feature up to five communities on /mod (migration 0071, Naija Today first): they come first in every list of communities, so first in the welcome steps (web and apps, with no app build) and first beside the feed; each change is logged (feature_community, unfeature_community)."
     },
     {
       "id": "in-app-notifications",
@@ -473,9 +473,34 @@
         "apps/api/src/moderation/moderation.service.test.ts",
         "e2e/tests/moderation.spec.ts",
         "apps/web/app/(main)/report/page.tsx",
-        "apps/web/app/(main)/report/report-form.tsx"
+        "apps/web/app/(main)/report/report-form.tsx",
+        "apps/api/src/moderation/election-days.ts"
       ],
-      "notes": "The permanent moderation log is role-restricted, not a public decision feed. Posts, accounts, community photos and Gists can be reported. Since 20 Nov 2026 members can also report from Settings (Report a safety concern, POST /v1/reports/concern), about nothing in particular. Only site moderators see those. They close them as dealt with or with nothing to do, and the reporter is told either way. Every report form has a \"Child sexual abuse or exploitation\" reason (child_safety), handled like illegal content: first in the queue, emailed to the safety address, and a reported post's video hidden at once (PR #178). The apps have the same (heynaija-mobile #36)."
+      "notes": "The permanent moderation log is role-restricted, not a public decision feed. Posts, accounts, community photos and Gists can be reported. Since 20 Nov 2026 members can also report from Settings (Report a safety concern, POST /v1/reports/concern), about nothing in particular. Only site moderators see those. They close them as dealt with or with nothing to do, and the reporter is told either way. Every report form has a \"Child sexual abuse or exploitation\" reason (child_safety), handled like illegal content: first in the queue, emailed to the safety address, and a reported post's video hidden at once (PR #178). The apps have the same (heynaija-mobile #36). Built 17 Dec 2026: every report form also has \"False election information\" (false_election_info), for rule 7 on /rules. It is not urgent: no alert and no video hidden. From 00:00 on the day before each 2027 polling day until results are in (15–20 January and 5–9 February 2027, Nigerian time, apps/api/src/moderation/election-days.ts), it comes next after the urgent reasons in the queue; otherwise it waits its turn. The apps list it too (heynaija-mobile, feat/election-rule)."
+    },
+    {
+      "id": "unverified-result-label",
+      "name": "\"Unverified result\" label",
+      "description": "Moderators can label a post \"Unverified result: check INEC's IReV\" instead of removing it. The post stays up, shows the label and a link to INEC's results portal to everyone, and is not recommended in Discover or Trending.",
+      "category": "safety",
+      "priority": "P1",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "docs/adr/0049-unverified-result-label.md",
+        "packages/db/drizzle/0070_irev_label.sql",
+        "apps/api/src/moderation/moderator-labels.ts",
+        "apps/api/src/moderation/moderation.service.ts",
+        "apps/api/src/moderation/moderation.service.test.ts",
+        "apps/api/src/posts/moderator-label.test.ts",
+        "apps/web/app/ui/moderator-label.tsx",
+        "apps/web/app/(main)/mod/page.tsx",
+        "e2e/tests/moderation.spec.ts"
+      ],
+      "dependency": [
+        "reports-moderation"
+      ],
+      "notes": "Built 18 Dec 2026 (ADR 0049) for the 2027 elections. Added from a report about a post, whatever its reason, by site moderators and by community moderators in their own communities; taken off only by site moderators, from the decision log or the list of labelled posts on /mod. It hides nothing: signed-out readers and minors see the post as before, with the label. Discover, Trending and the weekly highlights leave it out. The author is told; nobody is told when it comes off. The words come from the API, so the apps draw them as sent. A link preview's description starts with the label and its drawn picture carries it. Keke is told about the label. The apps' box ships in their next build (heynaija-mobile)."
     },
     {
       "id": "suspension-appeals",
@@ -802,7 +827,7 @@
         "apps/api/src/export/export.service.test.ts",
         "e2e/tests/governance.spec.ts"
       ],
-      "notes": "Format 26: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, and since format 26 each hosted Trivia round's poster (address and description); restricted person keys and reports about someone stay excluded."
+      "notes": "Format 29: since format 3 it includes reposts and quoteOf, since format 9 the post pinned to the profile, since format 10 the ideas you sent (with a problem report's private details) and your votes on the board, since format 11 reply boundaries, polls you created and your public poll ballots, since format 19 a games section (stats, season scores, competition entries, the linked Lichess account but never its token, chess challenges and the chess games played, Keno tickets and the Game Score), since format 20 whether each community you joined announces to you, since format 21 Trivia answers, round results and the rounds you hosted, since format 22 each hosted Trivia question's picture (address and description), since format 23 a post's GIF from a GIF provider (the provider, its id and your description), since format 24 the links you put behind words in a post, since format 25 the profiles whose bell you turned on, since format 26 each hosted Trivia round's poster (address and description), since format 27 whether your games show on your profile, since format 28 the scheduled Gists you asked to be reminded of (title and time), and since format 29 the moderator's label on each of your posts; restricted person keys and reports about someone stay excluded."
     },
     {
       "id": "member-onboarding",
@@ -1068,7 +1093,7 @@
         "community-announcements",
         "link-previews"
       ],
-      "notes": "Built 15 Nov 2026 (ADR 0030), behind the kekeNews flag: on in development and staging, off in production. The outlets' feeds are read every hour and their headlines, links and short descriptions kept 48 hours, since most feeds hold only a few hours. At 05:30 Nigerian time the model groups the last 24 hours' headlines into stories with one neutral sentence each; code keeps stories carried by 3 or more outlets, the 5 carried by most, and makes no post with fewer than 3. A site moderator edits, approves or skips it on /mod until 08:00, when an approved draft is posted in Naija Today as its daily announcement with a reply per story naming the outlets and one outlet's link. Naija Today is made with the first draft and only Keke starts posts there. The outlet list awaits the owner's confirmation. First run on live feeds with real models 15-17 Nov 2026: a full day is 400 to 500 headlines, so the model is asked only for stories from 3 or more outlets and has up to 4 minutes. Since 17 Nov 2026 every site moderator is told how each morning went (ready to check, too few stories, the model failed, the cap reached), once per outcome, as a notification in the app and by push, then by email after the usual 5 minutes if unseen; a failed morning shows on /mod and is tried again at 06:30 and 07:30, and the draft is saved by 07:59 at the latest. Since 19 Nov 2026 (#176) everything members and moderators see says headline, not story, because a story on HeyNaija is a member's post and its updates; the code, the API and the database keep \"stories\". Production was drafting the news by 17 Nov 2026, when a failed draft led to #167."
+      "notes": "Built 15 Nov 2026 (ADR 0030), behind the kekeNews flag: on in development and staging, off in production. The outlets' feeds are read every hour and their headlines, links and short descriptions kept 48 hours, since most feeds hold only a few hours. At 05:30 Nigerian time the model groups the last 24 hours' headlines into stories with one neutral sentence each; code keeps stories carried by 3 or more outlets, the 5 carried by most, and makes no post with fewer than 3. A site moderator edits, approves or skips it on /mod until 08:00, when an approved draft is posted in Naija Today as its daily announcement with a reply per story naming the outlets and one outlet's link. Naija Today is made with the first draft and only Keke starts posts there. The outlet list awaits the owner's confirmation. First run on live feeds with real models 15-17 Nov 2026: a full day is 400 to 500 headlines, so the model is asked only for stories from 3 or more outlets and has up to 4 minutes. Since 17 Nov 2026 every site moderator is told how each morning went (ready to check, too few stories, the model failed, the cap reached), once per outcome, as a notification in the app and by push, then by email after the usual 5 minutes if unseen; a failed morning shows on /mod and is tried again at 06:30 and 07:30, and the draft is saved by 07:59 at the latest. Since 19 Nov 2026 (#176) everything members and moderators see says headline, not story, because a story on HeyNaija is a member's post and its updates; the code, the API and the database keep \"stories\". Production was drafting the news by 17 Nov 2026, when a failed draft led to #167. Since 18 Dec 2026 the day's post has a blank line between headlines, lists show it whole (the API marks it wholeInLists), and the headline replies are posted last first so threads list them 1 to 5."
     },
     {
       "id": "election-guide",
@@ -1095,6 +1120,36 @@
         "keke-news"
       ],
       "notes": "Built 29 Nov 2026 (ADR 0030, \"Guides\"), behind the electionGuide flag: on in development and staging, off in production. /election is the first guide: a page about something other than HeyNaija that Keke also answers from. With the flag off the page is not found, Keke does not read it and the headline line is left out. Keke's rule widened only as far as a guide's own text: it gives the guide's facts, and no opinion, prediction or advice on who to vote for; anything about candidates or parties still gets the fixed off-topic wording. The 08:00 post ends with one fixed line linking to the guide until 13 Feb 2027. Facts checked against INEC's pages on 29 Nov 2026; the owner has still to read the page before it is switched on in production. No candidates, results or polling-unit addresses are on the page: it links to INEC for those."
+    },
+    {
+      "id": "promise-book",
+      "name": "Promise Book",
+      "description": "Public pages that quote what each Nigerian president since 1979 promised, in their own words, with the date, the occasion and a source, and a table of the military rulers' handover pledges. Each entry is a story members can follow. HeyNaija quotes and links, and never rates a promise. A method page explains the rules, and Keke answers from it.",
+      "category": "discovery",
+      "priority": "P2",
+      "status": "implemented",
+      "availability": "not_live",
+      "evidence": [
+        "docs/adr/0048-promise-book.md",
+        "apps/web/lib/promise-book.ts",
+        "apps/web/content/promise-book.json",
+        "apps/web/app/(main)/promises/page.tsx",
+        "apps/web/app/(main)/promises/[leader]/page.tsx",
+        "apps/web/app/(main)/about/promises/page.tsx",
+        "apps/web/app/ui/promise-book-desk.tsx",
+        "apps/api/src/promise-book/promise-book.service.ts",
+        "apps/api/src/promise-book/promise-book.controller.ts",
+        "apps/api/src/promise-book/promise-book.service.test.ts",
+        "apps/api/src/promise-book/promise-book.controller.test.ts",
+        "apps/web/tests/promise-book.test.mjs",
+        "e2e/tests/promises.spec.ts",
+        "e2e/tests/promises-dark.spec.ts"
+      ],
+      "dependency": [
+        "election-guide"
+      ],
+      "caveat": "Pages go up one at a time, each after two people have checked every link and quote.",
+      "notes": "Built 17 Dec 2026 (ADR 0048), behind the promiseBook flag: on in development and staging, off in production. Pages come from a data file checked when it loads; production shows only pages marked checked. Entries are stories posted by @promisebook, an official account nobody signs in to: site moderators post entries and updates as it from /mod, and close or open replies on every Promise Book post at once for the quiet days around the 2027 votes. Each is in the moderation log. Keke reads the method page, never the leader pages. The sitting President's page is held until INEC declares the presidential result. First drafts: the method page, Yar'Adua's page and the military table, not yet checked."
     },
     {
       "id": "keke-sources",
@@ -1424,7 +1479,7 @@
       "dependency": [
         "threaded-replies"
       ],
-      "notes": "Built 7 Nov 2026 (ADR 0024, still marked Proposed; PRs #113, #118 and #121), with no feature flag, and in the Android and iOS apps (heynaija-mobile #1 and #2). Only the author adds updates, from Add update in the post's menu or from the box at the end of the story. Each update is a post of its own, and its replies open under it on the story page. Feeds show a story once, as its newest update with the first post above it; a hashtag page still lists every update. Follow story notifies on each new update (story_update, optional in Settings). Trivia posts each question's answer and a round's results as updates to its story. Not built: co-authors, and turning a reply into an update."
+      "notes": "Built 7 Nov 2026 (ADR 0024, still marked Proposed; PRs #113, #118 and #121), with no feature flag, and in the Android and iOS apps (heynaija-mobile #1 and #2). Only the author adds updates, from Add update in the post's menu or from the box at the end of the story. Each update is a post of its own, and its replies open under it on the story page. Feeds show a story once, as its newest update with the first post above it; a hashtag page still lists every update. Follow story notifies on each new update (story_update, optional in Settings). Trivia posts each question's answer and a round's results as updates to its story. Since 18 Dec 2026 a long story's page shows updates 1 to 3 and folds the later ones after them (before, the earlier ones folded above the newest three); its author sees every update. Not built: co-authors, and turning a reply into an update."
     },
     {
       "id": "adult-content-labels",
@@ -1907,15 +1962,20 @@
         "apps/api/src/gists/gist-replies.service.test.ts",
         "e2e/tests/gists.spec.ts",
         "e2e/tests/gists-dark.spec.ts",
-        "docs/deployment/livekit.md"
+        "docs/deployment/livekit.md",
+        "packages/db/drizzle/0069_scheduled_gists.sql",
+        "apps/api/src/gists/scheduled-gists.test.ts",
+        "apps/web/app/ui/gists/scheduled-gist.tsx",
+        "apps/web/app/ui/gists/coming-up.tsx",
+        "e2e/tests/gists-scheduled.spec.ts"
       ],
-      "caveat": "Gists (live audio rooms) are built. Hosting and speaking need a stated age of 18 or over; other members can listen. 1:1 calls, meetings and screen sharing are paused and remain a design: they need direct messages and age verification first, and recording, moderator access and retention need counsel and governance.",
+      "caveat": "Gists (live audio rooms) are built. Hosting and speaking need a stated age of 18 or over; other members can listen. Hosts can schedule a Gist on the website, and members can ask to be reminded when it starts; scheduling is switched off in production until the app update that shows scheduled Gists is out. 1:1 calls, meetings and screen sharing are paused and remain a design: they need direct messages and age verification first, and recording, moderator access and retention need counsel and governance.",
       "dependency": [
         "minor-safeguards",
         "direct-messages",
         "age-verification"
       ],
-      "notes": "Gists are built and in main: off unless LIVEKIT_* is set, then open to the members the gists feature flag is on for, a temporary gate (apps/api/src/gists/eligibility.ts and gistsAccess in gists-enabled.guard.ts; the flag replaced the CALLS_* env switches on 3 Nov 2026). On in staging since 31 Oct 2026 (the owner tested them there). Until 10 Nov 2026 production opened only through the flag's allow-list. The owner dropped that rule in PR #143, whose body says production's flag was already set to on for everyone, so Gists open there once production has the LIVEKIT_* settings. No document here records a LiveKit server for production; docs/deployment/livekit.md covers staging's. Built since: hosting and speaking only for a stated adult age, with under 18 and unknown ages listening only (#114, 7 Nov); a reply thread on the Gist page behind the gistReplies flag, off in production (#101, migration 0037); clearer voices on poor networks (#87); a Gists button in the top bar and a Gist that keeps playing from page to page (#151), with Start a Gist moved there from Home (#166). The Android and iPhone apps join, host and speak, and keep playing with the phone locked (heynaija-mobile #18, #22). 1:1 calls and meetings were dropped by the owner on 1 Nov 2026 (PRs #54 and #62 closed, work parked); they, not Gists, need direct-messages and age-verification (docs/adr/0016-direct-messages.md). Proposed in ADR 0017 (30 Oct 2026): self-hosted LiveKit on its own server, API-minted short-lived tokens, calls gated like direct messages (18+, age-verified and opted in on both sides, no calls from strangers, minors never). Stages: 1:1 calls, small meetings, screen share, recording (last not planned until counsel answers)."
+      "notes": "Gists are built and in main: off unless LIVEKIT_* is set, then open to the members the gists feature flag is on for, a temporary gate (apps/api/src/gists/eligibility.ts and gistsAccess in gists-enabled.guard.ts; the flag replaced the CALLS_* env switches on 3 Nov 2026). On in staging since 31 Oct 2026 (the owner tested them there). Until 10 Nov 2026 production opened only through the flag's allow-list. The owner dropped that rule in PR #143, whose body says production's flag was already set to on for everyone, so Gists open there once production has the LIVEKIT_* settings. No document here records a LiveKit server for production; docs/deployment/livekit.md covers staging's. Built since: hosting and speaking only for a stated adult age, with under 18 and unknown ages listening only (#114, 7 Nov); a reply thread on the Gist page behind the gistReplies flag, off in production (#101, migration 0037); clearer voices on poor networks (#87); a Gists button in the top bar and a Gist that keeps playing from page to page (#151), with Start a Gist moved there from Home (#166). The Android and iPhone apps join, host and speak, and keep playing with the phone locked (heynaija-mobile #18, #22). Scheduled Gists (17 Dec 2026, migration 0069, ADR 0017 section on scheduling): a host schedules on the website 10 minutes to 30 days ahead, members tap Remind me, the host presses Start now, and those waiting are told in the app and by push; Coming up on Home; a Gist not started within an hour ends. Behind the gistScheduling flag, off in production until the apps that show scheduled Gists (1.3.0) are out. 1:1 calls and meetings were dropped by the owner on 1 Nov 2026 (PRs #54 and #62 closed, work parked); they, not Gists, need direct-messages and age-verification (docs/adr/0016-direct-messages.md). Proposed in ADR 0017 (30 Oct 2026): self-hosted LiveKit on its own server, API-minted short-lived tokens, calls gated like direct messages (18+, age-verified and opted in on both sides, no calls from strangers, minors never). Stages: 1:1 calls, small meetings, screen share, recording (last not planned until counsel answers)."
     },
     {
       "id": "native-apps",

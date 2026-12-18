@@ -15,9 +15,10 @@ import {
   URGENT_REPORT_REASONS,
 } from '@heynaija/db'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { and, desc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { managesPhoto } from '../communities/photo-managers.js'
 import { countsAsAdult } from '../governance/adult-content.js'
+import { memberOpensGist } from '../gists/gist-open.js'
 import { GistsService } from '../gists/gists.service.js'
 import { avatarPath, communityPhotoPath, MEDIA_JOBS, MediaService, type PlacementJobs } from '../media/media.service.js'
 import { localMediaUrls, MEDIA_URLS, type MediaUrls } from '../media/media-urls.js'
@@ -25,6 +26,8 @@ import { type NewNotification, notify } from '../notifications/notifications.ser
 import { communityMark, gifOf, type ImageRow, imagesOf, type PostGif, type PostImage, toPostImages } from '../posts/posts.service.js'
 import { VideoService } from '../video/video.service.js'
 import { DB } from '../tokens.js'
+import { electionReportsFirst } from './election-days.js'
+import { type ModeratorLabel, moderatorLabel } from './moderator-labels.js'
 import { SAFETY_ALERTS, type SafetyAlerts } from './safety-alerts.js'
 
 export type ReportReason = Exclude<(typeof REPORT_REASONS)[number], 'appeal'>
@@ -45,6 +48,8 @@ export const RESOLUTIONS = [
   'handled',
   'remove_post',
   'label_post',
+  // Labels the post "Unverified result: check INEC's IReV" (docs/adr/0049): it stays up, for everyone.
+  'label_unverified',
   'suspend_member',
   'reinstate_member',
   'remove_avatar',
@@ -56,6 +61,9 @@ export type Resolution = (typeof RESOLUTIONS)[number]
 
 export class NotAModeratorError extends Error {}
 export class ModerationTargetError extends Error {}
+
+/** How many communities may be featured at once: the most the list beside the feed shows. */
+export const FEATURED_COMMUNITIES_MAX = 5
 
 /** A community a site moderator makes from the moderation page. */
 export type NewCommunity = {
@@ -102,6 +110,8 @@ export type QueueItem = {
     communityName: string | null
     /** Its author counts as an adult, so it can be marked sensitive; a minor's post that needs a mark is removed instead (ADR 0020). */
     markable: boolean
+    /** A moderator's label it already carries (docs/adr/0049), shown on the report; null when none. */
+    moderatorLabel: ModeratorLabel | null
   } | null
   /** For reports about an account: what the moderator needs to judge it. */
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
@@ -133,6 +143,20 @@ export type LogEntry = {
   communitySlug: string | null
   /** Ending a Gist: its title. */
   gistTitle: string | null
+}
+
+/** A post that carries a moderator's label now (docs/adr/0049), as the moderation page lists it. */
+export type LabelledPost = {
+  postId: string
+  text: string
+  label: ModeratorLabel
+  authorHandle: string
+  communityName: string | null
+  /** Deleted by its author or taken down since: the label stays on the record, out of sight. */
+  gone: boolean
+  /** When it was labelled, and by whom: from the decision log; null if the log has no entry. */
+  labelledAt: Date | null
+  labelledBy: string | null
 }
 
 /** Who moderates each community, for site moderators assigning roles. */
@@ -302,17 +326,23 @@ export class ModerationService {
 
   /**
    * A report about a Gist (docs/adr/0017). Only someone who has been in it may
-   * report it, and not its host. It records who is in the Gist at that moment,
-   * the evidence a moderator decides on, since no audio is kept.
+   * report it, and not its host; a scheduled Gist, which nobody has been in yet,
+   * by anyone who can open it (its title is all there is to report). It records
+   * who is in the Gist at that moment, the evidence a moderator decides on, since
+   * no audio is kept.
    */
   private async reportGist(reporterId: string, gistId: string, reason: ReportReason, details: string): Promise<void> {
     const [gist] = await this.db
-      .select({ hostId: gists.hostId, inside: gistMembers.joinedAt })
+      .select({
+        hostId: gists.hostId,
+        inside: gistMembers.joinedAt,
+        waiting: sql<boolean>`${gists.status} = 'scheduled' and ${memberOpensGist(reporterId, sql`${gists.id}`)}`,
+      })
       .from(gists)
       .leftJoin(gistMembers, and(eq(gistMembers.gistId, gists.id), eq(gistMembers.memberId, reporterId)))
       .where(eq(gists.id, gistId))
     // The same answer for a Gist that does not exist as for one they were never in.
-    if (!gist || !gist.inside) throw new ModerationTargetError('you can only report a Gist you have been in')
+    if (!gist || !(gist.inside || gist.waiting)) throw new ModerationTargetError('you can only report a Gist you have been in')
     if (gist.hostId === reporterId) throw new ModerationTargetError('you cannot report your own Gist')
 
     const [existing] = await this.db
@@ -374,9 +404,14 @@ export class ModerationService {
     await this.db.insert(reports).values({ reporterId: memberId, memberId, reason: 'appeal', details: message })
   }
 
-  /** Open reports this moderator may act on: child abuse and illegal content first, then oldest first. */
-  async queue(moderatorId: string): Promise<QueueItem[]> {
+  /**
+   * Open reports this moderator may act on: child abuse and illegal content first,
+   * then false election information around polling days (election-days.ts), then
+   * oldest first.
+   */
+  async queue(moderatorId: string, now = new Date()): Promise<QueueItem[]> {
     const scope = await this.requireModerator(moderatorId)
+    const electionFirst = electionReportsFirst(now)
     const rows = await this.db.execute<{
       id: string
       reason: QueueItem['reason']
@@ -391,6 +426,7 @@ export class ModerationService {
       post_gif: PostGif | null
       post_author: string | null
       post_author_adult: boolean | null
+      post_label: string | null
       community_name: string | null
       member_handle: string | null
       member_active: boolean | null
@@ -419,7 +455,7 @@ export class ModerationService {
               and o.community_id is null and o.member_id = r.member_id))) as report_count,
         p.id as post_id, p.text as post_text, ${imagesOf(sql`p.id`)} as post_images,
         exists(select 1 from media vm where vm.post_id = p.id and vm.kind = 'post_video' and vm.status in ('ready', 'quarantined')) as post_has_video, ${gifOf('p')} as post_gif, pa.handle as post_author,
-        case when p.id is null then null else ${countsAsAdult(sql`p.author_id`)} end as post_author_adult, c.name as community_name,
+        case when p.id is null then null else ${countsAsAdult(sql`p.author_id`)} end as post_author_adult, p.moderator_label as post_label, c.name as community_name,
         tm.handle as member_handle, tm.active as member_active, tm.display_name as member_name,
         tm.bio as member_bio, tm.avatar_media_id as member_avatar,
         g.id as gist_id, g.title as gist_title, g.status as gist_status, gh.handle as gist_host, gc.name as gist_community,
@@ -443,7 +479,8 @@ export class ModerationService {
       left join media ph on ph.id = r.photo_media_id
       where r.status = 'open'
         and (${scope.siteWide} or coalesce(p.community_id, g.community_id) in ${scope.communityIds.length ? sql`(${sql.join(scope.communityIds.map((id) => sql`${id}`), sql`, `)})` : sql`(null)`})
-      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc, r.created_at asc
+      order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc,
+        ${electionFirst ? sql`r.reason = 'false_election_info' desc,` : sql``} r.created_at asc
       limit 200`)
 
     return rows.rows.map((r) => ({
@@ -455,7 +492,7 @@ export class ModerationService {
       concern: !r.post_id && !r.member_handle && !r.gist_id && !r.community_slug,
       reportCount: r.report_count,
       post: r.post_id
-        ? { id: r.post_id, text: r.post_text!, images: toPostImages(r.post_images, this.urls), hasVideo: r.post_has_video === true, gif: r.post_gif, authorHandle: r.post_author!, communityName: r.community_name, markable: r.post_author_adult === true }
+        ? { id: r.post_id, text: r.post_text!, images: toPostImages(r.post_images, this.urls), hasVideo: r.post_has_video === true, gif: r.post_gif, authorHandle: r.post_author!, communityName: r.community_name, markable: r.post_author_adult === true, moderatorLabel: moderatorLabel(r.post_label) }
         : null,
       member: r.member_handle
         ? {
@@ -512,6 +549,7 @@ export class ModerationService {
           gistId: reports.gistId,
           postAuthorId: posts.authorId,
           postAuthorAdult: countsAsAdult(sql`${posts.authorId}`),
+          postLabel: posts.moderatorLabel,
           postCommunityId: posts.communityId,
           gistCommunityId: gists.communityId,
         })
@@ -556,6 +594,14 @@ export class ModerationService {
         await tx.update(posts).set({ adultLabel: 'moderator' }).where(eq(posts.id, report.postId))
         action = 'label_post'
         labelledPost = report.postId
+      } else if (resolution === 'label_unverified') {
+        // "Unverified result: check INEC's IReV" (docs/adr/0049): it stays up for everyone who could see
+        // it, with the label, and is never recommended. Unlike the sensitive mark it hides nothing, so
+        // any author's post can carry it.
+        if (!report.postId) throw new ModerationTargetError('this report is not about a post')
+        if (report.postLabel) throw new ModerationTargetError('that post already has a moderator’s label')
+        await tx.update(posts).set({ moderatorLabel: 'unverified_result' }).where(eq(posts.id, report.postId))
+        action = 'label_unverified'
       } else if (resolution === 'remove_community_photo') {
         // Like any takedown of a community's photo, this is for site moderators only.
         if (!scope.siteWide) throw new NotAModeratorError()
@@ -646,6 +692,9 @@ export class ModerationService {
       }
       if (action === 'label_post' && report.postAuthorId) {
         told.push({ recipientId: report.postAuthorId, kind: 'post_labelled', postId: report.postId })
+      }
+      if (action === 'label_unverified' && report.postAuthorId) {
+        told.push({ recipientId: report.postAuthorId, kind: 'post_unverified', postId: report.postId })
       }
       if (action === 'reinstate_member' && targetMemberId) {
         told.push({ recipientId: targetMemberId, kind: 'account_reinstated' })
@@ -815,6 +864,71 @@ export class ModerationService {
     await this.db.insert(moderationActions).values({ actorId: moderatorId, action: 'unlabel_post', postId, note })
     // Back on the public path with the mark gone (ADR 0025).
     await this.afterwards(`queueing the move of post ${postId}'s media to the public place`, async () => void (await this.placement?.placePostMedia(postId)))
+  }
+
+  /**
+   * Takes a moderator's label off a post (docs/adr/0049). Site moderators only,
+   * as for the sensitive mark. The author is not told, as for the sensitive mark.
+   */
+  async unlabelUnverified(moderatorId: string, postId: string, note = ''): Promise<void> {
+    if (!(await this.requireModerator(moderatorId)).siteWide) throw new NotAModeratorError()
+    await this.db.transaction(async (tx) => {
+      const unlabelled = await tx
+        .update(posts)
+        .set({ moderatorLabel: null })
+        .where(and(eq(posts.id, postId), eq(posts.moderatorLabel, 'unverified_result')))
+        .returning({ authorId: posts.authorId })
+      if (unlabelled.length === 0) throw new ModerationTargetError('that post has no Unverified result label')
+      await tx.insert(moderationActions).values({ actorId: moderatorId, action: 'unlabel_unverified', postId, memberId: unlabelled[0]!.authorId, note })
+    })
+  }
+
+  /**
+   * The posts that carry a moderator's label now (docs/adr/0049), newest label
+   * first, for site moderators to find and take off. The decision log holds only
+   * the latest decisions, so on a busy day a label falls out of it within hours.
+   */
+  async labelledPosts(moderatorId: string, limit = 200): Promise<LabelledPost[]> {
+    if (!(await this.requireModerator(moderatorId)).siteWide) throw new NotAModeratorError()
+    const { rows } = await this.db.execute<{
+      id: string
+      text: string
+      label: string
+      author_handle: string
+      community_name: string | null
+      removed: boolean
+      labelled_at: Date | null
+      labelled_by: string | null
+    }>(sql`
+      select p.id, p.text, p.moderator_label as label, a.handle as author_handle, c.name as community_name,
+        (p.deleted_at is not null or p.removed_at is not null) as removed, l.created_at as labelled_at, lm.handle as labelled_by
+      from posts p
+      join members a on a.id = p.author_id
+      left join communities c on c.id = p.community_id
+      left join lateral (
+        select ma.created_at, ma.actor_id from moderation_actions ma
+        where ma.post_id = p.id and ma.action = 'label_unverified'
+        order by ma.created_at desc limit 1
+      ) l on true
+      left join members lm on lm.id = l.actor_id
+      where p.moderator_label is not null
+      order by l.created_at desc nulls last, p.created_at desc, p.id desc
+      limit ${limit}`)
+    return rows.flatMap((r) => {
+      const label = moderatorLabel(r.label)
+      return label
+        ? [{
+            postId: r.id,
+            text: r.text,
+            label,
+            authorHandle: r.author_handle,
+            communityName: r.community_name,
+            gone: r.removed,
+            labelledAt: r.labelled_at ? new Date(r.labelled_at) : null,
+            labelledBy: r.labelled_by,
+          }]
+        : []
+    })
   }
 
   /**
@@ -990,6 +1104,50 @@ export class ModerationService {
     })
     if (moderatorId) await notify(this.db, [{ recipientId: moderatorId, kind: 'moderator_granted', communityId }])
     return { slug: input.slug }
+  }
+
+  /**
+   * A site moderator chooses the featured communities, in order: they come first
+   * in every list of communities. An empty list features none. Each community
+   * newly featured or moved is logged as feature_community, each taken off as
+   * unfeature_community, with the moderator's note.
+   */
+  async setFeaturedCommunities(actorId: string, slugs: string[], note = ''): Promise<void> {
+    if (!(await this.requireModerator(actorId)).siteWide) throw new NotAModeratorError()
+    if (slugs.length > FEATURED_COMMUNITIES_MAX) throw new ModerationTargetError(`at most ${FEATURED_COMMUNITIES_MAX} communities are featured`)
+    if (new Set(slugs).size !== slugs.length) throw new ModerationTargetError('a community is chosen twice')
+    const open = slugs.length
+      ? await this.db
+          .select({ id: communities.id, slug: communities.slug })
+          .from(communities)
+          .where(and(eq(communities.active, true), inArray(communities.slug, slugs)))
+      : []
+    const missing = slugs.find((slug) => !open.some((c) => c.slug === slug))
+    if (missing) throw new ModerationTargetError(`there is no open community at /c/${missing}`)
+    const ids = slugs.map((slug) => open.find((c) => c.slug === slug)!.id)
+
+    await this.db.transaction(async (tx) => {
+      const before = await tx
+        .select({ id: communities.id, rank: communities.featuredRank })
+        .from(communities)
+        .where(isNotNull(communities.featuredRank))
+        .for('update')
+      // Cleared first, so a community moving to another's place never meets it there.
+      await tx.update(communities).set({ featuredRank: null }).where(isNotNull(communities.featuredRank))
+      const was = new Map(before.map((row) => [row.id, row.rank]))
+      for (const [index, id] of ids.entries()) {
+        await tx.update(communities).set({ featuredRank: index + 1 }).where(eq(communities.id, id))
+        if (was.get(id) === index + 1) continue
+        await tx
+          .insert(moderationActions)
+          .values({ actorId, action: 'feature_community', communityId: id, note, createdAt: sql`clock_timestamp()` })
+      }
+      for (const { id } of before.filter((row) => !ids.includes(row.id))) {
+        await tx
+          .insert(moderationActions)
+          .values({ actorId, action: 'unfeature_community', communityId: id, note, createdAt: sql`clock_timestamp()` })
+      }
+    })
   }
 
   /** Every active community and its moderators. Site moderators only. */

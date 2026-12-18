@@ -35,6 +35,27 @@ pnpm mod:grant ada --community lagos    # only reports about posts in that commu
 
 Moderators get a Moderation link in the app.
 
+### The "Unverified result" label
+
+For election figures nobody has checked, a moderator can label a post instead of
+removing it ([ADR 0049](adr/0049-unverified-result-label.md)). On the Moderation
+page, every report about a post has **Label as unverified result**. Site moderators
+can use it on any post. Community moderators can use it on posts in their own
+communities.
+
+- The post stays up for everyone. It shows "Unverified result: check INEC's IReV"
+  and a link to https://inecelectionresults.ng/.
+- Discover, Trending and the weekly highlights leave it out.
+- The author is told. The reporters are told that a moderator took action.
+- To find a post with no report, report it yourself, then decide the report.
+
+Only site moderators take a label off. They use **Take the label off**, either in
+**Recent decisions** or in **Posts labelled Unverified result**. That list shows
+every post that has the label now, newest first. Nobody is told when a label comes off.
+
+The words are in `apps/api/src/moderation/moderator-labels.ts`. Changing them needs
+an API deploy, not an app build.
+
 ## Communities
 
 `pnpm db:seed` makes the launch communities when a server is set up. Site moderators
@@ -55,6 +76,61 @@ if an open community has the same name.
 
 Renaming or closing a community is not in the app yet. Every community also shows in
 the welcome steps for new members.
+
+### Featured communities
+
+Site moderators choose up to five featured communities on the Moderation page, under
+**Featured communities**: one community for each place, **First** to **Fifth**, then
+**Save featured communities**. **None** leaves a place empty.
+
+- Featured communities come first, in their order, wherever communities are listed:
+  the **Choose communities** welcome step on the web and in the apps, **Find your
+  community** beside the feed, and the communities page. The rest follow as before:
+  by name, or beside the feed by most members.
+- Nobody is joined to them. New members still tick what they want. Joining Naija
+  Today means its notice of the day's news each morning.
+- Each community featured, moved or taken off is kept in the decision log.
+- Naija Today was made the first featured community when this arrived (migration 0071),
+  where it already existed.
+
+## The moderation queue around elections
+
+Reports of child sexual abuse or exploitation and of illegal content always come
+first. Then the oldest report comes first.
+
+Around each 2027 polling day, reports of **False election information** (rule 7 on
+`/rules`) come next after those, ahead of everything else. The windows are in Nigerian
+time:
+
+- 00:00 on Friday 15 January to the end of Wednesday 20 January 2027.
+- 00:00 on Friday 5 February to the end of Tuesday 9 February 2027.
+
+Outside the windows, these reports wait their turn like any other. They are not
+urgent: nobody is emailed, and a reported video stays up until a moderator decides.
+
+The windows are in `apps/api/src/moderation/election-days.ts`. A presidential run-off,
+or a moved polling day, needs a window added or changed there, and a deploy.
+
+## Promise Book
+
+The Promise Book ([ADR 0048](adr/0048-promise-book.md)) is behind the `promiseBook`
+flag. It is off in production until the owner turns it on.
+
+Its pages come from `apps/web/content/promise-book.json`. Every change to a page is a
+pull request. Production shows a page only once its `checked` field holds the date two
+people checked every link and quote on it.
+
+Site moderators post as @promisebook from the Moderation page, under **Promise Book**:
+
+- **New entry:** the first post of a story, up to 1,000 characters, with a preview. It
+  can start from an entry in the data file that is not posted yet. Once it is posted,
+  put its ID in that entry's `post` field, in a pull request, so the page links it.
+- **Add update:** to one of its entries. One dated fact and one named source.
+- **Close replies** and **Open replies:** for every Promise Book post at once. Close them
+  for the quiet days around the 2027 votes, which the section lists.
+
+Each of these is kept in the decision log under the moderator's name. To let some
+moderators post before the pages open, keep the flag to them in the flags list.
 
 ## Founder badge
 

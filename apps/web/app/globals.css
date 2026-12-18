@@ -1445,6 +1445,16 @@ label.poll-option { cursor: pointer; }
 .poll-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 11px; }
 .poll-meta a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
 .poll-error { margin-top: 7px; color: var(--danger); font-size: 12px; }
+/* A moderator's label (ADR 0049): a quiet panel, not red, as a label is not a removal and hides
+   nothing. Above the card-wide link, like a poll, so its own link can be tapped. */
+.moderator-label { position: relative; z-index: 2; margin-top: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--panel); padding: 10px 12px 4px; font-size: 13px; line-height: 1.5; }
+.moderator-label-title { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); font-weight: 700; }
+.moderator-label-title svg { flex: none; margin-top: 2px; }
+.moderator-label-text { margin-top: 2px; color: var(--muted); }
+.moderator-label-link { display: inline-flex; min-height: var(--touch-target); align-items: center; gap: 0.25em; flex-wrap: wrap; font-weight: 600; }
+/* Its title alone, inside a quoted post and on a report in the moderation queue. */
+.moderator-label-line { display: flex; align-items: flex-start; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.moderator-label-line svg { flex: none; margin-top: 1px; }
 .reply-audience-note { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--muted); font-size: 11px; }
 /* Rendered outside the feed: card containment and permalink overlays cannot clip it. */
 html:has(.share-dialog[open]) { overflow: hidden; }
@@ -1756,7 +1766,8 @@ a.notification-row:hover {
 .notification-icon.is-mention,
 .notification-icon.is-follow,
 .notification-icon.is-chess_challenge,
-.notification-icon.is-chess_game_started {
+.notification-icon.is-chess_game_started,
+.notification-icon.is-gist_reminder {
   color: var(--accent-strong);
 }
 .notification-dot {
@@ -2626,6 +2637,24 @@ a.result-row:hover { color: var(--accent-strong); }
 .policy-body .source-list a { display: block; padding-block: 5px; font-weight: 500; line-height: 1.5; text-decoration: none; }
 .policy-body .source-list a:hover { text-decoration: underline; }
 .source-group { scroll-margin-top: 88px; }
+/* The Promise Book: the shelf, a leader's entries, and the sources in the military table. */
+.policy-body .promise-shelf { list-style: none; padding-left: 0; }
+.policy-body .promise-shelf li + li { margin-top: 14px; }
+.policy-body .promise-entries li + li { margin-top: 14px; }
+/* The military handover pledges: a block per ruler; the pledge and what happened side by side where they fit. */
+.policy-body .promise-rulers { container-type: inline-size; list-style: none; padding-left: 0; }
+.policy-body .promise-rulers > li { border-top: 1px solid var(--line); padding-top: 16px; }
+.policy-body .promise-rulers > li + li { margin-top: 16px; }
+.policy-body .promise-ruler { margin-top: 0; }
+.policy-body .promise-ruler-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; font-size: 14px; }
+.policy-body .promise-ruler-facts dt { color: var(--muted); font-size: 12px; }
+.policy-body .promise-ruler-facts dd { color: var(--ink); }
+@container (min-width: 560px) {
+  .policy-body .promise-ruler-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .policy-body .promise-ruler-sources { grid-column: 1 / -1; }
+}
+.policy-body .promise-cites { list-style: none; padding-left: 0; }
+.policy-body .promise-cites li + li { margin-top: 6px; }
 .policy-body .source-group-title { margin-top: 0; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .policy-body .source-group .source-group .source-group-title { color: var(--muted); font-size: 13px; font-weight: 600; }
 .source-group-body { margin-top: 4px; border-left: 2px solid var(--line-strong); padding-left: 12px; }
@@ -2752,6 +2781,12 @@ a.result-row:hover { color: var(--accent-strong); }
 /* Gists room: stage, speaking state, sheets, controls. State is never colour alone: each one also has a word or an icon. */
 .gist-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .gist-live-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--danger); }
+/* A scheduled Gist: when it starts, in place of the Live line. */
+.gist-soon { color: var(--accent-strong); font-size: 13px; font-weight: 700; }
+/* Coming up on Home: the Gist's link, then its Remind me button, which drops below it on a narrow screen. */
+.gist-soon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.gist-soon-row > .gist-live-item { min-width: 0; flex: 1 1 16rem; }
+.gist-soon-row > .btn { margin-left: auto; }
 .gist-elapsed { margin-left: 4px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .gist-count { max-width: 100%; }
 /* Live now on Home: one 52px link per live Gist, its title and who hosts it. */

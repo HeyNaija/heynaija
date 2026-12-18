@@ -14,7 +14,7 @@ export default function RulesPage() {
       eyebrow="How we treat each other"
       title="HeyNaija rules"
       summary="HeyNaija is for real conversations between Nigerians, at home and abroad. These rules apply everywhere on the site. Every post is public, so write as you would in a town square."
-      updated="28 November 2026"
+      updated="18 December 2026"
       draft={false}
       sections={[
         {
@@ -54,6 +54,22 @@ export default function RulesPage() {
                   account is suspended without warning, and it is reported to the authorities. Images are
                   checked against lists of known abuse material. Our{' '}
                   <Link href="/child-safety">child safety standards</Link> say more.
+                </li>
+                <li>
+                  <strong>Elections.</strong> Talk about politics freely. These limits apply.
+                  <ul className="mt-2">
+                    <li>Do not post false information about how, when or where to vote.</li>
+                    <li>Do not post a result as final before INEC declares it. Say where every figure comes from.</li>
+                    <li>Do not say a candidate has withdrawn unless INEC or the candidate has said so.</li>
+                    <li>Do not post a photo of a marked ballot paper, or ask members how they voted.</li>
+                    <li>Do not run polls that ask members who they will vote for.</li>
+                    <li>If a picture, audio clip or video was made or changed with AI, say so in your post.</li>
+                    <li>
+                      On the day before polling day, and on polling day itself, do not post anything that campaigns for
+                      or against a party or a candidate. The law forbids it (Electoral Act 2026, section 100). For the
+                      2027 elections, these days are 15 and 16 January, and 5 and 6 February.
+                    </li>
+                  </ul>
                 </li>
               </ol>
             </>
@@ -161,9 +177,14 @@ export default function RulesPage() {
                 reinstated.
               </p>
               <p>
-                You are told when a decision affects you: when your post is marked sensitive, removed or
-                restored, when a report you made is resolved, and when your account is reinstated. Every decision is kept
-                in a permanent record that moderators can see, so decisions can be checked later.
+                Moderators can also label a post as an <strong>unverified result</strong> instead of removing it. They do this
+                for election figures that nobody has checked. The post stays up. Everyone who sees it also sees the label
+                and a link to INEC’s results portal, IReV. A labelled post is not recommended in Discover or Trending.
+              </p>
+              <p>
+                You are told when a decision affects you: when your post is marked sensitive, labelled as an unverified
+                result, removed or restored, when a report you made is resolved, and when your account is reinstated. Every
+                decision is kept in a permanent record that moderators can see, so decisions can be checked later.
               </p>
             </>
           ),
@@ -175,7 +196,7 @@ export default function RulesPage() {
             <p>
               If your account is suspended, you can appeal from the home page: say why the decision
               should be looked at again, and a moderator will review it. Removed posts can be restored,
-              and a moderator’s sensitive mark taken off, when the decision was a mistake. If you think a decision is unfair and an appeal did not help,
+              and a moderator’s sensitive mark or unverified result label taken off, when the decision was a mistake. If you think a decision is unfair and an appeal did not help,
               write to <ContactEmail />.
             </p>
           ),

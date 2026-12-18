@@ -34,6 +34,12 @@ export const ADULT_LABELS = ['author', 'moderator'] as const
 // takes off, so a post there is never unmarked (ADR 0020, question 8).
 export const POST_ADULT_LABELS = [...ADULT_LABELS, 'community'] as const
 
+// A label a moderator puts on a post instead of removing it, shown with the post to
+// everyone who can see it (docs/adr/0049). Unlike the sensitive mark it hides nothing.
+// unverified_result: "Unverified result: check INEC's IReV", for election figures
+// nobody has checked. The words each label shows are the API's (moderator-labels.ts).
+export const MODERATOR_LABELS = ['unverified_result'] as const
+
 /**
  * The shapes every GIF provider's name and id must fit (posts_gif_check). Each provider's own
  * id rule (apps/api/src/gifs/registry.ts) is no wider. The id goes into a media URL or a lookup,
@@ -308,7 +314,11 @@ export const communities = pgTable('communities', {
   // same transaction as the join, leave, suspension or reinstatement that changes
   // it, like posts.like_count, so the list on every page never counts memberships.
   memberCount: integer('member_count').notNull().default(0),
-})
+  // Featured by a site moderator on the moderation page: 1 first, up to 5; null
+  // when not. Featured communities come first in every list of communities, so
+  // first when a new member chooses some, and first beside the feed.
+  featuredRank: smallint('featured_rank'),
+}, (t) => [uniqueIndex('communities_featured_rank_idx').on(t.featuredRank).where(sql`${t.featuredRank} is not null`)])
 
 export const communityMemberships = pgTable(
   'community_memberships',
@@ -372,6 +382,10 @@ export const posts = pgTable(
     // never shown to anyone who does not count as an adult, and its images and
     // video covered until an adult chooses to see them. Null when unmarked.
     adultLabel: text('adult_label', { enum: POST_ADULT_LABELS }),
+    // A moderator's label (docs/adr/0049), one at a time; null when none. It hides
+    // nothing, but a labelled post is never recommended. Who added it, and when, is in
+    // moderation_actions; only site moderators take it off.
+    moderatorLabel: text('moderator_label', { enum: MODERATOR_LABELS }),
     // Soft delete: the row stays for moderation and audit, but leaves every feed.
     deletedAt: ts('deleted_at'),
     // Taken down by a moderator (as opposed to deleted by its author). Reversible.
@@ -404,6 +418,8 @@ export const posts = pgTable(
     index('posts_quote_idx').on(t.quotePostId).where(sql`quote_post_id is not null`),
     index('posts_gist_created_idx').on(t.gistId, t.createdAt, t.id).where(sql`gist_id is not null`),
     index('posts_story_created_idx').on(t.storyId, t.createdAt, t.id).where(sql`story_id is not null`),
+    // The labelled posts list on the moderation page (docs/adr/0049): few rows, read by label.
+    index('posts_moderator_label_idx').on(t.moderatorLabel, t.createdAt, t.id).where(sql`moderator_label is not null`),
     // The sitemap's posts, by key (apps/api/src/sitemap, ADR 0045): top-level, live
     // and unmarked. Holding only those, a page of the sitemap reads its own rows in
     // order, however many posts and members there are.
@@ -413,6 +429,7 @@ export const posts = pgTable(
     check('posts_gist_reply_check', sql`${t.gistId} is null or ${t.quotePostId} is null`),
     check('posts_reply_audience_check', sql.raw(`reply_audience in (${REPLY_AUDIENCES.map((value) => `'${value}'`).join(', ')})`)),
     check('posts_adult_label_check', sql.raw(`adult_label in (${POST_ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
+    check('posts_moderator_label_check', sql.raw(`moderator_label in (${MODERATOR_LABELS.map((value) => `'${value}'`).join(', ')})`)),
     check(
       'posts_gif_check',
       sql.raw(
@@ -689,7 +706,19 @@ export const mutes = pgTable(
 
 // needs_label: sensitive content that is not marked as sensitive (ADR 0020).
 // child_safety: child sexual abuse or exploitation (the /child-safety standards).
-export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'scam', 'child_safety', 'illegal', 'needs_label', 'other', 'appeal'] as const
+// false_election_info: breaks rule 7 on /rules (elections); first in the queue around polling days.
+export const REPORT_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'scam',
+  'child_safety',
+  'illegal',
+  'needs_label',
+  'false_election_info',
+  'other',
+  'appeal',
+] as const
 
 /**
  * Reasons that need a person soon: they alert whoever handles safety, come
@@ -736,14 +765,26 @@ export const MODERATION_ACTIONS = [
   'remove_community_photo',
   // A site moderator made a new community from the moderation page.
   'create_community',
+  // A site moderator put a community among the featured ones, or moved it there, or took it off.
+  'feature_community',
+  'unfeature_community',
   'grant_community_moderator',
   'revoke_community_moderator',
   'end_gist',
   // Marking a post sensitive, and taking a moderator's mark off again (ADR 0020).
   'label_post',
   'unlabel_post',
+  // Adding a moderator's label to a post (docs/adr/0049), and taking it off again.
+  'label_unverified',
+  'unlabel_unverified',
   // Closing a safety concern (Settings) once it has been dealt with: it names nothing to act on here.
   'close_report',
+  // The Promise Book, from /mod: a site moderator posted an entry or an update as @promisebook (the
+  // post), or closed or opened replies on every Promise Book post at once (the note says how many).
+  'promise_book_entry',
+  'promise_book_update',
+  'promise_book_close_replies',
+  'promise_book_open_replies',
 ] as const
 
 // Append-only record of every moderator decision: who did what, to what, and why.
@@ -787,6 +828,8 @@ export const NOTIFICATION_KINDS = [
   'idea_status',
   // The moderators marked your post sensitive (ADR 0020).
   'post_labelled',
+  // A moderator labelled your post as an unverified result (docs/adr/0049).
+  'post_unverified',
   // A story you follow has a new update; post is the update.
   'story_update',
   // Another member challenged you to a chess game (docs/adr/0028); challenge_id is the challenge.
@@ -802,6 +845,10 @@ export const NOTIFICATION_KINDS = [
   // A member whose bell you rang posted (docs/adr/0047); post is the new post.
   // Never emailed: the Notifications tab and push only.
   'new_post',
+  // A scheduled Gist you asked to be reminded of (docs/adr/0017); gist_id is the Gist,
+  // the actor its host, and detail what happened: started, moved, cancelled or missed.
+  // Never emailed: a digest comes too late for a Gist that has started.
+  'gist_reminder',
 ] as const
 
 // Something that happened to a member: a reply, like, repost, quote, mention or follow by
@@ -832,6 +879,8 @@ export const notifications = pgTable(
     challengeId: uuid('challenge_id').references((): AnyPgColumn => chessChallenges.id, { onDelete: 'cascade' }),
     // chess_game_started: the game. Goes with it when it is deleted.
     gameId: text('game_id').references((): AnyPgColumn => chessGames.id, { onDelete: 'cascade' }),
+    // gist_reminder: the Gist. Goes with it when it is deleted.
+    gistId: uuid('gist_id').references((): AnyPgColumn => gists.id, { onDelete: 'cascade' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     readAt: ts('read_at'),
     // Null until the email side has dealt with it: sent in a digest, or passed
@@ -884,6 +933,13 @@ export const notifications = pgTable(
     uniqueIndex('notifications_game_started_once_idx')
       .on(t.gameId)
       .where(sql`kind = 'chess_game_started'`),
+    // A Gist's start, cancelling or no-show tells each member once; deleting a Gist finds its notifications.
+    uniqueIndex('notifications_gist_once_idx')
+      .on(t.gistId, t.recipientId, t.detail)
+      .where(sql`kind = 'gist_reminder' and detail <> 'moved'`),
+    index('notifications_gist_idx')
+      .on(t.gistId)
+      .where(sql`gist_id is not null`),
   ],
 )
 
@@ -1370,6 +1426,10 @@ export const gists = pgTable(
       .on(t.hostId)
       .where(sql`status = 'live'`),
     index('gists_status_idx').on(t.status, t.startedAt),
+    // Coming up, and the job that ends a scheduled Gist nobody started.
+    index('gists_scheduled_idx')
+      .on(t.scheduledFor)
+      .where(sql`status = 'scheduled'`),
     check('gists_status_check', sql.raw(`status in (${GIST_STATUSES.map((value) => `'${value}'`).join(', ')})`)),
     check('gists_title_check', sql`char_length(${t.title}) between 1 and 120`),
     check('gists_listener_cap_check', sql`${t.listenerCap} is null or ${t.listenerCap} between 1 and 10000`),
@@ -1408,6 +1468,27 @@ export const gistMembers = pgTable(
     primaryKey({ columns: [t.gistId, t.memberId] }),
     index('gist_members_member_idx').on(t.memberId),
     check('gist_members_role_check', sql.raw(`role in (${GIST_ROLES.map((value) => `'${value}'`).join(', ')})`)),
+  ],
+)
+
+// A member asking to be told when a scheduled Gist starts (docs/adr/0017): Remind me.
+// They are also told if its time moves, or it is cancelled or never starts. Only
+// a Gist that has not started takes new ones; the rows go with the Gist.
+export const gistReminders = pgTable(
+  'gist_reminders',
+  {
+    gistId: uuid('gist_id')
+      .notNull()
+      .references(() => gists.id, { onDelete: 'cascade' }),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gistId, t.memberId] }),
+    // A member's own reminders: their data export, and erasing their account.
+    index('gist_reminders_member_idx').on(t.memberId),
   ],
 )
 

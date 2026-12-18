@@ -60,8 +60,9 @@ review exist, the product must not claim ownership that members do not yet have.
   the no-JavaScript social journeys are known expected failures in `e2e/tests/no-js.spec.ts`.
   The static About and Progress reading pages work without JavaScript.
 - Moderators work from a queue: remove posts, suspend accounts, dismiss reports,
-  restore posts, clear names, bios and photos, review appeals. Every decision goes
-  into an append-only log.
+  restore posts, clear names, bios and photos, review appeals. Instead of removing a
+  post, they can label it "Unverified result: check INEC's IReV" (ADR 0049). Every
+  decision goes into an append-only log.
 
 ## Capabilities and Constraints
 
@@ -111,7 +112,9 @@ Terminology: "members" (not users), "communities", "invite", "moderator",
 ## Evidence on Hand
 
 - Five seeded launch communities, plus Building HeyNaija for the people building the app (`packages/db`).
-  Site moderators make further communities from the moderation page.
+  Site moderators make further communities from the moderation page. They also choose
+  up to five featured communities, which come first when new members choose
+  communities and first beside the feed.
 - Approved wordmark and a community-conversation illustration in
   `docs/design/source/`; reference mockup `docs/design/heynaija-reference.png`.
 - No real members, testimonials, press, usage numbers, or governance outcomes yet.

@@ -1,10 +1,12 @@
-import { type Db, GIST_REPLY_AUDIENCES, GIST_ROLES, blocks, communities, communityMemberships, gistMembers, gists, members } from '@heynaija/db'
-import { Inject, Injectable, Logger } from '@nestjs/common'
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { type Db, GIST_REPLY_AUDIENCES, GIST_ROLES, blocks, communities, communityMemberships, gistMembers, gistReminders, gists, members } from '@heynaija/db'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { FeatureFlags } from '../flags/feature-flags.js'
 import { ageStatusOf } from '../governance/governance.service.js'
 import { RateLimiter } from '../rate-limit.js'
 import { DB } from '../tokens.js'
 import { type EligibilityConfig, type GistViewer, type StageCandidate, canHostGist, canJoinGist } from './eligibility.js'
+import { memberOpensGist } from './gist-open.js'
 import { GistsGate } from './gists-enabled.guard.js'
 import { ParticipantNotFoundError, ROOM_SERVICE, type RoomPermissions, type RoomService } from './room-service.js'
 
@@ -40,6 +42,9 @@ export type GistErrorCode =
   | 'already_speaker'
   | 'livekit_unavailable'
   | 'reply_not_allowed'
+  | 'not_started'
+  | 'too_early'
+  | 'too_many_scheduled'
 
 const STATUS: Record<GistErrorCode, number> = {
   not_found: 404,
@@ -58,6 +63,9 @@ const STATUS: Record<GistErrorCode, number> = {
   already_speaker: 409,
   livekit_unavailable: 502,
   reply_not_allowed: 403,
+  not_started: 409,
+  too_early: 409,
+  too_many_scheduled: 409,
 }
 
 export class GistError extends Error {
@@ -89,9 +97,13 @@ export type GistView = {
   listenerCap: number
   listenerCount: number
   peakListeners: number
+  /** When a scheduled Gist is meant to start; kept after it starts or ends. */
+  scheduledFor: string | null
   startedAt: string | null
   endedAt: string | null
-  viewer: { role: GistRole | null; requestedToSpeak: boolean }
+  /** How many members asked to be reminded. Only the host and co-hosts are told; null for anyone else. */
+  reminderCount: number | null
+  viewer: { role: GistRole | null; requestedToSpeak: boolean; reminded: boolean }
 }
 
 export type JoinResult = { url: string; token: string; role: GistRole; gist: GistView }
@@ -106,8 +118,39 @@ export type LiveGist = {
   startedAt: string | null
 }
 
+/** A scheduled Gist in the Coming up list. */
+export type UpcomingGist = {
+  id: string
+  title: string
+  host: Person
+  community: { id: string; slug: string; name: string } | null
+  scheduledFor: string
+  /** Whether the viewer asked to be reminded. */
+  reminded: boolean
+}
+
 /** The most Gists the Live now list shows. */
 export const LIVE_LIST_MAX = 20
+
+/** Scheduling (docs/adr/0017, owner's limits of 17 December 2026). */
+export const SCHEDULE = {
+  /** The soonest a Gist may be scheduled: sooner than this, go live instead. */
+  minAheadMs: 10 * 60_000,
+  /** The furthest ahead. */
+  maxAheadMs: 30 * 24 * 3600_000,
+  /** Scheduled Gists one host may have waiting at once. */
+  perHost: 3,
+  /** How long before its time the host may start it. */
+  earlyStartMs: 15 * 60_000,
+  /** How long after its time a Gist nobody started is ended as missed. */
+  missedAfterMs: 60 * 60_000,
+  /** How far ahead the Coming up list looks, and how many it shows. */
+  upcomingWithinMs: 7 * 24 * 3600_000,
+  upcomingMax: 5,
+} as const
+
+/** What a reminder tells: the Gist started, its time moved, it was cancelled, or it never started. */
+export type ReminderDetail = 'started' | 'moved' | 'cancelled' | 'missed'
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 type Q = Db | Tx
@@ -147,6 +190,8 @@ export class GistsService {
     @Inject(GISTS_CONFIG) private readonly config: GistsConfig,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
     @Inject(GistsGate) private readonly gate: Pick<GistsGate, 'access'>,
+    // The gistScheduling flag; without it nobody may schedule.
+    @Optional() @Inject(FeatureFlags) private readonly flags: Pick<FeatureFlags, 'isEnabled'> | null = null,
   ) {}
 
   // ---- reading -------------------------------------------------------------
@@ -154,7 +199,7 @@ export class GistsService {
   async get(viewer: { id: string; handle: string }, gistId: string): Promise<GistView> {
     const { gist, me, hostErased } = await this.open(this.db, viewer, gistId)
     if (hostErased) throw new GistError('not_found')
-    return this.view(this.db, gist, me)
+    return this.view(this.db, gist, me, viewer.id)
   }
 
   /** The Gist, for someone who may see it. A Gist whose host erased their account is gone with its replies. */
@@ -204,11 +249,7 @@ export class GistsService {
    * or a speaker. So it never lists a Gist the member would get not-found for.
    */
   async live(viewer: { id: string; handle: string }): Promise<LiveGist[]> {
-    const me = await this.viewer(this.db, viewer.id)
-    const eligibility = await this.eligibility()
-    // Someone who may not use Gists gets the not-found of a dark feature, not an empty list.
-    if (!me || !canJoinGist(me, { status: 'live', communityId: null }, { ...eligibility, inCommunity: false })) throw new GistError('not_found')
-
+    const { me, eligibility } = await this.lister(viewer)
     // More than the list shows, since some will be filtered out.
     const rows = await this.db
       .select({ gist: gists, host: { id: members.id, handle: members.handle, displayName: members.displayName } })
@@ -219,20 +260,99 @@ export class GistsService {
       .limit(LIVE_LIST_MAX * 5)
     if (rows.length === 0) return []
     const ids = rows.map((r) => r.gist.id)
-    const communityIds = [...new Set(rows.map((r) => r.gist.communityId).filter((c): c is string => c !== null))]
+    const [{ kept, community }, counts] = await Promise.all([
+      this.shownTo(viewer.id, me, eligibility, rows),
+      this.db
+        .select({ gistId: gistMembers.gistId, n: count() })
+        .from(gistMembers)
+        .where(and(inArray(gistMembers.gistId, ids), eq(gistMembers.role, 'listener'), this.present()))
+        .groupBy(gistMembers.gistId),
+    ])
+    const listeners = new Map(counts.map((row) => [row.gistId, row.n]))
+    return kept.slice(0, LIVE_LIST_MAX).map(({ gist, host }) => ({
+      id: gist.id,
+      title: gist.title,
+      host,
+      community: gist.communityId ? (community.get(gist.communityId) ?? null) : null,
+      listenerCount: listeners.get(gist.id) ?? 0,
+      startedAt: gist.startedAt?.toISOString() ?? null,
+    }))
+  }
 
-    const [mine, joined, communityRows, blockedOn, counts] = await Promise.all([
+  /**
+   * The scheduled Gists this member may see that start within a week, soonest
+   * first: the Coming up list. The same rules as Live now. A Gist stays on it
+   * until it starts, or until it is ended as missed an hour after its time.
+   */
+  async upcoming(viewer: { id: string; handle: string }, now = new Date()): Promise<UpcomingGist[]> {
+    const { me, eligibility } = await this.lister(viewer)
+    const rows = await this.db
+      .select({ gist: gists, host: { id: members.id, handle: members.handle, displayName: members.displayName } })
+      .from(gists)
+      .innerJoin(members, eq(members.id, gists.hostId))
+      .where(
+        and(
+          eq(gists.status, 'scheduled'),
+          gt(gists.scheduledFor, new Date(now.getTime() - SCHEDULE.missedAfterMs)),
+          lt(gists.scheduledFor, new Date(now.getTime() + SCHEDULE.upcomingWithinMs)),
+          isNull(members.deletedAt),
+        ),
+      )
+      .orderBy(asc(gists.scheduledFor), asc(gists.id))
+      .limit(SCHEDULE.upcomingMax * 5)
+    if (rows.length === 0) return []
+    const { kept, community } = await this.shownTo(viewer.id, me, eligibility, rows)
+    const shown = kept.slice(0, SCHEDULE.upcomingMax)
+    const reminded = shown.length
+      ? new Set(
+          (
+            await this.db
+              .select({ gistId: gistReminders.gistId })
+              .from(gistReminders)
+              .where(and(eq(gistReminders.memberId, viewer.id), inArray(gistReminders.gistId, shown.map((r) => r.gist.id))))
+          ).map((r) => r.gistId),
+        )
+      : new Set<string>()
+    return shown.map(({ gist, host }) => ({
+      id: gist.id,
+      title: gist.title,
+      host,
+      community: gist.communityId ? (community.get(gist.communityId) ?? null) : null,
+      scheduledFor: gist.scheduledFor!.toISOString(),
+      reminded: reminded.has(gist.id),
+    }))
+  }
+
+  /** The viewer of a list, or the not-found of a dark feature (not an empty list) for someone who may not use Gists. */
+  private async lister(viewer: { id: string; handle: string }) {
+    const me = await this.viewer(this.db, viewer.id)
+    const eligibility = await this.eligibility()
+    if (!me || !canJoinGist(me, { status: 'live', communityId: null }, { ...eligibility, inCommunity: false })) throw new GistError('not_found')
+    return { me, eligibility }
+  }
+
+  /**
+   * The rows of a list this member may see, in the order given: the rules `open`
+   * applies to one Gist, batched. On the allow-list, a member of a community-only
+   * Gist's community, not on its removed list, and (unless on its stage) not
+   * blocked either way with its host or a speaker. So a list never shows a Gist
+   * the member would get not-found for.
+   */
+  private async shownTo<R extends { gist: GistRow }>(viewerId: string, me: GistViewer, eligibility: EligibilityConfig, rows: R[]) {
+    const ids = rows.map((r) => r.gist.id)
+    const communityIds = [...new Set(rows.map((r) => r.gist.communityId).filter((c): c is string => c !== null))]
+    const [mine, joined, communityRows, blockedOn] = await Promise.all([
       // The viewer's own rows in these Gists: removed, or on the stage.
       this.db
         .select({ gistId: gistMembers.gistId, role: gistMembers.role, removedAt: gistMembers.removedAt })
         .from(gistMembers)
-        .where(and(inArray(gistMembers.gistId, ids), eq(gistMembers.memberId, viewer.id))),
+        .where(and(inArray(gistMembers.gistId, ids), eq(gistMembers.memberId, viewerId))),
       communityIds.length
         ? this.db
             .select({ id: communities.id })
             .from(communities)
             .innerJoin(communityMemberships, eq(communityMemberships.communityId, communities.id))
-            .where(and(inArray(communities.id, communityIds), eq(communities.active, true), eq(communityMemberships.memberId, viewer.id)))
+            .where(and(inArray(communities.id, communityIds), eq(communities.active, true), eq(communityMemberships.memberId, viewerId)))
         : [],
       communityIds.length
         ? this.db.select({ id: communities.id, slug: communities.slug, name: communities.name }).from(communities).where(inArray(communities.id, communityIds))
@@ -244,39 +364,22 @@ export class GistsService {
         .innerJoin(
           blocks,
           or(
-            and(eq(blocks.blockerId, viewer.id), eq(blocks.blockedId, gistMembers.memberId)),
-            and(eq(blocks.blockedId, viewer.id), eq(blocks.blockerId, gistMembers.memberId)),
+            and(eq(blocks.blockerId, viewerId), eq(blocks.blockedId, gistMembers.memberId)),
+            and(eq(blocks.blockedId, viewerId), eq(blocks.blockerId, gistMembers.memberId)),
           ),
         )
         .where(and(inArray(gistMembers.gistId, ids), inArray(gistMembers.role, STAGE), isNull(gistMembers.removedAt))),
-      this.db
-        .select({ gistId: gistMembers.gistId, n: count() })
-        .from(gistMembers)
-        .where(and(inArray(gistMembers.gistId, ids), eq(gistMembers.role, 'listener'), this.present()))
-        .groupBy(gistMembers.gistId),
     ])
-
     const own = new Map(mine.map((row) => [row.gistId, row]))
     const inCommunity = new Set(joined.map((c) => c.id))
-    const community = new Map(communityRows.map((c) => [c.id, c]))
     const blocked = new Set(blockedOn.map((row) => row.gistId))
-    const listeners = new Map(counts.map((row) => [row.gistId, row.n]))
-    return rows
-      .filter(({ gist }) => {
-        const mineHere = own.get(gist.id)
-        if (mineHere?.removedAt) return false
-        if (!canJoinGist(me, gist, { ...eligibility, inCommunity: gist.communityId !== null && inCommunity.has(gist.communityId) })) return false
-        return (mineHere !== undefined && STAGE.includes(mineHere.role)) || !blocked.has(gist.id)
-      })
-      .slice(0, LIVE_LIST_MAX)
-      .map(({ gist, host }) => ({
-        id: gist.id,
-        title: gist.title,
-        host,
-        community: gist.communityId ? (community.get(gist.communityId) ?? null) : null,
-        listenerCount: listeners.get(gist.id) ?? 0,
-        startedAt: gist.startedAt?.toISOString() ?? null,
-      }))
+    const kept = rows.filter(({ gist }) => {
+      const mineHere = own.get(gist.id)
+      if (mineHere?.removedAt) return false
+      if (!canJoinGist(me, gist, { ...eligibility, inCommunity: gist.communityId !== null && inCommunity.has(gist.communityId) })) return false
+      return (mineHere !== undefined && STAGE.includes(mineHere.role)) || !blocked.has(gist.id)
+    })
+    return { kept, community: new Map(communityRows.map((c) => [c.id, c])) }
   }
 
   /** Who is listening. Host and co-hosts only: other listeners never see the audience. */
@@ -292,7 +395,16 @@ export class GistsService {
 
   // ---- starting, joining, leaving -----------------------------------------
 
-  async create(host: { id: string; handle: string }, input: { title: string; communityId?: string | null }): Promise<GistView> {
+  /**
+   * Starts a Gist now, or with `scheduledFor` schedules it: no room is made and
+   * nobody can join until the host starts it (`start`). Scheduling needs the
+   * gistScheduling flag as well, and the limits in SCHEDULE.
+   */
+  async create(
+    host: { id: string; handle: string },
+    input: { title: string; communityId?: string | null; scheduledFor?: Date | null },
+    now = new Date(),
+  ): Promise<GistView> {
     const me = await this.candidate(this.db, host.id)
     const eligibility = await this.eligibility()
     // Someone Gists are dark for gets not-found; someone who may only listen is told so.
@@ -305,6 +417,8 @@ export class GistsService {
     if (communityId) {
       if (!isUuid(communityId) || !(await this.inCommunity(this.db, host.id, communityId))) throw new GistError('not_found')
     }
+
+    if (input.scheduledFor) return this.schedule(host, { title, communityId, scheduledFor: input.scheduledFor }, now)
 
     let gist: GistRow
     try {
@@ -338,6 +452,160 @@ export class GistsService {
     return this.get(host, gist.id)
   }
 
+  /** Whether this member may schedule Gists: the gistScheduling flag. Closed when it cannot be read. */
+  async mayScheduleGists(memberId: string): Promise<boolean> {
+    if (!this.flags) return false
+    try {
+      return await this.flags.isEnabled('gistScheduling', memberId)
+    } catch (err) {
+      this.logger.error(`could not read gistScheduling; treating it as off: ${String(err)}`)
+      return false
+    }
+  }
+
+  private checkTime(at: Date, now: Date): void {
+    if (Number.isNaN(at.getTime())) throw new GistError('invalid', 'That is not a time.')
+    const ahead = at.getTime() - now.getTime()
+    if (ahead < SCHEDULE.minAheadMs) throw new GistError('invalid', 'Schedule it at least 10 minutes ahead, or go live now.')
+    if (ahead > SCHEDULE.maxAheadMs) throw new GistError('invalid', 'A Gist can be scheduled up to 30 days ahead.')
+  }
+
+  private async schedule(host: { id: string; handle: string }, input: { title: string; communityId: string | null; scheduledFor: Date }, now: Date): Promise<GistView> {
+    if (!(await this.mayScheduleGists(host.id))) throw new GistError('invalid', 'Gists cannot be scheduled yet.')
+    this.checkTime(input.scheduledFor, now)
+    const gist = await this.db.transaction(async (tx) => {
+      // One host's schedules one at a time, so the limit holds when two arrive together.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`gist-schedule/${host.id}`}, 0))`)
+      const [waiting] = await tx.select({ n: count() }).from(gists).where(and(eq(gists.hostId, host.id), eq(gists.status, 'scheduled')))
+      if ((waiting?.n ?? 0) >= SCHEDULE.perHost) throw new GistError('too_many_scheduled', `You can have ${SCHEDULE.perHost} Gists scheduled at once.`)
+      const [row] = await tx
+        .insert(gists)
+        .values({ hostId: host.id, communityId: input.communityId, title: input.title, status: 'scheduled', scheduledFor: input.scheduledFor })
+        .returning()
+      await tx.insert(gistMembers).values({ gistId: row!.id, memberId: host.id, role: 'host' })
+      return row!
+    })
+    return this.get(host, gist.id)
+  }
+
+  /**
+   * The host opens a scheduled Gist: from 15 minutes before its time, until it is
+   * ended as missed. Its room is made as for a Gist started at once, and everyone
+   * who asked to be reminded is told. Starting one already live does nothing.
+   */
+  async start(host: { id: string; handle: string }, gistId: string, now = new Date()): Promise<GistView> {
+    const { gist, me } = await this.open(this.db, host, gistId)
+    if (me?.role !== 'host') throw new GistError('forbidden')
+    if (gist.status === 'live') return this.get(host, gist.id)
+    if (gist.status === 'ended') throw new GistError('gist_ended')
+    const candidate = await this.candidate(this.db, host.id)
+    if (!candidate || !canHostGist(candidate, await this.eligibility())) throw new GistError('listen_only')
+    const startsAt = gist.scheduledFor ?? now
+    if (now.getTime() < startsAt.getTime() - SCHEDULE.earlyStartMs) {
+      throw new GistError('too_early', 'You can start it from 15 minutes before its time.', { startsAt: startsAt.toISOString() })
+    }
+
+    try {
+      await this.db.transaction(async (tx) => {
+        const [row] = await tx.select().from(gists).where(eq(gists.id, gist.id)).for('update')
+        if (row?.status === 'ended') throw new GistError('gist_ended')
+        if (row?.status !== 'scheduled') return
+        const [live] = await tx.select({ id: gists.id }).from(gists).where(and(eq(gists.hostId, host.id), eq(gists.status, 'live')))
+        if (live) throw this.alreadyHosting(live.id)
+        await tx.update(gists).set({ status: 'live', startedAt: now }).where(eq(gists.id, gist.id))
+      })
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        const [live] = await this.db.select({ id: gists.id }).from(gists).where(and(eq(gists.hostId, host.id), eq(gists.status, 'live')))
+        throw this.alreadyHosting(live?.id)
+      }
+      throw err
+    }
+
+    try {
+      await this.rooms.createRoom(gist.id, {
+        maxParticipants: this.config.listenerCap + 1 + this.config.maxCohosts + this.config.maxSpeakers,
+        emptyTimeoutS: EMPTY_TIMEOUT_S,
+        departureTimeoutS: DEPARTURE_TIMEOUT_S,
+      })
+    } catch (err) {
+      // Back to scheduled, so the host can try again; nobody has been told yet.
+      this.logger.error(`could not create the room for Gist ${gist.id}: ${String(err)}`)
+      await this.db.update(gists).set({ status: 'scheduled', startedAt: null }).where(and(eq(gists.id, gist.id), eq(gists.status, 'live')))
+      throw new GistError('livekit_unavailable')
+    }
+    await this.remind(gist.id, 'started')
+    return this.get(host, gist.id)
+  }
+
+  /** The host moves a scheduled Gist to another time, within the same limits. Everyone who asked to be reminded is told. */
+  async reschedule(host: { id: string; handle: string }, gistId: string, at: Date, now = new Date()): Promise<GistView> {
+    const { gist, me } = await this.open(this.db, host, gistId)
+    if (me?.role !== 'host') throw new GistError('forbidden')
+    if (gist.status === 'ended') throw new GistError('gist_ended')
+    if (gist.status !== 'scheduled') throw new GistError('invalid', 'This Gist has started.')
+    this.checkTime(at, now)
+    if (gist.scheduledFor?.getTime() === at.getTime()) return this.get(host, gist.id)
+    const moved = await this.db
+      .update(gists)
+      .set({ scheduledFor: at })
+      .where(and(eq(gists.id, gist.id), eq(gists.status, 'scheduled')))
+      .returning({ id: gists.id })
+    if (moved.length) await this.remind(gist.id, 'moved')
+    return this.get(host, gist.id)
+  }
+
+  /** The host calls off a scheduled Gist. Everyone who asked to be reminded is told. A live Gist is ended instead. */
+  async cancel(host: { id: string; handle: string }, gistId: string, now = new Date()): Promise<void> {
+    const { gist, me } = await this.open(this.db, host, gistId)
+    if (me?.role !== 'host') throw new GistError('forbidden')
+    if (gist.status === 'live') throw new GistError('invalid', 'This Gist has started: end it instead.')
+    if (await this.callOff(gist.id, now)) await this.remind(gist.id, 'cancelled')
+  }
+
+  /** Ends a Gist that has not started. True if it was waiting. */
+  private async callOff(gistId: string, now: Date): Promise<boolean> {
+    const ended = await this.db
+      .update(gists)
+      .set({ status: 'ended', endedAt: now })
+      .where(and(eq(gists.id, gistId), eq(gists.status, 'scheduled')))
+      .returning({ id: gists.id })
+    return ended.length > 0
+  }
+
+  /** Remind me, or not. Only a Gist that has not started takes a reminder; its host needs none. Taking one away always works. */
+  async setReminder(viewer: { id: string; handle: string }, gistId: string, on: boolean): Promise<void> {
+    const { gist, me } = await this.open(this.db, viewer, gistId)
+    if (!on) {
+      await this.db.delete(gistReminders).where(and(eq(gistReminders.gistId, gist.id), eq(gistReminders.memberId, viewer.id)))
+      return
+    }
+    if (gist.status === 'ended') throw new GistError('gist_ended')
+    if (gist.status !== 'scheduled') throw new GistError('invalid', 'This Gist has started.')
+    if (me?.role === 'host') throw new GistError('invalid', 'You are hosting it.')
+    await this.db.insert(gistReminders).values({ gistId: gist.id, memberId: viewer.id }).onConflictDoNothing()
+  }
+
+  /**
+   * Tells everyone who asked to be reminded of a Gist what happened to it, in
+   * one statement: active, not HeyNaija's own accounts, and still able to open
+   * it (`memberOpensGist`). Blocks and mutes with the host, and the gists flag,
+   * are applied when it is read. Never emailed: a digest would come too late.
+   */
+  private async remind(gistId: string, detail: ReminderDetail): Promise<number> {
+    const { rowCount } = await this.db.execute(sql`
+      insert into notifications (recipient_id, kind, actor_id, gist_id, detail, email_settled_at)
+      select r.member_id, 'gist_reminder', g.host_id, g.id, ${detail}::text, now()
+      from gist_reminders r
+      join gists g on g.id = r.gist_id
+      join members m on m.id = r.member_id and m.active and m.deleted_at is null
+      where r.gist_id = ${gistId}::uuid and r.member_id <> g.host_id
+        and not exists(select 1 from profile_badges ab where ab.member_id = r.member_id and ab.kind = 'automated')
+        and ${memberOpensGist(sql`r.member_id`, sql`g.id`)}
+      on conflict do nothing`)
+    return rowCount ?? 0
+  }
+
   /**
    * Gives a token. It is always a listener token, whatever the member's role; the
    * role in the response tells the client what to expect, and once the client is
@@ -355,7 +623,9 @@ export class GistsService {
       if (!locked) throw new GistError('not_found')
       const { gist, me, who } = await this.open(tx, viewer, gistId)
       if (gist.status === 'ended') throw new GistError('gist_ended')
-      if (gist.status !== 'live') throw new GistError('not_found')
+      if (gist.status === 'scheduled') {
+        throw new GistError('not_started', 'This Gist has not started yet.', gist.scheduledFor ? { startsAt: gist.scheduledFor.toISOString() } : undefined)
+      }
 
       const role = me?.role ?? 'listener'
       const inRoom = Boolean(me?.joinedAt && !me.leftAt)
@@ -383,7 +653,7 @@ export class GistsService {
     // role in the database now; a new connection is reset by the webhook or `sync`.
     await this.applyRole(result.gist.id, viewer.id, false)
     const { gist, me } = await this.open(this.db, viewer, gistId)
-    return { url: this.config.livekitUrl, token, role: result.role, gist: await this.view(this.db, gist, me) }
+    return { url: this.config.livekitUrl, token, role: result.role, gist: await this.view(this.db, gist, me, viewer.id) }
   }
 
   async leave(viewer: { id: string; handle: string }, gistId: string): Promise<void> {
@@ -508,6 +778,8 @@ export class GistsService {
    * LiveKit failure leaves the Gist live for the erase's retry. Safe to repeat.
    */
   async endHostedBy(hostId: string): Promise<void> {
+    // Their scheduled Gists end too, quietly: they have no room, and nobody is told about an erased host.
+    await this.db.update(gists).set({ status: 'ended', endedAt: new Date() }).where(and(eq(gists.hostId, hostId), eq(gists.status, 'scheduled')))
     const live = await this.db.select({ id: gists.id }).from(gists).where(and(eq(gists.hostId, hostId), eq(gists.status, 'live')))
     for (const { id } of live) await this.endNow(id)
   }
@@ -519,6 +791,11 @@ export class GistsService {
    * LiveKit failure throws and leaves the Gist live, to be tried again. Safe to repeat.
    */
   async endNow(gistId: string): Promise<void> {
+    // One that has not started has no room: it is called off, and those waiting are told.
+    if (await this.callOff(gistId, new Date())) {
+      await this.remind(gistId, 'cancelled')
+      return
+    }
     await this.rooms.deleteRoom(gistId)
     await this.finish(gistId)
   }
@@ -607,12 +884,29 @@ export class GistsService {
    * has been gone that long ends: there is no co-host takeover yet.
    */
   async reconcile(now = new Date()): Promise<void> {
+    await this.endMissed(now)
     const live = await this.db.select().from(gists).where(eq(gists.status, 'live'))
     for (const gist of live) {
       try {
         await this.reconcileOne(gist, now)
       } catch (err) {
         this.logger.warn(`could not reconcile Gist ${gist.id}: ${String(err)}`)
+      }
+    }
+  }
+
+  /** Ends every scheduled Gist its host has not started an hour after its time, and tells those who asked to be reminded. */
+  async endMissed(now = new Date()): Promise<void> {
+    const missed = await this.db
+      .update(gists)
+      .set({ status: 'ended', endedAt: now })
+      .where(and(eq(gists.status, 'scheduled'), lt(gists.scheduledFor, new Date(now.getTime() - SCHEDULE.missedAfterMs))))
+      .returning({ id: gists.id })
+    for (const { id } of missed) {
+      try {
+        await this.remind(id, 'missed')
+      } catch (err) {
+        this.logger.warn(`could not tell those waiting for Gist ${id} that it did not start: ${String(err)}`)
       }
     }
   }
@@ -983,7 +1277,7 @@ export class GistsService {
     })
   }
 
-  private async view(q: Q, gist: GistRow, me: MemberRow | undefined): Promise<GistView> {
+  private async view(q: Q, gist: GistRow, me: MemberRow | undefined, viewerId: string): Promise<GistView> {
     const people = await q
       .select({ id: members.id, handle: members.handle, displayName: members.displayName, role: gistMembers.role })
       .from(gistMembers)
@@ -995,6 +1289,15 @@ export class GistsService {
     const [community] = gist.communityId
       ? await q.select({ id: communities.id, slug: communities.slug, name: communities.name }).from(communities).where(eq(communities.id, gist.communityId))
       : []
+    const [reminders, mine] = await Promise.all([
+      me?.role === 'host' || me?.role === 'cohost'
+        ? q.select({ n: count() }).from(gistReminders).where(eq(gistReminders.gistId, gist.id))
+        : Promise.resolve(null),
+      q
+        .select({ n: count() })
+        .from(gistReminders)
+        .where(and(eq(gistReminders.gistId, gist.id), eq(gistReminders.memberId, viewerId))),
+    ])
     return {
       id: gist.id,
       title: gist.title,
@@ -1007,9 +1310,11 @@ export class GistsService {
       listenerCap: this.capOf(gist),
       listenerCount: await this.listenerCount(q, gist.id),
       peakListeners: gist.peakListeners,
+      scheduledFor: gist.scheduledFor?.toISOString() ?? null,
       startedAt: gist.startedAt?.toISOString() ?? null,
       endedAt: gist.endedAt?.toISOString() ?? null,
-      viewer: { role: me?.role ?? null, requestedToSpeak: Boolean(me?.speakRequestedAt) },
+      reminderCount: reminders ? (reminders[0]?.n ?? 0) : null,
+      viewer: { role: me?.role ?? null, requestedToSpeak: Boolean(me?.speakRequestedAt), reminded: (mine[0]?.n ?? 0) > 0 },
     }
   }
 }

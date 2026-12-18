@@ -20,7 +20,7 @@ import { FeatureFlags } from '../flags/feature-flags.js'
 import { handleParam, parse, slugParam } from '../http.js'
 import { cleanLine, cleanLines, graphemes } from '../text.js'
 import { RateLimiter } from '../rate-limit.js'
-import { ModerationService, ModerationTargetError, NotAModeratorError, RESOLUTIONS } from './moderation.service.js'
+import { FEATURED_COMMUNITIES_MAX, ModerationService, ModerationTargetError, NotAModeratorError, RESOLUTIONS } from './moderation.service.js'
 
 const reasons = REPORT_REASONS.filter((r) => r !== 'appeal')
 // Only a post can be marked sensitive, so only a post can be reported for not being marked.
@@ -60,6 +60,9 @@ const newCommunityBody = note.extend({
     .default(''),
   moderator: z.preprocess((v) => (v === '' ? null : v), handleParam.nullable().default(null)),
 })
+
+// The featured communities, in order; an empty list features none.
+const featuredBody = note.extend({ slugs: z.array(slugParam).max(FEATURED_COMMUNITIES_MAX) })
 
 /** Maps the service's refusals onto HTTP: not allowed is 403, cannot be done is 400. */
 async function guarded<T>(run: () => Promise<T>): Promise<T> {
@@ -156,6 +159,22 @@ export class ModerationController {
     await guarded(() => this.moderation.unlabelPost(req.member.id, postId, parse(note, body ?? {}).note))
   }
 
+  /** Takes a moderator's Unverified result label off a post (docs/adr/0049). Site moderators only. */
+  @Post('moderation/posts/:id/unlabel-unverified')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async unlabelUnverified(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const postId = parse(z.uuid(), id)
+    await guarded(() => this.moderation.unlabelUnverified(req.member.id, postId, parse(note, body ?? {}).note))
+  }
+
+  /** The posts that carry a moderator's label now (docs/adr/0049). Site moderators only. */
+  @Get('moderation/labelled')
+  @UseGuards(SessionGuard)
+  async labelled(@Req() req: AuthedRequest) {
+    return { posts: await guarded(() => this.moderation.labelledPosts(req.member.id)) }
+  }
+
   @Post('moderation/members/:handle/reinstate')
   @HttpCode(204)
   @UseGuards(SessionGuard)
@@ -184,6 +203,15 @@ export class ModerationController {
   async createCommunity(@Req() req: AuthedRequest, @Body() body: unknown) {
     const { note: why, ...community } = parse(newCommunityBody, body)
     return guarded(() => this.moderation.createCommunity(req.member.id, community, why))
+  }
+
+  /** A site moderator sets which communities are featured, first in every list of communities. */
+  @Put('moderation/communities/featured')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async setFeaturedCommunities(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const { note: why, slugs } = parse(featuredBody, body)
+    await guarded(() => this.moderation.setFeaturedCommunities(req.member.id, slugs, why))
   }
 
   @Put('moderation/communities/:slug/moderators/:handle')

@@ -2,7 +2,7 @@ import type { Notification } from './api'
 import { postedReplyHref } from './posted-href.ts'
 
 /** Open the actual item, including its position in a conversation. */
-export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'actor' | 'community' | 'challenge' | 'game'>): string | null {
+export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'actor' | 'community' | 'challenge' | 'game' | 'gist'>): string | null {
   switch (n.kind) {
     case 'reply':
     case 'like':
@@ -11,6 +11,7 @@ export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'acto
     case 'mention':
     case 'post_restored':
     case 'post_labelled':
+    case 'post_unverified':
     case 'idea_status':
     case 'story_update':
     case 'community_announcement':
@@ -32,6 +33,8 @@ export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'acto
       return n.game ? `/games/chess/games/${n.game.id}` : '/games/chess'
     case 'keke_news':
       return '/mod#keke-news'
+    case 'gist_reminder':
+      return n.gist ? `/gists/${n.gist.id}` : null
     default:
       return null
   }

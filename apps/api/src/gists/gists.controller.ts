@@ -26,7 +26,11 @@ import { GistsEnabledGuard, LiveKitConfiguredGuard } from './gists-enabled.guard
 const createBody = z.object({
   title: z.string().min(1).max(200),
   communityId: z.uuid().nullish(),
+  // Later rather than now (gistScheduling): when it is meant to start.
+  scheduledFor: z.iso.datetime({ offset: true }).nullish(),
 })
+
+const scheduleBody = z.object({ scheduledFor: z.iso.datetime({ offset: true }) }).strict()
 
 const settingsBody = z
   .object({
@@ -68,6 +72,9 @@ const messages: Record<GistError['code'], string> = {
   already_speaker: 'You are already on the stage.',
   livekit_unavailable: 'The audio service is not available. Try again in a moment.',
   reply_not_allowed: 'The host limited who can reply.',
+  not_started: 'This Gist has not started yet.',
+  too_early: 'You can start it from 15 minutes before its time.',
+  too_many_scheduled: 'You have as many Gists scheduled as you can.',
 }
 
 @Controller('v1/gists')
@@ -78,18 +85,25 @@ export class GistsController {
     @Inject(RateLimiter) private readonly limits: RateLimiter,
   ) {}
 
-  /** Starts a Gist now, with the caller as host. */
+  /** Starts a Gist now, or schedules it for later, with the caller as host. */
   @Post()
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     const input = parse(createBody, body)
     await this.limits.hit('gistCreate', req.member.id)
-    return answer(req, () => this.gists.create(req.member, input))
+    const scheduledFor = input.scheduledFor ? new Date(input.scheduledFor) : null
+    return answer(req, () => this.gists.create(req.member, { title: input.title, communityId: input.communityId, scheduledFor }))
   }
 
   /** The live Gists the caller may see, newest first: the Live now list. */
   @Get('live')
   async live(@Req() req: AuthedRequest) {
     return { items: await answer(req, () => this.gists.live(req.member)) }
+  }
+
+  /** The scheduled Gists the caller may see in the next week, soonest first: the Coming up list. */
+  @Get('upcoming')
+  async upcoming(@Req() req: AuthedRequest) {
+    return { items: await answer(req, () => this.gists.upcoming(req.member)) }
   }
 
   @Get(':id')
@@ -184,6 +198,44 @@ export class GistsController {
   async settings(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const settings = parse(settingsBody, body)
     return answer(req, () => this.gists.updateSettings(req.member, id, settings))
+  }
+
+  /** Host only: open a scheduled Gist, from 15 minutes before its time. Those who asked to be reminded are told. */
+  @Post(':id/start')
+  @HttpCode(200)
+  async start(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.limits.hit('action', req.member.id)
+    return answer(req, () => this.gists.start(req.member, id))
+  }
+
+  /** Host only: move a scheduled Gist to another time. */
+  @Put(':id/schedule')
+  async reschedule(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(scheduleBody, body)
+    await this.limits.hit('gistReschedule', req.member.id)
+    return answer(req, () => this.gists.reschedule(req.member, id, new Date(input.scheduledFor)))
+  }
+
+  /** Host only: call off a scheduled Gist. */
+  @Post(':id/cancel')
+  @HttpCode(204)
+  async cancel(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.limits.hit('action', req.member.id)
+    await answer(req, () => this.gists.cancel(req.member, id))
+  }
+
+  /** Remind me when a scheduled Gist starts. */
+  @Put(':id/reminder')
+  @HttpCode(204)
+  async remind(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.limits.hit('action', req.member.id)
+    await answer(req, () => this.gists.setReminder(req.member, id, true))
+  }
+
+  @Delete(':id/reminder')
+  @HttpCode(204)
+  async forget(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await answer(req, () => this.gists.setReminder(req.member, id, false))
   }
 
   /** Host only. Ends the Gist for everyone. */

@@ -37,6 +37,37 @@ test('a reported post is removed by a moderator and its author is told', async (
   await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
 })
 
+test('a post reported as false election information reaches the queue under that reason, and its author is told why (rule 7)', async ({ browser }) => {
+  const author = await newMember(browser, 'rumour')
+  const reporter = await newMember(browser, 'report')
+  const moderator = await newMember(browser, 'mod')
+  grantModerator(moderator.handle)
+
+  const text = `INEC has moved polling day to Sunday, says ${author.handle}`
+  await post(author.page, text)
+
+  await reporter.page.goto('/?feed=latest')
+  const article = reporter.page.locator('article', { hasText: text })
+  await article.getByLabel('Post options').click()
+  await article.getByRole('link', { name: 'Report post' }).click()
+  await reporter.page.getByLabel('False election information').check()
+  await reporter.page.getByLabel('Anything a moderator should know?').fill('INEC has said nothing of the kind.')
+  await reporter.page.getByRole('button', { name: 'Send report' }).click()
+  await expect(reporter.page.getByRole('button', { name: 'Send report' })).toHaveCount(0)
+
+  await moderator.page.goto('/mod')
+  const item = moderator.page.locator('form', { hasText: text })
+  await expect(item).toContainText('False election information')
+  await expect(item).toContainText('INEC has said nothing of the kind.')
+  await item.getByRole('button', { name: 'Remove post' }).click()
+  await expect(moderator.page.locator('form', { hasText: text })).toHaveCount(0)
+
+  await author.page.goto('/notifications')
+  await expect(author.page.getByText('A moderator removed your post for false election information')).toBeVisible()
+
+  await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
+})
+
 test('a minor’s post reported as needing a sensitive mark can be removed, not marked', async ({ browser }) => {
   const author = await newMember(browser, 'young')
   const reporter = await newMember(browser, 'report')
@@ -59,6 +90,55 @@ test('a minor’s post reported as needing a sensitive mark can be removed, not 
   await expect(item.getByRole('button', { name: 'Mark sensitive' })).toHaveCount(0)
   await item.getByRole('button', { name: 'Remove post' }).click()
   await expect(moderator.page.locator('form', { hasText: text })).toHaveCount(0)
+
+  await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
+})
+
+test('a moderator labels a post as an unverified result instead of removing it, and takes the label off', async ({ browser }) => {
+  const author = await newMember(browser, 'tally')
+  const reporter = await newMember(browser, 'report')
+  const moderator = await newMember(browser, 'mod')
+  grantModerator(moderator.handle)
+
+  const text = `Ward 4 result: 1,204 to 987, from ${author.handle}`
+  const id = (await (await post(author.page, text)).getAttribute('id'))!.replace('post-', '')
+
+  await reporter.page.goto(`/report?post=${id}`)
+  await reporter.page.getByLabel('Something else').check()
+  await reporter.page.getByRole('button', { name: 'Send report' }).click()
+  await expect(reporter.page.getByRole('button', { name: 'Send report' })).toHaveCount(0)
+
+  // Any report about a post offers the label (ADR 0049); deciding it closes the report.
+  await moderator.page.goto('/mod')
+  const item = moderator.page.locator('form', { hasText: text })
+  await item.getByRole('button', { name: 'Label as unverified result' }).click()
+  await expect(moderator.page.locator('form', { hasText: text })).toHaveCount(0)
+  const labelled = moderator.page.getByRole('region', { name: /Posts labelled Unverified result/ }).locator('li', { hasText: text })
+  await expect(labelled).toContainText(`Labelled by @${moderator.handle}`)
+
+  // The post stays up for everyone, signed out too, with the label and the link to IReV.
+  const visitor = await browser.newContext()
+  const page = await visitor.newPage()
+  await page.goto(`/p/${id}`)
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
+  const note = page.getByRole('note').filter({ hasText: 'Unverified result: check INEC’s IReV' })
+  await expect(note).toContainText('HeyNaija’s moderators have not checked these figures. Only INEC declares results.')
+  await expect(note.getByRole('link', { name: /Look up the result forms on IReV/ })).toHaveAttribute('href', 'https://inecelectionresults.ng/')
+  // A link shared elsewhere says so too.
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /^Unverified result: check INEC’s IReV · Ward 4 result/)
+  await visitor.close()
+
+  // Its author is told, and the notice opens the post.
+  await author.page.goto('/notifications')
+  await expect(author.page.getByText('A moderator labelled your post as an unverified result.')).toBeVisible()
+
+  // A site moderator takes it off from the list of labelled posts; the post shows no label.
+  await labelled.getByRole('button', { name: 'Take the label off' }).click()
+  await expect(labelled).toHaveCount(0)
+  await expect(moderator.page.getByText(`took the Unverified result label off a post by @${author.handle}`)).toBeVisible()
+  await author.page.goto(`/p/${id}`)
+  await expect(author.page.getByText(text, { exact: true })).toBeVisible()
+  await expect(author.page.getByRole('note').filter({ hasText: 'Unverified result' })).toHaveCount(0)
 
   await Promise.all([author, reporter, moderator].map((m) => m.context.close()))
 })
@@ -188,4 +268,48 @@ test('a site moderator creates a community with its first moderator, who is told
   await expect(first.page.getByText(`You are now a moderator of ${name}.`)).toBeVisible()
 
   await Promise.all([admin, first].map((m) => m.context.close()))
+})
+
+test('a site moderator features a community: first at sign-up and beside the feed, and logged', async ({ browser }) => {
+  const admin = await newMember(browser, 'featurer')
+  grantModerator(admin.handle)
+  const api = admin.page.request
+  // Put back whatever was featured before, so the shared database is as it was.
+  const before = ((await (await api.get('/api/v1/communities')).json()) as { slug: string; featured?: boolean }[])
+    .filter((c) => c.featured)
+    .map((c) => c.slug)
+  // Test communities' addresses start e2e-, so the clean-up removes them.
+  const slug = `${admin.handle.replace(/_/g, '-')}-news`
+  const name = `Morning News ${admin.handle}`
+  const made = await api.post('/api/v1/moderation/communities', {
+    data: { slug, name, description: 'The news each morning, made by an end-to-end test.', rules: '', moderator: '', note: '' },
+  })
+  expect(made.ok()).toBe(true)
+  try {
+    await admin.page.goto('/mod')
+    const form = admin.page.getByRole('region', { name: 'Featured communities' })
+    await form.getByLabel('First', { exact: true }).selectOption({ label: name })
+    await form.getByLabel('Why').fill('the news first for new members')
+    await form.getByRole('button', { name: 'Save featured communities' }).click()
+    await expect(form.getByRole('status')).toContainText('Saved.')
+    await expect(form.getByLabel('First', { exact: true })).toHaveValue(slug)
+
+    // Kept in the decision log, with a link to it.
+    const log = admin.page.getByRole('region', { name: 'Recent decisions' })
+    await expect(log.getByRole('listitem').filter({ hasText: 'featured the community' }).first()).toContainText(name)
+    await expect(log.getByRole('link', { name }).first()).toHaveAttribute('href', `/c/${slug}`)
+
+    // First beside the feed, and first when choosing communities in the welcome steps.
+    await admin.page.goto('/')
+    await expect(admin.page.locator('.rail-communities .community-row').first()).toContainText(name)
+    await admin.page.goto('/welcome?step=communities')
+    const choose = admin.page.getByRole('group', { name: 'Choose communities' })
+    await expect(choose.getByRole('checkbox').first()).toHaveAccessibleName(new RegExp(`^(Join|Joined) ${name}$`))
+    // Featured is not joined: the new member still chooses.
+    await expect(choose.getByRole('checkbox', { name: `Join ${name}` })).not.toBeChecked()
+  } finally {
+    const put = await api.put('/api/v1/moderation/communities/featured', { data: { slugs: before, note: '' } })
+    expect(put.ok()).toBe(true)
+    await admin.context.close()
+  }
 })

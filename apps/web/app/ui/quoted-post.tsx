@@ -4,6 +4,7 @@ import { quoteMedia } from '@/lib/quote-media'
 import { Avatar } from './avatar'
 import { FounderBadge } from './founder-badge'
 import { LocalTime } from './local-time'
+import { ModeratorLabelLine } from './moderator-label'
 import { QuoteGif } from './quote-gif'
 
 /**
@@ -49,6 +50,8 @@ export function QuotedPostCard({ quote, now, saver = false, label = 'Quoted post
           ))}
         </span>
       ) : null}
+      {/* A moderator's label (ADR 0049): its title only, as the whole card is a link. */}
+      {quote.moderatorLabel ? <ModeratorLabelLine label={quote.moderatorLabel} /> : null}
     </Link>
   )
 }

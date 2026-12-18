@@ -131,3 +131,43 @@ test('a member follows a story and is told about its next update', async ({ brow
     await reader.context.close()
   }
 })
+
+test('a long story shows its first updates and folds the later ones after them; its author sees them all', async ({ browser }) => {
+  const author = await newMember(browser, 'long_story')
+  const reader = await newMember(browser, 'long_reader')
+  try {
+    const start = `Fixing up a danfo, by ${author.handle}`
+    await post(author.page, start)
+    const storyId = await idOf(author.page, start)
+    await addUpdate(author.page, storyId, `Part 1, from ${author.handle}`)
+    for (const n of [2, 3, 4, 5]) await writeUpdate(author.page, `Part ${n}, from ${author.handle}`)
+    // Its author sees every update, the newest right above their box.
+    await expect(author.page.locator('.story-fold')).toHaveCount(0)
+    await expect(author.page.locator('.story-spine article')).toHaveCount(5)
+
+    // A reader starts at the beginning: parts 1 to 3, then the rest folded after them.
+    await reader.page.goto(`/p/${storyId}`)
+    const spine = reader.page.locator('.story-spine > li')
+    await expect(spine).toHaveCount(4)
+    for (const [i, n] of [1, 2, 3].entries()) await expect(spine.nth(i)).toContainText(`Part ${n}, from ${author.handle}`)
+    const fold = reader.page.locator('.story-fold')
+    await expect(fold).toHaveText('Updates 4 to 5')
+    await expect(spine.last()).toHaveClass(/story-fold/)
+    await fold.getByRole('link').click()
+    await reader.page.waitForURL((url) => url.searchParams.get('updates') === 'all')
+    await expect(reader.page.locator('.story-fold')).toHaveCount(0)
+    await expect(reader.page.locator('.story-spine article', { hasText: `Part 5, from ${author.handle}` })).toBeVisible()
+
+    // A link to a folded update opens the story unfolded, at that update.
+    const partFive = await idOf(reader.page, `Part 5, from ${author.handle}`)
+    await reader.page.goto(`/p/${partFive}`)
+    const whole = reader.page.getByRole('link', { name: 'Read the whole story' })
+    await expect(whole).toHaveAttribute('href', `/p/${storyId}?updates=all#post-${partFive}`)
+    await whole.click()
+    // The page just left can stay in the document, hidden, with its own copy of the post.
+    await expect(reader.page.locator(`#post-${partFive}`).filter({ visible: true })).toBeInViewport()
+  } finally {
+    await author.context.close()
+    await reader.context.close()
+  }
+})

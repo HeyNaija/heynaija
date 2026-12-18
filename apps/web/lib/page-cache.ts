@@ -34,6 +34,8 @@ export const KEPT_PAGES = [
   '/ideas',
   '/topics',
   '/election',
+  '/promises',
+  '/promises/:leader',
   '/progress',
   '/about',
   '/about/:page',

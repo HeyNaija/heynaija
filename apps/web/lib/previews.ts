@@ -38,6 +38,7 @@ export const PAGE_COPY = {
   charter: { eyebrow: 'Charter', title: 'HeyNaija Community Governance Charter', line: 'What HeyNaija is for, the promises it makes to members now, and who is responsible for it today.' },
   'child-safety': { eyebrow: 'Child safety', title: 'Child safety standards', line: 'HeyNaija does not allow child sexual abuse and exploitation. How we find it, remove it and report it.' },
   election: { eyebrow: 'Election guide', title: '2027 general elections: a guide', line: 'The two election days, how to collect your PVC, how to vote, and how results reach INEC’s results portal. Every fact links to its source.' },
+  promises: { eyebrow: 'Promise Book', title: 'The Promise Book', line: 'What Nigeria’s presidents since 1979 promised, in their own words, each with its date and a source. HeyNaija quotes and links. It does not rate.' },
   sources: { eyebrow: 'Keke’s sources', title: 'What Keke quotes from', line: 'The documents Keke, HeyNaija’s help bot, quotes when it answers, kept section by section.' },
   games: { eyebrow: 'Games', title: 'Games on HeyNaija', line: 'Chess, Trivia and more with other HeyNaija members. Free to play. Sign in to play.' },
   chess: { eyebrow: 'Games', title: 'Chess on HeyNaija', line: 'Play chess with other HeyNaija members through your Lichess account. Sign in to play.' },
@@ -99,6 +100,8 @@ export type PreviewedPost = {
   authorAvatar?: string | null
   sensitive: 'author' | 'moderator' | 'community' | null
   coverMedia?: boolean
+  /** A moderator's label (ADR 0049): its title leads the description and is drawn on the picture. */
+  moderatorLabel?: { title: string } | null
   images: PreviewImage[]
   video: { posterUrl: string; durationMs: number; width: number; height: number; description?: string } | null
   gif: { provider: string; id: string; alt?: string | null } | null
@@ -189,6 +192,8 @@ export function postDescription(post: PreviewedPost, replyingTo: string | null =
   if (!mayDescribe(post)) return `A post by @${post.authorHandle} on HeyNaija.`
   const words = previewText(post)
   const parts: string[] = []
+  // A moderator's label first (ADR 0049): a shared link says what the post itself says.
+  if (post.moderatorLabel) parts.push(post.moderatorLabel.title)
   if (replyingTo) parts.push(`Replying to @${replyingTo}`)
   if (post.story && post.story.number > 0) parts.push(`Update ${post.story.number} of ${post.story.updates}`)
   if (words) return [...parts, excerpt(words, DESCRIPTION_MAX)].join(' · ')
@@ -220,12 +225,19 @@ export function postImage(post: PreviewedPost, replyingTo: string | null = null)
     post.quote && !post.quote.unavailable ? [post.quote.id, post.quote.text] : null,
     post.story && [post.story.number, post.story.updates],
     replyingTo,
+    // A label put on or taken off changes the picture's address, so new shares show it.
+    post.moderatorLabel?.title ?? null,
   ])
   return { url: `/preview/p/${post.id}.jpg?v=${v}`, ...PREVIEW_SIZE, alt: postImageAlt(post), type: 'image/jpeg' }
 }
 
 /** Words for those who cannot see the picture: what it shows. */
 function postImageAlt(post: PreviewedPost): string {
+  const alt = postImageWords(post)
+  return post.moderatorLabel ? excerpt(`${post.moderatorLabel.title}. ${alt}`, 300) : alt
+}
+
+function postImageWords(post: PreviewedPost): string {
   const name = memberName(post.authorName, post.authorHandle)
   if (mayShowMedia(post)) {
     const described = post.images.find((i) => i.alt.trim())?.alt ?? post.video?.description ?? ''

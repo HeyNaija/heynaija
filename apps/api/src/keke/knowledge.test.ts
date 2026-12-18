@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Knowledge, KNOWLEDGE_PAGES, mainText, UnreadablePageError } from './knowledge.js'
+import { FLAGGED_PAGES, GUIDE_PAGES, Knowledge, KNOWLEDGE_PAGES, mainText, UnreadablePageError } from './knowledge.js'
 
 // Copies of real pages as staging served them on 14 November 2026, with the
 // framework's own script payloads taken out to keep them small. What Keke reads
@@ -151,4 +151,13 @@ test('our own pages are fetched with headers a server accepts', async () => {
   // A header with a character outside Latin-1 makes fetch throw before it sends anything.
   const { fetchOwnPage } = await import('./knowledge.js')
   await assert.rejects(fetchOwnPage('http://127.0.0.1:9/nowhere'), (err: Error) => !/ByteString/.test(err.message))
+})
+
+test('the Promise Book: Keke reads its method page while the flag is on, as a page about HeyNaija, and never a leader page', () => {
+  assert.equal(FLAGGED_PAGES['/about/promises'], 'promiseBook')
+  assert.equal(GUIDE_PAGES['/about/promises'], undefined)
+  // Every guide is flagged as a guide is.
+  for (const [path, flag] of Object.entries(GUIDE_PAGES)) assert.equal(FLAGGED_PAGES[path as keyof typeof FLAGGED_PAGES], flag)
+  // A summary of a leader's record could read as a verdict.
+  assert.ok(!KNOWLEDGE_PAGES.some((path) => path.startsWith('/promises')))
 })

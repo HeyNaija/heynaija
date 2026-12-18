@@ -7,6 +7,7 @@ import { ARBITER_ID } from '../games/chess/arena-ids.js'
 import { ensureArena } from '../games/chess/arena-setup.js'
 import { KEKE_ID } from '../keke/keke-ids.js'
 import { ensureKeke } from '../keke/keke-setup.js'
+import { ensurePromiseBook } from '../promise-book/promise-book-setup.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { AUTOMATED_AVATARS, ensureAutomatedAvatars } from './automated-avatars.js'
 
@@ -28,9 +29,10 @@ after(() => pool.end())
 
 const avatarOf = async (id: string) => (await db.select({ a: members.avatarMediaId }).from(members).where(eq(members.id, id)))[0]?.a
 
-test('Keke and The Arbiter get their photos: square WebP at both sizes, a ready media row, and the member pointing at it', async () => {
+test('Keke, The Arbiter and the Promise Book get their photos: square WebP at both sizes, a ready media row, and the member pointing at it', async () => {
   await ensureArena(db)
   await ensureKeke(db)
+  await ensurePromiseBook(db)
   await ensureAutomatedAvatars(db, store)
   for (const avatar of AUTOMATED_AVATARS) {
     assert.equal(await avatarOf(avatar.memberId), avatar.mediaId)
@@ -42,7 +44,7 @@ test('Keke and The Arbiter get their photos: square WebP at both sizes, a ready 
     }
   }
   const rows = await db.select().from(media).where(inArray(media.id, AUTOMATED_AVATARS.map((a) => a.mediaId)))
-  assert.deepEqual(rows.map((r) => [r.kind, r.status]).sort(), [['avatar', 'ready'], ['avatar', 'ready']])
+  assert.deepEqual(rows.map((r) => [r.kind, r.status]).sort(), AUTOMATED_AVATARS.map(() => ['avatar', 'ready']))
 
   // Every start after that does nothing.
   store.files.clear()

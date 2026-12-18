@@ -2,14 +2,17 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { resolveReport, restorePost, unlabelPost } from '@/app/actions'
+import { resolveReport, restorePost, unlabelPost, unlabelUnverified } from '@/app/actions'
 import { Avatar } from '@/app/ui/avatar'
 import { CommunityMark } from '@/app/ui/community-mark'
 import { EmptyState } from '@/app/ui/empty-state'
 import { ShieldIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
+import { ModeratorLabelLine } from '@/app/ui/moderator-label'
 import { ModeratorRoster } from '@/app/ui/moderator-roster'
 import { NewCommunityForm } from '@/app/ui/new-community-form'
+import { PromiseBookDesk } from '@/app/ui/promise-book-desk'
+import { FeaturedCommunitiesForm } from '@/app/ui/featured-communities-form'
 import { PostGif } from '@/app/ui/post-gif'
 import { gifProvider } from '@/lib/gif/providers'
 import { PostImages } from '@/app/ui/post-images'
@@ -18,7 +21,21 @@ import { SubmitButton } from '@/app/ui/submit-button'
 import { FlagControls } from '@/app/ui/flag-controls'
 import { KekeMonthPanel } from '@/app/ui/keke-month'
 import { KekeNewsPanel } from '@/app/ui/keke-news'
-import { getFlags, getKekeMonth, getKekeNews, getModeration, getViewer, type LogEntry, type QueueItem } from '@/lib/api'
+import {
+  getCommunities,
+  getFlags,
+  getKekeMonth,
+  getKekeNews,
+  getLabelledPosts,
+  getModeration,
+  getPromiseBook,
+  getPromiseBookDesk,
+  getViewer,
+  type LabelledPost,
+  type LogEntry,
+  type QueueItem,
+} from '@/lib/api'
+import { unposted } from '@/lib/promise-book'
 import { signInUrl } from '@/lib/auth/server'
 import { siteOrigin } from '@/lib/previews'
 
@@ -32,6 +49,7 @@ const REASONS: Record<string, string> = {
   child_safety: 'Child sexual abuse or exploitation',
   illegal: 'Illegal content',
   needs_label: 'Not marked sensitive',
+  false_election_info: 'False election information',
   other: 'Other',
   appeal: 'Appeal',
 }
@@ -46,13 +64,24 @@ const ACTIONS: Record<string, string> = {
   clear_profile: 'cleared the name and bio of',
   remove_community_photo: 'removed the community photo',
   create_community: 'created the community',
+  feature_community: 'featured the community',
+  unfeature_community: 'stopped featuring the community',
   grant_community_moderator: 'made a moderator:',
   revoke_community_moderator: 'removed as moderator:',
   end_gist: 'ended the Gist',
   label_post: 'marked sensitive a post',
   unlabel_post: 'took the sensitive mark off a post',
+  label_unverified: 'added the Unverified result label to a post',
+  unlabel_unverified: 'took the Unverified result label off a post',
   close_report: 'closed a safety concern as dealt with',
+  promise_book_entry: 'posted a Promise Book entry',
+  promise_book_update: 'added an update to a Promise Book entry',
+  promise_book_close_replies: 'closed replies on every Promise Book post',
+  promise_book_open_replies: 'opened replies on every Promise Book post',
 }
+
+/** Actions whose note is a count the API wrote, not a moderator's words. */
+const PROMISE_BOOK_COUNTS = new Set(['promise_book_close_replies', 'promise_book_open_replies'])
 
 const GIST_ROLES: Record<string, string> = { host: 'Host', cohost: 'Co-host', speaker: 'Speaker', listener: 'Listener' }
 
@@ -78,7 +107,9 @@ async function Moderation() {
   // To anyone who is not a moderator this page does not exist.
   if (!data) notFound()
   // Site moderators only: everyone else gets null.
-  const [flags, keke, news] = data.roster ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews()]) : [null, null, undefined]
+  const [flags, keke, news, labelled, promiseDesk, promiseSignal, communities] = data.roster
+    ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews(), getLabelledPosts(), getPromiseBookDesk(), getPromiseBook(), getCommunities()])
+    : [null, null, undefined, null, null, null, null]
   const now = Date.now()
 
   return (
@@ -96,6 +127,24 @@ async function Moderation() {
         )}
       </section>
 
+      {labelled && labelled.length > 0 ? <LabelledPosts posts={labelled} now={now} /> : null}
+
+      {promiseDesk && promiseSignal ? (
+        <section aria-labelledby="promise-book-title" className="content-panel">
+          <h2 id="promise-book-title" className="section-title">Promise Book</h2>
+          <p className="mt-1 text-sm text-muted">
+            Post as @promisebook. Every entry and update is public, and the moderation log records who posted it. Add an update
+            in the form “[Source] reported on [date] that [fact].” Never say whether a promise was kept.{' '}
+            <Link href="/about/promises" className="font-semibold text-accent-strong hover:underline">
+              How the Promise Book works
+            </Link>
+          </p>
+          <div className="mt-4">
+            <PromiseBookDesk desk={promiseDesk} drafts={unposted(promiseSignal)} />
+          </div>
+        </section>
+      ) : null}
+
       {data.roster ? (
         <section aria-labelledby="new-community-title" className="content-panel">
           <h2 id="new-community-title" className="section-title">New community</h2>
@@ -105,6 +154,19 @@ async function Moderation() {
           </p>
           <div className="mt-3">
             <NewCommunityForm />
+          </div>
+        </section>
+      ) : null}
+
+      {communities ? (
+        <section aria-labelledby="featured-communities-title" className="content-panel">
+          <h2 id="featured-communities-title" className="section-title">Featured communities</h2>
+          <p className="mt-1 text-sm text-muted">
+            Up to five, in order. They come first when new members choose communities, first under Find your community
+            beside the feed, and first on the communities page. Nobody is joined to them: new members still choose.
+          </p>
+          <div className="mt-3">
+            <FeaturedCommunitiesForm communities={communities.map(({ slug, name, featured }) => ({ slug, name, featured: !!featured }))} />
           </div>
         </section>
       ) : null}
@@ -170,7 +232,7 @@ async function Moderation() {
         ) : (
           <ul className="mt-3 flex flex-col gap-3 text-sm">
             {data.log.map((entry) => (
-              <Decision key={entry.id} entry={entry} now={now} />
+              <Decision key={entry.id} entry={entry} now={now} siteWide={data.roster !== null} />
             ))}
           </ul>
         )}
@@ -179,8 +241,14 @@ async function Moderation() {
   )
 }
 
+/** Log entries that name the community itself, linked, rather than "in" it. */
+const COMMUNITY_NAMED = new Set(['create_community', 'feature_community', 'unfeature_community'])
+
 const button = 'btn btn-secondary btn-sm'
 const danger = 'btn btn-danger btn-sm'
+
+/** Decisions about a post, which name its author after "by". */
+const ABOUT_A_POST = new Set(['remove_post', 'restore_post', 'label_post', 'unlabel_post', 'label_unverified', 'unlabel_unverified'])
 
 /** What the queue says over a reported GIF. A provider this app does not know is named as stored: it is one of ours, checked by the API and the database. */
 function gifNote(name: string) {
@@ -306,6 +374,13 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
         </p>
       ) : null}
 
+      {item.post?.moderatorLabel ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <span className="text-muted">Labelled:</span>
+          <ModeratorLabelLine label={item.post.moderatorLabel} />
+        </p>
+      ) : null}
+
       {item.reason === 'needs_label' && item.post && !item.post.markable ? (
         <p className="text-sm text-muted">Its author isn’t counted as an adult, so it can’t be marked sensitive. Remove it if it needs a mark.</p>
       ) : null}
@@ -331,6 +406,12 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
             {item.post?.markable ? (
               <SubmitButton name="resolution" value="label_post" className={button}>
                 Mark sensitive
+              </SubmitButton>
+            ) : null}
+            {/* Kept up with a label instead of removed (ADR 0049): for figures nobody has checked. */}
+            {item.post && !item.post.moderatorLabel ? (
+              <SubmitButton name="resolution" value="label_unverified" className={button}>
+                Label as unverified result
               </SubmitButton>
             ) : null}
             {item.post ? (
@@ -391,18 +472,18 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
   )
 }
 
-function Decision({ entry, now }: { entry: LogEntry; now: number }) {
+function Decision({ entry, now, siteWide }: { entry: LogEntry; now: number; siteWide: boolean }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2">
       <span>
         <span className="font-semibold">@{entry.actorHandle}</span> {ACTIONS[entry.action] ?? entry.action}
         {entry.memberHandle && entry.action !== 'dismiss_report' ? (
           <>
-            {entry.action.endsWith('_post') ? ' by ' : ' '}
+            {ABOUT_A_POST.has(entry.action) ? ' by ' : ' '}
             <span className="font-medium">@{entry.memberHandle}</span>
           </>
         ) : null}
-        {entry.action === 'create_community' && entry.communityName ? (
+        {COMMUNITY_NAMED.has(entry.action) && entry.communityName ? (
           <>
             {' '}
             {entry.communitySlug ? (
@@ -417,9 +498,19 @@ function Decision({ entry, now }: { entry: LogEntry; now: number }) {
           ` in ${entry.communityName}`
         ) : null}
         {entry.gistTitle ? <> “{entry.gistTitle}”</> : null}
+        {/* The Promise Book's posts are public: the log links them. Its reply changes count the posts they changed. */}
+        {entry.action.startsWith('promise_book_') && entry.postId ? (
+          <>
+            {' '}
+            <Link href={`/p/${entry.postId}`} className="font-medium hover:underline">
+              Open it
+            </Link>
+          </>
+        ) : null}
+        {PROMISE_BOOK_COUNTS.has(entry.action) && entry.note ? ` (${entry.note})` : null}
       </span>
       <LocalTime at={entry.createdAt} now={now} className="text-muted" />
-      {entry.note ? <span className="w-full text-muted">“{entry.note}”</span> : null}
+      {entry.note && !PROMISE_BOOK_COUNTS.has(entry.action) ? <span className="w-full text-muted">“{entry.note}”</span> : null}
       {entry.action === 'remove_post' && entry.postId ? (
         <form action={restorePost} className="w-full">
           <input type="hidden" name="id" value={entry.postId} />
@@ -432,6 +523,60 @@ function Decision({ entry, now }: { entry: LogEntry; now: number }) {
           <SubmitButton className="text-xs font-semibold text-accent-strong hover:underline">Take the mark off</SubmitButton>
         </form>
       ) : null}
+      {/* Only site moderators take a label off (ADR 0049); the list above has every label still on. */}
+      {entry.action === 'label_unverified' && entry.postId && siteWide ? (
+        <form action={unlabelUnverified} className="w-full">
+          <input type="hidden" name="id" value={entry.postId} />
+          <SubmitButton className="text-xs font-semibold text-accent-strong hover:underline">Take the label off</SubmitButton>
+        </form>
+      ) : null}
     </li>
+  )
+}
+
+/**
+ * Every post that carries a moderator's label now (ADR 0049), newest label first,
+ * for site moderators. The decision log keeps only the latest decisions, so on a
+ * busy polling day a label would fall out of it within hours; here it stays until
+ * it is taken off.
+ */
+function LabelledPosts({ posts, now }: { posts: LabelledPost[]; now: number }) {
+  return (
+    <section aria-labelledby="labelled-posts-title" className="content-panel">
+      <h2 id="labelled-posts-title" className="section-title">
+        Posts labelled Unverified result <span className="font-normal text-muted">({posts.length})</span>
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        These posts stay up with the label and a link to INEC’s IReV. Take a label off when the figures are confirmed, or when
+        it was a mistake.
+      </p>
+      <ul className="mt-3 flex flex-col gap-3 text-sm">
+        {posts.map((post) => (
+          <li key={post.postId} className="flex flex-col gap-1 rounded-lg bg-panel p-3">
+            <p>
+              <Link href={`/p/${post.postId}`} className="font-semibold hover:underline">
+                A post by @{post.authorHandle}
+              </Link>
+              {post.communityName ? <span className="text-muted"> in {post.communityName}</span> : null}
+              {post.gone ? <span className="text-muted"> (deleted or removed since)</span> : null}
+            </p>
+            {post.text ? <p className="line-clamp-3 whitespace-pre-wrap break-words">{post.text}</p> : null}
+            <p className="text-muted">
+              {post.labelledBy ? `Labelled by @${post.labelledBy}` : 'Labelled'}
+              {post.labelledAt ? (
+                <>
+                  {' · '}
+                  <LocalTime at={post.labelledAt} now={now} />
+                </>
+              ) : null}
+            </p>
+            <form action={unlabelUnverified}>
+              <input type="hidden" name="id" value={post.postId} />
+              <SubmitButton className="text-xs font-semibold text-accent-strong hover:underline">Take the label off</SubmitButton>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

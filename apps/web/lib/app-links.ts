@@ -34,6 +34,7 @@ export const PAGES = {
   '/about/discover': 'browser',
   '/about/highlights': 'browser',
   '/about/keke': 'browser',
+  '/about/promises': 'browser',
   '/auth-error': 'website',
   '/birth-date': 'website',
   '/bookmarks': 'app',
@@ -98,6 +99,9 @@ export const PAGES = {
   '/preview/u/[file]': 'website',
   '/privacy': 'browser',
   '/progress': 'browser',
+  // The Promise Book: the shelf of leaders' pages, and each page (one is the military table).
+  '/promises': 'browser',
+  '/promises/[leader]': 'browser',
   '/report': 'browser',
   '/rules': 'browser',
   '/search': 'app',

@@ -6,7 +6,7 @@ import { gistReplyHref } from '../lib/thread-state.ts'
 const notification = (kind, fields = {}) => ({ kind, post: null, actor: null, community: null, ...fields })
 
 test('post notifications open the exact post or reply, with an anchor', () => {
-  for (const kind of ['reply', 'like', 'repost', 'quote', 'mention', 'post_restored']) {
+  for (const kind of ['reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'post_unverified']) {
     assert.equal(notificationTarget(notification(kind, { post: { id: 'reply-id', excerpt: 'hello' } })), '/p/reply-id#post-reply-id')
   }
 })
@@ -56,4 +56,12 @@ test('a reply nested under another reply opens that reply as the conversation in
   const nested = notification('mention', { post: { id: 'r2', excerpt: 'hi', gistId: 'g1' } })
   assert.equal(notificationTarget(nested), '/gists/g1?reply=r2#post-r2')
   assert.equal(notificationTarget(nested), gistReplyHref('g1', 'r2'))
+})
+
+test('a reminder about a scheduled Gist opens the Gist, whatever became of it', () => {
+  const gist = { id: 'g1', title: 'How results are counted', status: 'live', scheduledFor: '2027-01-08T18:00:00Z' }
+  for (const detail of ['started', 'moved', 'cancelled', 'missed']) {
+    assert.equal(notificationTarget(notification('gist_reminder', { detail, gist })), '/gists/g1')
+  }
+  assert.equal(notificationTarget(notification('gist_reminder', { detail: 'started' })), null)
 })

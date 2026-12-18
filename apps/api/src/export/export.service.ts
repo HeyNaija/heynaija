@@ -38,6 +38,8 @@ import {
   seasonScores,
   storyFollows,
   profileBells,
+  gistReminders,
+  gists,
   xpTotals,
 } from '@heynaija/db'
 import { Inject, Injectable, Optional } from '@nestjs/common'
@@ -52,7 +54,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/27'
+export const EXPORT_FORMAT = 'heynaija-export/29'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -94,6 +96,7 @@ export class ExportService {
       followers,
       followedStories,
       bells,
+      reminders,
       muted,
       blocked,
       joined,
@@ -123,6 +126,8 @@ export class ExportService {
           hiddenByHostAt: posts.hiddenByHostAt,
           // Marked sensitive (ADR 0020): 'author' or 'moderator', or null.
           markedSensitive: posts.adultLabel,
+          // A moderator's label (docs/adr/0049): 'unverified_result', or null.
+          moderatorLabel: posts.moderatorLabel,
           gifProvider: posts.gifProvider,
           gifId: posts.gifId,
           // Links put behind words with the Link button: where the words are, and the address.
@@ -212,6 +217,12 @@ export class ExportService {
         .innerJoin(other, eq(other.id, profileBells.authorId))
         .where(eq(profileBells.memberId, memberId))
         .orderBy(asc(profileBells.createdAt)),
+      db
+        .select({ gistId: gistReminders.gistId, title: gists.title, scheduledFor: gists.scheduledFor, since: gistReminders.createdAt })
+        .from(gistReminders)
+        .innerJoin(gists, eq(gists.id, gistReminders.gistId))
+        .where(eq(gistReminders.memberId, memberId))
+        .orderBy(asc(gistReminders.createdAt)),
       db
         .select({ handle: other.handle, since: mutes.createdAt })
         .from(mutes)
@@ -406,6 +417,8 @@ export class ExportService {
       storiesFollowed: followedStories,
       // The profiles whose bell you turned on (docs/adr/0047): told about each of their new posts.
       bells,
+      // The scheduled Gists you asked to be reminded of (docs/adr/0017), with their titles and times.
+      gistReminders: reminders,
       muted,
       blocked,
       communities: joined,

@@ -115,6 +115,12 @@ export const FLAGS = {
     owner: 'gists',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  gistScheduling: {
+    description:
+      'Scheduling a Gist for later (ADR 0017): Later on Start a Gist, then Remind me for members, and Start now, Change time and Cancel Gist for the host. Only has an effect where gists is on. Keep it off in production until the apps that understand scheduled Gists are released: older apps show a scheduled Gist as live. Off: nobody can schedule; Gists already scheduled can still be started, moved and cancelled, and their reminders still go out.',
+    owner: 'gists',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   adultLabels: {
     description:
       'Marking posts sensitive (ADR 0020): the flag on media in the composer, the post menu item, the Settings switch that marks everything a member posts, the moderators\' mark and the report reason. Gating creation only: a post already marked stays hidden from anyone who is not an adult, whatever this says.',
@@ -161,6 +167,12 @@ export const FLAGS = {
     description:
       'Keke answering from sources (docs/adr/0032): a question about what Nigerian law says is answered by quoting a section of the Constitution, with the section named and a link to its page, and the public pages /sources that show each section. Needs `keke` too. Per member for answers; the pages are there while it is on for anyone. Off: Keke answers from HeyNaija’s own pages only, as before, and the pages are not found.',
     owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  promiseBook: {
+    description:
+      'The Promise Book: the public pages /promises (one page per past president, in their own words, with sources) and /about/promises (how it works), Keke answering from the method page, and the Promise Book section on /mod where site moderators post entries and updates as @promisebook. Pages, and Keke, read it for everyone, not per member. On for a list of members, the pages stay hidden and only those site moderators get the /mod section. Off: the pages are not found and the section is gone; posts already made stay. Keke takes up to an hour to follow a change.',
+    owner: 'promise-book',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
   trivia: {

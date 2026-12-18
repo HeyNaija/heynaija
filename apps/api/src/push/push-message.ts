@@ -36,6 +36,9 @@ const tagOf = (item: DigestItem): string => {
       return `${item.kind}:${item.challenge?.id}`
     case 'chess_game_started':
       return `${item.kind}:${item.game?.id}`
+    // Each newer word about one Gist replaces the last on the device.
+    case 'gist_reminder':
+      return `${item.kind}:${item.gist?.id}`
     default:
       return item.kind
   }

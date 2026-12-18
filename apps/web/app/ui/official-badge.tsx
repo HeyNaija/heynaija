@@ -2,20 +2,27 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
+import { isPromiseBook } from '@/lib/automated'
 import { OfficialIcon } from './icons'
 
 export const OFFICIAL_LABEL = 'Official HeyNaija account'
 export const OFFICIAL_AUTOMATED = 'Automated: nobody signs in to it.'
-
-/** Where "About this account" leads: Keke's own page, or the account's profile, whose bio says what it does. */
-const aboutHref = (handle: string) => (handle === 'keke' || handle === 'keke_hn' ? '/about/keke' : `/u/${handle}`)
+/** The Promise Book's: people write it, from /mod, and nobody signs in to it. */
+export const OFFICIAL_MODERATED = 'Official: written by HeyNaija’s moderators.'
 
 /**
- * The tick on HeyNaija's own automated accounts (Keke, The Arbiter): the API's
- * `authorAutomated` on a post, `automatedBadge` on a profile. A shield, not the
- * green identity tick, which means a person's NIN was checked. Tapping it opens
- * a small card saying it is an official, automated account, with a link to what
- * it does; Escape, a second tap or a tap elsewhere closes it. The profile also
+ * Where "About this account" leads: Keke's own page, the Promise Book's method
+ * page, or the account's profile, whose bio says what it does.
+ */
+const aboutHref = (handle: string) =>
+  handle === 'keke' || handle === 'keke_hn' ? '/about/keke' : isPromiseBook(handle) ? '/about/promises' : `/u/${handle}`
+
+/**
+ * The tick on HeyNaija's own accounts (Keke, The Arbiter, the Promise Book): the
+ * API's `authorAutomated` on a post, `automatedBadge` on a profile. A shield, not
+ * the green identity tick, which means a person's NIN was checked. Tapping it
+ * opens a small card saying it is an official account, automated or written by
+ * HeyNaija's moderators, with a link to what it does; Escape, a second tap or a tap elsewhere closes it. The profile also
  * says "Automated account" in words. On the account's own profile the link is
  * left out where it would only lead back to that page, as in the apps.
  */
@@ -60,7 +67,7 @@ export function OfficialBadge({ handle, size = 16, onProfile = false }: { handle
       </button>
       <span id={cardId} className="identity-badge-tip official-badge-card" data-open={open || undefined} hidden={!open}>
         <strong className="block font-semibold">{OFFICIAL_LABEL}</strong>
-        <span className="block">{OFFICIAL_AUTOMATED}</span>
+        <span className="block">{isPromiseBook(handle) ? OFFICIAL_MODERATED : OFFICIAL_AUTOMATED}</span>
         {onProfile && about === `/u/${handle}` ? null : (
           <Link prefetch={false} href={about} className="mt-1 block font-semibold text-accent-strong hover:underline">
             About this account
