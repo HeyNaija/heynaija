@@ -446,7 +446,7 @@ what the room is for. X's product is named in this ADR only to compare with it.
 | Host and co-hosts mute, remove, report and block; blocking also blocks the account | Same, enforced by revoking publish rights and removing the participant through LiveKit, not by a client-side mute. A removed member is on the Gist's removed list and cannot rejoin it. Block rules are the Gist rules below, not section 3's. |
 | Listeners react with preset emojis | Preset reactions only, sent to the API and rate-limited (see Signalling). No listener text in the room itself: nothing is typed into LiveKit, and there is no data channel or chat panel. |
 | Replies under a Space | A **reply thread on the Gist's page**, under the room, not in LiveKit (migration `0037_gist_replies.sql`). Each reply is a post with `posts.gist_id`; replies under it inherit the id. It reuses the post reply stack (`createThreadReply`, `replyPage`, the reply bar, "Replying to @handle"), is loaded with the page and refreshed by "load new" (no realtime push), and is open before, during and after the Gist, with no end date; replies stay when it ends. Who may write: anyone who can see the Gist (the `gists` flag, the eligibility check, community membership, and no block with the host or the reply's author), narrowed by the host's reply controls (`gists.reply_audience`: everyone, following, mentioned, off; "mentioned" means named in one of the host's replies there), behind the `gistReplies` flag. The host can hide a reply (`posts.hidden_by_host_at`, its own placeholder, apart from a moderator's takedown). A reply is never read outside the Gist's routes: no feed, profile, search, hashtag page, trending, Discover or export for someone who cannot see it. A reply to the host or to a reply notifies as `reply`, linking to the Gist. Rollback: a release before migration 0037 reads only `reply_parent_id is null`, so rolling back with Gist replies in the database would show them in feeds, search, profiles and `/p/:id`; turning the flag off does not hide them. Before rolling back past 0037, soft-hide them (`removed_at = now()` where `gist_id is not null`) or accept that they appear; no sentinel `reply_parent_id`. |
-| Schedule a Space and set a reminder | Host schedules; members tap "Remind me", sent through the existing push and email paths (ADR 0011, ADR 0009). |
+| Schedule a Space and set a reminder | Built on 17 December 2026 (migration `0069_scheduled_gists.sql`, flag `gistScheduling`): see **Scheduling** under Data below. The host schedules on the website; members tap **Remind me**, and are told in the app and by push (ADR 0011) when the host starts it. Not by email: a digest (ADR 0009) arrives 5 to 30 minutes late. |
 | Recording and replay, indefinite on newer apps | **None in stage 5.** Recording stays stage 4, blocked on counsel (open questions 5 and 6). |
 | Co-host takes over if the host leaves | Same: co-hosts are tried in the order they were added, and the first who passes the standing check (below) becomes host. If none does, the Gist ends after 2 minutes. |
 
@@ -618,14 +618,45 @@ member, role (`host | cohost | speaker | listener`), joined and left times, the
 LiveKit connection, `speak_requested_at`, who changed their role and when, and
 who removed them and when. Reports on a Gist use `reports.gist_id`, with
 `gist_report_participants` recording who was in the room. Ended Gists keep these
-rows and no audio. Retention is open question 13. **Scheduling is design only:**
-the `scheduled` status and `scheduled_for` exist in the schema, but nothing
-creates a scheduled Gist yet; every Gist starts live.
+rows and no audio. Retention is open question 13.
 
-**Notifications (design only: not built).** A scheduled Gist reminds followers
-who asked. A live Gist notifies **no one** by default beyond the Live now card;
-"Notify my followers" is a host option limited to once per Gist and
-rate-limited per host, so a Gist cannot become a broadcast tool.
+**Scheduling (built 17 December 2026; migration `0069_scheduled_gists.sql`).**
+- On **Start a Gist** the host picks **When**: **Now** or **Later**, and **Who can
+  listen**: everyone, or the members of one of their communities. **Later** is
+  offered only with the `gistScheduling` flag on. Off, nobody can schedule, and
+  Gists already scheduled can still be started, moved and cancelled. The flag stays
+  off in production until the apps that understand a scheduled Gist (1.3.0) are out:
+  older apps treat every status but `ended` as live.
+- A scheduled Gist has `status = 'scheduled'`, its `scheduled_for`, and no LiveKit
+  room. It may be set 10 minutes to 30 days ahead, and a host may have 3 waiting at
+  once (`GistsService` `SCHEDULE`, checked under an advisory lock per host).
+- Its page shows when it starts, its host, and **Remind me** (`gist_reminders`, one
+  row per member). Its host sees how many asked, and has **Start now** (from 15
+  minutes before), **Change time** (website only), **Cancel Gist** and **Copy link**.
+  Replies under it work as for a live Gist. Joining it answers `not_started`.
+- Nothing starts by itself. **Start now** (`POST /v1/gists/:id/start`) makes the room
+  and turns it live, refused while the host has another live Gist. If nobody starts
+  it, the Gist job (`reconcile`, every minute) ends it 1 hour after its time.
+- **Coming up** on Home lists the next 7 days' scheduled Gists the member may open,
+  at most 5, soonest first, each with **Remind me** (`GET /v1/gists/upcoming`). It
+  applies the same checks as Live now: the flag, community membership, the removed
+  list and blocks. A Gist that did not start stays on it for an hour after its time.
+- Anyone who can open a scheduled Gist can report it; a moderator's **End the Gist**
+  calls it off. Account deletion ends the member's scheduled Gists and deletes their
+  reminders and the reminders on their Gists; the export lists their reminders
+  (format 28).
+
+**Notifications.** One kind, `gist_reminder`, with `notifications.gist_id` and a
+`detail`: `started` when the host presses **Start now**, `moved` when the time
+changes, `cancelled` when the host or a moderator calls it off, and `missed` when it
+ends unstarted. It goes only to members who tapped **Remind me** and can still open
+the Gist (checked when it is written and again when it is read), in the app and by
+push, never by email (it is written with `email_settled_at` set). It is not in the
+notification settings: a member who does not want it does not tap **Remind me**.
+Started, cancelled and missed are sent once per member; moved, each time. A live
+Gist notifies **no one** by default beyond the Live now card; "Notify my followers"
+is a host option limited to once per Gist and rate-limited per host, so a Gist
+cannot become a broadcast tool (design only: not built).
 
 **Feature flag.** Gists have their own switch, `CALLS_GISTS_ENABLED`,
 separate from meetings and screen share (section 7), off by default, and stage
