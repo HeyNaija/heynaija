@@ -435,6 +435,25 @@ test('a child-safety report is urgent like illegal content: first in the queue, 
   assert.deepEqual((await service.queue(sam)).map((i) => i.reason), ['child_safety', 'spam'])
 })
 
+test('false election information comes after urgent reports around polling days, and waits its turn otherwise', async () => {
+  const spam = await postsService.create(bayo, 'buy followers')
+  const rumour = await postsService.create(bayo, 'polls moved to Sunday')
+  const illegal = await postsService.create(bayo, 'something illegal')
+  await service.report(ada, { postId: spam.id }, 'spam')
+  await service.report(ada, { postId: rumour.id }, 'false_election_info', 'INEC said no such thing')
+  await service.report(ada, { postId: illegal.id }, 'illegal')
+  // It is not urgent: one alert, for the illegal post only, and nobody hears about the election report.
+  assert.equal(alerts.length, 1)
+  assert.doesNotMatch(alerts[0]!.lines.join(' '), new RegExp(rumour.id))
+
+  const order = async (now: Date) => (await service.queue(sam, now)).map((i) => i.reason)
+  // Polling day, Saturday 16 January 2027, Nigerian time.
+  assert.deepEqual(await order(new Date('2027-01-16T10:00:00+01:00')), ['illegal', 'false_election_info', 'spam'])
+  // Today, and after the results days, oldest first after the urgent ones.
+  assert.deepEqual(await order(new Date('2026-12-17T10:00:00+01:00')), ['illegal', 'spam', 'false_election_info'])
+  assert.deepEqual(await order(new Date('2027-01-21T00:00:00+01:00')), ['illegal', 'spam', 'false_election_info'])
+})
+
 test('Report a safety concern: about nothing in particular, for site moderators only, closed as handled, and the reporter told', async () => {
   await service.reportConcern(ada, 'child_safety', 'Someone in a Gist kept asking teenagers for photos.')
   await service.reportConcern(bayo, 'other', 'The app crashes when I open a Gist.')

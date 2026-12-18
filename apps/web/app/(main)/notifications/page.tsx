@@ -84,6 +84,7 @@ const REASONS: Record<string, string> = {
   child_safety: 'child sexual abuse or exploitation',
   illegal: 'illegal content',
   needs_label: 'sensitive content that was not marked',
+  false_election_info: 'false election information',
   other: 'breaking the community rules',
 }
 
