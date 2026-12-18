@@ -67,6 +67,12 @@ export async function cleanTestData(log = (_: string) => {}) {
          s as (select id from t union select p.id from posts p where p.story_id in (select id from t))
          insert into e2e_p select p.id from posts p where (p.id in (select id from s) or p.root_id in (select id from s))
          and p.id not in (select id from e2e_p)`)
+      // The Promise Book's entries and updates that test moderators posted as @promisebook (docs/adr/0048),
+      // found through the moderation log, with every update and reply under them. Other Promise Book posts stay.
+      await client.query(`with t as (select post_id as id from moderation_actions where actor_id in (select id from e2e_m)
+           and action in ('promise_book_entry', 'promise_book_update') and post_id is not null)
+         insert into e2e_p select p.id from posts p where (p.id in (select id from t) or p.root_id in (select id from t)
+           or p.story_id in (select id from t)) and p.id not in (select id from e2e_p)`)
       const steps: [string, string][] = [
         ['notifications', `delete from notifications where recipient_id in (select id from e2e_m) or actor_id in (select id from e2e_m)
            or subject_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
