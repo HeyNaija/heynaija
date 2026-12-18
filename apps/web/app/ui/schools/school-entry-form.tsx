@@ -1,0 +1,104 @@
+'use client'
+
+import { useActionState, useEffect, useRef, useState } from 'react'
+import { removeSchool, saveSchoolEntry, type SchoolEntryState } from '@/app/school-actions'
+import { type Findable, placeText, type SchoolEntry, type SchoolKind, type SchoolPlace, spanText } from '@/lib/schools'
+import { YearsFields } from './years-fields'
+
+/**
+ * Your years at a school on its own page (docs/adr/0050): "Add to my schools" when it
+ * is not one of yours, or your years and who can find you there when it is, with
+ * Remove. A school with more than one place asks which one you went to.
+ */
+export function SchoolEntryForm({
+  slug,
+  kind,
+  places,
+  thisYear,
+  mine,
+  year,
+}: {
+  slug: string
+  kind: SchoolKind
+  places: SchoolPlace[]
+  thisYear: number
+  mine: SchoolEntry | null
+  /** A year to start from when it is not yours yet (the year searched for). */
+  year: number | null
+}) {
+  const [state, action, pending] = useActionState<SchoolEntryState, FormData>(saveSchoolEntry, {})
+  const [round, setRound] = useState(0)
+  const sent = state.error ? state.values : undefined
+  const status = useRef<HTMLParagraphElement>(null)
+
+  // React empties a form after its action: after a refusal, fill it in again as it was sent.
+  useEffect(() => {
+    if (!state.error && !state.saved) return
+    setRound((n) => n + 1)
+    status.current?.focus()
+  }, [state])
+
+  const defaults = sent
+    ? {
+        startYear: sent.startYear,
+        endYear: sent.endYear,
+        leftEarly: sent.leftEarly === 'on',
+        findable: (sent.findable ?? 'only_me') as Findable,
+        siteId: sent.siteId ?? '',
+      }
+    : mine
+      ? {
+          startYear: String(mine.startYear),
+          endYear: String(mine.endYear),
+          leftEarly: mine.leftEarly,
+          findable: mine.findable,
+          siteId: mine.siteId ?? '',
+        }
+      : { endYear: year ? String(year) : undefined, siteId: '' }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <form key={round} action={action} className="flex flex-col gap-5">
+        <input type="hidden" name="slug" value={slug} />
+        {places.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="entry-site" className="field-label">
+              Where you went
+            </label>
+            <select id="entry-site" name="siteId" defaultValue={defaults.siteId} className="field field-sm">
+              <option value="">Not sure</option>
+              {places.map((place) => (
+                <option key={place.id} value={place.id}>
+                  {[placeText(place), spanText(place.fromYear, place.toYear)].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        <YearsFields id="entry" kind={kind} thisYear={thisYear} defaults={defaults} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={pending} className="btn btn-primary">
+            {pending ? 'Saving…' : mine ? 'Save' : 'Add to my schools'}
+          </button>
+          <p ref={status} tabIndex={-1} role="status" className="text-sm text-muted empty:hidden">
+            {!pending && state.saved === 'added' ? 'Added to your schools.' : !pending && state.saved === 'changed' ? 'Saved.' : ''}
+          </p>
+        </div>
+        <p role="alert" className="text-sm text-danger empty:hidden">
+          {state.error}
+        </p>
+      </form>
+      {mine ? (
+        <form action={removeSchool} className="flex flex-col gap-2 border-t border-[var(--line)] pt-4">
+          <input type="hidden" name="slug" value={slug} />
+          <p className="field-hint">Removing it takes it off your list only. The school stays for everyone else.</p>
+          <div>
+            <button type="submit" className="min-h-10 text-sm font-semibold text-danger hover:underline">
+              Remove from my schools
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  )
+}
