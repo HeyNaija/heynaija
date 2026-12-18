@@ -11,6 +11,7 @@ export function notificationTarget(n: Pick<Notification, 'kind' | 'post' | 'acto
     case 'mention':
     case 'post_restored':
     case 'post_labelled':
+    case 'post_unverified':
     case 'idea_status':
     case 'story_update':
     case 'community_announcement':

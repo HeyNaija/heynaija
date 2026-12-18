@@ -6,7 +6,7 @@ import { gistReplyHref } from '../lib/thread-state.ts'
 const notification = (kind, fields = {}) => ({ kind, post: null, actor: null, community: null, ...fields })
 
 test('post notifications open the exact post or reply, with an anchor', () => {
-  for (const kind of ['reply', 'like', 'repost', 'quote', 'mention', 'post_restored']) {
+  for (const kind of ['reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'post_unverified']) {
     assert.equal(notificationTarget(notification(kind, { post: { id: 'reply-id', excerpt: 'hello' } })), '/p/reply-id#post-reply-id')
   }
 })

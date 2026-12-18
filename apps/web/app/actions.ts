@@ -848,6 +848,17 @@ export async function unlabelPost(formData: FormData): Promise<void> {
   refresh()
 }
 
+/** Takes a moderator's Unverified result label off a post (ADR 0049). Site moderators only. */
+export async function unlabelUnverified(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '')
+  await api(`/v1/moderation/posts/${encodeURIComponent(id)}/unlabel-unverified`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  refresh()
+}
+
 export async function setFollow(formData: FormData): Promise<void> {
   const handle = String(formData.get('handle') ?? '')
   const method = formData.get('on') === '1' ? 'PUT' : 'DELETE'

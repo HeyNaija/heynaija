@@ -125,6 +125,11 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
         icon: <ShieldIcon size={18} />,
         text: <>A moderator marked your post as sensitive. People under 18 won’t see it, and its pictures and video show behind a warning.</>,
       }
+    case 'post_unverified':
+      return {
+        icon: <ShieldIcon size={18} />,
+        text: <>A moderator labelled your post as an unverified result. It stays up. Readers see a link to INEC’s IReV to check the figures.</>,
+      }
     case 'report_resolved': {
       // Report a safety concern names no post or account.
       if (n.detail?.startsWith('concern_')) {
