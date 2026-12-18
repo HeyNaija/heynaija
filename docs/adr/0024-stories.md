@@ -27,8 +27,11 @@ case, a match, a trip.
 - **The story page** is the first post's page, `/p/<id>`. It shows the first
   post, "Story · 7 updates · 23 following" and **Follow story**, then the
   updates oldest first. A line in the gutter joins them and curves into each
-  update's card. With more than four updates, the middle ones fold: the page
-  shows the first post, "Updates 1 to 4" folded, then the newest three. Each
+  update's card. With more than four updates, the later ones fold: the page
+  shows the first post, updates 1 to 3, then "Updates 4 to 7" folded, since a
+  story is read from the start (18 December 2026; before, the earlier ones
+  folded above the newest three). The story's author always sees every update,
+  so the one they just added shows above their box. Each
   update has its reply count and **View replies**, which opens its replies
   under it, one level in, as a reply's open; the story's line runs on past
   them to the next update. Answering an update opens the reply box there. The
@@ -126,10 +129,15 @@ by tomorrow.
     the first post. On an update, `start` is the first post in the shape a
     quoted post has, for the box above it in feeds. That shape already covers a
     post that is gone or that the reader cannot see.
-  - `GET /v1/posts/:id` on a first post also returns `updates`: all of them up
-    to four, otherwise the newest three, oldest first. `GET
+  - `GET /v1/posts/:id` on a first post also returns `updates`, oldest first:
+    all of them up to four, otherwise three. With `updates=first` (the web,
+    and the apps after 1.2.0) they are updates 1 to 3; without it, the newest
+    three, which apps up to 1.2.0 fold the earlier ones above. `GET
     /v1/posts/:id/updates` pages every update oldest first, for unfolding the
     rest, with exact-time keyset cursors.
+  - A link to an update on its story's page (the "Update 7" label in feeds,
+    "Read the whole story") adds `?updates=all` when that update is folded, so
+    the page opens at it.
   - `PUT` and `DELETE /v1/posts/:id/story-follow`.
 - **Notifications:** a new kind, `story_update`, added to
   `OPTIONAL_NOTIFICATION_KINDS`. Posting an update writes one row per follower
