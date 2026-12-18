@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 68 | 20 | 12 | 11 | 111 |
+| 68 | 21 | 12 | 11 | 112 |
 
 ## Priority order
 
@@ -674,6 +674,16 @@ This tracks product development, not formal governance decisions. Priority means
 - **Description:** Turn on the bell on the profile of someone you follow to be told about each of their new posts, in Notifications and by push, as on X.
 - **Inspected evidence:** `apps/api/src/posts/posts.service.ts`, `apps/api/src/members/bells.test.ts`, `apps/web/app/(main)/u/[handle]/page.tsx`, `e2e/tests/profile-bell.spec.ts`, `docs/adr/0047-the-bell-on-profiles.md`
 - **Audit notes:** Built 11 Dec 2026 (ADR 0047): only for someone you follow, and on a minor's profile only for their circle (ADR 0020 amended); new posts and quotes ring, replies, reposts, votes, Gists and games do not; at most 4 rings an hour per member; never emailed; one Settings box turns all bells' notices off; nobody sees who has it on. The apps have the same bell (heynaija-mobile).
+
+#### Find your set
+
+- **ID:** `find-your-set`
+- **Priority:** P2 · **Status:** Partial · **Availability:** Not live
+- **Description:** Members add the schools they went to and their years there, and find a school by where it is, a year they were there and its name. A school not on the list can be added, with "Is it one of these?" first. Counts show how many from your set and around your years are here.
+- **Remaining work / caveat:** Only the list of schools and counts are built, and only in testing. Seeing who is in your set, correcting the list, the apps and set walls come in later steps.
+- **Dependencies:** `communities`
+- **Inspected evidence:** `docs/adr/0050-find-your-set.md`, `packages/db/drizzle/0072_find_your_set.sql`, `apps/api/src/schools/schools.service.ts`, `apps/api/src/schools/schools.service.test.ts`, `apps/api/src/schools/nigeria-places.ts`, `apps/web/app/(main)/schools/page.tsx`, `e2e/tests/find-your-set.spec.ts`
+- **Audit notes:** Step 1 of 8, built 18 Dec 2026 (ADR 0050) behind the findYourSet flag, off in production: the list of schools, search by place, year and name, adding a school, your schools in Settings, export and erasing. Adults only; private to you until you choose who can find you; counts say "a few" for one or two. Not yet: the lists of people in your set (step 2), members correcting the list (step 3), the apps (step 4), set walls (step 5), sharing and notifications (step 6), schools on profiles (step 7) and organisations such as NYSC (step 8).
 
 #### Keke's daily news
 
