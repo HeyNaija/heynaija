@@ -99,7 +99,7 @@ test('the queue shows what was reported, by whom, and how many times', async () 
     { reason: queue[0]!.reason, details: queue[0]!.details, by: queue[0]!.reporterHandle, count: queue[0]!.reportCount },
     { reason: 'scam', details: 'crypto scam', by: 'ada', count: 2 },
   )
-  assert.deepEqual(queue[0]!.post, { id, text: 'buy my coin', images: [], hasVideo: false, gif: null, authorHandle: 'bayo', communityName: null, markable: true })
+  assert.deepEqual(queue[0]!.post, { id, text: 'buy my coin', images: [], hasVideo: false, gif: null, authorHandle: 'bayo', communityName: null, markable: true, moderatorLabel: null })
 })
 
 test('a reported GIF is in the queue for site and community moderators, with its description', async () => {
@@ -174,6 +174,103 @@ test('marking a reported post sensitive keeps it up for adults only, tells its a
   assert.deepEqual(await feedTexts(), ['graphic footage'])
   assert.equal((await service.log(sam))[0]!.action, 'unlabel_post')
   await assert.rejects(service.unlabelPost(sam, id), ModerationTargetError)
+})
+
+test('labelling a reported post as an unverified result keeps it up for everyone, tells its author, and only a site moderator takes it off', async () => {
+  const chi = randomUUID()
+  await db.insert(members).values({ id: chi, handle: 'chi' })
+  const { id } = await postsService.create(bayo, 'PU 004 Surulere: 212, 187, 40. It is over!')
+  await service.report(ada, { postId: id }, 'other', 'no source for these figures')
+  await service.report(chi, { postId: id }, 'spam')
+  const [item] = await service.queue(sam)
+  assert.equal(item!.post!.moderatorLabel, null)
+
+  await service.resolve(sam, item!.id, 'label_unverified', 'not on IReV yet')
+
+  const label = async () => (await db.select({ l: posts.moderatorLabel }).from(posts).where(eq(posts.id, id)))[0]!.l
+  assert.equal(await label(), 'unverified_result')
+  assert.deepEqual(await feedTexts(), ['PU 004 Surulere: 212, 187, 40. It is over!'], 'signed out, it is still there')
+  assert.equal((await postsService.post(null, id))!.moderatorLabel?.title, 'Unverified result: check INEC’s IReV')
+  assert.equal(await openReports(), 0, 'both reports are closed with it')
+  const told = await db.select().from(notifications)
+  assert.deepEqual(
+    told.map((n) => [n.recipientId, n.kind, n.postId, n.detail]).sort(),
+    [
+      [ada, 'report_resolved', id, 'actioned'],
+      [bayo, 'post_unverified', id, null],
+      [chi, 'report_resolved', id, 'actioned'],
+    ].sort(),
+  )
+  const [entry] = await service.log(sam)
+  assert.deepEqual([entry!.action, entry!.postId, entry!.memberHandle, entry!.note], ['label_unverified', id, 'bayo', 'not on IReV yet'])
+
+  // A new report shows the label already there, and labelling again is refused.
+  await service.report(ada, { postId: id }, 'scam')
+  const [again] = await service.queue(sam)
+  assert.equal(again!.post!.moderatorLabel?.kind, 'unverified_result')
+  await assert.rejects(service.resolve(sam, again!.id, 'label_unverified'), ModerationTargetError)
+  assert.equal(await openReports(), 1, 'the report stays open')
+
+  // The list on the moderation page: site moderators only.
+  await assert.rejects(service.labelledPosts(lola), NotAModeratorError)
+  await assert.rejects(service.labelledPosts(ada), NotAModeratorError)
+  const listed = await service.labelledPosts(sam)
+  assert.deepEqual(
+    listed.map((p) => [p.postId, p.label.kind, p.authorHandle, p.labelledBy, p.gone]),
+    [[id, 'unverified_result', 'bayo', 'sam', false]],
+  )
+  assert.ok(listed[0]!.labelledAt instanceof Date)
+
+  // The author cannot take it off; nor can a community moderator; a site moderator can.
+  await assert.rejects(service.unlabelUnverified(bayo, id), NotAModeratorError)
+  await assert.rejects(service.unlabelUnverified(lola, id), NotAModeratorError)
+  await service.unlabelUnverified(sam, id, 'matches the form on IReV')
+  assert.equal(await label(), null)
+  assert.equal((await postsService.post(null, id))!.moderatorLabel, null)
+  const [undone] = await service.log(sam)
+  assert.deepEqual([undone!.action, undone!.postId, undone!.memberHandle, undone!.note], ['unlabel_unverified', id, 'bayo', 'matches the form on IReV'])
+  assert.deepEqual(await service.labelledPosts(sam), [])
+  await assert.rejects(service.unlabelUnverified(sam, id), ModerationTargetError)
+  // The author is told when it goes on, not when it comes off.
+  assert.equal((await db.select().from(notifications).where(eq(notifications.recipientId, bayo))).length, 1)
+})
+
+test('a community moderator labels posts in their own community, whoever wrote them, and nowhere else', async () => {
+  const kid = randomUUID()
+  await db.insert(members).values({ id: kid, handle: 'kid' })
+  await giveBirthDates([kid], 15)
+  const slugs = new Map((await db.select({ id: communities.id, slug: communities.slug }).from(communities)).map((c) => [c.slug, c.id]))
+  await db.insert(communityMemberships).values([
+    { communityId: slugs.get('lagos')!, memberId: kid },
+    { communityId: slugs.get('abuja')!, memberId: bayo },
+  ])
+  const inLagos = await postsService.create(kid, 'my uncle says 300 votes at our unit', { communitySlug: 'lagos' })
+  const inAbuja = await postsService.create(bayo, 'abuja figures', { communitySlug: 'abuja' })
+  const plain = await postsService.create(bayo, 'figures, no community')
+  for (const post of [inLagos, inAbuja, plain]) await service.report(ada, { postId: post.id }, 'other')
+  const byPost = async (who: string) => new Map((await service.queue(who)).map((i) => [i.post!.id, i.id]))
+
+  const lolas = await byPost(lola)
+  assert.deepEqual([...lolas.keys()], [inLagos.id], 'only her community is in her queue')
+  // Unlike the sensitive mark, the label hides nothing, so a minor's post can carry it.
+  await service.resolve(lola, lolas.get(inLagos.id)!, 'label_unverified')
+  // A minor's post is not shown to visitors; its author sees the label.
+  assert.equal((await postsService.post(kid, inLagos.id))!.moderatorLabel?.kind, 'unverified_result')
+
+  const sams = await byPost(sam)
+  await assert.rejects(service.resolve(lola, sams.get(inAbuja.id)!, 'label_unverified'), NotAModeratorError)
+  await assert.rejects(service.resolve(lola, sams.get(plain.id)!, 'label_unverified'), NotAModeratorError)
+  assert.equal((await postsService.post(null, inAbuja.id))!.moderatorLabel, null)
+
+  // Only a site moderator takes it off, even one a community moderator put on.
+  await assert.rejects(service.unlabelUnverified(lola, inLagos.id), NotAModeratorError)
+})
+
+test('only a report about a post can be decided with the label', async () => {
+  await service.report(ada, { handle: 'bayo' }, 'harassment')
+  const [item] = await service.queue(sam)
+  await assert.rejects(service.resolve(sam, item!.id, 'label_unverified'), ModerationTargetError)
+  assert.equal(await openReports(), 1)
 })
 
 test('a post by someone not counted as an adult cannot be marked sensitive, only removed', async () => {
@@ -687,7 +784,7 @@ test('a reply in a Gist is reported, queued with its text, and removed like any 
   await service.report(lola, { postId: reply }, 'scam', 'crypto scam')
   await assert.rejects(service.report(bayo, { postId: reply }, 'spam'), /your own post/)
   const [item] = await service.queue(sam)
-  assert.deepEqual(item!.post, { id: reply, text: 'buy my coin', images: [], hasVideo: false, gif: null, authorHandle: 'bayo', communityName: null, markable: true })
+  assert.deepEqual(item!.post, { id: reply, text: 'buy my coin', images: [], hasVideo: false, gif: null, authorHandle: 'bayo', communityName: null, markable: true, moderatorLabel: null })
 
   await service.resolve(sam, item!.id, 'remove_post', 'scam')
 

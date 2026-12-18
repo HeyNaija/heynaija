@@ -52,7 +52,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/27'
+export const EXPORT_FORMAT = 'heynaija-export/28'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -123,6 +123,8 @@ export class ExportService {
           hiddenByHostAt: posts.hiddenByHostAt,
           // Marked sensitive (ADR 0020): 'author' or 'moderator', or null.
           markedSensitive: posts.adultLabel,
+          // A moderator's label (docs/adr/0049): 'unverified_result', or null.
+          moderatorLabel: posts.moderatorLabel,
           gifProvider: posts.gifProvider,
           gifId: posts.gifId,
           // Links put behind words with the Link button: where the words are, and the address.

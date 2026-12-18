@@ -63,6 +63,17 @@ test('what the model is sent: other members’ handles become @someone; @keke st
   assert.match(system, /<page path="\/privacy" title="Privacy policy">\nWhat HeyNaija collects\.\n<\/page>/)
 })
 
+test('a post the moderators labelled as an unverified result is said to be one, right under it', () => {
+  const labelled = '\n\nHeyNaija\'s moderators put this label on the post above: "Unverified result: check INEC’s IReV". HeyNaija’s moderators have not checked these figures. Only INEC declares results.'
+  const onParent = questionPrompt('@keke is this true?', 'PU 004: 212, 187, 40', { parent: 'unverified_result' })
+  assert.ok(onParent.endsWith(`<post>\nPU 004: 212, 187, 40\n</post>${labelled}`))
+  const onPost = questionPrompt('@keke PU 004: 212, 187, 40, is this true?', null, { post: 'unverified_result' })
+  assert.ok(onPost.endsWith(`</post>${labelled}`))
+  // No label, or one this code does not know: nothing is added.
+  assert.equal(questionPrompt('@keke hi', 'hello', { parent: null }), questionPrompt('@keke hi', 'hello'))
+  assert.equal(questionPrompt('@keke hi', 'hello', { parent: 'made_up' }), questionPrompt('@keke hi', 'hello'))
+})
+
 test('a guide is marked as one for the model, and the rules for it are in the prompt', () => {
   const system = systemPrompt([...pages, { path: '/election', title: '2027 general elections: a guide', text: 'The dates.' }])
   assert.match(system, /<page path="\/election" title="2027 general elections: a guide" guide="yes">\nThe dates\.\n<\/page>/)

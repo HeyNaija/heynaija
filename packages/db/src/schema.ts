@@ -34,6 +34,12 @@ export const ADULT_LABELS = ['author', 'moderator'] as const
 // takes off, so a post there is never unmarked (ADR 0020, question 8).
 export const POST_ADULT_LABELS = [...ADULT_LABELS, 'community'] as const
 
+// A label a moderator puts on a post instead of removing it, shown with the post to
+// everyone who can see it (docs/adr/0049). Unlike the sensitive mark it hides nothing.
+// unverified_result: "Unverified result: check INEC's IReV", for election figures
+// nobody has checked. The words each label shows are the API's (moderator-labels.ts).
+export const MODERATOR_LABELS = ['unverified_result'] as const
+
 /**
  * The shapes every GIF provider's name and id must fit (posts_gif_check). Each provider's own
  * id rule (apps/api/src/gifs/registry.ts) is no wider. The id goes into a media URL or a lookup,
@@ -372,6 +378,10 @@ export const posts = pgTable(
     // never shown to anyone who does not count as an adult, and its images and
     // video covered until an adult chooses to see them. Null when unmarked.
     adultLabel: text('adult_label', { enum: POST_ADULT_LABELS }),
+    // A moderator's label (docs/adr/0049), one at a time; null when none. It hides
+    // nothing, but a labelled post is never recommended. Who added it, and when, is in
+    // moderation_actions; only site moderators take it off.
+    moderatorLabel: text('moderator_label', { enum: MODERATOR_LABELS }),
     // Soft delete: the row stays for moderation and audit, but leaves every feed.
     deletedAt: ts('deleted_at'),
     // Taken down by a moderator (as opposed to deleted by its author). Reversible.
@@ -404,6 +414,8 @@ export const posts = pgTable(
     index('posts_quote_idx').on(t.quotePostId).where(sql`quote_post_id is not null`),
     index('posts_gist_created_idx').on(t.gistId, t.createdAt, t.id).where(sql`gist_id is not null`),
     index('posts_story_created_idx').on(t.storyId, t.createdAt, t.id).where(sql`story_id is not null`),
+    // The labelled posts list on the moderation page (docs/adr/0049): few rows, read by label.
+    index('posts_moderator_label_idx').on(t.moderatorLabel, t.createdAt, t.id).where(sql`moderator_label is not null`),
     // The sitemap's posts, by key (apps/api/src/sitemap, ADR 0045): top-level, live
     // and unmarked. Holding only those, a page of the sitemap reads its own rows in
     // order, however many posts and members there are.
@@ -413,6 +425,7 @@ export const posts = pgTable(
     check('posts_gist_reply_check', sql`${t.gistId} is null or ${t.quotePostId} is null`),
     check('posts_reply_audience_check', sql.raw(`reply_audience in (${REPLY_AUDIENCES.map((value) => `'${value}'`).join(', ')})`)),
     check('posts_adult_label_check', sql.raw(`adult_label in (${POST_ADULT_LABELS.map((value) => `'${value}'`).join(', ')})`)),
+    check('posts_moderator_label_check', sql.raw(`moderator_label in (${MODERATOR_LABELS.map((value) => `'${value}'`).join(', ')})`)),
     check(
       'posts_gif_check',
       sql.raw(
@@ -742,6 +755,9 @@ export const MODERATION_ACTIONS = [
   // Marking a post sensitive, and taking a moderator's mark off again (ADR 0020).
   'label_post',
   'unlabel_post',
+  // Adding a moderator's label to a post (docs/adr/0049), and taking it off again.
+  'label_unverified',
+  'unlabel_unverified',
   // Closing a safety concern (Settings) once it has been dealt with: it names nothing to act on here.
   'close_report',
 ] as const
@@ -787,6 +803,8 @@ export const NOTIFICATION_KINDS = [
   'idea_status',
   // The moderators marked your post sensitive (ADR 0020).
   'post_labelled',
+  // A moderator labelled your post as an unverified result (docs/adr/0049).
+  'post_unverified',
   // A story you follow has a new update; post is the update.
   'story_update',
   // Another member challenged you to a chess game (docs/adr/0028); challenge_id is the challenge.

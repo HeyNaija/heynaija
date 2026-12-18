@@ -159,7 +159,7 @@ export const visible = (viewerId: string, gistsOn: boolean, recipient: SQL = sql
     a.active
     and not exists(select 1 from blocks b where (b.blocker_id = ${viewerId} and b.blocked_id = n.actor_id) or (b.blocker_id = n.actor_id and b.blocked_id = ${viewerId}))
     and not exists(select 1 from mutes mu where mu.muter_id = ${viewerId} and mu.muted_id = n.actor_id)))
-  and (n.kind not in ('reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'idea_status', 'story_update', 'community_announcement', 'new_post') or (p.deleted_at is null and p.removed_at is null and p.hidden_by_host_at is null))
+  and (n.kind not in ('reply', 'like', 'repost', 'quote', 'mention', 'post_restored', 'post_labelled', 'post_unverified', 'idea_status', 'story_update', 'community_announcement', 'new_post') or (p.deleted_at is null and p.removed_at is null and p.hidden_by_host_at is null))
   and (p.id is null or ${adultContentAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`)})
   and (p.gist_id is null or n.kind in ('post_removed', 'report_resolved') or (${gistsOn ? sql`true` : sql`false`} and ${memberOpensGist(viewerId, sql`p.gist_id`)}))
   and (n.kind <> 'like' or exists(select 1 from likes l where l.post_id = n.post_id and l.member_id = n.actor_id))

@@ -241,8 +241,9 @@ export class HighlightsService {
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded
           and p.created_at > ${from} and p.created_at <= ${until}
           and p.deleted_at is null and p.removed_at is null
-          -- Posts marked sensitive are never recommended, to anyone (ADR 0020).
-          and p.adult_label is null
+          -- Posts marked sensitive are never recommended, to anyone (ADR 0020), nor
+          -- posts with a moderator's label (docs/adr/0049).
+          and p.adult_label is null and p.moderator_label is null
           and p.author_id <> ${memberId}
           and ${visibleAuthor(memberId, sql`p.author_id`, sql`a.active`)}
           and not exists(select 1 from held h where h.post_id = p.id)
