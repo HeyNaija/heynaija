@@ -1,6 +1,7 @@
 import type { KEKE_OUTCOMES } from '@heynaija/db'
 import { z } from 'zod'
 import { findLinks } from '../links/link-text.js'
+import { type ModeratorLabel, moderatorLabel } from '../moderation/moderator-labels.js'
 import { findMentions } from '../posts/mentions.js'
 import { graphemes } from '../text.js'
 import { KEKE_HANDLES } from './keke-ids.js'
@@ -83,11 +84,23 @@ export function withoutHandles(text: string): string {
 const block = (text: string) => text.replace(/<\/?post>/gi, '')
 
 /** The question as the model sees it: the post that named Keke and, for context, the one it replies to. Text only. */
-export const questionPrompt = (post: string, parent: string | null) =>
+export const questionPrompt = (
+  post: string,
+  parent: string | null,
+  labels: { post?: string | null; parent?: string | null } = {},
+) =>
   [
     `The post that mentions you:\n<post>\n${block(withoutHandles(post))}\n</post>`,
-    ...(parent ? [`It is a reply to this post:\n<post>\n${block(withoutHandles(parent))}\n</post>`] : []),
+    ...labelLine(moderatorLabel(labels.post)),
+    ...(parent ? [`It is a reply to this post:\n<post>\n${block(withoutHandles(parent))}\n</post>`, ...labelLine(moderatorLabel(labels.parent))] : []),
   ].join('\n\n')
+
+/**
+ * What HeyNaija's moderators said about the post just above (docs/adr/0049), so an
+ * answer does not repeat figures they labelled unchecked as if they were fact.
+ */
+const labelLine = (label: ModeratorLabel | null): string[] =>
+  label ? [`HeyNaija's moderators put this label on the post above: "${label.title}". ${label.text}`] : []
 
 /** A source as the model wrote it ("/privacy", "privacy", a full address) as one of the paths it was sent, or null. */
 export function sourcePath(source: string, sent: ReadonlySet<string>, siteUrl: string): string | null {

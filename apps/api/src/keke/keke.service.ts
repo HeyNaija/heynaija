@@ -74,7 +74,7 @@ export class KekeService {
 
   async answer(postId: string): Promise<AnswerResult> {
     const [post] = await this.db
-      .select({ authorId: posts.authorId, text: posts.text, parentId: posts.replyParentId, rootId: posts.rootId })
+      .select({ authorId: posts.authorId, text: posts.text, parentId: posts.replyParentId, rootId: posts.rootId, label: posts.moderatorLabel })
       .from(posts)
       .where(and(eq(posts.id, postId), sql`${posts.deletedAt} is null and ${posts.removedAt} is null and ${posts.gistId} is null`))
     if (!post || post.authorId === KEKE_ID) return { done: 'gone' }
@@ -114,7 +114,8 @@ export class KekeService {
       return { done: 'no_pages' }
     }
     const parent = post.parentId ? await this.posts.post(KEKE_ID, post.parentId) : null
-    const question = questionPrompt(post.text, parent && !parent.deleted ? parent.text : null)
+    const shownParent = parent && !parent.deleted ? parent : null
+    const question = questionPrompt(post.text, shownParent?.text ?? null, { post: post.label, parent: shownParent?.moderatorLabel?.kind })
 
     // With sources on, a first step says where the answer would be found. A question
     // about the law is then answered from the sections it named, and never from the pages.

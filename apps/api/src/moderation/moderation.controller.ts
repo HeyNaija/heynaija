@@ -156,6 +156,22 @@ export class ModerationController {
     await guarded(() => this.moderation.unlabelPost(req.member.id, postId, parse(note, body ?? {}).note))
   }
 
+  /** Takes a moderator's Unverified result label off a post (docs/adr/0049). Site moderators only. */
+  @Post('moderation/posts/:id/unlabel-unverified')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async unlabelUnverified(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const postId = parse(z.uuid(), id)
+    await guarded(() => this.moderation.unlabelUnverified(req.member.id, postId, parse(note, body ?? {}).note))
+  }
+
+  /** The posts that carry a moderator's label now (docs/adr/0049). Site moderators only. */
+  @Get('moderation/labelled')
+  @UseGuards(SessionGuard)
+  async labelled(@Req() req: AuthedRequest) {
+    return { posts: await guarded(() => this.moderation.labelledPosts(req.member.id)) }
+  }
+
   @Post('moderation/members/:handle/reinstate')
   @HttpCode(204)
   @UseGuards(SessionGuard)

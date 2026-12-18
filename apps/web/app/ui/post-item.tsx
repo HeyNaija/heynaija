@@ -19,6 +19,7 @@ import { OfficialBadge } from './official-badge'
 import { BookmarkIcon, BubbleIcon, DotsIcon, HeartIcon, PinIcon, RepostIcon } from './icons'
 import { LikeButton } from './like-button'
 import { LinkCard } from './link-card'
+import { ModeratorLabelNote } from './moderator-label'
 import { LocalTime } from './local-time'
 import { LongPostText } from './long-post-text'
 import { Menu } from './menu'
@@ -454,6 +455,8 @@ export function PostItem({
           </MediaCover>
         </div>
       ) : null}
+      {/* A moderator's label (ADR 0049): under everything the post shows, above its buttons. */}
+      {post.moderatorLabel ? <ModeratorLabelNote label={post.moderatorLabel} /> : null}
       {!post.replyParentId && post.replyAudience !== 'everyone' ? (
         <p className="reply-audience-note"><BubbleIcon size={14} /> {replyAudienceNote(post, viewerId)}</p>
       ) : null}

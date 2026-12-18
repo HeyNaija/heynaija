@@ -35,6 +35,27 @@ pnpm mod:grant ada --community lagos    # only reports about posts in that commu
 
 Moderators get a Moderation link in the app.
 
+### The "Unverified result" label
+
+For election figures nobody has checked, a moderator can label a post instead of
+removing it ([ADR 0049](adr/0049-unverified-result-label.md)). On the Moderation
+page, every report about a post has **Label as unverified result**. Site moderators
+can use it on any post. Community moderators can use it on posts in their own
+communities.
+
+- The post stays up for everyone. It shows "Unverified result: check INEC's IReV"
+  and a link to https://inecelectionresults.ng/.
+- Discover, Trending and the weekly highlights leave it out.
+- The author is told. The reporters are told that a moderator took action.
+- To find a post with no report, report it yourself, then decide the report.
+
+Only site moderators take a label off. They use **Take the label off**, either in
+**Recent decisions** or in **Posts labelled Unverified result**. That list shows
+every post that has the label now, newest first. Nobody is told when a label comes off.
+
+The words are in `apps/api/src/moderation/moderator-labels.ts`. Changing them needs
+an API deploy, not an app build.
+
 ## Communities
 
 `pnpm db:seed` makes the launch communities when a server is set up. Site moderators

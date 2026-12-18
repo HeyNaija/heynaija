@@ -1445,6 +1445,16 @@ label.poll-option { cursor: pointer; }
 .poll-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 11px; }
 .poll-meta a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
 .poll-error { margin-top: 7px; color: var(--danger); font-size: 12px; }
+/* A moderator's label (ADR 0049): a quiet panel, not red, as a label is not a removal and hides
+   nothing. Above the card-wide link, like a poll, so its own link can be tapped. */
+.moderator-label { position: relative; z-index: 2; margin-top: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--panel); padding: 10px 12px 4px; font-size: 13px; line-height: 1.5; }
+.moderator-label-title { display: flex; align-items: flex-start; gap: 6px; color: var(--ink); font-weight: 700; }
+.moderator-label-title svg { flex: none; margin-top: 2px; }
+.moderator-label-text { margin-top: 2px; color: var(--muted); }
+.moderator-label-link { display: inline-flex; min-height: var(--touch-target); align-items: center; gap: 0.25em; flex-wrap: wrap; font-weight: 600; }
+/* Its title alone, inside a quoted post and on a report in the moderation queue. */
+.moderator-label-line { display: flex; align-items: flex-start; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.moderator-label-line svg { flex: none; margin-top: 1px; }
 .reply-audience-note { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--muted); font-size: 11px; }
 /* Rendered outside the feed: card containment and permalink overlays cannot clip it. */
 html:has(.share-dialog[open]) { overflow: hidden; }
