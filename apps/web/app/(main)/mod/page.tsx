@@ -11,6 +11,7 @@ import { LocalTime } from '@/app/ui/local-time'
 import { ModeratorRoster } from '@/app/ui/moderator-roster'
 import { NewCommunityForm } from '@/app/ui/new-community-form'
 import { PromiseBookDesk } from '@/app/ui/promise-book-desk'
+import { FeaturedCommunitiesForm } from '@/app/ui/featured-communities-form'
 import { PostGif } from '@/app/ui/post-gif'
 import { gifProvider } from '@/lib/gif/providers'
 import { PostImages } from '@/app/ui/post-images'
@@ -19,7 +20,7 @@ import { SubmitButton } from '@/app/ui/submit-button'
 import { FlagControls } from '@/app/ui/flag-controls'
 import { KekeMonthPanel } from '@/app/ui/keke-month'
 import { KekeNewsPanel } from '@/app/ui/keke-news'
-import { getFlags, getKekeMonth, getKekeNews, getModeration, getPromiseBook, getPromiseBookDesk, getViewer, type LogEntry, type QueueItem } from '@/lib/api'
+import { getCommunities, getFlags, getKekeMonth, getKekeNews, getModeration, getPromiseBook, getPromiseBookDesk, getViewer, type LogEntry, type QueueItem } from '@/lib/api'
 import { unposted } from '@/lib/promise-book'
 import { signInUrl } from '@/lib/auth/server'
 import { siteOrigin } from '@/lib/previews'
@@ -49,6 +50,8 @@ const ACTIONS: Record<string, string> = {
   clear_profile: 'cleared the name and bio of',
   remove_community_photo: 'removed the community photo',
   create_community: 'created the community',
+  feature_community: 'featured the community',
+  unfeature_community: 'stopped featuring the community',
   grant_community_moderator: 'made a moderator:',
   revoke_community_moderator: 'removed as moderator:',
   end_gist: 'ended the Gist',
@@ -88,9 +91,9 @@ async function Moderation() {
   // To anyone who is not a moderator this page does not exist.
   if (!data) notFound()
   // Site moderators only: everyone else gets null.
-  const [flags, keke, news, promiseDesk, promiseSignal] = data.roster
-    ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews(), getPromiseBookDesk(), getPromiseBook()])
-    : [null, null, undefined, null, null]
+  const [flags, keke, news, promiseDesk, promiseSignal, communities] = data.roster
+    ? await Promise.all([getFlags(), getKekeMonth(), getKekeNews(), getPromiseBookDesk(), getPromiseBook(), getCommunities()])
+    : [null, null, undefined, null, null, null]
   const now = Date.now()
 
   return (
@@ -133,6 +136,19 @@ async function Moderation() {
           </p>
           <div className="mt-3">
             <NewCommunityForm />
+          </div>
+        </section>
+      ) : null}
+
+      {communities ? (
+        <section aria-labelledby="featured-communities-title" className="content-panel">
+          <h2 id="featured-communities-title" className="section-title">Featured communities</h2>
+          <p className="mt-1 text-sm text-muted">
+            Up to five, in order. They come first when new members choose communities, first under Find your community
+            beside the feed, and first on the communities page. Nobody is joined to them: new members still choose.
+          </p>
+          <div className="mt-3">
+            <FeaturedCommunitiesForm communities={communities.map(({ slug, name, featured }) => ({ slug, name, featured: !!featured }))} />
           </div>
         </section>
       ) : null}
@@ -206,6 +222,9 @@ async function Moderation() {
     </>
   )
 }
+
+/** Log entries that name the community itself, linked, rather than "in" it. */
+const COMMUNITY_NAMED = new Set(['create_community', 'feature_community', 'unfeature_community'])
 
 const button = 'btn btn-secondary btn-sm'
 const danger = 'btn btn-danger btn-sm'
@@ -430,7 +449,7 @@ function Decision({ entry, now }: { entry: LogEntry; now: number }) {
             <span className="font-medium">@{entry.memberHandle}</span>
           </>
         ) : null}
-        {entry.action === 'create_community' && entry.communityName ? (
+        {COMMUNITY_NAMED.has(entry.action) && entry.communityName ? (
           <>
             {' '}
             {entry.communitySlug ? (
