@@ -104,17 +104,22 @@ test("an update starts with the first post's reply audience, unless it sets its 
   assert.equal(await audience(own.id), 'everyone')
 })
 
-test("the story page has the newest updates oldest first, and the rest page in from the start", async () => {
+test("the story page has its first updates, or for older apps its newest, oldest first, and the rest page in from the start", async () => {
   const start = await service.create(ada, 'start')
   for (const n of [1, 2, 3, 4]) {
     await later()
     await service.create(ada, `update ${n}`, { storyOf: start.id })
   }
-  // Four fit without folding.
-  assert.deepEqual((await service.thread(null, start.id))!.updates.map((p) => p.text), ['update 1', 'update 2', 'update 3', 'update 4'])
+  const shown = async (from?: 'first' | 'newest') => (await service.thread(null, start.id, 'newest', from))!.updates.map((p) => p.text)
+  // Four fit without folding, whichever end is asked for.
+  assert.deepEqual(await shown('first'), ['update 1', 'update 2', 'update 3', 'update 4'])
+  assert.deepEqual(await shown('newest'), ['update 1', 'update 2', 'update 3', 'update 4'])
   await later()
   await service.create(ada, 'update 5', { storyOf: start.id })
-  assert.deepEqual((await service.thread(null, start.id))!.updates.map((p) => p.text), ['update 3', 'update 4', 'update 5'])
+  // A story is read from the start: updates 1 to 3, the rest folded after them.
+  assert.deepEqual(await shown('first'), ['update 1', 'update 2', 'update 3'])
+  // Apps up to 1.2.0 ask without saying, and fold the earlier ones above the newest three.
+  assert.deepEqual(await shown(), ['update 3', 'update 4', 'update 5'])
 
   const first = (await service.storyUpdates(null, start.id, 2))!
   assert.deepEqual(first.posts.map((p) => p.text), ['update 1', 'update 2'])
