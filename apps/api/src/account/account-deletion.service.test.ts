@@ -5,6 +5,7 @@ import {
   ageAssurances,
   appleTokens,
   memberOrgs,
+  orgUnknowns,
   orgNames,
   orgSites,
   orgs,
@@ -660,7 +661,7 @@ test('a community photo they uploaded is the community’s: it stays, reported o
   assert.equal(item!.communityPhoto!.slug, 'abuja')
 })
 
-test('the erase takes their schools and years; schools they added stay for others, without their name (docs/adr/0050)', async () => {
+test('the erase takes their schools, years and hides; schools they added stay for others, without their name (docs/adr/0050)', async () => {
   const [school] = await db.insert(orgs).values({ slug: 'kings-college-lagos', kind: 'secondary_school', createdBy: xena }).returning({ id: orgs.id })
   const orgId = school!.id
   await db.insert(orgNames).values({ orgId, name: "King's College", searchName: 'kings college', createdBy: xena })
@@ -668,6 +669,13 @@ test('the erase takes their schools and years; schools they added stay for other
   await db.insert(memberOrgs).values([
     { memberId: xena, orgId, startYear: 2003, endYear: 2009, findable: 'years' },
     { memberId: yemi, orgId, startYear: 2004, endYear: 2010 },
+    { memberId: zara, orgId, startYear: 2004, endYear: 2009, findable: 'years' },
+  ])
+  // "I don't know this person" (docs/adr/0051), said by them and about them, goes too; others' stays.
+  await db.insert(orgUnknowns).values([
+    { memberId: xena, orgId, otherId: yemi },
+    { memberId: zara, orgId, otherId: xena },
+    { memberId: zara, orgId, otherId: yemi },
   ])
 
   await deletion.request(xena, { channel: 'self_service' }, now)
@@ -675,7 +683,11 @@ test('the erase takes their schools and years; schools they added stay for other
 
   assert.deepEqual(
     (await db.select({ memberId: memberOrgs.memberId }).from(memberOrgs)).map((row) => row.memberId),
-    [yemi],
+    [yemi, zara],
+  )
+  assert.deepEqual(
+    (await db.select().from(orgUnknowns)).map(({ memberId, otherId }) => ({ memberId, otherId })),
+    [{ memberId: zara, otherId: yemi }],
   )
   assert.equal((await db.select().from(orgs))[0]!.createdBy, null)
   assert.equal((await db.select().from(orgNames))[0]!.createdBy, null)

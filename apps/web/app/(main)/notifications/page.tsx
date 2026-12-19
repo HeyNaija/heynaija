@@ -12,6 +12,7 @@ import { PostsSkeleton } from '@/app/ui/post-item'
 import { getNotifications, getViewer, type Notification } from '@/lib/api'
 import { ideaNews } from '@/lib/ideas'
 import { notificationTarget } from '@/lib/notification-target'
+import { schoolTieText } from '@/lib/schools'
 import { signInUrl } from '@/lib/auth/server'
 import { siteOrigin } from '@/lib/previews'
 
@@ -243,6 +244,7 @@ function NotificationRow({ notification: n, now }: { notification: Notification;
         )}
       </div>
       {n.post?.excerpt ? <p className="line-clamp-2 break-words text-[13px] leading-5 text-muted">{n.post.excerpt}</p> : null}
+      {n.kind === 'follow' && n.school ? <p className="break-words text-[13px] leading-5 text-muted">{schoolTieText(n.school)}</p> : null}
       {href ? <span className="notification-destination">{n.kind === 'reply' ? 'View reply' : n.kind === 'quote' ? 'View quote' : n.kind === 'mention' ? 'View mention' : n.kind === 'story_update' ? 'View update' : n.kind === 'community_announcement' ? 'View announcement' : n.kind === 'follow' ? 'View profile' : n.kind === 'chess_challenge' ? 'View challenge' : n.kind === 'chess_game_started' ? 'Play' : n.kind === 'keke_news' ? 'View the news' : n.kind === 'gist_reminder' ? (n.detail === 'started' && n.gist?.status === 'live' ? 'Join the Gist' : 'View the Gist') : n.post ? 'View post' : 'View details'} →</span> : null}
     </>
   )

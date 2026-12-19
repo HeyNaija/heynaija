@@ -10,9 +10,8 @@ import { lgaBySlug, NIGERIAN_STATES, stateBySlug } from './nigeria-places.js'
 import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf, TEXT_LIMITS } from './school-names.js'
 
 // Find your set, step 1 (docs/adr/0050): the list of schools, which members add
-// themselves, and each member's own schools with their years. Who can see whom
-// comes with the lists of people (step 2); until then a member's choices are kept
-// and shown to them alone.
+// themselves, and each member's own schools with their years. Who can see whom is
+// in school-people.ts (step 2, docs/adr/0051).
 
 export type OrgKind = (typeof ORG_KINDS)[number]
 export type Findable = (typeof ORG_FINDABLE)[number]
@@ -73,7 +72,8 @@ export type SchoolPage = SchoolSummary & {
   people: People
   /** The sets with 3 or more people who finished that year, newest first. */
   sets: { year: number; people: number }[]
-  mine: (Entry & { addedAt: string }) | null
+  /** Your years and choices here, and how many people you hid from your lists here (docs/adr/0051). */
+  mine: (Entry & { addedAt: string; hidden: number }) | null
 }
 
 export type SearchQuery = { country: string; state?: string; lga?: string; town?: string; year?: number; q?: string }
@@ -400,7 +400,7 @@ export class SchoolsService {
     await this.mustBeAdult(viewerId)
     const [org] = await this.db.select().from(orgs).where(eq(orgs.slug, slug))
     if (!org) throw NOT_FOUND()
-    const [names, sites, mine, counts] = await Promise.all([
+    const [names, sites, mine, counts, hidden] = await Promise.all([
       this.db
         .select({ name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear })
         .from(orgNames)
@@ -417,6 +417,8 @@ export class SchoolsService {
         from member_orgs mo join members m on m.id = mo.member_id
         where mo.org_id = ${org.id} and m.active and mo.member_id <> ${viewerId} and ${countsAsAdult(sql`mo.member_id`)}
         group by mo.end_year`),
+      this.db.execute<{ n: number }>(sql`
+        select count(*)::int as n from org_unknowns u where u.member_id = ${viewerId} and u.org_id = ${org.id}`),
     ])
     // A set is the people who finished that year; everyone counts in the total.
     const total = counts.rows.reduce((sum, row) => sum + row.everyone, 0)
@@ -441,7 +443,7 @@ export class SchoolsService {
         .filter((row) => row.finished >= 3)
         .map((row) => ({ year: row.year, people: row.finished }))
         .sort((a, b) => b.year - a.year),
-      mine: entry ? { ...entryOf(entry), addedAt: entry.createdAt.toISOString() } : null,
+      mine: entry ? { ...entryOf(entry), addedAt: entry.createdAt.toISOString(), hidden: hidden.rows[0]?.n ?? 0 } : null,
     }
   }
 

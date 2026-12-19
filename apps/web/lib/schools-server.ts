@@ -4,6 +4,8 @@ import { api } from './api'
 import {
   countryName,
   type MySchool,
+  type PeopleList,
+  type PeoplePage,
   type PlaceLists,
   type SchoolPage,
   type SchoolResult,
@@ -83,3 +85,31 @@ export async function getSchool(slug: string): Promise<SchoolPage | null> {
 
 /** Your own schools, newest first. */
 export const getMySchools = cache(async (): Promise<MySchool[]> => (await read<{ schools: MySchool[] }>('/v1/me/schools')).schools)
+
+export type PeopleAnswer = PeoplePage | { refused: 'only_me' | 'not_yours' | 'busy' }
+
+/**
+ * A page of one list of people at one of your schools (docs/adr/0051), or why it
+ * cannot be shown: you chose Only me there, it is not yours, or too many pages
+ * were asked for in a short time.
+ */
+export async function getSchoolPeople(slug: string, list: PeopleList, limit: number, cursor?: string): Promise<PeopleAnswer> {
+  const query = new URLSearchParams({ list, limit: String(limit), ...(cursor ? { cursor } : {}) })
+  const path = `/v1/me/schools/${encodeURIComponent(slug)}/people?${query}`
+  const res = await api(path)
+  if (res.status === 403) {
+    const body = (await res.json().catch(() => ({}))) as { code?: unknown }
+    if (body.code === 'only_me' || body.code === 'not_yours') return { refused: body.code }
+    throw new SchoolsClosedError(`API ${path} responded 403`)
+  }
+  if (res.status === 429) {
+    void res.body?.cancel().catch(() => {})
+    return { refused: 'busy' }
+  }
+  if (res.status === 404) {
+    void res.body?.cancel().catch(() => {})
+    throw new SchoolsClosedError(`API ${path} responded 404`)
+  }
+  if (!res.ok) throw new Error(`API ${path} responded ${res.status}`)
+  return res.json()
+}

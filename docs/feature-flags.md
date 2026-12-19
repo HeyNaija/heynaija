@@ -333,9 +333,9 @@ where it was until it is turned back on.
 
 ## `findYourSet`
 
-Find your set (ADR 0050): the list of schools members add themselves, search by place,
-year and name, and each member's own schools. Off in production, on in staging and
-development, until the apps have its screens.
+Find your set (ADR 0050, 0051): the list of schools members add themselves, search by
+place, year and name, each member's own schools, and the people from their set and years.
+Off in production, on in staging and development, until the apps have its screens.
 
 - **Read per member** on every `/v1/schools` and `/v1/me/schools` route, before sign-in
   is checked: off for the member answers 404, as if the route were not there; off for
@@ -343,8 +343,11 @@ development, until the apps have its screens.
 - **`/v1/me`** reports `features.findYourSet` as on only while the flag is on for the
   member and they count as an adult (a declared age of 18 or over), so the web hides the
   link in the account menu, the Settings section and the pages from everyone else.
-- **Turning it off** hides the pages and routes at once. Schools and years already added
-  stay in the database, in exports, and are erased with accounts as before.
+- **Follows** keep which school two members share only while the flag is on for the
+  member followed, and a notification names the school only while it is on for the reader.
+- **Turning it off** hides the pages and routes at once. Schools, years and the people
+  members hid already stay in the database, in exports, and are erased with accounts as
+  before.
 
 ## Known limits
 

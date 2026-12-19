@@ -133,7 +133,7 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
   )
 }
 
-/** One card per school you added: your years, and how many from your set and your years are here. */
+/** One card per school you added: your years, how many from your set and your years are here, and a link to who they are. */
 function YourSchools({ schools }: { schools: MySchool[] }) {
   return (
     <section className="content-panel flex flex-col gap-4" aria-labelledby="your-schools-heading">
@@ -171,6 +171,12 @@ function YourSchools({ schools }: { schools: MySchool[] }) {
                   <dd>{peopleText(school.years)}</dd>
                 </div>
               </dl>
+              <p className="mt-2 text-sm">
+                <Link href={`/schools/${school.slug}#people`} className="font-semibold text-accent-strong hover:underline">
+                  {school.entry.findable === 'only_me' ? 'See how to find them' : 'See who’s here'}
+                  <span className="sr-only"> at {school.name}</span>
+                </Link>
+              </p>
             </div>
           </li>
         ))}

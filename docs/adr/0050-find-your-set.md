@@ -53,6 +53,7 @@ must hold without trusting invites.
   me (the default), My years, or Anyone from this school. Nobody can see anyone yet:
   the lists of people are step 2, and they will show a member only to those who
   can be shown back (you see people from your years only while they can see you).
+  Step 2 is [ADR 0051](0051-find-your-set-people.md).
 - **Counts, never names.** A school's page and search results show how many members
   added it, and your schools show how many from your set and around your years.
   A count of 1 or 2 says "a few", never the number. Counts leave out the person

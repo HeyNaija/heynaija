@@ -3054,3 +3054,6 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .school-counts dt { color: var(--muted); }
 .school-counts > div { display: flex; gap: 6px; }
 @media (min-width: 560px) { .school-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Find your set, step 2 (docs/adr/0051): "I don't know this person" under each person in a list. */
+.school-person-hide { display: inline-flex; min-height: 32px; align-items: center; color: var(--muted); font-size: 13px; }
+.school-person-hide:hover { color: var(--ink); text-decoration: underline; }

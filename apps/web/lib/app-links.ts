@@ -107,6 +107,7 @@ export const PAGES = {
   // Find your set (docs/adr/0050): the apps have no screens for it until step 4.
   '/schools': 'browser',
   '/schools/[slug]': 'browser',
+  '/schools/[slug]/people/[list]': 'browser',
   '/schools/new': 'browser',
   '/search': 'app',
   '/settings': 'app',

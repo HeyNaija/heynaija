@@ -81,6 +81,7 @@ import { PlatformModule } from './platform.module.js'
 import { PromiseBookController } from './promise-book/promise-book.controller.js'
 import { PROMISE_BOOK_ENV, PromiseBookService } from './promise-book/promise-book.service.js'
 import { FindYourSetGuard, OwnSchoolsController, SchoolsController } from './schools/schools.controller.js'
+import { SchoolPeopleService } from './schools/school-people.js'
 import { SchoolsService } from './schools/schools.service.js'
 import { appPushSender } from './push/app-push-sender.js'
 import { APP_PUSH_SENDER, PUSH_SENDER, webPushSender } from './push/push-sender.js'
@@ -269,6 +270,7 @@ class HealthController {
     { provide: PROMISE_BOOK_ENV, useFactory: (env: Env) => env.APP_ENV, inject: [ENV] },
     PromiseBookService,
     SchoolsService,
+    SchoolPeopleService,
     FindYourSetGuard,
     // The daily news reads outlets' feeds, from the public internet only, like link previews.
     { provide: NEWS_FETCHER, useFactory: () => new SafeFetcher() },
