@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
 import { expectOnScreen } from '../lib/layout.ts'
-import { newMember } from '../lib/members.ts'
+import { accountMenu, newMember } from '../lib/members.ts'
 
 type Look = {
   /** Links drawn in the list, and the ones moved into More. */
@@ -139,7 +139,7 @@ test('a moderator has a member’s sidebar, and Moderation in the account menu',
     expect(now.problems).toEqual([])
     expect(now.listed).toEqual(['Home', 'Communities', 'Notifications', 'About HeyNaija', 'Progress', 'Governance', 'Ideas board', 'Bookmarks', 'Settings', 'Games'])
     expect(now.more).toBe(false)
-    await page.getByLabel('Account menu').click()
+    await accountMenu(page).click()
     await page.locator('.account-menu-panel').getByRole('link', { name: 'Moderation' }).click()
     await page.waitForURL((url) => url.pathname === '/mod')
   } finally {

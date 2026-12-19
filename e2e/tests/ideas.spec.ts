@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
-import { newMember } from '../lib/members.ts'
+import { accountMenu, newMember } from '../lib/members.ts'
 
 /** Sends an idea or problem from the form; lands on its post, with the board's panel above it. */
 async function send(page: Page, title: string, details = '') {
@@ -73,7 +73,7 @@ test('a problem report keeps the page it came from and the browser private to it
   const reader = await newMember(browser, 'reader')
 
   await reporter.page.goto('/c/lagos')
-  await reporter.page.getByLabel('Account menu').click()
+  await accountMenu(reporter.page).click()
   await reporter.page.locator('.account-menu-panel').getByRole('link', { name: 'Report a problem' }).click()
   await expect(reporter.page).toHaveURL(/kind=problem/)
   await expect(reporter.page.getByRole('radio', { name: 'A problem with HeyNaija' })).toBeChecked()

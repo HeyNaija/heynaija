@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { expectNoHorizontalScroll } from '../lib/layout.ts'
-import { handleFor, newMember, post, signIn, signUpOverHttp } from '../lib/members.ts'
+import { accountMenu, handleFor, newMember, post, signIn, signUpOverHttp } from '../lib/members.ts'
 import { png } from '../lib/png.ts'
 
 /** Joins a community from its own page, as a member would. */
@@ -180,7 +180,7 @@ test('the whole welcome flow can be skipped, and is not shown again @mobile', as
   expect(new URL(page.url()).pathname).toBe('/')
 
   // Not after signing in again, either.
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   await page.locator('details[open]').getByRole('link', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
   await signIn(page, email)
