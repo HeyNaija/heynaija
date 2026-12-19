@@ -52,7 +52,25 @@ export type SchoolSummary = {
 /** A school found by search: with how many people were there in the year asked about (or ever), and whether it is one of yours. */
 export type SchoolResult = SchoolSummary & { people: People; mine: boolean }
 
-export type Entry = { startYear: number; endYear: number; leftEarly: boolean; siteId: string | null; findable: Findable; onProfile: boolean }
+export type Entry = {
+  startYear: number
+  endYear: number
+  leftEarly: boolean
+  siteId: string | null
+  findable: Findable
+  onProfile: boolean
+  /** Who is who (docs/adr/0051): the name you went by there, a maiden name or a nickname. */
+  knownAs: string | null
+  /** Your class or house (a secondary school), or your course or department. */
+  classOrCourse: string | null
+}
+
+/**
+ * Your years and choices as a member sends them. Who is who left out means "as it
+ * is", so an app that does not know those fields yet never empties them; null or
+ * blank empties one.
+ */
+export type EntryInput = Omit<Entry, 'knownAs' | 'classOrCourse'> & { knownAs?: string | null; classOrCourse?: string | null }
 
 /** One of your schools: your years, your choices, and how many of your set and of your years have added it too. */
 export type MySchool = SchoolSummary & {
@@ -98,7 +116,7 @@ export type NewSchool = {
   place: Place
   operating: Operating
   closedYear: number | null
-  entry: Omit<Entry, 'siteId'>
+  entry: Omit<EntryInput, 'siteId'>
   /** True once the member has seen the schools it may be, and said theirs is different. */
   confirmNew: boolean
 }
@@ -309,6 +327,7 @@ export class SchoolsService {
     }
     const refusal = yearsRefusal(input.kind, input.entry, now)
     if (refusal) throw refusal
+    const whoIsWho = checkedWhoIsWho(input.entry)
     if (closedYear !== null && input.entry.startYear > closedYear) {
       throw new SchoolRefusedError('closed_year', 'You started after the year it closed. Check both years.')
     }
@@ -349,7 +368,7 @@ export class SchoolsService {
             ...otherNames.map((other) => ({ orgId, name: other, searchName: searchNameOf(other), shortForm: true, createdBy: memberId })),
           ])
           await tx.insert(orgSites).values({ orgId, ...place, createdBy: memberId })
-          await tx.insert(memberOrgs).values({ memberId, orgId, ...input.entry })
+          await tx.insert(memberOrgs).values({ memberId, orgId, ...yearsAndChoices({ ...input.entry, siteId: null }), ...whoIsWho })
         })
         return { slug }
       } catch (err) {
@@ -498,6 +517,8 @@ export class SchoolsService {
         site_id: string | null
         findable: Findable
         on_profile: boolean
+        known_as: string | null
+        class_or_course: string | null
         created_at: string
         set: number
         years: number
@@ -505,7 +526,7 @@ export class SchoolsService {
     >(sql`
       select o.id, o.slug, o.kind, o.operating, o.closed_year,
         ${nameIn(sql`o.id`, sql`e.end_year`)} as name, ${siteIn(sql`o.id`, sql`e.end_year`)} as site,
-        e.start_year, e.end_year, e.left_early, e.site_id, e.findable, e.on_profile, e.created_at,
+        e.start_year, e.end_year, e.left_early, e.site_id, e.findable, e.on_profile, e.known_as, e.class_or_course, e.created_at,
         ${peopleAt(sql`o.id`, memberId, sql`mo.end_year = e.end_year and not mo.left_early`)} as set,
         ${peopleAt(
           sql`o.id`,
@@ -526,6 +547,8 @@ export class SchoolsService {
           siteId: row.site_id,
           findable: row.findable,
           onProfile: row.on_profile,
+          knownAs: row.known_as,
+          classOrCourse: row.class_or_course,
         }
         return {
           ...summaryOf(row),
@@ -542,13 +565,14 @@ export class SchoolsService {
    * your choices there. Adding, and changing your years, counts against
    * LIMITS.schoolYears (`countYears`, which may throw 429).
    */
-  async setEntry(memberId: string, slug: string, entry: Entry, countYears: () => Promise<void>, now = new Date()): Promise<{ added: boolean }> {
+  async setEntry(memberId: string, slug: string, entry: EntryInput, countYears: () => Promise<void>, now = new Date()): Promise<{ added: boolean }> {
     await this.mustBeAdult(memberId)
     const [org] = await this.db.select({ id: orgs.id, kind: orgs.kind, mergedInto: orgs.mergedInto }).from(orgs).where(eq(orgs.slug, slug))
     if (!org) throw NOT_FOUND()
     if (org.mergedInto) throw new SchoolRefusedError('merged', 'This school is now part of another one. Add that one instead.', 409)
     const refusal = yearsRefusal(org.kind, entry, now)
     if (refusal) throw refusal
+    const whoIsWho = checkedWhoIsWho(entry)
     if (entry.siteId) {
       const [site] = await this.db
         .select({ id: orgSites.id })
@@ -563,7 +587,7 @@ export class SchoolsService {
     if (!existing) {
       await this.mustHaveRoom(memberId)
       await countYears()
-      await this.db.insert(memberOrgs).values({ memberId, orgId: org.id, ...entry }).onConflictDoNothing()
+      await this.db.insert(memberOrgs).values({ memberId, orgId: org.id, ...yearsAndChoices(entry), ...whoIsWho }).onConflictDoNothing()
       return { added: true }
     }
     const yearsChanged =
@@ -571,7 +595,7 @@ export class SchoolsService {
     if (yearsChanged) await countYears()
     await this.db
       .update(memberOrgs)
-      .set(entry)
+      .set({ ...yearsAndChoices(entry), ...whoIsWho })
       .where(and(eq(memberOrgs.memberId, memberId), eq(memberOrgs.orgId, org.id)))
     return { added: false }
   }
@@ -595,7 +619,34 @@ const entryOf = (row: typeof memberOrgs.$inferSelect): Entry => ({
   siteId: row.siteId,
   findable: row.findable,
   onProfile: row.onProfile,
+  knownAs: row.knownAs,
+  classOrCourse: row.classOrCourse,
 })
+
+/** Your years and choices alone, without who is who. */
+const yearsAndChoices = (entry: EntryInput): Omit<Entry, 'knownAs' | 'classOrCourse'> => ({
+  startYear: entry.startYear,
+  endYear: entry.endYear,
+  leftEarly: entry.leftEarly,
+  siteId: entry.siteId,
+  findable: entry.findable,
+  onProfile: entry.onProfile,
+})
+
+/**
+ * Who is who as it is kept (docs/adr/0051): only the fields that were sent, each
+ * checked like a school's name, or null when sent blank. A field left out is not
+ * in the result, so it stays as it is.
+ */
+export function checkedWhoIsWho(entry: Pick<EntryInput, 'knownAs' | 'classOrCourse'>): Partial<Pick<Entry, 'knownAs' | 'classOrCourse'>> {
+  const kept: Partial<Pick<Entry, 'knownAs' | 'classOrCourse'>> = {}
+  for (const what of ['knownAs', 'classOrCourse'] as const) {
+    const sent = entry[what]
+    if (sent === undefined) continue
+    kept[what] = sent === null || !sent.trim() ? null : checkedText(sent, what)
+  }
+  return kept
+}
 
 const siteRow = (site: typeof orgSites.$inferSelect): NonNullable<Row['site']> => ({
   id: site.id,
@@ -627,13 +678,21 @@ export function checkedText(text: string, what: keyof typeof TEXT_LIMITS): strin
   const { min, max } = TEXT_LIMITS[what]
   const checked = checkPlaceText(text, min, max)
   if (checked.ok && !hasBlockedWord(checked.text)) return checked.text
-  const label = what === 'name' ? 'The name' : what === 'shortForm' ? 'The short form' : what === 'town' ? 'The town' : 'The landmark'
+  const label = {
+    name: 'The name',
+    shortForm: 'The short form',
+    town: 'The town',
+    landmark: 'The landmark',
+    knownAs: 'The name you went by',
+    classOrCourse: 'Your class or course',
+  }[what]
   const messages = {
     too_short: `${label} needs at least ${min} characters.`,
     too_long: `${label} can be at most ${max} characters.`,
     characters: `${label} can have letters, numbers, spaces and . , ' & ( ) - / only.`,
     address: `${label} cannot be a web or email address.`,
-    blocked: `${label} has a word that is not allowed here. Write it as it is.`,
+    // A school's name is asked for as it is; who you were there is yours to word.
+    blocked: what === 'knownAs' || what === 'classOrCourse' ? `${label} has a word that is not allowed here.` : `${label} has a word that is not allowed here. Write it as it is.`,
   }
   throw new SchoolRefusedError(what === 'shortForm' ? 'name' : what, messages[checked.ok ? 'blocked' : checked.reason])
 }

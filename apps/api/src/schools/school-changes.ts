@@ -744,7 +744,13 @@ export class SchoolChangesService {
         .returning({ id: orgSites.id })
       siteMap.set(site.id, copy!.id)
     }
-    // A member with both keeps the entry they have at the school that stays.
+    // A member with both keeps the entry they have at the school that stays, with
+    // who is who from the other where they had left it empty there.
+    await tx.execute(sql`
+      update member_orgs s set known_as = coalesce(s.known_as, g.known_as),
+        class_or_course = coalesce(s.class_or_course, g.class_or_course)
+      from member_orgs g
+      where s.org_id = ${staysId} and g.org_id = ${goesId} and g.member_id = s.member_id`)
     await tx.execute(sql`
       delete from member_orgs g where g.org_id = ${goesId}
         and exists(select 1 from member_orgs s where s.org_id = ${staysId} and s.member_id = g.member_id)`)

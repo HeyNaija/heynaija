@@ -5,7 +5,7 @@ import { memberOrgs, members, orgNames, orgSites, orgs } from '@heynaija/db'
 import { and, eq } from 'drizzle-orm'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
 import {
-  type Entry,
+  type EntryInput,
   lagosYear,
   MAX_NEW_SCHOOLS,
   MAX_SCHOOLS,
@@ -38,7 +38,7 @@ beforeEach(async () => {
 })
 after(() => pool.end())
 
-const entry = (over: Partial<Entry> = {}): Entry => ({
+const entry = (over: Partial<EntryInput> = {}): EntryInput => ({
   startYear: 2003,
   endYear: 2009,
   leftEarly: false,
@@ -73,7 +73,7 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 }
 
 /** Adds `who` to the school at `slug` with these years, the limit on years not counted. */
-const join = (who: string, slug: string, over: Partial<Entry> = {}) => service.setEntry(who, slug, entry(over), async () => {})
+const join = (who: string, slug: string, over: Partial<EntryInput> = {}) => service.setEntry(who, slug, entry(over), async () => {})
 
 test('only adults may add, search or read schools, whatever the flag says', async () => {
   const { slug } = await service.create(ada, sda())
@@ -95,7 +95,7 @@ test('a new school is added with your years, private to you, and is on your list
     { town: mine!.place!.town, state: mine!.place!.stateName, lga: mine!.place!.lgaName },
     { town: 'Eleyi', state: 'Osun', lga: 'Ife Central' },
   )
-  assert.deepEqual(mine!.entry, entry())
+  assert.deepEqual(mine!.entry, { ...entry(), knownAs: null, classOrCourse: null })
   assert.equal(mine!.set, 0)
   const page = await service.school(ada, slug)
   assert.deepEqual(page.shortForms.map((n) => n.name), ['SDA Eleyi'])
@@ -280,6 +280,34 @@ test('adding a school and changing your years count against the limit; your othe
   }
   assert.equal(await refusal(service.setEntry(bayo, slug, entry({ startYear: 2004, endYear: 2012 }), refuse)), 'years_changed_too_often')
   assert.equal((await db.select().from(memberOrgs).where(eq(memberOrgs.memberId, bayo)))[0]!.endYear, 2011)
+})
+
+test('who is who is checked, kept when a save leaves it out, and emptied when sent blank', async () => {
+  const { slug } = await service.create(ada, sda({ entry: { ...sda().entry, knownAs: ' Ada  Nwosu ', classOrCourse: 'SS3B, Blue House' } }))
+  const whoIsWho = async () => {
+    const [mine] = await service.mine(ada)
+    return [mine!.entry.knownAs, mine!.entry.classOrCourse]
+  }
+  assert.deepEqual(await whoIsWho(), ['Ada Nwosu', 'SS3B, Blue House'])
+  assert.deepEqual([(await service.school(ada, slug)).mine?.knownAs, (await service.school(ada, slug)).mine?.classOrCourse], ['Ada Nwosu', 'SS3B, Blue House'])
+  // An app that does not know these fields sends only the years and choices: they stay.
+  await join(ada, slug, { findable: 'years' })
+  assert.deepEqual(await whoIsWho(), ['Ada Nwosu', 'SS3B, Blue House'])
+  await join(ada, slug, { knownAs: 'Chi-Chi' })
+  assert.deepEqual(await whoIsWho(), ['Chi-Chi', 'SS3B, Blue House'])
+  await join(ada, slug, { knownAs: '  ', classOrCourse: null })
+  assert.deepEqual(await whoIsWho(), [null, null])
+  // Checked like a school's name: length, characters, no addresses, no blocked words.
+  for (const knownAs of ['A', 'x'.repeat(61), 'www.example.com', 'Ada 😀', 'Mumu']) {
+    assert.equal(await refusal(join(ada, slug, { knownAs })), 'knownAs', knownAs)
+  }
+  assert.equal(await refusal(join(ada, slug, { classOrCourse: 'y'.repeat(61) })), 'classOrCourse')
+  // A short class is fine.
+  await join(ada, slug, { classOrCourse: '3B' })
+  assert.deepEqual(await whoIsWho(), [null, '3B'])
+  // Given while adding a school that is already here, it is kept too.
+  await join(bayo, slug, { knownAs: 'Bayo Ade' })
+  assert.deepEqual([(await service.mine(bayo))[0]!.entry.knownAs, (await service.mine(bayo))[0]!.entry.classOrCourse], ['Bayo Ade', null])
 })
 
 test('a place you choose must be one of the school’s; removing takes it off your list only', async () => {
