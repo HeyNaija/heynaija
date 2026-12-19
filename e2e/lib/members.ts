@@ -18,6 +18,15 @@ let counter = 0
 
 export type Member = { handle: string; email: string; context: BrowserContext; page: Page }
 
+/**
+ * The account menu in the top bar: only a visible one. Right after a page loads,
+ * React can still keep streamed parts of the page in hidden `<div id="S:…">`
+ * containers at the end of the body for a moment, after their places are filled.
+ * `getByLabel` also matches hidden elements, so a plain locator can find two
+ * (email-change.spec.ts failed on that in CI, 19 Dec 2026).
+ */
+export const accountMenu = (page: Page) => page.getByLabel('Account menu', { exact: true }).filter({ visible: true })
+
 /** A handle for a new test member: e2e_<run><worker><n>_<role>, at most 20 characters. */
 export function handleFor(role: string) {
   counter += 1
@@ -37,11 +46,11 @@ export async function confirmAge(page: Page) {
 export async function signUp(page: Page, handle: string, { welcome = 'skip' }: { welcome?: 'skip' | 'stay' } = {}) {
   const email = await submitSignUp(page, handle)
   await page.waitForURL((url) => url.pathname === '/welcome')
-  await expect(page.getByLabel('Account menu')).toBeVisible()
+  await expect(accountMenu(page)).toBeVisible()
   if (welcome === 'skip') {
     await page.getByRole('button', { name: 'Skip setup' }).click()
     await page.waitForURL((url) => url.pathname === '/')
-    await expect(page.getByLabel('Account menu')).toBeVisible()
+    await expect(accountMenu(page)).toBeVisible()
   }
   return email
 }
@@ -86,7 +95,7 @@ export async function signUpOverHttp(page: Page, handle: string, { welcome = 'sk
   await page.context().addCookies([{ name: SESSION_COOKIE, value: session, url: env.baseUrl, httpOnly: true, sameSite: 'Lax' }])
   await page.goto('/')
   if (welcome === 'stay') await page.waitForURL((url) => url.pathname === '/welcome')
-  await expect(page.getByLabel('Account menu')).toBeVisible()
+  await expect(accountMenu(page)).toBeVisible()
   return email
 }
 
@@ -151,7 +160,7 @@ export async function signIn(page: Page, email: string) {
   await page.getByLabel('Code from the email').fill(await codeFor(email, asked))
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await expect(page.getByLabel('Account menu')).toBeVisible()
+  await expect(accountMenu(page)).toBeVisible()
 }
 
 /**

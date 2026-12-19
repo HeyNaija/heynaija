@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
-import { confirmWith, newMember } from '../lib/members.ts'
+import { accountMenu, confirmWith, newMember } from '../lib/members.ts'
 
 // Find your set (docs/adr/0050, 0051, 0052). Step 1: search by place, add a school that is
 // not there, be offered it before adding it twice, add it with your years, and see
@@ -18,7 +18,7 @@ test('a school is searched for by place, added once, found by the next member an
   // Ada searches Osun for it: not there yet, so she adds it from the search.
   const page = ada.page
   // The account menu opens it (the sidebar has no room).
-  await page.getByLabel('Account menu', { exact: true }).click()
+  await accountMenu(page).click()
   await page.locator('.account-menu-panel').getByRole('link', { name: 'Find your set' }).click()
   await page.waitForURL((url) => url.pathname === '/schools')
   await expect(page.getByRole('heading', { name: 'Find your school' })).toBeVisible()

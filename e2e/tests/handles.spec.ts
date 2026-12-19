@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { ageSignIn } from '../lib/db.ts'
 import { MARK } from '../lib/env.ts'
 import { codeFor } from '../lib/mailpit.ts'
-import { handleFor, newMember, signUpOverHttp, submitSignUp } from '../lib/members.ts'
+import { accountMenu, handleFor, newMember, signUpOverHttp, submitSignUp } from '../lib/members.ts'
 
 // A handle names one member: profiles, reports and moderation all look people up
 // by it. Kratos keeps it unique (see infra/kratos/identity.schema.json), and a
@@ -25,7 +25,7 @@ test('a handle someone already has is refused at sign-up', async ({ browser, pag
   // Someone else, with their own invite and email, asks for the same handle.
   await submitSignUp(page, owner.handle, `${handleFor('copycat')}@${MARK.emailDomain}`)
   await expect(page.getByText(taken)).toBeVisible()
-  await expect(page.getByLabel('Account menu')).toHaveCount(0)
+  await expect(accountMenu(page)).toHaveCount(0)
 
   // The handle still leads to the member who had it first.
   await owner.page.goto(`/u/${owner.handle}`)
@@ -66,7 +66,7 @@ test('a handle given up by renaming stays its owner’s, and its old link leads 
   // Nobody else can sign up with the old handle, or rename to it.
   await submitSignUp(page, old, `${handleFor('squatter')}@${MARK.emailDomain}`)
   await expect(page.getByText(unavailable)).toBeVisible()
-  await expect(page.getByLabel('Account menu')).toHaveCount(0)
+  await expect(accountMenu(page)).toHaveCount(0)
   const other = await newMember(browser, 'other')
   await rename(other.page, old)
   await expect(other.page.getByText(unavailable)).toBeVisible()

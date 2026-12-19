@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { newMember, post } from '../lib/members.ts'
+import { accountMenu, newMember, post } from '../lib/members.ts'
 
 const question = (page: Page) => page.getByRole('alertdialog', { name: 'Delete this post?' })
 const toasts = (page: Page) => page.getByRole('region', { name: 'Notifications' })
@@ -114,7 +114,7 @@ test('confirming deletes the post and says so in a toast, once @mobile', async (
 
   // Read once: the next page does not say it again.
   await page.reload()
-  await expect(page.getByLabel('Account menu')).toBeVisible()
+  await expect(accountMenu(page)).toBeVisible()
   await expect(page.locator('article', { hasText: text })).toHaveCount(0)
   await expect(toasts(page)).toHaveCount(0)
   expect(browserDialogs).toBe(0)
