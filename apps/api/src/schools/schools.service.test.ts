@@ -176,6 +176,23 @@ test('counts say "a few" for one or two, the number from three, and leave out yo
   assert.equal(mine!.years, 'a_few')
 })
 
+test('around your years leaves out your set, as its list does', async () => {
+  const { slug } = await service.create(ada, sda())
+  await join(bayo, slug, { startYear: 2004, endYear: 2010 })
+  await join(chi, slug, { startYear: 2003, endYear: 2009 })
+  await join(dami, slug, { startYear: 2003, endYear: 2009 })
+  await join(efe, slug, { startYear: 2002, endYear: 2009, leftEarly: true })
+  // Ada finished in 2009, with Chi and Dami: her set. Bayo finished in 2010, and Efe
+  // left in 2009 without finishing, so both are around her years, not in her set.
+  const [ada9] = await service.mine(ada)
+  assert.equal(ada9!.set, 'a_few')
+  assert.equal(ada9!.years, 'a_few')
+  // Someone who left early is in no set: everyone whose years overlap theirs is around their years.
+  const [efe9] = await service.mine(efe)
+  assert.equal(efe9!.set, null)
+  assert.equal(efe9!.years, 4)
+})
+
 test('a school’s page lists sets of three or more finishers only, newest first', async () => {
   const { slug } = await service.create(ada, sda())
   for (const who of [bayo, chi, dami]) await join(who, slug, { startYear: 2004, endYear: 2010 })

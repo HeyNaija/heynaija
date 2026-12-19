@@ -60,7 +60,7 @@ export type MySchool = SchoolSummary & {
   addedAt: string
   /** People who finished in your year: null if you left before finishing. */
   set: People | null
-  /** People whose years overlap with yours. */
+  /** People whose years overlap with yours, outside your set: your seniors and juniors, as the Around your years list. */
   years: People
 }
 
@@ -507,7 +507,13 @@ export class SchoolsService {
         ${nameIn(sql`o.id`, sql`e.end_year`)} as name, ${siteIn(sql`o.id`, sql`e.end_year`)} as site,
         e.start_year, e.end_year, e.left_early, e.site_id, e.findable, e.on_profile, e.created_at,
         ${peopleAt(sql`o.id`, memberId, sql`mo.end_year = e.end_year and not mo.left_early`)} as set,
-        ${peopleAt(sql`o.id`, memberId, sql`mo.start_year <= e.end_year and mo.end_year >= e.start_year`)} as years
+        ${peopleAt(
+          sql`o.id`,
+          memberId,
+          // Around your years, as its list on the school's page: overlapping years, outside your set.
+          sql`mo.start_year <= e.end_year and mo.end_year >= e.start_year
+            and not (not e.left_early and not mo.left_early and mo.end_year = e.end_year)`,
+        )} as years
       from member_orgs e join orgs o on o.id = e.org_id
       where e.member_id = ${memberId}
       order by e.created_at desc`)
