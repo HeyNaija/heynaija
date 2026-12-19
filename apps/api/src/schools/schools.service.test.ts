@@ -98,7 +98,7 @@ test('a new school is added with your years, private to you, and is on your list
   assert.deepEqual(mine!.entry, entry())
   assert.equal(mine!.set, 0)
   const page = await service.school(ada, slug)
-  assert.deepEqual(page.shortForms, ['SDA Eleyi'])
+  assert.deepEqual(page.shortForms.map((n) => n.name), ['SDA Eleyi'])
   assert.equal(page.mine!.findable, 'only_me')
 })
 

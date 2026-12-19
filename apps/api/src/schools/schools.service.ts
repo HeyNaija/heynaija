@@ -7,6 +7,7 @@ import { ageStatusOf } from '../governance/governance.service.js'
 import { DB } from '../tokens.js'
 import { COUNTRY_CODES } from './countries.js'
 import { lgaBySlug, NIGERIAN_STATES, stateBySlug } from './nigeria-places.js'
+import { hasBlockedWord } from './blocked-words.js'
 import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf, TEXT_LIMITS } from './school-names.js'
 
 // Find your set, step 1 (docs/adr/0050): the list of schools, which members add
@@ -65,15 +66,27 @@ export type MySchool = SchoolSummary & {
 
 export type SchoolPage = SchoolSummary & {
   openedYear: number | null
-  names: { name: string; fromYear: number | null; toYear: number | null }[]
-  shortForms: string[]
+  /** Its names over the years; each `id` is what a change to it names (docs/adr/0052). */
+  names: { id: string; name: string; fromYear: number | null; toYear: number | null }[]
+  shortForms: { id: string; name: string }[]
   places: PlaceView[]
   /** Everyone who has added it, other than you. */
   people: People
   /** The sets with 3 or more people who finished that year, newest first. */
   sets: { year: number; people: number }[]
-  /** Your years and choices here, and how many people you hid from your lists here (docs/adr/0051). */
-  mine: (Entry & { addedAt: string; hidden: number }) | null
+  /**
+   * Your years and choices here, how many people you hid from your lists here
+   * (docs/adr/0051), and the school you added if a merge brought you here (docs/adr/0052).
+   */
+  mine: (Entry & { addedAt: string; hidden: number; mergedFrom: { slug: string; name: string } | null }) | null
+  /** Site moderators locked its details (docs/adr/0052). */
+  locked: boolean
+  /** Merged into another school: its address, where the page goes instead. */
+  mergedInto: string | null
+  /** Changes and merges waiting for answers here. */
+  waiting: number
+  /** You are a site moderator, who can lock it and undo changes at once. */
+  moderator: boolean
 }
 
 export type SearchQuery = { country: string; state?: string; lga?: string; town?: string; year?: number; q?: string }
@@ -187,7 +200,7 @@ const summaryOf = (row: Row): SchoolSummary => ({
  * The school's name in `year`: one whose years cover it, else its name now (one
  * with no end), else its newest. Short forms are never its name.
  */
-const nameIn = (org: SQL, year: number | SQL | null) => sql`(
+export const nameIn = (org: SQL, year: number | SQL | null) => sql`(
   select n.name from org_names n
   where n.org_id = ${org} and not n.short_form
   order by
@@ -196,7 +209,7 @@ const nameIn = (org: SQL, year: number | SQL | null) => sql`(
   limit 1)`
 
 /** Its place in `year`, chosen the same way, as JSON. */
-const siteIn = (org: SQL, year: number | SQL | null) => sql`(
+export const siteIn = (org: SQL, year: number | SQL | null) => sql`(
   select json_build_object('id', s.id, 'country', s.country, 'state', s.state, 'lga', s.lga, 'town', s.town,
     'landmark', s.landmark, 'from_year', s.from_year, 'to_year', s.to_year)
   from org_sites s
@@ -271,7 +284,7 @@ export class SchoolsService {
           ${nameIn(sql`o.id`, year)} as name, ${siteIn(sql`o.id`, year)} as site,
           ${people} as people, ${mine} as mine
         from named join orgs o on o.id = named.org_id
-        where ${placeMatches} and ${thereThatYear}
+        where o.merged_into is null and ${placeMatches} and ${thereThatYear}
         order by named.score desc, people desc, o.slug
         limit 20`)
       return rows.map((row) => ({ ...summaryOf(row), people: peopleOf(row.people), mine: row.mine }))
@@ -287,7 +300,7 @@ export class SchoolsService {
   async create(memberId: string, input: NewSchool, now = new Date()): Promise<{ slug: string }> {
     await this.mustBeAdult(memberId)
     const name = checkedText(input.name, 'name')
-    const otherNames = [...new Set(input.otherNames.map((other) => checkedText(other, 'name')))].filter((other) => other !== name)
+    const otherNames = [...new Set(input.otherNames.map((other) => checkedText(other, 'shortForm')))].filter((other) => other !== name)
     if (otherNames.length > MAX_OTHER_NAMES) throw new SchoolRefusedError('names', `Give at most ${MAX_OTHER_NAMES} other names.`)
     const place = checkedPlace(input.place)
     const closedYear = input.operating === 'closed' ? input.closedYear : null
@@ -363,7 +376,7 @@ export class SchoolsService {
       with close as (
         select n.org_id, max(greatest(word_similarity(q, n.search_name), word_similarity(n.search_name, q), similarity(q, n.search_name))) as score
         from org_names n join orgs o on o.id = n.org_id, unnest(${names}) as q
-        where ${sameArea}
+        where o.merged_into is null and ${sameArea}
           and (word_similarity(q, n.search_name) >= 0.55 or word_similarity(n.search_name, q) >= 0.55
             or similarity(q, n.search_name) >= 0.4 or ${sameLgaSharedWord})
         group by n.org_id
@@ -400,9 +413,9 @@ export class SchoolsService {
     await this.mustBeAdult(viewerId)
     const [org] = await this.db.select().from(orgs).where(eq(orgs.slug, slug))
     if (!org) throw NOT_FOUND()
-    const [names, sites, mine, counts, hidden] = await Promise.all([
+    const [names, sites, mine, counts, hidden, extra] = await Promise.all([
       this.db
-        .select({ name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear })
+        .select({ id: orgNames.id, name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear })
         .from(orgNames)
         .where(eq(orgNames.orgId, org.id))
         .orderBy(sql`${orgNames.fromYear} nulls first`, orgNames.createdAt),
@@ -419,7 +432,23 @@ export class SchoolsService {
         group by mo.end_year`),
       this.db.execute<{ n: number }>(sql`
         select count(*)::int as n from org_unknowns u where u.member_id = ${viewerId} and u.org_id = ${org.id}`),
+      // Step 3 (docs/adr/0052): where a merge led, what waits, and whether the viewer moderates.
+      this.db.execute<{ into: string | null; waiting: number; moderator: boolean; from_slug: string | null; from_name: string | null }>(sql`
+        select
+          (with recursive chain(id, merged_into, depth) as (
+              select o.id, o.merged_into, 0 from orgs o where o.id = ${org.id}
+              union all
+              select o.id, o.merged_into, chain.depth + 1 from orgs o join chain on o.id = chain.merged_into where chain.depth < 10)
+            select o.slug from chain join orgs o on o.id = chain.id
+            where ${org.mergedInto}::uuid is not null and chain.merged_into is null order by chain.depth desc limit 1) as into,
+          (select count(*)::int from org_changes c where c.status = 'waiting' and (c.org_id = ${org.id} or c.other_org_id = ${org.id})) as waiting,
+          exists(select 1 from members m where m.id = ${viewerId} and m.role = 'moderator' and m.active) as moderator,
+          f.slug as from_slug, case when f.id is null then null else ${nameIn(sql`f.id`, null)} end as from_name
+        from (select 1) one
+        left join member_orgs mo on mo.org_id = ${org.id} and mo.member_id = ${viewerId}
+        left join orgs f on f.id = mo.merged_from`),
     ])
+    const more = extra.rows[0]
     // A set is the people who finished that year; everyone counts in the total.
     const total = counts.rows.reduce((sum, row) => sum + row.everyone, 0)
     const entry = mine[0]
@@ -435,15 +464,26 @@ export class SchoolsService {
       operating: org.operating,
       closedYear: org.closedYear,
       openedYear: org.openedYear,
-      names: own.map(({ name, fromYear, toYear }) => ({ name, fromYear, toYear })),
-      shortForms: names.filter((n) => n.shortForm).map((n) => n.name),
+      names: own.map(({ id, name, fromYear, toYear }) => ({ id, name, fromYear, toYear })),
+      shortForms: names.filter((n) => n.shortForm).map(({ id, name }) => ({ id, name })),
       places: sites.map((site) => placeView(siteRow(site))),
       people: peopleOf(total),
       sets: counts.rows
         .filter((row) => row.finished >= 3)
         .map((row) => ({ year: row.year, people: row.finished }))
         .sort((a, b) => b.year - a.year),
-      mine: entry ? { ...entryOf(entry), addedAt: entry.createdAt.toISOString(), hidden: hidden.rows[0]?.n ?? 0 } : null,
+      mine: entry
+        ? {
+            ...entryOf(entry),
+            addedAt: entry.createdAt.toISOString(),
+            hidden: hidden.rows[0]?.n ?? 0,
+            mergedFrom: more?.from_slug ? { slug: more.from_slug, name: more.from_name ?? '' } : null,
+          }
+        : null,
+      locked: org.lockedAt !== null,
+      mergedInto: org.mergedInto ? (more?.into ?? null) : null,
+      waiting: more?.waiting ?? 0,
+      moderator: more?.moderator === true,
     }
   }
 
@@ -498,8 +538,9 @@ export class SchoolsService {
    */
   async setEntry(memberId: string, slug: string, entry: Entry, countYears: () => Promise<void>, now = new Date()): Promise<{ added: boolean }> {
     await this.mustBeAdult(memberId)
-    const [org] = await this.db.select({ id: orgs.id, kind: orgs.kind }).from(orgs).where(eq(orgs.slug, slug))
+    const [org] = await this.db.select({ id: orgs.id, kind: orgs.kind, mergedInto: orgs.mergedInto }).from(orgs).where(eq(orgs.slug, slug))
     if (!org) throw NOT_FOUND()
+    if (org.mergedInto) throw new SchoolRefusedError('merged', 'This school is now part of another one. Add that one instead.', 409)
     const refusal = yearsRefusal(org.kind, entry, now)
     if (refusal) throw refusal
     if (entry.siteId) {
@@ -575,18 +616,20 @@ function pickByYear<T extends { fromYear: number | null; toYear: number | null }
   return rows.find((row) => row.toYear === null) ?? [...rows].sort((a, b) => (b.toYear ?? 0) - (a.toYear ?? 0))[0]
 }
 
-function checkedText(text: string, what: keyof typeof TEXT_LIMITS): string {
+/** A name, town or landmark as it is kept, or a refusal that says what is wrong with it (ADR 0050, and blocked words from ADR 0052). */
+export function checkedText(text: string, what: keyof typeof TEXT_LIMITS): string {
   const { min, max } = TEXT_LIMITS[what]
   const checked = checkPlaceText(text, min, max)
-  if (checked.ok) return checked.text
-  const label = what === 'name' ? 'The name' : what === 'town' ? 'The town' : 'The landmark'
+  if (checked.ok && !hasBlockedWord(checked.text)) return checked.text
+  const label = what === 'name' ? 'The name' : what === 'shortForm' ? 'The short form' : what === 'town' ? 'The town' : 'The landmark'
   const messages = {
     too_short: `${label} needs at least ${min} characters.`,
     too_long: `${label} can be at most ${max} characters.`,
     characters: `${label} can have letters, numbers, spaces and . , ' & ( ) - / only.`,
     address: `${label} cannot be a web or email address.`,
+    blocked: `${label} has a word that is not allowed here. Write it as it is.`,
   }
-  throw new SchoolRefusedError(what, messages[checked.reason])
+  throw new SchoolRefusedError(what === 'shortForm' ? 'name' : what, messages[checked.ok ? 'blocked' : checked.reason])
 }
 
 /** A place as it is kept: a Nigerian state and LGA that exist, a known country abroad, a town, and an optional landmark. */

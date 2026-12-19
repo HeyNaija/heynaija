@@ -25,6 +25,7 @@ import { localMediaUrls, MEDIA_URLS, type MediaUrls } from '../media/media-urls.
 import { type NewNotification, notify } from '../notifications/notifications.service.js'
 import { communityMark, gifOf, type ImageRow, imagesOf, type PostGif, type PostImage, toPostImages } from '../posts/posts.service.js'
 import { VideoService } from '../video/video.service.js'
+import { nameIn } from '../schools/schools.service.js'
 import { DB } from '../tokens.js'
 import { electionReportsFirst } from './election-days.js'
 import { type ModeratorLabel, moderatorLabel } from './moderator-labels.js'
@@ -117,6 +118,8 @@ export type QueueItem = {
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** For reports about a community's photo: the photo as reported; `photo` is null once it is no longer published (replaced or removed). */
   communityPhoto: { slug: string; name: string; photo: string | null } | null
+  /** For reports about a school on Find your set (docs/adr/0052): which, and whether its details are locked. Site moderators only. */
+  school: { slug: string; name: string; locked: boolean } | null
   /** For reports about a Gist: what it was, and who was in it when it was reported. There is no audio. */
   gist: {
     id: string
@@ -143,6 +146,9 @@ export type LogEntry = {
   communitySlug: string | null
   /** Ending a Gist: its title. */
   gistTitle: string | null
+  /** Locking a school or undoing a change to it (docs/adr/0052): the school, and its address. */
+  schoolName: string | null
+  schoolSlug: string | null
 }
 
 /** A post that carries a moderator's label now (docs/adr/0049), as the moderation page lists it. */
@@ -444,6 +450,9 @@ export class ModerationService {
       gist_community: string | null
       gist_started_at: Date | null
       gist_participants: { handle: string; role: string }[] | null
+      school_slug: string | null
+      school_name: string | null
+      school_locked: boolean | null
     }>(sql`
       select r.id, r.reason, r.details, r.created_at, rep.handle as reporter_handle,
         (select count(*)::int from reports o where o.status = 'open'
@@ -451,6 +460,7 @@ export class ModerationService {
             or (r.post_id is not null and o.post_id = r.post_id)
             or (r.gist_id is not null and o.gist_id = r.gist_id)
             or (r.community_id is not null and o.community_id = r.community_id and o.photo_media_id = r.photo_media_id)
+            or (r.org_id is not null and o.org_id = r.org_id)
             or (r.post_id is null and r.gist_id is null and r.community_id is null and o.post_id is null and o.gist_id is null
               and o.community_id is null and o.member_id = r.member_id))) as report_count,
         p.id as post_id, p.text as post_text, ${imagesOf(sql`p.id`)} as post_images,
@@ -465,7 +475,9 @@ export class ModerationService {
             order by grp.role = 'host' desc, grp.role = 'cohost' desc, grp.role = 'speaker' desc, pm.handle), '[]'::json)
           from gist_report_participants grp join members pm on pm.id = grp.member_id
           where grp.report_id = r.id) end as gist_participants,
-        rc.slug as community_slug, rc.name as community_title, r.photo_media_id, ph.status as photo_status
+        rc.slug as community_slug, rc.name as community_title, r.photo_media_id, ph.status as photo_status,
+        so.slug as school_slug, case when so.id is null then null else ${nameIn(sql`so.id`, null)} end as school_name,
+        so.locked_at is not null as school_locked
       from reports r
       left join members rep on rep.id = r.reporter_id
       left join posts p on p.id = r.post_id
@@ -477,6 +489,7 @@ export class ModerationService {
       left join communities gc on gc.id = g.community_id
       left join communities rc on rc.id = r.community_id
       left join media ph on ph.id = r.photo_media_id
+      left join orgs so on so.id = r.org_id
       where r.status = 'open'
         and (${scope.siteWide} or coalesce(p.community_id, g.community_id) in ${scope.communityIds.length ? sql`(${sql.join(scope.communityIds.map((id) => sql`${id}`), sql`, `)})` : sql`(null)`})
       order by r.reason in (${sql.join(URGENT_REPORT_REASONS.map((r) => sql`${r}`), sql`, `)}) desc,
@@ -489,7 +502,7 @@ export class ModerationService {
       details: r.details,
       createdAt: new Date(r.created_at),
       reporterHandle: r.reporter_handle,
-      concern: !r.post_id && !r.member_handle && !r.gist_id && !r.community_slug,
+      concern: !r.post_id && !r.member_handle && !r.gist_id && !r.community_slug && !r.school_slug,
       reportCount: r.report_count,
       post: r.post_id
         ? { id: r.post_id, text: r.post_text!, images: toPostImages(r.post_images, this.urls), hasVideo: r.post_has_video === true, gif: r.post_gif, authorHandle: r.post_author!, communityName: r.community_name, markable: r.post_author_adult === true, moderatorLabel: moderatorLabel(r.post_label) }
@@ -506,6 +519,7 @@ export class ModerationService {
       communityPhoto: r.community_slug
         ? { slug: r.community_slug, name: r.community_title!, photo: r.photo_status === 'ready' ? communityPhotoPath(r.photo_media_id) : null }
         : null,
+      school: r.school_slug ? { slug: r.school_slug, name: r.school_name ?? '', locked: r.school_locked === true } : null,
       gist: r.gist_id
         ? {
             id: r.gist_id,
@@ -547,6 +561,7 @@ export class ModerationService {
           communityId: reports.communityId,
           photoMediaId: reports.photoMediaId,
           gistId: reports.gistId,
+          orgId: reports.orgId,
           postAuthorId: posts.authorId,
           postAuthorAdult: countsAsAdult(sql`${posts.authorId}`),
           postLabel: posts.moderatorLabel,
@@ -568,14 +583,19 @@ export class ModerationService {
       let action: (typeof moderationActions.$inferInsert)['action']
 
       // Sent from Settings (Report a safety concern): nothing here to act on, only to close once dealt with.
-      const concern = !report.postId && !report.memberId && !report.gistId && !report.communityId
+      const concern = !report.postId && !report.memberId && !report.gistId && !report.communityId && !report.orgId
+      // About a school (docs/adr/0052): dealt with on the school's own pages (lock, undo now), then closed here.
+      const school = report.orgId !== null
+      if (school && resolution !== 'dismiss' && resolution !== 'handled') {
+        throw new ModerationTargetError('a school report is dealt with on the school’s pages, then closed as handled or dismissed')
+      }
 
       if (resolution === 'dismiss') {
         action = 'dismiss_report'
         dismissedCommunityPhoto = report.photoMediaId
         dismissedPost = report.postId
       } else if (resolution === 'handled') {
-        if (!concern) throw new ModerationTargetError('only a safety concern report is closed as handled; decide this one by what it is about')
+        if (!concern && !school) throw new ModerationTargetError('only a safety concern or a school report is closed as handled; decide this one by what it is about')
         action = 'close_report'
       } else if (resolution === 'end_gist') {
         // Ended already, by endReportedGist.
@@ -659,7 +679,9 @@ export class ModerationService {
       // A safety concern is about nothing another report could share, so it closes alone.
       const sameTarget = concern
         ? eq(reports.id, report.id)
-        : report.postId
+        : report.orgId
+          ? eq(reports.orgId, report.orgId)
+          : report.postId
           ? eq(reports.postId, report.postId)
           : report.gistId
             ? eq(reports.gistId, report.gistId)
@@ -713,7 +735,8 @@ export class ModerationService {
           subjectId: report.postId ? null : report.memberId,
           communityId: report.communityId,
           // A Gist report or a safety concern names no post or member, so the wording needs telling apart.
-          detail: `${report.gistId ? 'gist_' : concern ? 'concern_' : ''}${resolution === 'dismiss' ? 'dismissed' : 'actioned'}`,
+          // A school report reads like a safety concern's, so the apps need no new wording.
+          detail: `${report.gistId ? 'gist_' : concern || school ? 'concern_' : ''}${resolution === 'dismiss' ? 'dismissed' : 'actioned'}`,
         })
       }
       await notify(tx, told)
@@ -726,6 +749,7 @@ export class ModerationService {
         communityId: report.communityId,
         reportId: report.id,
         gistId: report.gistId,
+        orgId: report.orgId,
         note,
       })
     })
@@ -980,14 +1004,18 @@ export class ModerationService {
       community_name: string | null
       community_slug: string | null
       gist_title: string | null
+      school_name: string | null
+      school_slug: string | null
     }>(sql`
       select a.id, a.action, a.note, a.created_at, actor.handle as actor_handle, a.post_id, tm.handle as member_handle,
-        c.name as community_name, c.slug as community_slug, g.title as gist_title
+        c.name as community_name, c.slug as community_slug, g.title as gist_title,
+        so.slug as school_slug, case when so.id is null then null else ${nameIn(sql`so.id`, null)} end as school_name
       from moderation_actions a
       join members actor on actor.id = a.actor_id
       left join members tm on tm.id = a.member_id
       left join communities c on c.id = a.community_id
       left join gists g on g.id = a.gist_id
+      left join orgs so on so.id = a.org_id
       where ${scope.siteWide} or a.actor_id = ${moderatorId}
       order by a.created_at desc
       limit ${limit}`)
@@ -1002,6 +1030,8 @@ export class ModerationService {
       communityName: r.community_name,
       communitySlug: r.community_slug,
       gistTitle: r.gist_title,
+      schoolName: r.school_name,
+      schoolSlug: r.school_slug,
     }))
   }
 

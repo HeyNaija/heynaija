@@ -86,7 +86,7 @@ const NAME_CHARACTERS = /^[\p{L}\p{M}\p{N} .,'’&()\-/]+$/u
 // Something that reads as a web or email address.
 const ADDRESS = /(https?:|www\.|@|\.(com|ng|org|net|edu|io|co)\b)/i
 
-export type TextRefusal = 'too_short' | 'too_long' | 'characters' | 'address'
+export type TextRefusal = 'too_short' | 'too_long' | 'characters' | 'address' | 'blocked'
 
 /**
  * A school's name, town or landmark as it is kept, or why it is refused: between
@@ -106,6 +106,8 @@ export function checkPlaceText(text: string, min: number, max: number): { ok: tr
 /** Limits on the words members type, in characters as a person counts them. */
 export const TEXT_LIMITS = {
   name: { min: 3, max: 120 },
+  // Short forms such as UI (University of Ibadan) have two letters.
+  shortForm: { min: 2, max: 120 },
   town: { min: 2, max: 60 },
   landmark: { min: 2, max: 80 },
 } as const

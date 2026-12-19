@@ -6,7 +6,8 @@ import { OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js'
 import type { FeatureFlags } from '../flags/feature-flags.js'
 import { MemoryRateLimiter } from '../rate-limit.js'
 import type { SchoolPeopleService } from './school-people.js'
-import { FindYourSetGuard, OwnSchoolsController, SchoolsController } from './schools.controller.js'
+import type { SchoolChangesService } from './school-changes.js'
+import { FindYourSetGuard, OwnSchoolsController, SchoolChangesController, SchoolsController } from './schools.controller.js'
 import { PossibleDuplicatesError, SchoolRefusedError, type SchoolsService } from './schools.service.js'
 
 // The HTTP side of Find your set (docs/adr/0050): hidden while the flag is off,
@@ -20,7 +21,7 @@ const flags = (on: { member?: boolean; anyone?: boolean }) =>
 const ada = { member: { id: 'ada-id', handle: 'ada' }, method: 'GET', url: '/v1/schools/places' }
 
 test('every route is behind the flag, checked before sign-in, then signed in', () => {
-  for (const controller of [SchoolsController, OwnSchoolsController]) {
+  for (const controller of [SchoolsController, OwnSchoolsController, SchoolChangesController]) {
     assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, controller), [OptionalSessionGuard, FindYourSetGuard, SessionGuard])
   }
 })
@@ -87,4 +88,28 @@ test('changing your years too often at one school is a 429 that says so', async 
   })
   // Another school has its own count.
   assert.deepEqual(await own.set(req, 'kings-college-lagos', { startYear: 2003, endYear: 2009 }), { added: false })
+})
+
+test('more than 10 changes a day is a 429; answering does not count toward it (docs/adr/0052)', async () => {
+  const limits = new MemoryRateLimiter()
+  const changes = {
+    propose: async () => ({ id: 'c' }),
+    answer: async () => ({ id: 'c' }),
+  } as unknown as SchoolChangesService
+  const controller = new SchoolChangesController(changes, limits)
+  const req = { member: ada.member } as never
+  const body = { what: 'details', after: { kind: 'secondary_school', openedYear: null, operating: 'closed', closedYear: 2011 } }
+  for (let i = 0; i < 10; i++) await controller.propose(req, 'sda-eleyi', body)
+  await assert.rejects(controller.propose(req, 'sda-eleyi', body), (err: unknown) => err instanceof HttpException && err.getStatus() === 429)
+  assert.deepEqual(await controller.vote(req, '3f1c1c9e-5a0e-4f4e-9d3c-0b2b6a8f1e11', { yes: true }), { change: { id: 'c' } })
+  // A change id that is not one is not found, before anything else.
+  await assert.rejects(controller.vote(req, 'nope', { yes: true }), NotFoundException)
+})
+
+test('a change must say what it changes, with the right shape for it', async () => {
+  const controller = new SchoolChangesController({ propose: async () => ({}) } as unknown as SchoolChangesService, new MemoryRateLimiter())
+  const req = { member: ada.member } as never
+  for (const bad of [{ what: 'merge' }, { what: 'name', after: { name: 'x'.repeat(401) } }, { what: 'details', after: { kind: 'castle' } }]) {
+    await assert.rejects(controller.propose(req, 'sda-eleyi', bad), (err: unknown) => err instanceof HttpException && err.getStatus() === 400)
+  }
 })
