@@ -1,5 +1,6 @@
 import { ideaHeadline } from '../ideas/status-words.js'
 import type { NotificationKind } from '../notifications/notifications.service.js'
+import { tieWords } from '../schools/school-ties.js'
 import { button, COLOR, emailFrame, escapeHtml, link, paragraph } from './layout.js'
 
 /** What the email says about one notification. Moderation notices carry no post text at all. */
@@ -164,7 +165,12 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
       case 'new_post':
         return { headline: `${who} posted`, quote, href: post(item.postId, item.gistId) }
       case 'follow':
-        return { headline: `${who} followed you`, quote: null, href: actors.length === 1 ? `${webUrl}/u/${actors[0]}` : inApp }
+        // One follower from a school you share: "@bayo, from your 2009 set, followed you" (docs/adr/0051).
+        return {
+          headline: `${who}${actors.length === 1 ? tieWords(item.detail) : ''} followed you`,
+          quote: null,
+          href: actors.length === 1 ? `${webUrl}/u/${actors[0]}` : inApp,
+        }
       case 'post_removed':
         return { headline: `A moderator removed ${plural(count, 'one of your posts', `${count} of your posts`)}`, quote: null, href: inApp }
       case 'post_restored':

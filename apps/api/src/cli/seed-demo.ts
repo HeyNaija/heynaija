@@ -104,6 +104,7 @@ async function clean() {
       ['mutes', 'delete from mutes where muter_id in (select id from d_m) or muted_id in (select id from d_m)'],
       ['community memberships', 'delete from community_memberships where member_id in (select id from d_m)'],
       // Find your set (docs/adr/0050): their years go; schools they added stay on the list, unsigned.
+      ['school hides', 'delete from org_unknowns where member_id in (select id from d_m) or other_id in (select id from d_m)'],
       ['school years', 'delete from member_orgs where member_id in (select id from d_m)'],
       ['schools', 'update orgs set created_by = null where created_by in (select id from d_m)'],
       ['school names', 'update org_names set created_by = null where created_by in (select id from d_m)'],

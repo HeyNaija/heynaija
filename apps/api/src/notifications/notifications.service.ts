@@ -11,6 +11,7 @@ import { avatarPath } from '../media/media.service.js'
 import { isFounder } from '../members/badges.js'
 import { hiddenFromPlayer } from '../games/chess/hidden-replies.js'
 import { challengePhrase } from '../games/chess/time-controls.js'
+import { tieOf } from '../schools/school-ties.js'
 import { DB } from '../tokens.js'
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
@@ -131,11 +132,26 @@ export type NotificationView = {
   game: { id: string } | null
   /** gist_reminder: the Gist, as it is now. */
   gist: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
+  /**
+   * follow: a school the follower and you share (Find your set, docs/adr/0051), while
+   * findYourSet is on for you. `year` is your set's, when they are in it; `tie` says
+   * whether they are in your set, around your years, or elsewhere in the school.
+   */
+  school: { slug: string; name: string; tie: 'set' | 'years' | 'school'; year: number | null } | null
 }
 
 export type NotificationPage = { notifications: NotificationView[]; cursor: string | null }
 
 const EXCERPT = 140
+
+/** A follow's detail that names a school (school-ties.ts), as a Postgres pattern. */
+const TIE_PATTERN = '^(set|years|school):[0-9a-f-]{36}(:[0-9]{4})?$'
+
+function schoolOf(detail: string | null, school: { slug: string; name: string | null } | null): NotificationView['school'] {
+  const tie = tieOf(detail)
+  if (!tie || !school?.name) return null
+  return { slug: school.slug, name: school.name, tie: tie.tie, year: tie.year }
+}
 
 /**
  * Which of `viewer`'s notifications are still worth showing: the actor is active
@@ -271,14 +287,27 @@ export class NotificationsService {
       const [createdAt, id] = decodeCursor(cursor)
       before = sql`(n.created_at, n.id) < (${createdAt.toISOString()}::timestamptz, ${id}::uuid)`
     }
-    const gistsOn = await gistsOpenTo(this.gate, viewerId)
+    const [gistsOn, schoolsOn] = await Promise.all([
+      gistsOpenTo(this.gate, viewerId),
+      this.flags ? this.flags.isEnabled('findYourSet', viewerId) : false,
+    ])
     const shown = postShown(viewerId, gistsOn)
+    // A follow's school (docs/adr/0051): its address and the name it goes by now.
+    const school = schoolsOn
+      ? sql`case when n.kind = 'follow' and n.detail ~ ${TIE_PATTERN} then (
+          select json_build_object('slug', o.slug, 'name', (select nm.name from org_names nm where nm.org_id = o.id and not nm.short_form
+            order by (nm.to_year is null) desc, nm.to_year desc, nm.created_at limit 1))
+          from orgs o where o.id = split_part(n.detail, ':', 2)::uuid
+            -- Only while the school is still one of yours.
+            and exists(select 1 from member_orgs mo where mo.org_id = o.id and mo.member_id = ${viewerId})) end`
+      : sql`null::json`
     const { rows } = await this.db.execute<{
       id: string
       kind: NotificationKind
       created_at: Date
       read_at: Date | null
       detail: string | null
+      school: { slug: string; name: string | null } | null
       actor_handle: string | null
       actor_name: string | null
       actor_avatar: string | null
@@ -297,7 +326,8 @@ export class NotificationsService {
         ${isFounder(sql`a.id`)} as actor_founder,
         case when ${shown} then p.id end as post_id, case when ${shown} then p.text end as post_text, case when ${shown} then p.gist_id end as gist_id, s.handle as subject_handle,
         c.slug as community_slug, c.name as community_name,
-        i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, ${reminderGistColumns}
+        i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, ${reminderGistColumns},
+        ${school} as school
       ${joins}
       where ${visible(viewerId, gistsOn)} and ${before}
       order by n.created_at desc, n.id desc
@@ -315,11 +345,13 @@ export class NotificationsService {
         post: r.post_id ? { id: r.post_id, excerpt: excerpt(r.post_text ?? ''), gistId: r.gist_id } : null,
         subjectHandle: r.subject_handle,
         community: r.community_slug ? { slug: r.community_slug, name: r.community_name! } : null,
-        detail: r.detail,
+        // A follow's detail is its school (below), kept from the apps as it is written.
+        detail: r.kind === 'follow' ? null : r.detail,
         idea: r.kind === 'idea_status' && r.idea_kind ? { kind: r.idea_kind, yours: r.idea_yours } : null,
         challenge: challengeOf(r),
         game: r.game_id ? { id: r.game_id } : null,
         gist: reminderGistOf(r),
+        school: schoolOf(r.detail, r.school),
       }),
     )
     const last = page.at(-1)

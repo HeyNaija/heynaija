@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { memberOrgs, orgNames, orgSites, orgs, chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
+import { memberOrgs, orgNames, orgSites, orgs, orgUnknowns, chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { GovernanceService } from '../governance/governance.service.js'
 import { MembersService } from '../members/members.service.js'
@@ -224,6 +224,13 @@ test('an export holds your schools and what you added to the list, never othersâ
   assert.deepEqual(his.schools.map((s) => s.endYear), [2011])
   assert.deepEqual(his.schoolsYouAdded.names.map((n) => n.name), ['FGCE'])
   assert.deepEqual(his.schoolsYouAdded.schools, [])
+  assert.deepEqual(data.schoolPeopleYouHid, [])
+
+  // "I don't know this person" (docs/adr/0051): in the export of whoever said it, not of the one it was about.
+  await db.insert(orgUnknowns).values({ memberId: ada, orgId, otherId: bayo })
+  const later = (await service.export(ada, null))!
+  assert.deepEqual(later.schoolPeopleYouHid.map(({ school, handle }) => ({ school, handle })), [{ school: 'fgc-enugu-enugu', handle: 'bayo' }])
+  assert.deepEqual((await service.export(bayo, null))!.schoolPeopleYouHid, [])
 })
 
 test('an unknown member has no export', async () => {

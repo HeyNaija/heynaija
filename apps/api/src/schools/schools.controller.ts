@@ -24,8 +24,9 @@ import { ORG_FINDABLE, ORG_KINDS, ORG_OPERATING } from '@heynaija/db'
 import { z } from 'zod'
 import { type AuthedRequest, type MaybeAuthedRequest, OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js'
 import { FeatureFlags } from '../flags/feature-flags.js'
-import { parse, routeNotFound } from '../http.js'
+import { handleParam, parse, routeNotFound } from '../http.js'
 import { RateLimiter } from '../rate-limit.js'
+import { PEOPLE_LISTS, SchoolPeopleService } from './school-people.js'
 import { places, PossibleDuplicatesError, SchoolRefusedError, SchoolsService } from './schools.service.js'
 
 /**
@@ -85,6 +86,20 @@ const newSchoolBody = z.object({
   entry: entryBody.omit({ siteId: true }),
   confirmNew: z.boolean().default(false),
 })
+
+const peopleQuery = z.object({
+  list: z.enum(PEOPLE_LISTS),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().max(200).optional(),
+})
+
+const handleBody = z.object({ handle: handleParam })
+
+const handleOf = (handle: string): string => {
+  const parsed = handleParam.safeParse(handle)
+  if (!parsed.success) throw new NotFoundException()
+  return parsed.data
+}
 
 const slugOf = (slug: string): string => {
   if (!schoolSlug.safeParse(slug).success) throw new NotFoundException()
@@ -156,7 +171,44 @@ export class OwnSchoolsController {
   constructor(
     @Inject(SchoolsService) private readonly schools: SchoolsService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
+    @Inject(SchoolPeopleService) private readonly people: SchoolPeopleService,
   ) {}
+
+  /**
+   * A page of one list of people at one of your schools (docs/adr/0051): `set`,
+   * `years` or `school`. 403 `not_yours` or `only_me` while you cannot see them.
+   */
+  @Get(':slug/people')
+  async peopleList(@Req() req: AuthedRequest, @Param('slug') slug: string, @Query() query: unknown) {
+    const { list, limit, cursor } = parse(peopleQuery, query)
+    await this.limits.hit('schoolPeople', req.member.id)
+    return answer(() => this.people.people(req.member.id, slugOf(slug), list, limit, cursor))
+  }
+
+  /** "I don't know this person": hides them from your lists at this school. */
+  @Post(':slug/hidden')
+  @HttpCode(204)
+  async hide(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const { handle } = parse(handleBody, body)
+    await this.limits.hit('action', req.member.id)
+    await answer(() => this.people.hide(req.member.id, slugOf(slug), handle))
+  }
+
+  /** Shows someone you hid at this school again. */
+  @Delete(':slug/hidden/:handle')
+  @HttpCode(204)
+  async unhide(@Req() req: AuthedRequest, @Param('slug') slug: string, @Param('handle') handle: string) {
+    await this.limits.hit('action', req.member.id)
+    await answer(() => this.people.unhide(req.member.id, slugOf(slug), handleOf(handle)))
+  }
+
+  /** Shows everyone you hid at this school again. */
+  @Delete(':slug/hidden')
+  @HttpCode(204)
+  async unhideAll(@Req() req: AuthedRequest, @Param('slug') slug: string) {
+    await this.limits.hit('action', req.member.id)
+    await answer(() => this.people.unhide(req.member.id, slugOf(slug), null))
+  }
 
   @Get()
   async mine(@Req() req: AuthedRequest) {

@@ -370,6 +370,8 @@ export class AccountDeletionService {
       // Their schools and years (docs/adr/0050). Schools, names and places they added
       // stay on the list for the others who went there, without their name on them.
       await run(sql`delete from member_orgs where member_id = ${memberId}`)
+      // "I don't know this person" (docs/adr/0051), said by them or about them.
+      await run(sql`delete from org_unknowns where member_id = ${memberId} or other_id = ${memberId}`)
       await run(sql`update orgs set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_names set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_sites set created_by = null where created_by = ${memberId}`)

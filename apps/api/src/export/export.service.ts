@@ -41,6 +41,7 @@ import {
   memberOrgs,
   orgNames,
   orgSites,
+  orgUnknowns,
   orgs,
   gistReminders,
   gists,
@@ -58,7 +59,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/30'
+export const EXPORT_FORMAT = 'heynaija-export/31'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -460,13 +461,15 @@ export class ExportService {
   }
 
   /**
-   * The schools on your list (docs/adr/0050), and what you added to the list of
-   * schools: schools, their names and their places. Others' years at a school are
-   * theirs, so none are here.
+   * The schools on your list (docs/adr/0050), what you added to the list of
+   * schools (schools, their names and their places), and the people you hid from
+   * your lists at a school (docs/adr/0051). Others' years at a school are theirs,
+   * so none are here.
    */
   private async schools(memberId: string) {
     const db = this.db
-    const [entries, made, names, places] = await Promise.all([
+    const hiddenMember = aliasedTable(members, 'hidden_member')
+    const [entries, made, names, places, hidden] = await Promise.all([
       db
         .select({
           school: orgs.slug,
@@ -511,6 +514,13 @@ export class ExportService {
         .innerJoin(orgs, eq(orgs.id, orgSites.orgId))
         .where(eq(orgSites.createdBy, memberId))
         .orderBy(asc(orgSites.createdAt)),
+      db
+        .select({ school: orgs.slug, handle: hiddenMember.handle, at: orgUnknowns.createdAt })
+        .from(orgUnknowns)
+        .innerJoin(orgs, eq(orgs.id, orgUnknowns.orgId))
+        .innerJoin(hiddenMember, eq(hiddenMember.id, orgUnknowns.otherId))
+        .where(eq(orgUnknowns.memberId, memberId))
+        .orderBy(asc(orgUnknowns.createdAt)),
     ])
     return {
       // Each school by its address (/schools/<school>); `place` is the town you chose when it had several.
@@ -518,6 +528,8 @@ export class ExportService {
       // Schools you added to the list, and the names and places you gave them. They stay on
       // the list for others when you erase your account, without your name on them.
       schoolsYouAdded: { schools: made, names, places },
+      // People you said you do not know, at each school (docs/adr/0051), hidden from your lists there.
+      schoolPeopleYouHid: hidden,
     }
   }
 

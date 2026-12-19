@@ -5,6 +5,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants.js'
 import { OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js'
 import type { FeatureFlags } from '../flags/feature-flags.js'
 import { MemoryRateLimiter } from '../rate-limit.js'
+import type { SchoolPeopleService } from './school-people.js'
 import { FindYourSetGuard, OwnSchoolsController, SchoolsController } from './schools.controller.js'
 import { PossibleDuplicatesError, SchoolRefusedError, type SchoolsService } from './schools.service.js'
 
@@ -58,7 +59,7 @@ test('a school that may already be here is a 409 with the matches; refusals keep
       throw new SchoolRefusedError('too_many_schools', 'You can add up to 6 schools. Remove one to add another.', 409)
     },
   } as unknown as SchoolsService
-  const own = new OwnSchoolsController(refusing, new MemoryRateLimiter())
+  const own = new OwnSchoolsController(refusing, new MemoryRateLimiter(), {} as SchoolPeopleService)
   await assert.rejects(own.set({ member: ada.member } as never, 'sda-eleyi', { startYear: 2003, endYear: 2009 }), (err: unknown) => {
     assert.ok(err instanceof HttpException)
     assert.equal(err.getStatus(), 409)
@@ -75,7 +76,7 @@ test('changing your years too often at one school is a 429 that says so', async 
       return { added: false }
     },
   } as unknown as SchoolsService
-  const own = new OwnSchoolsController(schools, limits)
+  const own = new OwnSchoolsController(schools, limits, {} as SchoolPeopleService)
   const req = { member: ada.member } as never
   for (let i = 0; i < 3; i++) await own.set(req, 'sda-eleyi', { startYear: 2003, endYear: 2009 + i })
   await assert.rejects(own.set(req, 'sda-eleyi', { startYear: 2003, endYear: 2012 }), (err: unknown) => {
