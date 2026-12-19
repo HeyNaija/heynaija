@@ -1536,6 +1536,8 @@ export type Notification = {
   game?: { id: string } | null
   /** gist_reminder: the Gist, as it is now. */
   gist?: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
+  /** follow: the school you and the follower shared when they followed you, while it is still one of yours (Find your set, docs/adr/0051). */
+  school?: { slug: string; name: string; tie: 'set' | 'years' | 'school'; year: number | null } | null
 }
 
 /** Null when the visitor is not a signed-in member. */

@@ -53,7 +53,87 @@ export type SchoolPage = SchoolSummary & {
   places: SchoolPlace[]
   people: People
   sets: { year: number; people: number }[]
-  mine: (SchoolEntry & { addedAt: string }) | null
+  /** Your years and choices here, and how many people you hid from your lists here. */
+  mine: (SchoolEntry & { addedAt: string; hidden: number }) | null
+}
+
+// Step 2 (docs/adr/0051): the lists of people at one of your schools. Two members
+// see each other, or neither does.
+
+export const PEOPLE_LISTS = ['set', 'years', 'school'] as const
+export type PeopleList = (typeof PEOPLE_LISTS)[number]
+
+/** One person in a list: as in a list on a profile, with their years at the school. */
+export type SchoolPerson = {
+  handle: string
+  displayName: string | null
+  avatar: string | null
+  founder: boolean
+  bio: string
+  identityBadge: boolean
+  automatedBadge: boolean
+  followsYou: boolean
+  viewerFollows: boolean
+  isSelf: boolean
+  startYear: number
+  endYear: number
+  leftEarly: boolean
+}
+
+/** A page of a list, newest added first. `total` comes with the first page only. */
+export type PeoplePage = { members: SchoolPerson[]; cursor: string | null; total: number | null }
+
+/** The lists you get at a school: no set if you left early, the rest of the school only if you let all of it find you. */
+export function peopleListsFor(entry: Pick<SchoolEntry, 'leftEarly' | 'findable'>): PeopleList[] {
+  return PEOPLE_LISTS.filter((list) => (list === 'set' ? !entry.leftEarly : list === 'school' ? entry.findable === 'org' : true))
+}
+
+/** A list's heading. */
+export function peopleListTitle(list: PeopleList, endYear: number): string {
+  switch (list) {
+    case 'set':
+      return `Your ${endYear} set`
+    case 'years':
+      return 'Around your years'
+    case 'school':
+      return 'Others from this school'
+  }
+}
+
+/** What a list says about itself under its heading. */
+export function peopleListHint(list: PeopleList): string {
+  switch (list) {
+    case 'set':
+      return 'People who finished the same year as you.'
+    case 'years':
+      return 'Your seniors and juniors: people who were here in some of your years.'
+    case 'school':
+      return 'People from other years who also let anyone from this school find them.'
+  }
+}
+
+/** What an empty list says. */
+export function emptyPeopleText(list: PeopleList, endYear: number): string {
+  switch (list) {
+    case 'set':
+      return `Nobody from your ${endYear} set can be shown yet. People show here once they add this school and let their years find them.`
+    case 'years':
+      return 'Nobody around your years can be shown yet. People show here once they add this school and let their years find them.'
+    case 'school':
+      return 'Nobody from other years can be shown yet.'
+  }
+}
+
+/** A list's own page, at `cursor` when given. */
+export const peopleHref = (slug: string, list: PeopleList, cursor?: string) =>
+  `/schools/${encodeURIComponent(slug)}/people/${list}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
+
+/** Where a form on a school's pages may send the member back to: a school's page or one of its lists, nowhere else. */
+export function schoolBackPath(value: unknown, slug: string): string {
+  const fallback = `/schools/${encodeURIComponent(slug)}`
+  if (typeof value !== 'string') return fallback
+  const path = value.split('#')[0]!.split('?')[0]!
+  return path === fallback || PEOPLE_LISTS.some((list) => path === `${fallback}/people/${list}`) ? path : fallback
 }
 
 export type PlaceLists = {
@@ -245,4 +325,16 @@ export function formValues(form: FormData): Record<string, string> {
     if (typeof value === 'string' && !name.startsWith('$') && name !== 'confirmNew') values[name] = value
   }
   return values
+}
+
+/** Under a follow from someone at a school you share: "From your 2009 set at …". */
+export function schoolTieText(school: { name: string; tie: 'set' | 'years' | 'school'; year: number | null }): string {
+  switch (school.tie) {
+    case 'set':
+      return `From your ${school.year} set at ${school.name}`
+    case 'years':
+      return `From around your years at ${school.name}`
+    case 'school':
+      return `From ${school.name}`
+  }
 }

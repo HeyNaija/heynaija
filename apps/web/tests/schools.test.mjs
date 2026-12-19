@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  emptyPeopleText,
   entryFromForm,
   formValues,
   newSchoolFromForm,
+  peopleHref,
+  peopleListsFor,
+  peopleListTitle,
   peopleText,
+  schoolBackPath,
+  schoolTieText,
   placeText,
   searchFromParams,
   searchQueryString,
@@ -136,4 +142,31 @@ test('the years form on a school’s page, and the values kept to send again', (
   })
   // React's own fields ($ACTION_...) and the "different school" answer are not kept.
   assert.deepEqual(formValues(form([['name', 'SDA'], ['$ACTION_ID_1', 'x'], ['confirmNew', 'on']])), { name: 'SDA' })
+})
+
+test('the lists of people a member gets at a school, and their words (docs/adr/0051)', () => {
+  assert.deepEqual(peopleListsFor({ leftEarly: false, findable: 'years' }), ['set', 'years'])
+  assert.deepEqual(peopleListsFor({ leftEarly: false, findable: 'org' }), ['set', 'years', 'school'])
+  // Someone who left early is in no set.
+  assert.deepEqual(peopleListsFor({ leftEarly: true, findable: 'years' }), ['years'])
+  assert.equal(peopleListTitle('set', 2009), 'Your 2009 set')
+  assert.equal(peopleListTitle('years', 2009), 'Around your years')
+  assert.match(emptyPeopleText('set', 2009), /^Nobody from your 2009 set can be shown yet\./)
+  assert.equal(peopleHref('sda-eleyi', 'set'), '/schools/sda-eleyi/people/set')
+  assert.equal(peopleHref('sda-eleyi', 'years', 'a b'), '/schools/sda-eleyi/people/years?cursor=a%20b')
+})
+
+test('a form goes back only to the school’s own pages', () => {
+  assert.equal(schoolBackPath('/schools/sda-eleyi/people/set?cursor=x#people', 'sda-eleyi'), '/schools/sda-eleyi/people/set')
+  assert.equal(schoolBackPath('/schools/sda-eleyi', 'sda-eleyi'), '/schools/sda-eleyi')
+  assert.equal(schoolBackPath('/schools/another/people/set', 'sda-eleyi'), '/schools/sda-eleyi')
+  assert.equal(schoolBackPath('https://example.com/schools/sda-eleyi', 'sda-eleyi'), '/schools/sda-eleyi')
+  assert.equal(schoolBackPath(null, 'sda-eleyi'), '/schools/sda-eleyi')
+})
+
+test('a follow from someone at a school you share says where from', () => {
+  const name = 'Seventh-day Adventist Secondary School'
+  assert.equal(schoolTieText({ name, tie: 'set', year: 2009 }), `From your 2009 set at ${name}`)
+  assert.equal(schoolTieText({ name, tie: 'years', year: null }), `From around your years at ${name}`)
+  assert.equal(schoolTieText({ name, tie: 'school', year: null }), `From ${name}`)
 })

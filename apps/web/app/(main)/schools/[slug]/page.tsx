@@ -4,12 +4,16 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { SchoolEntryForm } from '@/app/ui/schools/school-entry-form'
+import { PeopleHere } from '@/app/ui/schools/school-people'
 import { closedText } from '@/app/ui/schools/school-result-item'
-import { KIND_LABELS, peopleText, placeText, type SchoolPage, spanText } from '@/lib/schools'
-import { getSchool } from '@/lib/schools-server'
+import { KIND_LABELS, peopleListsFor, peopleText, placeText, type SchoolPage, spanText } from '@/lib/schools'
+import { getMySchools, getSchool, getSchoolPeople } from '@/lib/schools-server'
 import { lagosYear, orNotFound, schoolsMember } from '../_components/gate'
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const HANDLE = /^[a-z0-9_]{3,20}$/
+/** How many people each list shows on a school's page; the rest are on the list's own page. */
+const FIRST_FEW = 5
 
 // Members only (docs/adr/0050): a school's page is never shown signed out or indexed.
 export async function generateMetadata({ params }: PageProps<'/schools/[slug]'>): Promise<Metadata> {
@@ -18,7 +22,11 @@ export async function generateMetadata({ params }: PageProps<'/schools/[slug]'>)
   return { title: school?.name ?? 'School', robots: { index: false } }
 }
 
-/** A school's page (docs/adr/0050): its names and places over the years, how many have added it, and your years there. */
+/**
+ * A school's page (docs/adr/0050): its names and places over the years, how many
+ * have added it, and your years there. If it is yours, who from your years you
+ * can see first (docs/adr/0051).
+ */
 export default function SchoolPagePage({ params, searchParams }: PageProps<'/schools/[slug]'>) {
   return (
     <div className="page-stack">
@@ -37,6 +45,19 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
   if (!school) notFound()
   const query = await searchParams
   const year = typeof query.year === 'string' && /^\d{4}$/.test(query.year) ? Number(query.year) : null
+  const mine = school.mine
+  // Your lists, a few people each, while you let anyone see you here; your counts otherwise.
+  const [lists, counts] = mine
+    ? await Promise.all([
+        mine.findable === 'only_me'
+          ? []
+          : Promise.all(
+              peopleListsFor(mine).map(async (list) => ({ list, answer: await orNotFound(getSchoolPeople(school.slug, list, FIRST_FEW)) })),
+            ),
+        orNotFound(getMySchools()).then((schools) => schools.find((s) => s.slug === school.slug)),
+      ])
+    : [[], undefined]
+  const justHid = typeof query.hidden === 'string' && HANDLE.test(query.hidden) ? query.hidden : null
 
   return (
     <>
@@ -59,6 +80,19 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
         <p role="status" className="content-panel text-sm">
           Added to your schools. Others from your years will find it here under this name and place.
         </p>
+      ) : null}
+
+      {mine ? (
+        <PeopleHere
+          slug={school.slug}
+          entry={mine}
+          counts={{ set: counts?.set ?? null, years: counts?.years ?? 0 }}
+          lists={lists}
+          hidden={mine.hidden}
+          justHid={justHid}
+          shown={query.shown === '1'}
+          found={query.found === '1'}
+        />
       ) : null}
 
       <section className="content-panel settings-section" aria-labelledby="school-yours-heading">

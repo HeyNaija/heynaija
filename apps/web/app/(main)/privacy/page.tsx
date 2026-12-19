@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="18 December 2026"
+      updated="19 December 2026"
       draft={false}
       sections={[
         {
@@ -51,7 +51,8 @@ export default function PrivacyPage() {
                 <strong>Private:</strong> your email address, your age (and date of birth, if you gave one), your bookmarks, who you mute
                 and block, whose bell you turn on, your notifications, and the reports you make. Moderators see who made a report; the
                 person reported does not. The schools you add in Find your set, and your years there, are private to you
-                unless you choose otherwise for a school.
+                unless you choose otherwise for a school. If you do, the people you let in see your profile and your years
+                there, and you see theirs: nobody sees you without being seen. Who you said you do not know is private too.
               </p>
             </>
           ),
@@ -85,8 +86,12 @@ export default function PrivacyPage() {
               <dd>
                 If you use Find your set: the schools you add, your years at each, whether you left early, and who you
                 let find you there. Schools you add to the list (their names and places) stay on it for others if you
-                delete your account, with nothing to say you added them. Other members only ever see a count of the
-                people who added a school, never who, and only members aged 18 and over can add or find schools.
+                delete your account, with nothing to say you added them. Only members aged 18 and over can add or find
+                schools. While you choose Only me for a school, others see only a count of the people who added it, never
+                you. If you let your years (or the whole school) find you, those people see your profile and your years
+                there, as you see theirs. When you tap I don’t know this person, we keep that you said it, so the person
+                stays out of your lists there. If several people say it about the same person at one school, site
+                moderators are asked to check, and are not told who said it.
               </dd>
               <dt>What you do</dt>
               <dd>Likes, bookmarks, follows, bells, mutes, blocks, communities you join, reports and appeals, and your votes on the ideas board.</dd>
