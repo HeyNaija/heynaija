@@ -46,15 +46,30 @@ export type SchoolEntry = {
 
 export type MySchool = SchoolSummary & { entry: SchoolEntry; addedAt: string; set: People | null; years: People }
 
+/** One of a school's names; `id` is what a change to it names (docs/adr/0052). */
+export type SchoolName = { id: string; name: string; fromYear: number | null; toYear: number | null }
+
 export type SchoolPage = SchoolSummary & {
   openedYear: number | null
-  names: { name: string; fromYear: number | null; toYear: number | null }[]
-  shortForms: string[]
+  names: SchoolName[]
+  shortForms: { id: string; name: string }[]
   places: SchoolPlace[]
+  /** Everyone who has added it, other than you. */
   people: People
   sets: { year: number; people: number }[]
-  /** Your years and choices here, and how many people you hid from your lists here. */
-  mine: (SchoolEntry & { addedAt: string; hidden: number }) | null
+  /**
+   * Your years and choices here, how many people you hid from your lists here, and
+   * the school you added if a merge brought you here (docs/adr/0052).
+   */
+  mine: (SchoolEntry & { addedAt: string; hidden: number; mergedFrom: { slug: string; name: string } | null }) | null
+  /** Site moderators locked its details (docs/adr/0052). */
+  locked: boolean
+  /** Merged into another school: that school's address, where the page goes instead. */
+  mergedInto: string | null
+  /** Changes and merges waiting for answers here. */
+  waiting: number
+  /** You are a site moderator, who can lock it and undo changes at once. */
+  moderator: boolean
 }
 
 // Step 2 (docs/adr/0051): the lists of people at one of your schools. Two members
@@ -197,7 +212,7 @@ export function countryName(code: string): string {
 }
 
 /** "Eleyi, Ife Central, Osun" in Nigeria; "Accra, Ghana" abroad. */
-export function placeText(place: SchoolPlace): string {
+export function placeText(place: Pick<SchoolPlace, 'country' | 'town' | 'lgaName' | 'stateName'>): string {
   const parts = place.country === 'NG' ? [place.town, place.lgaName, place.stateName] : [place.town, countryName(place.country)]
   // A town named like its LGA ("Ikeja, Ikeja, Lagos") says it once.
   return parts.filter((part, i): part is string => !!part && parts.indexOf(part) === i).join(', ')
@@ -338,3 +353,398 @@ export function schoolTieText(school: { name: string; tie: 'set' | 'years' | 'sc
       return `From ${school.name}`
   }
 }
+
+// ---------------------------------------------------------------------------
+// Step 3 (docs/adr/0052): members correct the list. A change waits for answers
+// from the school's other members, goes live, lapses or is withdrawn; anything
+// live can be undone. Nobody is named, except to site moderators.
+// ---------------------------------------------------------------------------
+
+export type ChangeWhat = 'name' | 'site' | 'details' | 'merge'
+export type ChangeStatus = 'waiting' | 'live' | 'lapsed' | 'withdrawn' | 'undone'
+export type LapseReason = 'expired' | 'outdated' | 'locked' | 'merged' | 'refused'
+
+/** One of a school's names, as a change keeps it. */
+export type NameValue = { name: string; shortForm: boolean; fromYear: number | null; toYear: number | null }
+/** One of its places, with the names of its state and LGA. */
+export type SiteValue = Omit<SchoolPlace, 'id'>
+/** Its details. */
+export type DetailsValue = { kind: SchoolKind; openedYear: number | null; operating: Operating; closedYear: number | null }
+/** A merge: the two schools' names when it was suggested. */
+export type MergeValue = { from: string; into: string }
+
+/** A school as a change names it. */
+export type SchoolRef = { slug: string; name: string }
+
+/** One side of a merge: how many of its members said yes and no, and how many yeses it needs. */
+export type MergeSide = SchoolRef & { yes: number; no: number; needed: number }
+
+type ChangeCommon = {
+  id: string
+  /** The school whose history it is in: for a merge, the one that goes. */
+  school: SchoolRef
+  /** A merge (or its undo): the school that goes, the one that stays, and each side's answers. */
+  merge: { from: SchoolRef; into: SchoolRef; sides: MergeSide[] } | null
+  /** An undo: the change it undoes. */
+  undoes: string | null
+  status: ChangeStatus
+  lapseReason: LapseReason | null
+  createdAt: string
+  decidedAt: string | null
+  /** A site moderator's Undo now. */
+  byModerator: boolean
+  /** You suggested it. */
+  yours: boolean
+  /** Who suggested it, for site moderators only; null to everyone else. */
+  proposedBy: string | null
+  /** The member who suggested it counts as a yes. */
+  yes: number
+  no: number
+  /** While it waits with no "no": when it goes live. */
+  livesAt: string | null
+  /** While it waits: when it lapses. */
+  lapsesAt: string | null
+  yourAnswer: boolean | null
+  canAnswer: boolean
+  canWithdraw: boolean
+  canUndo: boolean
+  canUndoNow: boolean
+}
+
+/** A change as the History page and the questions show it. No `before` adds; no `after` removes. */
+export type ChangeView = ChangeCommon &
+  (
+    | { what: 'name'; before: NameValue | null; after: NameValue | null }
+    | { what: 'site'; before: SiteValue | null; after: SiteValue | null }
+    | { what: 'details'; before: DetailsValue | null; after: DetailsValue | null }
+    | { what: 'merge'; before: MergeValue | null; after: MergeValue | null }
+  )
+
+/** A page of a school's history, newest first. */
+export type History = {
+  school: SchoolRef & { locked: boolean }
+  changes: ChangeView[]
+  cursor: string | null
+  /** You have this school on your list, so you can suggest changes and answer. */
+  member: boolean
+  moderator: boolean
+}
+
+/** A school's History page, at `cursor` when given. */
+export const historyHref = (slug: string, cursor?: string | null) =>
+  `/schools/${encodeURIComponent(slug)}/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
+
+/** The Suggest a change page. */
+export const changeHref = (slug: string) => `/schools/${encodeURIComponent(slug)}/change`
+
+/** The "Same school as another?" page. */
+export const sameSchoolHref = (slug: string) => `/schools/${encodeURIComponent(slug)}/same`
+
+const HISTORY_CURSOR = /^\d{13}:[0-9a-f-]{36}$/
+
+/** A History page's cursor from the address or a form, or null when it is not one. */
+export function historyCursor(value: unknown): string | null {
+  return typeof value === 'string' && HISTORY_CURSOR.test(value) ? value : null
+}
+
+/**
+ * Where a form about a change may send the member back to: Find your set (the
+ * questions) or this school's History page; nowhere else.
+ */
+export function changeBackPath(value: unknown, slug: string): string {
+  const history = historyHref(slug)
+  if (typeof value !== 'string') return history
+  const path = value.split('#')[0]!.split('?')[0]!
+  return path === '/schools' || path === history ? path : history
+}
+
+/** A name as a change shows it: "SDA Eleyi · 1976–2003", or "SDA (short form)". */
+export function nameValueText(value: NameValue): string {
+  if (value.shortForm) return `${value.name} (short form)`
+  return [value.name, spanText(value.fromYear, value.toYear)].filter(Boolean).join(' · ')
+}
+
+/** A place as a change shows it: "Eleyi, Ife Central, Osun · near the old market · From 1980". */
+export function siteValueText(value: SiteValue): string {
+  return [placeText(value), value.landmark ? `near ${value.landmark}` : null, spanText(value.fromYear, value.toYear)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** "Still open", "Closed in 2011", "Closed" or "Not sure". */
+export function operatingText(operating: Operating, closedYear: number | null): string {
+  if (operating === 'open') return 'Still open'
+  if (operating === 'closed') return closedYear ? `Closed in ${closedYear}` : 'Closed'
+  return 'Not sure'
+}
+
+/** Every name a change shows is a short form (a short form changed into a full name, or back, is a name). */
+const allShortForms = (...values: unknown[]) => {
+  const given = values.filter((v) => v !== null && v !== undefined)
+  return given.length > 0 && given.every((v) => typeof v === 'object' && (v as { shortForm?: unknown }).shortForm === true)
+}
+
+/** One line of what a change does: what it was before and what it is after. One of them is null when it adds or removes. */
+export type ChangeRow = { label: string; before: string | null; after: string | null }
+
+/** What a change does, line by line; a details change lists only what differs. A merge has none: its schools say it. */
+export function changeRows(change: ChangeView): ChangeRow[] {
+  switch (change.what) {
+    case 'name':
+      return [
+        {
+          label: allShortForms(change.before, change.after) ? 'Short form' : 'Name',
+          before: change.before ? nameValueText(change.before) : null,
+          after: change.after ? nameValueText(change.after) : null,
+        },
+      ]
+    case 'site':
+      return [{ label: 'Place', before: change.before ? siteValueText(change.before) : null, after: change.after ? siteValueText(change.after) : null }]
+    case 'details': {
+      const b = change.before
+      const a = change.after
+      if (!a) return []
+      const rows: ChangeRow[] = []
+      const line = (label: string, before: string | null, after: string) => {
+        if (before !== after) rows.push({ label, before, after })
+      }
+      line('Kind', b ? KIND_LABELS[b.kind] : null, KIND_LABELS[a.kind])
+      line('Year opened', b ? (b.openedYear === null ? 'Not given' : String(b.openedYear)) : null, a.openedYear === null ? 'Not given' : String(a.openedYear))
+      line('Open or closed', b ? operatingText(b.operating, b.closedYear) : null, operatingText(a.operating, a.closedYear))
+      return rows
+    }
+    case 'merge':
+      return []
+  }
+}
+
+/** What a change is, as a noun with its article: "a new name", "a place change", "a merge". */
+function changeNoun(what: ChangeWhat, before: unknown, after: unknown): string {
+  switch (what) {
+    case 'name': {
+      const noun = allShortForms(before, after) ? 'short form' : 'name'
+      return !before ? `a new ${noun}` : !after ? `a ${noun} removal` : `a ${noun} change`
+    }
+    case 'site':
+      return !before ? 'a new place' : !after ? 'a place removal' : 'a place change'
+    case 'details':
+      return 'a details change'
+    case 'merge':
+      return 'a merge'
+  }
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/**
+ * A change's heading: "New name", "Place change", "Same school as another"; an undo
+ * names what it undoes: "Undo of a new name", "Undo of a merge".
+ */
+export function changeTitle(change: ChangeView): string {
+  if (change.undoes) {
+    // The undo puts back what the change replaced: read the change the other way round.
+    return `Undo of ${changeNoun(change.what, change.after, change.before)}`
+  }
+  if (change.what === 'merge') return change.after ? 'Same school as another' : 'Undo of a merge'
+  return capital(changeNoun(change.what, change.before, change.after).replace(/^an? /, ''))
+}
+
+/** A merge in one sentence: which school joins which, or, undone, which becomes its own again. */
+export function mergeText(change: ChangeView): string | null {
+  if (!change.merge) return null
+  const { from, into } = change.merge
+  return change.after
+    ? `“${from.name}” and “${into.name}” are the same school. “${from.name}” becomes part of “${into.name}”.`
+    : `“${from.name}” becomes a school of its own again, apart from “${into.name}”. Members who came from it move back.`
+}
+
+/** A side of a merge's answers: "Yes 1 (2 needed) · No 0". */
+export function mergeSideText(side: MergeSide): string {
+  return `Yes ${side.yes}${side.needed > 0 ? ` (${side.needed} needed)` : ''} · No ${side.no}`
+}
+
+/** A change's answers: "Yes 2 · No 1". The member who suggested it counts as a yes. */
+export const answersText = (change: Pick<ChangeView, 'yes' | 'no'>) => `Yes ${change.yes} · No ${change.no}`
+
+/** The status, short, for a chip: "Waiting for answers", "Live", "Lapsed", "Withdrawn", "Undone". */
+export function changeStatusLabel(status: ChangeStatus): string {
+  switch (status) {
+    case 'waiting':
+      return 'Waiting for answers'
+    case 'live':
+      return 'Live'
+    case 'lapsed':
+      return 'Lapsed'
+    case 'withdrawn':
+      return 'Withdrawn'
+    case 'undone':
+      return 'Undone'
+  }
+}
+
+/** Why a change lapsed, in one sentence. */
+export function lapseText(reason: LapseReason | null): string {
+  switch (reason) {
+    case 'expired':
+      return 'It did not get enough answers in 14 days.'
+    case 'refused':
+      return 'More members said No than Yes.'
+    case 'outdated':
+      return 'What it changes was changed first.'
+    case 'locked':
+      return 'Site moderators locked the school’s details.'
+    case 'merged':
+      return 'The school became part of another school.'
+    default:
+      return 'It was not made.'
+  }
+}
+
+/** What happened to a change that no longer waits, in one sentence; null while it waits or when it is live. */
+export function outcomeText(change: Pick<ChangeView, 'status' | 'lapseReason' | 'yours'>): string | null {
+  switch (change.status) {
+    case 'lapsed':
+      return lapseText(change.lapseReason)
+    case 'withdrawn':
+      return change.yours ? 'You withdrew it.' : 'The member who suggested it withdrew it.'
+    case 'undone':
+      return 'A later change undid it.'
+    case 'live':
+    case 'waiting':
+      return null
+  }
+}
+
+const dayFormat = new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' })
+
+/** A day in Nigeria: "22 December". A waiting change is decided within 14 days, so its days need no year. */
+export const dayText = (iso: string) => dayFormat.format(new Date(iso))
+
+/** While a change waits: when it goes live, what would make it sooner, and when it lapses. One sentence each. */
+export function waitingText(change: Pick<ChangeView, 'status' | 'what' | 'after' | 'livesAt' | 'lapsesAt'>): string[] {
+  if (change.status !== 'waiting') return []
+  const merge = change.what === 'merge' && change.after !== null
+  const lines: string[] = []
+  if (change.livesAt) {
+    lines.push(`It goes live on ${dayText(change.livesAt)} if nobody${merge ? ' at either school' : ''} says No.`)
+    lines.push(merge ? 'It goes live sooner once each school has enough Yes answers.' : 'It goes live sooner if another member says Yes.')
+  } else {
+    lines.push(merge ? 'Someone said No, so each school needs more Yes than No answers.' : 'Someone said No, so it needs more Yes than No answers.')
+  }
+  if (change.lapsesAt) lines.push(`It lapses on ${dayText(change.lapsesAt)} if it is not decided by then.`)
+  return lines
+}
+
+/** Your part in a change, in one sentence: you suggested it, or your answer. */
+export function yourPartText(change: Pick<ChangeView, 'yours' | 'yourAnswer' | 'status'>): string | null {
+  if (change.yours) return 'You suggested it.'
+  if (change.yourAnswer === null) return null
+  const said = change.yourAnswer ? 'You said Yes.' : 'You said No.'
+  return change.status === 'waiting' ? `${said} You can change your answer while it waits.` : said
+}
+
+/** What the page says after an action on the school's changes (`done`), given the change's status after it. */
+export function doneText(done: string, status: string | null): string | null {
+  switch (done) {
+    case 'suggest':
+      return status === 'live' ? 'Your change is live.' : status === 'lapsed' ? 'Your change could not be made. It says why below.' : 'Your change waits for other members’ answers.'
+    case 'merge':
+      return status === 'live'
+        ? 'Your merge is live. The two schools are one now.'
+        : status === 'lapsed'
+          ? 'Your merge could not be made. It says why below.'
+          : 'Your merge waits for answers from the members of both schools.'
+    case 'answer':
+      return status === 'live'
+        ? 'Your answer is saved. The change is live now.'
+        : status === 'lapsed'
+          ? 'Your answer is saved. The change lapsed.'
+          : 'Your answer is saved.'
+    case 'withdraw':
+      return 'You withdrew your change.'
+    case 'undo':
+      return status === 'live' ? 'Your undo is live.' : status === 'lapsed' ? 'Your undo could not be made. It says why below.' : 'Your undo waits for other members’ answers.'
+    case 'undo-now':
+      return 'Undone at once. It is written to the moderation log.'
+    case 'lock':
+      return 'The school’s details are locked. Changes that were waiting lapsed.'
+    case 'unlock':
+      return 'The school’s details are unlocked.'
+    default:
+      return null
+  }
+}
+
+/** What a suggest form sends: the API's body for POST /v1/schools/:slug/changes. */
+export type ChangeBody =
+  | { what: 'name'; targetId: string | null; after: NameValue | null }
+  | {
+      what: 'site'
+      targetId: string | null
+      after: { country: string; state: string | null; lga: string | null; town: string; landmark: string | null; fromYear: number | null; toYear: number | null } | null
+    }
+  | { what: 'details'; after: DetailsValue }
+
+const YEARS_WORDS = 'Give years like 1976, or leave them empty.'
+
+/** An optional year field: null when empty, the year, or undefined when it is not one. */
+const optionalYear = (form: FormData, name: string): number | null | undefined => {
+  const value = field(form, name)
+  return value === '' ? null : yearOf(value)
+}
+
+/**
+ * The body for one of the Suggest a change forms (`what`: name, site or details;
+ * `op`: add, change or remove), or what to fix first. The API checks the words.
+ */
+export function changeFromForm(form: FormData): { body: ChangeBody } | { error: string } {
+  const what = field(form, 'what')
+  const op = field(form, 'op')
+  if (what === 'details') {
+    const kind = field(form, 'kind')
+    if (!(SCHOOL_KINDS as readonly string[]).includes(kind)) return { error: 'Choose the kind of school.' }
+    const operatingValue = field(form, 'operating')
+    const operating: Operating = operatingValue === 'open' || operatingValue === 'closed' ? operatingValue : 'unknown'
+    const openedYear = optionalYear(form, 'openedYear')
+    if (openedYear === undefined) return { error: 'Give the year it opened, like 1976, or leave it empty.' }
+    const closedYear = operating === 'closed' ? optionalYear(form, 'closedYear') : null
+    if (closedYear === undefined) return { error: 'Give the year it closed, like 2011, or leave it empty.' }
+    return { body: { what: 'details', after: { kind: kind as SchoolKind, openedYear, operating, closedYear } } }
+  }
+  if ((what !== 'name' && what !== 'site') || (op !== 'add' && op !== 'change' && op !== 'remove')) return { error: 'Choose what to change.' }
+  const targetId = op === 'add' ? null : field(form, 'targetId') || null
+  if (op !== 'add' && !targetId) return { error: what === 'name' ? 'Choose the name.' : 'Choose the place.' }
+  if (op === 'remove') return { body: { what, targetId, after: null } }
+  const shortForm = what === 'name' && form.get('shortForm') === 'on'
+  const fromYear = shortForm ? null : optionalYear(form, 'fromYear')
+  const toYear = shortForm ? null : optionalYear(form, 'toYear')
+  if (fromYear === undefined || toYear === undefined) return { error: YEARS_WORDS }
+  if (what === 'name') return { body: { what, targetId, after: { name: field(form, 'name'), shortForm, fromYear, toYear } } }
+  const country = field(form, 'country').toUpperCase() || 'NG'
+  const inNigeria = country === 'NG'
+  return {
+    body: {
+      what,
+      targetId,
+      after: {
+        country,
+        state: inNigeria ? field(form, 'state') || null : null,
+        lga: inNigeria ? field(form, 'lga') || null : null,
+        town: field(form, 'town'),
+        landmark: field(form, 'landmark') || null,
+        fromYear,
+        toYear,
+      },
+    },
+  }
+}
+
+/** Report this school (docs/adr/0052): the API's reasons, in plain words, in the order the form lists them. */
+export const SCHOOL_REPORT_REASONS = [
+  ['hate', 'Hateful or offensive words'],
+  ['spam', 'Spam, or not a real school'],
+  ['other', 'Something else'],
+] as const
+
+/** The report page for a school. */
+export const reportSchoolHref = (slug: string) => `/report?school=${encodeURIComponent(slug)}`

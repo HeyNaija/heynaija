@@ -2,7 +2,9 @@ import 'server-only'
 import { cache } from 'react'
 import { api } from './api'
 import {
+  type ChangeView,
   countryName,
+  type History,
   type MySchool,
   type PeopleList,
   type PeoplePage,
@@ -113,3 +115,28 @@ export async function getSchoolPeople(slug: string, list: PeopleList, limit: num
   if (!res.ok) throw new Error(`API ${path} responded ${res.status}`)
   return res.json()
 }
+
+// Step 3 (docs/adr/0052): a school's history, and the questions waiting for you.
+
+/** A page of a school's history, newest first (30 a page), or null when there is no such school. */
+export async function getSchoolHistory(slug: string, cursor?: string | null): Promise<History | null> {
+  const path = `/v1/schools/${encodeURIComponent(slug)}/changes${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
+  const res = await api(path)
+  if (res.status === 404) {
+    const body = (await res.json().catch(() => ({}))) as { code?: unknown }
+    // The school is not there; any other 404 is the flag being off.
+    if (body.code === 'not_found') return null
+    throw new SchoolsClosedError(`API ${path} responded 404`)
+  }
+  if (res.status === 403) {
+    void res.body?.cancel().catch(() => {})
+    throw new SchoolsClosedError(`API ${path} responded 403`)
+  }
+  if (!res.ok) throw new Error(`API ${path} responded ${res.status}`)
+  return res.json()
+}
+
+/** Changes and merges at your schools waiting for your answer: up to 20, oldest first. */
+export const getSchoolQuestions = cache(
+  async (): Promise<ChangeView[]> => (await read<{ changes: ChangeView[] }>('/v1/me/schools/questions')).changes,
+)

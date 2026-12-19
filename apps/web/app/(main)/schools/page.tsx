@@ -4,9 +4,13 @@ import { Suspense } from 'react'
 import { EmptyState } from '@/app/ui/empty-state'
 import { SchoolIcon, SearchIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
+import { FocusedStatus } from '@/app/ui/schools/change-actions'
+import { ChangeCard } from '@/app/ui/schools/change-card'
 import { PlaceFields } from '@/app/ui/schools/place-fields'
 import { closedText, SchoolResultItem } from '@/app/ui/schools/school-result-item'
 import {
+  type ChangeView,
+  doneText,
   KIND_LABELS,
   type MySchool,
   peopleText,
@@ -17,7 +21,7 @@ import {
   searchQueryString,
   yearsText,
 } from '@/lib/schools'
-import { getMySchools, getSchoolPlaces, type SearchAnswer, searchSchools } from '@/lib/schools-server'
+import { getMySchools, getSchoolPlaces, getSchoolQuestions, type SearchAnswer, searchSchools } from '@/lib/schools-server'
 import { lagosYear, orNotFound, schoolsMember } from './_components/gate'
 
 // Members only, and only while the `findYourSet` flag is on for them (docs/adr/0050).
@@ -46,9 +50,11 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
   const params = await searchParams
   const search = searchFromParams(params)
   await schoolsMember(search ? `/schools?${searchQueryString(search)}` : '/schools')
-  const [places, mine, found] = await orNotFound(
-    Promise.all([getSchoolPlaces(), getMySchools(), search ? searchSchools(search) : Promise.resolve(null)]),
+  const [places, mine, found, questions] = await orNotFound(
+    Promise.all([getSchoolPlaces(), getMySchools(), search ? searchSchools(search) : Promise.resolve(null), getSchoolQuestions()]),
   )
+  // After an answer to one of the questions (docs/adr/0052).
+  const answered = typeof params.done === 'string' ? doneText(params.done, typeof params.status === 'string' ? params.status : null) : null
 
   return (
     <>
@@ -57,6 +63,8 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
           Removed from your schools.
         </p>
       ) : null}
+      {answered ? <FocusedStatus className="content-panel text-sm">{answered}</FocusedStatus> : null}
+      {questions.length ? <Questions changes={questions} /> : null}
       {mine.length ? <YourSchools schools={mine} /> : null}
 
       <section className="content-panel flex flex-col gap-4" aria-labelledby="school-search-heading">
@@ -130,6 +138,32 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
         </div>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Waiting for your answer (docs/adr/0052): changes and merges at your schools that
+ * other members suggested, with Yes and No on each. Not a notification: they wait here.
+ */
+function Questions({ changes }: { changes: ChangeView[] }) {
+  const now = Date.now()
+  return (
+    <section id="questions" className="content-panel flex flex-col gap-4" aria-labelledby="school-questions-heading">
+      <div>
+        <h2 id="school-questions-heading" className="section-title">
+          Waiting for your answer
+        </h2>
+        <p className="field-hint mt-1">
+          Members of your schools suggested these changes. Say Yes if one is right, or No if it is not. Answers are counted, and
+          nobody is named.
+        </p>
+      </div>
+      <ul className="school-results">
+        {changes.map((change) => (
+          <ChangeCard key={change.id} change={change} slug={change.school.slug} back="/schools" now={now} school />
+        ))}
+      </ul>
+    </section>
   )
 }
 

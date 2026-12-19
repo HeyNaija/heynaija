@@ -4,23 +4,31 @@ import Link from 'next/link'
 import { useActionState } from 'react'
 import { type FormState, submitReport } from '@/app/actions'
 import { CONCERN_REASONS, NEEDS_LABEL_REASON, REPORT_REASONS } from '@/lib/report-reasons'
+import { SCHOOL_REPORT_REASONS } from '@/lib/schools'
 
-/** Reporting a post, an account or a community's photo; with none of them, Report a safety concern (Settings). */
-export function ReportForm({ postId, handle, community, gist, needsLabel = false }: {
+/**
+ * Reporting a post, an account, a community's photo or a school (Find your set, docs/adr/0052);
+ * with none of them, Report a safety concern (Settings).
+ */
+export function ReportForm({ postId, handle, community, gist, school, needsLabel = false }: {
   postId?: string
   handle?: string
   community?: string
   gist?: string
+  /** A school's address: its own reasons, and the report lands back on its page. */
+  school?: string
   /** Offer "not marked sensitive": a post, while the adultLabels flag is on. */
   needsLabel?: boolean
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(submitReport, {})
-  const concern = !postId && !handle && !community
-  const reasons = concern
-    ? CONCERN_REASONS
-    : needsLabel
-      ? [...REPORT_REASONS.slice(0, -1), NEEDS_LABEL_REASON, REPORT_REASONS.at(-1)!]
-      : REPORT_REASONS
+  const concern = !postId && !handle && !community && !school
+  const reasons = school
+    ? SCHOOL_REPORT_REASONS
+    : concern
+      ? CONCERN_REASONS
+      : needsLabel
+        ? [...REPORT_REASONS.slice(0, -1), NEEDS_LABEL_REASON, REPORT_REASONS.at(-1)!]
+        : REPORT_REASONS
 
   if (state.done && concern) {
     return (
@@ -54,6 +62,7 @@ export function ReportForm({ postId, handle, community, gist, needsLabel = false
       {postId ? <input type="hidden" name="postId" value={postId} /> : null}
       {handle ? <input type="hidden" name="handle" value={handle} /> : null}
       {community ? <input type="hidden" name="community" value={community} /> : null}
+      {school ? <input type="hidden" name="school" value={school} /> : null}
 
       <fieldset>
         <legend className="field-label">{concern ? 'What is it about?' : 'What is wrong?'}</legend>

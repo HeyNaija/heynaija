@@ -1,12 +1,25 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
+import { LockIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
+import { FocusedStatus, NotMySchoolForm } from '@/app/ui/schools/change-actions'
 import { SchoolEntryForm } from '@/app/ui/schools/school-entry-form'
 import { PeopleHere } from '@/app/ui/schools/school-people'
 import { closedText } from '@/app/ui/schools/school-result-item'
-import { KIND_LABELS, peopleListsFor, peopleText, placeText, type SchoolPage, spanText } from '@/lib/schools'
+import {
+  changeHref,
+  historyHref,
+  KIND_LABELS,
+  peopleListsFor,
+  peopleText,
+  placeText,
+  reportSchoolHref,
+  sameSchoolHref,
+  type SchoolPage,
+  spanText,
+} from '@/lib/schools'
 import { getMySchools, getSchool, getSchoolPeople } from '@/lib/schools-server'
 import { lagosYear, orNotFound, schoolsMember } from '../_components/gate'
 
@@ -25,7 +38,7 @@ export async function generateMetadata({ params }: PageProps<'/schools/[slug]'>)
 /**
  * A school's page (docs/adr/0050): its names and places over the years, how many
  * have added it, and your years there. If it is yours, who from your years you
- * can see first (docs/adr/0051).
+ * can see first (docs/adr/0051). Members correct it from here (docs/adr/0052).
  */
 export default function SchoolPagePage({ params, searchParams }: PageProps<'/schools/[slug]'>) {
   return (
@@ -43,6 +56,8 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
   await schoolsMember(`/schools/${slug}`)
   const school = await orNotFound(getSchool(slug))
   if (!school) notFound()
+  // Merged into another school (docs/adr/0052): its address leads to the one it joined.
+  if (school.mergedInto) redirect(`/schools/${encodeURIComponent(school.mergedInto)}`)
   const query = await searchParams
   const year = typeof query.year === 'string' && /^\d{4}$/.test(query.year) ? Number(query.year) : null
   const mine = school.mine
@@ -80,6 +95,32 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
         <p role="status" className="content-panel text-sm">
           Added to your schools. Others from your years will find it here under this name and place.
         </p>
+      ) : null}
+      {query.reported === '1' ? (
+        <FocusedStatus className="content-panel text-sm">
+          Your report went to site moderators. Nobody at the school is told who sent it.
+        </FocusedStatus>
+      ) : null}
+      {query.moved === '1' && school.mine ? (
+        <FocusedStatus className="content-panel text-sm">
+          You are back at this school, with your years and choices as they were.
+        </FocusedStatus>
+      ) : null}
+
+      {mine?.mergedFrom ? (
+        <section className="content-panel flex flex-col gap-3" aria-labelledby="school-moved-heading">
+          <h2 id="school-moved-heading" className="section-title">
+            You were moved here
+          </h2>
+          <p className="text-[15px] [overflow-wrap:anywhere]">
+            You added “{mine.mergedFrom.name}”. Members found it was the same school as this one, so you were moved here with
+            your years and choices.
+          </p>
+          <p className="field-hint">
+            If it is a different school, go back to it. Only you move, and it comes back to the list with its own names and places.
+          </p>
+          <NotMySchoolForm slug={school.slug} fromName={mine.mergedFrom.name} />
+        </section>
       ) : null}
 
       {mine ? (
@@ -167,7 +208,7 @@ function NamesAndPlaces({ school }: { school: SchoolPage }) {
             <dd>
               <ul>
                 {school.names.map((n) => (
-                  <li key={`${n.name}-${n.fromYear}-${n.toYear}`} className="[overflow-wrap:anywhere]">
+                  <li key={n.id} className="[overflow-wrap:anywhere]">
                     {[n.name, spanText(n.fromYear, n.toYear)].filter(Boolean).join(' · ')}
                   </li>
                 ))}
@@ -178,7 +219,7 @@ function NamesAndPlaces({ school }: { school: SchoolPage }) {
         {school.shortForms.length ? (
           <div>
             <dt className="text-sm text-muted">Also called</dt>
-            <dd className="[overflow-wrap:anywhere]">{school.shortForms.join(', ')}</dd>
+            <dd className="[overflow-wrap:anywhere]">{school.shortForms.map((s) => s.name).join(', ')}</dd>
           </div>
         ) : null}
         <div>
@@ -209,6 +250,39 @@ function NamesAndPlaces({ school }: { school: SchoolPage }) {
           </div>
         ) : null}
       </dl>
+      {school.locked ? (
+        <p className="flex items-start gap-2 text-sm">
+          <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
+            <LockIcon size={16} />
+          </span>
+          <span>Site moderators locked this school’s details, so nobody can change them for now. Members can still add it to their schools.</span>
+        </p>
+      ) : null}
+      <ul className="flex flex-wrap gap-x-5 border-t border-[var(--line)] pt-2 text-[15px]" aria-label="Correct this school">
+        <li>
+          <Link href={changeHref(school.slug)} prefetch={false} className={LINK}>
+            Suggest a change
+          </Link>
+        </li>
+        <li>
+          <Link href={historyHref(school.slug)} prefetch={false} className={LINK}>
+            History
+            {school.waiting > 0 ? <span className="chip">{school.waiting} waiting</span> : null}
+          </Link>
+        </li>
+        <li>
+          <Link href={sameSchoolHref(school.slug)} prefetch={false} className={LINK}>
+            Same school as another?
+          </Link>
+        </li>
+        <li>
+          <Link href={reportSchoolHref(school.slug)} prefetch={false} className={LINK}>
+            Report this school
+          </Link>
+        </li>
+      </ul>
     </section>
   )
 }
+
+const LINK = 'inline-flex min-h-10 items-center gap-2 font-semibold text-accent-strong hover:underline'
