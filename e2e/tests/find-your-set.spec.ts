@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { newMember } from '../lib/members.ts'
+import { grantModerator } from '../lib/cli.ts'
+import { confirmWith, newMember } from '../lib/members.ts'
 
-// Find your set (docs/adr/0050, 0051). Step 1: search by place, add a school that is
+// Find your set (docs/adr/0050, 0051, 0052). Step 1: search by place, add a school that is
 // not there, be offered it before adding it twice, add it with your years, and see
-// the counts. Step 2: the people from your years. The `findYourSet` flag is on in
-// development.
+// the counts. Step 2: the people from your years. Step 3: members correct the list,
+// merge a school added twice and undo. The `findYourSet` flag is on in development.
 
 test('a school is searched for by place, added once, found by the next member and counted', async ({ browser }) => {
   test.setTimeout(120_000)
@@ -184,4 +185,164 @@ test('your set sees each other, a follow says where from, and Only me sees nobod
   await ada.context.close()
   await bayo.context.close()
   await chidi.context.close()
+})
+
+/** Adds a school over HTTP as `page`'s member, with their years, and gives its address. */
+async function addSchool(page: import('@playwright/test').Page, name: string, town: string) {
+  const added = await page.request.post('/api/v1/schools', {
+    data: {
+      kind: 'secondary_school',
+      name,
+      place: { country: 'NG', state: 'osun', lga: 'ife-central', town },
+      entry: { startYear: 2003, endYear: 2009, findable: 'years' },
+      confirmNew: true,
+    },
+  })
+  expect(added.status()).toBe(201)
+  return `/schools/${((await added.json()) as { slug: string }).slug}`
+}
+
+// Step 3 (docs/adr/0052): a member alone at a school changes it at once; once another
+// member is there, a change waits for an answer, and an undo is a change like any other.
+test('a change goes live at once for a member alone, then waits for another member’s answer', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const tag = `Zc${Date.now().toString(36)}`
+  const name = `Methodist ${tag} Grammar School`
+  const ada = await newMember(browser, 'fyc1')
+  const bayo = await newMember(browser, 'fyc2')
+  const address = await addSchool(ada.page, name, 'Eleyi')
+
+  // Ada is alone there, so her new name is live at once.
+  const page = ada.page
+  await page.goto(address)
+  await page.getByRole('list', { name: 'Correct this school' }).getByRole('link', { name: 'Suggest a change' }).click()
+  await page.waitForURL((url) => url.pathname === `${address}/change`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Suggest a change' })).toBeVisible()
+  const rename = page.getByRole('form', { name: 'Change a name' })
+  await rename.getByRole('textbox', { name: 'Name', exact: true }).fill(`Methodist ${tag} High School`)
+  await rename.getByRole('button', { name: 'Change the name' }).click()
+  await page.waitForURL((url) => url.pathname === `${address}/history`)
+  await expect(page.getByText('Your change is live.')).toBeVisible()
+  const renamed = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Name change' }) })
+  await expect(renamed).toContainText('Live')
+  await expect(renamed).toContainText(`Methodist ${tag} High School`)
+  await page.goto(address)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Methodist ${tag} High School`)
+
+  // Bayo was there too. Now Ada's change to the details waits for him.
+  expect((await bayo.page.request.put(`/api/v1${address.replace('/schools/', '/me/schools/')}`, { data: { startYear: 2004, endYear: 2009, findable: 'years' } })).status()).toBe(200)
+  await page.goto(`${address}/change`)
+  const details = page.getByRole('form', { name: 'Details' })
+  await details.getByRole('radio', { name: 'No, it has closed' }).check()
+  await details.getByRole('spinbutton', { name: 'Year it closed' }).fill('2011')
+  await details.getByRole('button', { name: 'Change the details' }).click()
+  await page.waitForURL((url) => url.pathname === `${address}/history`)
+  await expect(page.getByText('Your change waits for other members’ answers.')).toBeVisible()
+  const closing = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Details change' }) })
+  await expect(closing).toContainText('Waiting for answers')
+  // Nobody is named on the History page.
+  await expect(page.locator('main')).not.toContainText(`@${ada.handle}`)
+
+  // Bayo finds it waiting for him on Find your set, and says yes.
+  const his = bayo.page
+  await his.goto('/schools')
+  const questions = his.getByRole('region', { name: 'Waiting for your answer' })
+  const question = questions.getByRole('listitem').filter({ has: his.getByRole('heading', { name: 'Details change' }) })
+  await expect(question).toContainText(`Methodist ${tag} High School`)
+  await question.getByRole('group', { name: 'Your answer' }).getByRole('button', { name: 'Yes' }).click()
+  await expect(his.getByText('Your answer is saved. The change is live now.')).toBeVisible()
+  await expect(his.getByRole('region', { name: 'Waiting for your answer' })).toHaveCount(0)
+  await his.goto(address)
+  await expect(his.getByText('Closed in 2011').first()).toBeVisible()
+
+  // Bayo suggests undoing it; it waits for Ada, who says no.
+  await his.goto(`${address}/history`)
+  await his.getByRole('listitem').filter({ has: his.getByRole('heading', { name: 'Details change' }) }).getByRole('button', { name: 'Undo' }).click()
+  await expect(his.getByText('Your undo waits for other members’ answers.')).toBeVisible()
+  await page.goto(`${address}/history`)
+  const undo = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /^Undo of a/ }) })
+  await undo.getByRole('group', { name: 'Your answer' }).getByRole('button', { name: 'No' }).click()
+  await expect(page.getByText('Your answer is saved.', { exact: true })).toBeVisible()
+  await expect(undo).toContainText('Yes 1 · No 1')
+  await expect(undo.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+// A school added twice is merged when both schools' members agree. A member moved by the
+// merge can go back with "This isn’t my school". Report this school reaches site
+// moderators, who close it and can lock the school's details.
+test('a school added twice is merged, a moved member goes back, and a report reaches moderators', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const tag = `Zm${Date.now().toString(36)}`
+  const name = `Anglican ${tag} Grammar School`
+  const other = `Anglican ${tag} Gram Sch Ileyi`
+  const ada = await newMember(browser, 'fym1')
+  const bayo = await newMember(browser, 'fym2')
+  const mod = await newMember(browser, 'fym3')
+  grantModerator(mod.handle)
+  const ours = await addSchool(ada.page, name, 'Eleyi')
+  const his = await addSchool(bayo.page, other, 'Ileyi')
+
+  // Bayo finds Ada's school from his and says it is the same school.
+  const page = bayo.page
+  await page.goto(his)
+  await page.getByRole('link', { name: 'Same school as another?' }).click()
+  await page.waitForURL((url) => url.pathname === `${his}/same`)
+  await page.getByRole('textbox', { name: 'Name of the other school' }).fill(`Anglican ${tag}`)
+  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: `Same school: ${name}` }).click()
+  await confirmWith(page, 'Same school')
+  await page.waitForURL((url) => url.pathname === `${his}/history`)
+  await expect(page.getByText('Your merge waits for answers from the members of both schools.')).toBeVisible()
+
+  // Ada says yes on Find your set: each school has one member, so the merge is live.
+  await ada.page.goto('/schools')
+  const question = ada.page.getByRole('region', { name: 'Waiting for your answer' }).getByRole('listitem').filter({
+    has: ada.page.getByRole('heading', { name: 'Same school as another' }),
+  })
+  await expect(question).toContainText(other)
+  await question.getByRole('button', { name: 'Yes' }).click()
+  await expect(ada.page.getByText('Your answer is saved. The change is live now.')).toBeVisible()
+
+  // Bayo's school now opens Ada's, which has his name for it as a short form.
+  await page.goto(his)
+  await page.waitForURL((url) => url.pathname === ours)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  await expect(page.getByText(other).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You were moved here' })).toBeVisible()
+  // It was not his after all: he goes back, with his years as they were.
+  await page.getByRole('button', { name: 'This isn’t my school' }).click()
+  await confirmWith(page, 'Go back')
+  await page.waitForURL((url) => url.pathname === his)
+  await expect(page.getByText('You are back at this school, with your years and choices as they were.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(other)
+
+  // He reports Ada's school; a site moderator closes the report and locks its details.
+  await page.goto(ours)
+  await page.getByRole('link', { name: 'Report this school' }).click()
+  await page.getByLabel('Something else').check()
+  await page.getByRole('button', { name: 'Send report' }).click()
+  await page.waitForURL((url) => url.pathname === ours)
+  await expect(page.getByText('Your report went to site moderators.')).toBeVisible()
+
+  const moderator = mod.page
+  await moderator.goto('/mod')
+  const item = moderator.locator('form', { hasText: name })
+  await expect(item).toContainText('School')
+  await expect(item.getByRole('button', { name: 'Suspend account' })).toHaveCount(0)
+  await item.getByRole('link', { name }).click()
+  await moderator.waitForURL((url) => url.pathname === `${ours}/history`)
+  // Moderators see who suggested each change.
+  await expect(moderator.getByText(`by @${bayo.handle}`).first()).toBeVisible()
+  await moderator.getByRole('button', { name: 'Lock', exact: true }).click()
+  await confirmWith(moderator, 'Lock')
+  await expect(moderator.getByText('The school’s details are locked. Changes that were waiting lapsed.')).toBeVisible()
+  await moderator.goto('/mod')
+  await moderator.locator('form', { hasText: name }).getByRole('button', { name: 'Dealt with' }).click()
+  await expect(moderator.locator('form', { hasText: name })).toHaveCount(0)
+
+  // Members see it locked, and can no longer suggest changes.
+  await ada.page.goto(ours)
+  await expect(ada.page.getByText('Site moderators locked this school’s details')).toBeVisible()
+  await ada.page.goto(`${ours}/change`)
+  await expect(ada.page.getByRole('form', { name: 'Change a name' })).toHaveCount(0)
 })
