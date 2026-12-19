@@ -134,12 +134,16 @@ export async function cleanTestData(log = (_: string) => {}) {
         ['game profiles', `delete from games.game_profiles where member_id in (select id from e2e_m)`],
         // Find your set (docs/adr/0050): test members' years, then the schools they added that nobody
         // else is on, with their names and places. A school someone else added years to stays, unsigned.
+        ['school hides', `delete from org_unknowns where member_id in (select id from e2e_m) or other_id in (select id from e2e_m)`],
         ['school years', `delete from member_orgs where member_id in (select id from e2e_m)`],
         ['school names', `delete from org_names where org_id in (select id from orgs where created_by in (select id from e2e_m)
-           and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id))`],
+           and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id)
+           and not exists (select 1 from org_unknowns u where u.org_id = orgs.id))`],
         ['school places', `delete from org_sites where org_id in (select id from orgs where created_by in (select id from e2e_m)
-           and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id))`],
-        ['schools', `delete from orgs where created_by in (select id from e2e_m) and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id)`],
+           and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id)
+           and not exists (select 1 from org_unknowns u where u.org_id = orgs.id))`],
+        ['schools', `delete from orgs where created_by in (select id from e2e_m) and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id)
+           and not exists (select 1 from org_unknowns u where u.org_id = orgs.id)`],
         ['schools kept', `update orgs set created_by = null where created_by in (select id from e2e_m)`],
         ['school names kept', `update org_names set created_by = null where created_by in (select id from e2e_m)`],
         ['school places kept', `update org_sites set created_by = null where created_by in (select id from e2e_m)`],
