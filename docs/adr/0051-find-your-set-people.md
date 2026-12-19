@@ -50,6 +50,21 @@ that someone was never there.
   push and the email say ", from your 2009 set," or ", from your school,".
 - **Rate limit.** Reading the lists uses `schoolPeople` (90 a minute, 900 an hour per
   member); hiding and showing use `action`.
+- **Who is who** (added 19 December 2026, migration 0075, export format 33). A list
+  of usernames means little when you knew someone as "Chi-Chi from SS3B" (the
+  owner, 19 December 2026). So each of a member's schools may also hold **the name
+  you went by** there (a maiden name or a nickname, 2 to 60 characters) and a
+  **class or house** at a secondary school, or a **course or department** elsewhere
+  (1 to 60), in `member_orgs.known_as` and `member_orgs.class_or_course`. Both are
+  optional and checked like a school's name: letters, numbers and `. , ' & ( ) - /`
+  only, no web or email addresses, no blocked words. They show as "At school: Ada
+  Nwosu · SS3B" in that school's lists, so only to people who already see the member
+  there, and on the member's own Settings. Nowhere else: not on profiles, search or
+  notifications. Leaving them out of a save keeps them as they are, so an app that
+  does not know them yet never empties them; sending one blank empties it. In a
+  merge they move with the member, and fill in what a member who had both schools
+  left empty at the one that stays. They are in the data export and erased with the
+  account, with the rest of the member's schools.
 
 ## How it works
 
