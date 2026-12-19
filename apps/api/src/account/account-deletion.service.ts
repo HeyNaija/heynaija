@@ -367,6 +367,12 @@ export class AccountDeletionService {
       await run(sql`delete from story_follows where member_id = ${memberId} or story_id in ${own}`)
       // The bells they rang on others' profiles, and everyone's on theirs (docs/adr/0047).
       await run(sql`delete from profile_bells where member_id = ${memberId} or author_id = ${memberId}`)
+      // Their schools and years (docs/adr/0050). Schools, names and places they added
+      // stay on the list for the others who went there, without their name on them.
+      await run(sql`delete from member_orgs where member_id = ${memberId}`)
+      await run(sql`update orgs set created_by = null where created_by = ${memberId}`)
+      await run(sql`update org_names set created_by = null where created_by = ${memberId}`)
+      await run(sql`update org_sites set created_by = null where created_by = ${memberId}`)
       await run(sql`delete from blocks where blocker_id = ${memberId} or blocked_id = ${memberId}`)
       await run(sql`delete from mutes where muter_id = ${memberId} or muted_id = ${memberId}`)
 

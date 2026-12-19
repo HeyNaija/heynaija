@@ -3039,3 +3039,18 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .trivia-picture-edit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .trivia-picture-edit > img { flex: none; width: 112px; height: 112px; border-radius: var(--r-control); background: var(--panel); object-fit: cover; }
 @media (prefers-reduced-motion: reduce) { .trivia-bar > span { transition: none; } }
+
+/* Find your set (docs/adr/0050): the place and year pickers, search results and your schools. */
+.school-place-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.school-place-wide { grid-column: 1 / -1; }
+.school-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 22rem; }
+.school-choice { display: flex; min-height: var(--touch-target); cursor: pointer; align-items: flex-start; gap: 10px; padding-block: 6px; }
+.school-choice > input { margin-top: 4px; flex-shrink: 0; }
+.school-results { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.school-result { display: flex; align-items: flex-start; gap: 12px; border-top: 1px solid var(--line); padding-block: 14px; }
+.school-result:first-child { border-top: 0; padding-top: 0; }
+.school-result:last-child { padding-bottom: 0; }
+.school-counts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 14px; }
+.school-counts dt { color: var(--muted); }
+.school-counts > div { display: flex; gap: 6px; }
+@media (min-width: 560px) { .school-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

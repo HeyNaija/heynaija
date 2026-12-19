@@ -355,6 +355,9 @@ place:
 - **Visibility** of minors' own posts: signed-in members only (question 7,
   reaffirmed 7 November); built, below.
 - **Video.** Minors cannot post video (ADR 0019, section 4.6). Built: `video_posting`.
+- **Find your set.** Minors cannot add schools, search them or be found by them
+  (ADR 0050): a school search is where an adult could look for a child. Built:
+  `find_your_set`.
 - **Governance.** Never voting members.
 
 **Contact, as built** (questions 12 to 15, `apps/api/src/governance/minors.ts`,

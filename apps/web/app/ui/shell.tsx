@@ -24,6 +24,7 @@ import {
   IdeaIcon,
   InfoIcon,
   PeopleIcon,
+  SchoolIcon,
   SearchIcon,
   ShieldIcon,
   UserIcon,
@@ -330,6 +331,13 @@ async function UserMenu() {
             <Link href="/games" className="menu-item lg:hidden">
               <GamesIcon size={18} />
               Games
+            </Link>
+          ) : null}
+          {/* Not in the sidebar: one more row there would push Games into More on a 1280×720 screen. */}
+          {viewer.state === 'member' && viewer.me.features.findYourSet ? (
+            <Link href="/schools" className="menu-item">
+              <SchoolIcon size={18} />
+              Find your set
             </Link>
           ) : null}
           {viewer.state === 'member' && viewer.me.moderates ? (

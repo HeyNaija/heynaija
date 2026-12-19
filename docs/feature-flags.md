@@ -331,6 +331,21 @@ publishing results) runs while it is on for anyone at all. Turning it off stops 
 answers and hosting; rounds already published stay, and a round that was live stops
 where it was until it is turned back on.
 
+## `findYourSet`
+
+Find your set (ADR 0050): the list of schools members add themselves, search by place,
+year and name, and each member's own schools. Off in production, on in staging and
+development, until the apps have its screens.
+
+- **Read per member** on every `/v1/schools` and `/v1/me/schools` route, before sign-in
+  is checked: off for the member answers 404, as if the route were not there; off for
+  everyone answers 404 signed out too.
+- **`/v1/me`** reports `features.findYourSet` as on only while the flag is on for the
+  member and they count as an adult (a declared age of 18 or over), so the web hides the
+  link in the account menu, the Settings section and the pages from everyone else.
+- **Turning it off** hides the pages and routes at once. Schools and years already added
+  stay in the database, in exports, and are erased with accounts as before.
+
 ## Known limits
 
 - The kill switches (`reposts`, `quotePosts`, `linkPreviews`) are on in production, so a

@@ -38,6 +38,10 @@ import {
   seasonScores,
   storyFollows,
   profileBells,
+  memberOrgs,
+  orgNames,
+  orgSites,
+  orgs,
   gistReminders,
   gists,
   xpTotals,
@@ -54,7 +58,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/29'
+export const EXPORT_FORMAT = 'heynaija-export/30'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -422,6 +426,8 @@ export class ExportService {
       muted,
       blocked,
       communities: joined,
+      // Find your set (docs/adr/0050): the schools you added to your list, with your years and who may find you there.
+      ...(await this.schools(memberId)),
       reportsYouMade: reported,
       moderationDecisionsAboutYou: decisions,
       // Which kinds of activity you are notified about. Moderation and account
@@ -450,6 +456,68 @@ export class ExportService {
       // Games (docs/adr/0028): your stats in each game, your points per season and
       // the competitions you entered.
       games: await this.games(memberId),
+    }
+  }
+
+  /**
+   * The schools on your list (docs/adr/0050), and what you added to the list of
+   * schools: schools, their names and their places. Others' years at a school are
+   * theirs, so none are here.
+   */
+  private async schools(memberId: string) {
+    const db = this.db
+    const [entries, made, names, places] = await Promise.all([
+      db
+        .select({
+          school: orgs.slug,
+          kind: orgs.kind,
+          startYear: memberOrgs.startYear,
+          endYear: memberOrgs.endYear,
+          leftEarly: memberOrgs.leftEarly,
+          place: orgSites.town,
+          whoCanFindYou: memberOrgs.findable,
+          showOnProfile: memberOrgs.onProfile,
+          addedAt: memberOrgs.createdAt,
+        })
+        .from(memberOrgs)
+        .innerJoin(orgs, eq(orgs.id, memberOrgs.orgId))
+        .leftJoin(orgSites, eq(orgSites.id, memberOrgs.siteId))
+        .where(eq(memberOrgs.memberId, memberId))
+        .orderBy(asc(memberOrgs.createdAt)),
+      db
+        .select({ school: orgs.slug, kind: orgs.kind, operating: orgs.operating, closedYear: orgs.closedYear, at: orgs.createdAt })
+        .from(orgs)
+        .where(eq(orgs.createdBy, memberId))
+        .orderBy(asc(orgs.createdAt)),
+      db
+        .select({ school: orgs.slug, name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear, at: orgNames.createdAt })
+        .from(orgNames)
+        .innerJoin(orgs, eq(orgs.id, orgNames.orgId))
+        .where(eq(orgNames.createdBy, memberId))
+        .orderBy(asc(orgNames.createdAt)),
+      db
+        .select({
+          school: orgs.slug,
+          country: orgSites.country,
+          state: orgSites.state,
+          lga: orgSites.lga,
+          town: orgSites.town,
+          landmark: orgSites.landmark,
+          fromYear: orgSites.fromYear,
+          toYear: orgSites.toYear,
+          at: orgSites.createdAt,
+        })
+        .from(orgSites)
+        .innerJoin(orgs, eq(orgs.id, orgSites.orgId))
+        .where(eq(orgSites.createdBy, memberId))
+        .orderBy(asc(orgSites.createdAt)),
+    ])
+    return {
+      // Each school by its address (/schools/<school>); `place` is the town you chose when it had several.
+      schools: entries,
+      // Schools you added to the list, and the names and places you gave them. They stay on
+      // the list for others when you erase your account, without your name on them.
+      schoolsYouAdded: { schools: made, names, places },
     }
   }
 

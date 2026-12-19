@@ -104,6 +104,10 @@ export const PAGES = {
   '/promises/[leader]': 'browser',
   '/report': 'browser',
   '/rules': 'browser',
+  // Find your set (docs/adr/0050): the apps have no screens for it until step 4.
+  '/schools': 'browser',
+  '/schools/[slug]': 'browser',
+  '/schools/new': 'browser',
   '/search': 'app',
   '/settings': 'app',
   '/settings/delete': 'app',

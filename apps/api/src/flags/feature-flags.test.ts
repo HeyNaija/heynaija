@@ -67,6 +67,7 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   kekeSources: false,
   promiseBook: false,
   trivia: false,
+  findYourSet: false,
   giphyGifs: false,
   gifSearchGiphy: false,
   gifSearchKlipy: false,

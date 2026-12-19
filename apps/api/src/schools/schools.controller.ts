@@ -1,0 +1,196 @@
+import {
+  type CanActivate,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  type ExecutionContext,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
+import { BadRequestException } from '@nestjs/common'
+import { ORG_FINDABLE, ORG_KINDS, ORG_OPERATING } from '@heynaija/db'
+import { z } from 'zod'
+import { type AuthedRequest, type MaybeAuthedRequest, OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js'
+import { FeatureFlags } from '../flags/feature-flags.js'
+import { parse, routeNotFound } from '../http.js'
+import { RateLimiter } from '../rate-limit.js'
+import { places, PossibleDuplicatesError, SchoolRefusedError, SchoolsService } from './schools.service.js'
+
+/**
+ * First guard on every Find your set route after OptionalSessionGuard (so a flag's
+ * list of members can see the viewer) and before SessionGuard (so a signed-out
+ * caller learns nothing either): while the findYourSet flag is off for the caller,
+ * the route answers like one that is not there (docs/adr/0050).
+ */
+@Injectable()
+export class FindYourSetGuard implements CanActivate {
+  constructor(@Inject(FeatureFlags) private readonly flags: FeatureFlags) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<MaybeAuthedRequest>()
+    const open = req.member ? await this.flags.isEnabled('findYourSet', req.member.id) : await this.flags.onForAnyone('findYourSet')
+    if (open) return true
+    throw routeNotFound(req)
+  }
+}
+
+const year = z.coerce.number().int().min(1000).max(9999)
+const schoolSlug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(80)
+const country = z.string().regex(/^[A-Z]{2}$/)
+const placeSlug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60)
+
+const searchQuery = z.object({
+  country: country.default('NG'),
+  state: placeSlug.optional(),
+  lga: placeSlug.optional(),
+  town: z.string().max(60).optional(),
+  year: year.optional(),
+  q: z.string().max(120).optional(),
+})
+
+const entryBody = z.object({
+  startYear: year,
+  endYear: year,
+  leftEarly: z.boolean().default(false),
+  siteId: z.uuid().nullable().default(null),
+  findable: z.enum(ORG_FINDABLE).default('only_me'),
+  onProfile: z.boolean().default(false),
+})
+
+const newSchoolBody = z.object({
+  kind: z.enum(ORG_KINDS),
+  name: z.string().max(400),
+  otherNames: z.array(z.string().max(400)).max(10).default([]),
+  place: z.object({
+    country: country.default('NG'),
+    state: placeSlug.nullable().default(null),
+    lga: placeSlug.nullable().default(null),
+    town: z.string().max(400),
+    landmark: z.string().max(400).nullable().default(null),
+  }),
+  operating: z.enum(ORG_OPERATING).default('unknown'),
+  closedYear: year.nullable().default(null),
+  entry: entryBody.omit({ siteId: true }),
+  confirmNew: z.boolean().default(false),
+})
+
+const slugOf = (slug: string): string => {
+  if (!schoolSlug.safeParse(slug).success) throw new NotFoundException()
+  return slug
+}
+
+/** A refusal as an HTTP answer, with a code the pages and apps can tell apart and words for the member. */
+async function answer<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    if (err instanceof PossibleDuplicatesError) {
+      throw new ConflictException({ code: 'possible_duplicates', message: err.message, matches: err.matches })
+    }
+    if (err instanceof SchoolRefusedError) {
+      const body = { code: err.code, message: err.message }
+      if (err.status === 403) throw new ForbiddenException(body)
+      if (err.status === 404) throw new NotFoundException(body)
+      if (err.status === 409) throw new ConflictException(body)
+      if (err.status === 429) throw new HttpException(body, 429)
+      throw new BadRequestException(body)
+    }
+    throw err
+  }
+}
+
+const GUARDS = [OptionalSessionGuard, FindYourSetGuard, SessionGuard] as const
+
+/** The list of schools (docs/adr/0050): the place pickers, search, a school's page, and adding a school that is not here yet. */
+@Controller('v1/schools')
+@UseGuards(...GUARDS)
+export class SchoolsController {
+  constructor(
+    @Inject(SchoolsService) private readonly schools: SchoolsService,
+    @Inject(RateLimiter) private readonly limits: RateLimiter,
+  ) {}
+
+  /** Nigeria's states and LGAs, and the countries for a school abroad. The same for everyone. */
+  @Get('places')
+  places() {
+    return places()
+  }
+
+  @Get('search')
+  async search(@Req() req: AuthedRequest, @Query() query: unknown) {
+    const parsed = parse(searchQuery, query)
+    await this.limits.hit('search', req.member.id)
+    return { schools: await answer(() => this.schools.search(req.member.id, parsed)) }
+  }
+
+  /** A new school with your years at it. 409 `possible_duplicates` with `matches` until `confirmNew`. */
+  @Post()
+  async create(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const input = parse(newSchoolBody, body)
+    await this.limits.hit('action', req.member.id)
+    return answer(() => this.schools.create(req.member.id, input))
+  }
+
+  @Get(':slug')
+  async school(@Req() req: AuthedRequest, @Param('slug') slug: string) {
+    return answer(() => this.schools.school(req.member.id, slugOf(slug)))
+  }
+}
+
+/** Your own schools: the list in Settings, and adding, changing or removing one. */
+@Controller('v1/me/schools')
+@UseGuards(...GUARDS)
+export class OwnSchoolsController {
+  constructor(
+    @Inject(SchoolsService) private readonly schools: SchoolsService,
+    @Inject(RateLimiter) private readonly limits: RateLimiter,
+  ) {}
+
+  @Get()
+  async mine(@Req() req: AuthedRequest) {
+    return { schools: await answer(() => this.schools.mine(req.member.id)) }
+  }
+
+  /** Adds a school that is already here, or changes your years or choices at one of yours. */
+  @Put(':slug')
+  async set(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const entry = parse(entryBody, body)
+    await this.limits.hit('action', req.member.id)
+    const school = slugOf(slug)
+    return answer(() =>
+      this.schools.setEntry(req.member.id, school, entry, async () => {
+        try {
+          await this.limits.hit('schoolYears', `${req.member.id}:${school}`)
+        } catch (err) {
+          if (err instanceof HttpException && err.getStatus() === 429) {
+            throw new SchoolRefusedError(
+              'years_changed_too_often',
+              'You have changed your years at this school too often. You can change them again in a few weeks.',
+              429,
+            )
+          }
+          throw err
+        }
+      }),
+    )
+  }
+
+  @Delete(':slug')
+  @HttpCode(204)
+  async remove(@Req() req: AuthedRequest, @Param('slug') slug: string) {
+    await this.limits.hit('action', req.member.id)
+    if (!(await this.schools.remove(req.member.id, slugOf(slug)))) throw new NotFoundException()
+  }
+}

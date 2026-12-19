@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
+import { memberOrgs, orgNames, orgSites, orgs, chessChallenges, chessGames, competitionEntries, kenoRounds, kenoTickets, competitions, gameProfiles, gameSeasons, gistMembers, gists, lichessAccounts, media, members, notifications, posts, seasonScores, triviaAnswers, triviaQuestions, triviaResults, triviaRounds } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { GovernanceService } from '../governance/governance.service.js'
 import { MembersService } from '../members/members.service.js'
@@ -192,6 +192,38 @@ test('an export says whether notifications are also emailed', async () => {
   await notificationsService.setPreferences(ada, { email: false })
   assert.equal((await service.export(ada, null))!.emailNotifications, false)
   assert.equal((await service.export(bayo, null))!.emailNotifications, true)
+})
+
+test('an export holds your schools and what you added to the list, never others’ years (docs/adr/0050)', async () => {
+  const [school] = await db.insert(orgs).values({ slug: 'fgc-enugu-enugu', kind: 'secondary_school', operating: 'open', createdBy: ada }).returning({ id: orgs.id })
+  const orgId = school!.id
+  await db.insert(orgNames).values([
+    { orgId, name: 'Federal Government College, Enugu', searchName: 'federal government college enugu', createdBy: ada },
+    { orgId, name: 'FGCE', searchName: 'fgce', shortForm: true, createdBy: bayo },
+  ])
+  const [site] = await db.insert(orgSites).values({ orgId, country: 'NG', state: 'enugu', lga: 'enugu-north', town: 'Enugu', createdBy: ada }).returning({ id: orgSites.id })
+  await db.insert(memberOrgs).values([
+    { memberId: ada, orgId, siteId: site!.id, startYear: 2006, endYear: 2012, findable: 'years', onProfile: true },
+    { memberId: bayo, orgId, startYear: 2005, endYear: 2011 },
+  ])
+
+  const data = (await service.export(ada, null))!
+  assert.equal(data.schools.length, 1)
+  assert.deepEqual(
+    { ...data.schools[0]!, addedAt: undefined },
+    { school: 'fgc-enugu-enugu', kind: 'secondary_school', startYear: 2006, endYear: 2012, leftEarly: false, place: 'Enugu', whoCanFindYou: 'years', showOnProfile: true, addedAt: undefined },
+  )
+  assert.deepEqual(
+    data.schoolsYouAdded.schools.map(({ school, operating }) => ({ school, operating })),
+    [{ school: 'fgc-enugu-enugu', operating: 'open' }],
+  )
+  assert.deepEqual(data.schoolsYouAdded.names.map((n) => n.name), ['Federal Government College, Enugu'])
+  assert.deepEqual(data.schoolsYouAdded.places.map((p) => p.town), ['Enugu'])
+  // Bayo's export has his short form and his years, nothing of Ada's.
+  const his = (await service.export(bayo, null))!
+  assert.deepEqual(his.schools.map((s) => s.endYear), [2011])
+  assert.deepEqual(his.schoolsYouAdded.names.map((n) => n.name), ['FGCE'])
+  assert.deepEqual(his.schoolsYouAdded.schools, [])
 })
 
 test('an unknown member has no export', async () => {

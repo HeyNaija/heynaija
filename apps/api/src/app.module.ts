@@ -80,6 +80,8 @@ import { BullPushJobs, PushWorker } from './push/push-queue.js'
 import { PlatformModule } from './platform.module.js'
 import { PromiseBookController } from './promise-book/promise-book.controller.js'
 import { PROMISE_BOOK_ENV, PromiseBookService } from './promise-book/promise-book.service.js'
+import { FindYourSetGuard, OwnSchoolsController, SchoolsController } from './schools/schools.controller.js'
+import { SchoolsService } from './schools/schools.service.js'
 import { appPushSender } from './push/app-push-sender.js'
 import { APP_PUSH_SENDER, PUSH_SENDER, webPushSender } from './push/push-sender.js'
 import { SearchController } from './search/search.controller.js'
@@ -104,7 +106,7 @@ class HealthController {
 @Module({
   // Settings, the database, sign-in, feature flags and rate limits; then the modules built on them.
   imports: [PlatformModule, GamesModule, DiscoveryModule],
-  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController, SitemapController, PromiseBookController],
+  controllers: [HealthController, AuthController, SignInMailController, AppleController, PostsController, MembersController, OwnProfileController, OwnSensitiveSettingsController, CommunitiesController, SearchController, ModerationController, MediaController, PostImagesController, CommunityPhotoController, PrivateMediaController, NotificationsController, EmailController, PushController, HighlightsController, ExportController, GovernanceController, OnboardingController, TopicsController, IdeasController, GifsController, GistsController, GistRepliesController, LiveKitWebhookController, AccountController, FlagsController, VideosController, KekeController, SitemapController, PromiseBookController, SchoolsController, OwnSchoolsController],
   providers: [
     // Background jobs run in the one API process holding this lock (docs/adr/0036); main.ts starts it.
     {
@@ -266,6 +268,8 @@ class HealthController {
     // The Promise Book (promise-book.service.ts): pages not yet checked show everywhere but production.
     { provide: PROMISE_BOOK_ENV, useFactory: (env: Env) => env.APP_ENV, inject: [ENV] },
     PromiseBookService,
+    SchoolsService,
+    FindYourSetGuard,
     // The daily news reads outlets' feeds, from the public internet only, like link previews.
     { provide: NEWS_FETCHER, useFactory: () => new SafeFetcher() },
     { provide: NEWS_SOURCE_LIST, useValue: NEWS_SOURCES },

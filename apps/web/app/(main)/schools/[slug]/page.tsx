@@ -1,0 +1,180 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
+import { PostsSkeleton } from '@/app/ui/post-item'
+import { SchoolEntryForm } from '@/app/ui/schools/school-entry-form'
+import { closedText } from '@/app/ui/schools/school-result-item'
+import { KIND_LABELS, peopleText, placeText, type SchoolPage, spanText } from '@/lib/schools'
+import { getSchool } from '@/lib/schools-server'
+import { lagosYear, orNotFound, schoolsMember } from '../_components/gate'
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+// Members only (docs/adr/0050): a school's page is never shown signed out or indexed.
+export async function generateMetadata({ params }: PageProps<'/schools/[slug]'>): Promise<Metadata> {
+  const { slug } = await params
+  const school = SLUG.test(slug) ? await getSchool(slug).catch(() => null) : null
+  return { title: school?.name ?? 'School', robots: { index: false } }
+}
+
+/** A school's page (docs/adr/0050): its names and places over the years, how many have added it, and your years there. */
+export default function SchoolPagePage({ params, searchParams }: PageProps<'/schools/[slug]'>) {
+  return (
+    <div className="page-stack">
+      <Suspense fallback={<PostsSkeleton />}>
+        <School params={params} searchParams={searchParams} />
+      </Suspense>
+    </div>
+  )
+}
+
+async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'>, 'params' | 'searchParams'>) {
+  const { slug } = await params
+  if (!SLUG.test(slug) || slug.length > 80) notFound()
+  await schoolsMember(`/schools/${slug}`)
+  const school = await orNotFound(getSchool(slug))
+  if (!school) notFound()
+  const query = await searchParams
+  const year = typeof query.year === 'string' && /^\d{4}$/.test(query.year) ? Number(query.year) : null
+
+  return (
+    <>
+      <header className="page-intro">
+        <p className="page-eyebrow">
+          <Link href="/schools" className="hover:underline">
+            Find your set
+          </Link>{' '}
+          · {KIND_LABELS[school.kind]}
+        </p>
+        <h1 className="page-title [overflow-wrap:anywhere]">{school.name}</h1>
+        <p className="page-description">
+          {[school.place ? placeText(school.place) : null, school.operating === 'closed' ? closedText(school.closedYear) : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </header>
+
+      {query.added === '1' && school.mine ? (
+        <p role="status" className="content-panel text-sm">
+          Added to your schools. Others from your years will find it here under this name and place.
+        </p>
+      ) : null}
+
+      <section className="content-panel settings-section" aria-labelledby="school-yours-heading">
+        <div>
+          <h2 id="school-yours-heading" className="section-title">
+            {school.mine ? 'Your years here' : 'Were you here?'}
+          </h2>
+          <p className="field-hint mt-1">
+            {school.mine
+              ? 'Change your years or who can find you here. Your years can change 3 times a month at each school.'
+              : 'Add it to your schools with your years, so people from your set can find you.'}
+          </p>
+        </div>
+        <SchoolEntryForm
+          slug={school.slug}
+          kind={school.kind}
+          places={school.places}
+          thisYear={lagosYear()}
+          mine={school.mine}
+          year={year}
+        />
+      </section>
+
+      <MembersHere school={school} />
+      <NamesAndPlaces school={school} />
+    </>
+  )
+}
+
+/** How many members have added it, and the sets big enough to show. */
+function MembersHere({ school }: { school: SchoolPage }) {
+  return (
+    <section className="content-panel flex flex-col gap-3" aria-labelledby="school-members-heading">
+      <h2 id="school-members-heading" className="section-title">
+        Members from this school
+      </h2>
+      <p className="text-[15px]">
+        {school.people === 0
+          ? school.mine
+            ? 'No one else has added it yet.'
+            : 'No one has added it yet.'
+          : `${peopleText(school.people)} ${school.mine ? 'besides you have' : 'have'} added it.`}
+      </p>
+      {school.sets.length ? (
+        <ul className="flex flex-wrap gap-2" aria-label="Sets">
+          {school.sets.map((set) => (
+            <li key={set.year} className="chip">
+              {set.year} set · {set.people.toLocaleString('en-NG')} people
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="field-hint">
+        A set is listed once 3 people who finished that year have added the school. Counts leave you out.
+      </p>
+    </section>
+  )
+}
+
+/** Its names and places over the years, as members gave them. */
+function NamesAndPlaces({ school }: { school: SchoolPage }) {
+  const names = school.names.length > 1 || school.names.some((n) => n.fromYear !== null || n.toYear !== null)
+  return (
+    <section className="content-panel flex flex-col gap-3" aria-labelledby="school-history-heading">
+      <h2 id="school-history-heading" className="section-title">
+        About this school
+      </h2>
+      <dl className="flex flex-col gap-3 text-[15px]">
+        {names ? (
+          <div>
+            <dt className="text-sm text-muted">Names</dt>
+            <dd>
+              <ul>
+                {school.names.map((n) => (
+                  <li key={`${n.name}-${n.fromYear}-${n.toYear}`} className="[overflow-wrap:anywhere]">
+                    {[n.name, spanText(n.fromYear, n.toYear)].filter(Boolean).join(' · ')}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        {school.shortForms.length ? (
+          <div>
+            <dt className="text-sm text-muted">Also called</dt>
+            <dd className="[overflow-wrap:anywhere]">{school.shortForms.join(', ')}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt className="text-sm text-muted">{school.places.length > 1 ? 'Places' : 'Place'}</dt>
+          <dd>
+            <ul>
+              {school.places.map((place) => (
+                <li key={place.id} className="[overflow-wrap:anywhere]">
+                  {[placeText(place), place.landmark ? `near ${place.landmark}` : null, spanText(place.fromYear, place.toYear)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+        {school.openedYear !== null || school.operating !== 'unknown' ? (
+          <div>
+            <dt className="text-sm text-muted">Years</dt>
+            <dd>
+              {[
+                school.openedYear !== null ? `Opened in ${school.openedYear}` : null,
+                school.operating === 'open' ? 'Still open' : school.operating === 'closed' ? closedText(school.closedYear) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </section>
+  )
+}

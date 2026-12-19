@@ -24,6 +24,7 @@ import {
   EyeOff,
   FileText,
   Gamepad2,
+  GraduationCap,
   Grid3x3,
   Flag,
   Flame,
@@ -144,6 +145,8 @@ export const TreasuryIcon = icon(Wallet)
 export const HistoryIcon = icon(History)
 export const IdeaIcon = icon(Lightbulb)
 export const GamesIcon = icon(Gamepad2)
+/** Find your set: schools and the people from your years (docs/adr/0050). */
+export const SchoolIcon = icon(GraduationCap)
 export const ChessIcon = icon(ChessKnight)
 export const KenoIcon = icon(Grid3x3)
 export const TriviaIcon = icon(BadgeQuestionMark)

@@ -1071,6 +1071,145 @@ export const inviteRedemptions = pgTable('invite_redemptions', {
 })
 
 // ---------------------------------------------------------------------------
+// Find your set (docs/adr/0050): schools members add themselves, with where and
+// when they were there, so that later they can find the people from their years.
+// The tables are called orgs so NYSC batches, workplaces and clubs can join on
+// them later; only schools are open today. A school is one thing over time: each
+// of its names and each of its places carries the years it was true, so a school
+// that was renamed, moved or closed is still one school.
+// ---------------------------------------------------------------------------
+export const ORG_KINDS = ['secondary_school', 'university', 'polytechnic', 'college_of_education'] as const
+// Whether the school still runs: open, closed (closed_year says when, if known),
+// or unknown because whoever added it did not know.
+export const ORG_OPERATING = ['open', 'closed', 'unknown'] as const
+// Who can find a member at a school: nobody (only_me, the default), people whose
+// years overlap with theirs (years), or everyone who added the school (org).
+export const ORG_FINDABLE = ['only_me', 'years', 'org'] as const
+
+const oneOf = (column: string, values: readonly string[]) => sql.raw(`${column} in (${values.map((v) => `'${v}'`).join(', ')})`)
+
+export const orgs = pgTable(
+  'orgs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // In the school's address, /schools/<slug>; never changes once made.
+    slug: text('slug').notNull().unique(),
+    kind: text('kind', { enum: ORG_KINDS }).notNull(),
+    operating: text('operating', { enum: ORG_OPERATING }).notNull().default('unknown'),
+    openedYear: smallint('opened_year'),
+    closedYear: smallint('closed_year'),
+    // Who added it; null once they erase their account. The limit on new schools
+    // (3 in 30 days) counts these.
+    createdBy: uuid('created_by').references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('orgs_kind_check', oneOf('kind', ORG_KINDS)),
+    check('orgs_operating_check', oneOf('operating', ORG_OPERATING)),
+    check('orgs_closed_year_check', sql.raw(`closed_year is null or operating = 'closed'`)),
+    check('orgs_years_check', sql.raw('opened_year is null or closed_year is null or opened_year <= closed_year')),
+    index('orgs_created_by_idx').on(t.createdBy, t.createdAt),
+  ],
+)
+
+// A school's names: what it was called and when, and short forms ("Unilag",
+// "FGCE") that search finds it by but that are never shown as its name.
+export const orgNames = pgTable(
+  'org_names',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    name: text('name').notNull(),
+    // The name as search compares it (apps/api/src/schools/school-names.ts): lower
+    // case, short forms written out ("SDA" as "seventh day adventist"), no punctuation.
+    searchName: text('search_name').notNull(),
+    shortForm: boolean('short_form').notNull().default(false),
+    // The years the name was used; either may be unknown. A short form has none.
+    fromYear: smallint('from_year'),
+    toYear: smallint('to_year'),
+    createdBy: uuid('created_by').references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('org_names_org_idx').on(t.orgId),
+    // Names spelt a little differently still match (pg_trgm, turned on by migration 0072).
+    index('org_names_search_idx').using('gin', t.searchName.op('gin_trgm_ops')),
+    index('org_names_created_by_idx').on(t.createdBy),
+    check('org_names_years_check', sql.raw('from_year is null or to_year is null or from_year <= to_year')),
+    check('org_names_short_form_check', sql.raw('not short_form or (from_year is null and to_year is null)')),
+  ],
+)
+
+// Where a school was, and when. In Nigeria: state and LGA (slugs from
+// apps/api/src/schools/nigeria-places.ts), town and an optional landmark; abroad,
+// the country and the city in `town`.
+export const orgSites = pgTable(
+  'org_sites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    // ISO 3166-1 alpha-2, e.g. NG or GB.
+    country: text('country').notNull().default('NG'),
+    state: text('state'),
+    lga: text('lga'),
+    town: text('town').notNull(),
+    landmark: text('landmark'),
+    fromYear: smallint('from_year'),
+    toYear: smallint('to_year'),
+    createdBy: uuid('created_by').references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('org_sites_org_idx').on(t.orgId),
+    // Search narrows by place first.
+    index('org_sites_place_idx').on(t.country, t.state, t.lga),
+    index('org_sites_created_by_idx').on(t.createdBy),
+    // A Nigerian place has a state; a place abroad has neither state nor LGA.
+    check('org_sites_state_check', sql.raw(`(country = 'NG') = (state is not null) and (lga is null or state is not null)`)),
+    check('org_sites_years_check', sql.raw('from_year is null or to_year is null or from_year <= to_year')),
+  ],
+)
+
+// A school a member went to, their years there, and who may find them by it.
+// Private by default: only_me shows them to nobody. Only adults may add schools.
+export const memberOrgs = pgTable(
+  'member_orgs',
+  {
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    // Which of its places, when it had more than one in their years.
+    siteId: uuid('site_id').references(() => orgSites.id),
+    startYear: smallint('start_year').notNull(),
+    // The year they finished, which names their set ("the 2009 set"); or, with
+    // left_early, the year they left, and then they are in no set.
+    endYear: smallint('end_year').notNull(),
+    leftEarly: boolean('left_early').notNull().default(false),
+    findable: text('findable', { enum: ORG_FINDABLE }).notNull().default('only_me'),
+    // Shown under their bio on their profile; off until they turn it on.
+    onProfile: boolean('on_profile').notNull().default(false),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    // How often their years may change (so nobody steps through a school's years
+    // to see who was there) is counted with the rate limits, by member and school,
+    // so removing a school and adding it again counts too (LIMITS.schoolYears).
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.orgId] }),
+    // Everyone at a school by the year they finished, and around it.
+    index('member_orgs_org_years_idx').on(t.orgId, t.endYear, t.startYear),
+    check('member_orgs_years_check', sql.raw('start_year <= end_year')),
+    check('member_orgs_findable_check', oneOf('findable', ORG_FINDABLE)),
+  ],
+)
+
+// ---------------------------------------------------------------------------
 // Identity, age and governance (ADRs 0005 and 0006). Groundwork only: identity
 // verification, voting membership and binding votes are switched off, and the
 // API refuses to start if anyone tries to switch them on (apps/api/src/env.ts).

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf } from './school-names.js'
+
+test('search names write out short forms and drop accents, apostrophes and punctuation', () => {
+  assert.equal(searchNameOf('SDA Sec. Sch.'), 'seventh day adventist secondary school')
+  assert.equal(searchNameOf('Seventh-day Adventist Secondary School'), 'seventh day adventist secondary school')
+  assert.equal(searchNameOf('FGGC Owerri'), 'federal government girls college owerri')
+  assert.equal(searchNameOf("St. Gregory's College"), 'saint gregorys college')
+  assert.equal(searchNameOf('Queen’s College & Annex'), 'queens college and annex')
+  assert.equal(searchNameOf('Govt. Girls’ Sec Sch, Ọ̀yọ́'), 'government girls secondary school oyo')
+  assert.equal(searchNameOf('  --  '), '')
+})
+
+test('telling words leave out what most school names share', () => {
+  assert.deepEqual(keyWordsOf(searchNameOf('SDA Sec Sch Eleyi')), ['seventh', 'adventist', 'eleyi'])
+  assert.deepEqual(keyWordsOf(searchNameOf('Government Secondary School')), [])
+})
+
+test('names, towns and landmarks are refused when empty, too long, symbolic or an address', () => {
+  assert.deepEqual(checkPlaceText('  King’s   College ', 3, 120), { ok: true, text: 'King’s College' })
+  assert.deepEqual(checkPlaceText('AB', 3, 120), { ok: false, reason: 'too_short' })
+  assert.deepEqual(checkPlaceText('x'.repeat(121), 3, 120), { ok: false, reason: 'too_long' })
+  assert.deepEqual(checkPlaceText('Best School 🎉', 3, 120), { ok: false, reason: 'characters' })
+  assert.deepEqual(checkPlaceText('1234', 3, 120), { ok: false, reason: 'characters' })
+  assert.deepEqual(checkPlaceText('unilag.edu.ng', 3, 120), { ok: false, reason: 'address' })
+  assert.deepEqual(checkPlaceText('Ask me at ada@example', 3, 120), { ok: false, reason: 'characters' })
+  // Other scripts and Yoruba marks are letters.
+  assert.deepEqual(checkPlaceText('Ilé-Ifẹ̀', 2, 60), { ok: true, text: 'Ilé-Ifẹ̀' })
+})
+
+test('a school’s address comes from its name and town, at most 70 characters', () => {
+  assert.equal(slugBaseOf('Seventh-day Adventist Secondary School', 'Eleyi'), 'seventh-day-adventist-secondary-school-eleyi')
+  assert.equal(slugBaseOf("Queen's College", 'Yaba'), 'queens-college-yaba')
+  assert.equal(slugBaseOf('Ọ̀yọ́ Grammar', 'Ọ̀yọ́'), 'oyo-grammar-oyo')
+  assert.ok(slugBaseOf('A'.repeat(50) + ' ' + 'B'.repeat(50), 'Town').length <= 70)
+  assert.equal(slugBaseOf('مدرسة', 'كانو'), 'school')
+})
