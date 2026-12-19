@@ -13,7 +13,7 @@ import { SensitiveSettingsForm } from '@/app/ui/sensitive-settings-form'
 import { ThemeSwitch } from '@/app/ui/theme-switch'
 import { type GovernanceStatus, getGovernanceStatus, getNotificationPreferences, getPushKey, getViewer } from '@/lib/api'
 import { currentDataMode } from '@/lib/low-data-server'
-import { FINDABLE_LABELS, yearsText } from '@/lib/schools'
+import { FINDABLE_LABELS, whoIsWhoText, yearsText } from '@/lib/schools'
 import { getMySchools, SchoolsClosedError } from '@/lib/schools-server'
 import { canMarkSensitive } from '@/lib/sensitive'
 import { AuthForm } from '@/lib/auth/server'
@@ -361,6 +361,9 @@ async function Schools() {
                 <p className="mt-0.5 text-sm text-muted">
                   {yearsText(school.entry)} · Who can find you: {FINDABLE_LABELS[school.entry.findable]}
                 </p>
+                {whoIsWhoText(school.entry) ? (
+                  <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">At school: {whoIsWhoText(school.entry)}</p>
+                ) : null}
               </div>
               <Link
                 href={`/schools/${school.slug}`}

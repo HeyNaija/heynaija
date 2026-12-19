@@ -11,6 +11,7 @@ import {
   type People,
   type SchoolEntry,
   type SchoolPerson,
+  whoIsWhoText,
   yearsText,
 } from '@/lib/schools'
 import { Avatar } from '../avatar'
@@ -30,6 +31,7 @@ import { OfficialBadge } from '../official-badge'
  */
 export function SchoolPersonRow({ person: p, slug, back }: { person: SchoolPerson; slug: string; back: string }) {
   const href = `/u/${encodeURIComponent(p.handle)}`
+  const known = whoIsWhoText(p)
   return (
     <li className="follow-row">
       <Link href={href} prefetch={false} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden="true">
@@ -54,6 +56,12 @@ export function SchoolPersonRow({ person: p, slug, back }: { person: SchoolPerso
           </div>
           <FollowButton handle={p.handle} following={p.viewerFollows} />
         </div>
+        {known ? (
+          <p className="mt-1 text-[13px] [overflow-wrap:anywhere]">
+            <span className="text-muted">At school: </span>
+            {known}
+          </p>
+        ) : null}
         {p.bio ? <p className="follow-row-bio">{p.bio}</p> : null}
         <form action={hidePerson} className="mt-1">
           <input type="hidden" name="slug" value={slug} />

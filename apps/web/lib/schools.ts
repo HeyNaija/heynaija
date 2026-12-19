@@ -42,7 +42,17 @@ export type SchoolEntry = {
   siteId: string | null
   findable: Findable
   onProfile: boolean
+  /** Who is who (docs/adr/0051): the name you went by there, a maiden name or a nickname. */
+  knownAs: string | null
+  /** Your class or house at a secondary school, or your course or department. */
+  classOrCourse: string | null
 }
+
+/**
+ * Your years and choices as a form sends them. Who is who goes only from the form
+ * that has those fields; left out, the API keeps them as they are.
+ */
+export type SchoolEntryBody = Omit<SchoolEntry, 'knownAs' | 'classOrCourse'> & { knownAs?: string; classOrCourse?: string }
 
 export type MySchool = SchoolSummary & { entry: SchoolEntry; addedAt: string; set: People | null; years: People }
 
@@ -93,6 +103,9 @@ export type SchoolPerson = {
   startYear: number
   endYear: number
   leftEarly: boolean
+  /** Who is who (docs/adr/0051), if they gave it. */
+  knownAs: string | null
+  classOrCourse: string | null
 }
 
 /** A page of a list, newest added first. `total` comes with the first page only. */
@@ -275,7 +288,7 @@ export type NewSchoolBody = {
   place: { country: string; state: string | null; lga: string | null; town: string; landmark: string | null }
   operating: Operating
   closedYear: number | null
-  entry: Omit<SchoolEntry, 'siteId'>
+  entry: Omit<SchoolEntryBody, 'siteId'>
   confirmNew: boolean
 }
 
@@ -287,7 +300,7 @@ const field = (form: FormData, name: string): string => {
 /** A year field: the number, or NaN when it is empty or not a year (the API refuses it with words). */
 const yearField = (form: FormData, name: string): number => yearOf(field(form, name)) ?? Number.NaN
 
-function entryFields(form: FormData): Omit<SchoolEntry, 'siteId'> {
+function entryFields(form: FormData): Omit<SchoolEntryBody, 'siteId'> {
   const findable = field(form, 'findable')
   return {
     startYear: yearField(form, 'startYear'),
@@ -300,10 +313,23 @@ function entryFields(form: FormData): Omit<SchoolEntry, 'siteId'> {
 }
 
 /** The body for PUT /v1/me/schools/:slug from the years form on a school's page. */
-export function entryFromForm(form: FormData): SchoolEntry {
+export function entryFromForm(form: FormData): SchoolEntryBody {
   const siteId = field(form, 'siteId')
-  return { ...entryFields(form), siteId: siteId || null }
+  const body: SchoolEntryBody = { ...entryFields(form), siteId: siteId || null }
+  // Blank empties it; a form without the field leaves it as it is.
+  if (form.has('knownAs')) body.knownAs = field(form, 'knownAs')
+  if (form.has('classOrCourse')) body.classOrCourse = field(form, 'classOrCourse')
+  return body
 }
+
+/** Who is who in one line, "Ada Nwosu · SS3B", or null when they gave neither. */
+export function whoIsWhoText(p: { knownAs: string | null; classOrCourse: string | null }): string | null {
+  return [p.knownAs, p.classOrCourse].filter(Boolean).join(' · ') || null
+}
+
+/** What the class field is called at this kind of school. */
+export const classOrCourseLabel = (kind: SchoolKind | null): string =>
+  kind === 'secondary_school' ? 'Class or house' : 'Course or department'
 
 /** The body for POST /v1/schools from the Add a school form. */
 export function newSchoolFromForm(form: FormData): NewSchoolBody {
