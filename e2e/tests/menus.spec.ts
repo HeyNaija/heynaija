@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { expectNoHorizontalScroll, expectOnScreen } from '../lib/layout.ts'
-import { newMember, post } from '../lib/members.ts'
+import { accountMenu, newMember, post } from '../lib/members.ts'
 
 test('profile, post, repost and account menus stay inside the viewport @mobile', async ({ browser }) => {
   const member = await newMember(browser, 'profile')
@@ -28,7 +28,7 @@ test('profile, post, repost and account menus stay inside the viewport @mobile',
       await card.getByLabel('Repost or quote (0 reposts)', { exact: true }).click()
       await expectOnScreen(card.getByRole('link', { name: 'Quote', exact: true }))
       await reader.page.keyboard.press('Escape')
-      await reader.page.getByLabel('Account menu', { exact: true }).click()
+      await accountMenu(reader.page).click()
       await expectOnScreen(reader.page.locator('.account-menu-panel'))
       await expectNoHorizontalScroll(more)
       await reader.page.keyboard.press('Escape')

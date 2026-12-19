@@ -3,7 +3,7 @@ import { createInvite } from '../lib/cli.ts'
 import { env, MARK } from '../lib/env.ts'
 import { googleProvider } from '../lib/google-provider.ts'
 import { codeFor } from '../lib/mailpit.ts'
-import { confirmAge, handleFor, newMember } from '../lib/members.ts'
+import { accountMenu, confirmAge, handleFor, newMember } from '../lib/members.ts'
 
 test.describe.configure({ mode: 'serial' })
 let google: Awaited<ReturnType<typeof googleProvider>>
@@ -11,7 +11,7 @@ test.beforeAll(async () => { test.setTimeout(180_000); google = await googleProv
 test.afterAll(async () => { test.setTimeout(60_000); await google?.close() })
 
 async function signOut(page: Page) {
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   await page.getByRole('link', { name: 'Sign out', exact: true }).click()
 }
 async function identity(id: string) {
