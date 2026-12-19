@@ -1209,6 +1209,33 @@ export const memberOrgs = pgTable(
   ],
 )
 
+// "I don't know this person" (docs/adr/0051): a member hides someone from their
+// lists of people at one school. Nobody else is told who said it. When enough
+// different members say it about one person at one school, site moderators get a
+// report (with no reporter) to look at the claim.
+export const orgUnknowns = pgTable(
+  'org_unknowns',
+  {
+    // Who said it.
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    // Whom they do not know.
+    otherId: uuid('other_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.orgId, t.otherId] }),
+    // How many have said it about one person at one school, and erasing that person.
+    index('org_unknowns_other_idx').on(t.otherId, t.orgId),
+  ],
+)
+
 // ---------------------------------------------------------------------------
 // Identity, age and governance (ADRs 0005 and 0006). Groundwork only: identity
 // verification, voting membership and binding votes are switched off, and the
