@@ -375,6 +375,10 @@ export class AccountDeletionService {
       await run(sql`update orgs set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_names set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_sites set created_by = null where created_by = ${memberId}`)
+      // Their answers to changes (docs/adr/0052) go; changes they suggested stay in the
+      // schools' history without their name.
+      await run(sql`delete from org_change_votes where member_id = ${memberId}`)
+      await run(sql`update org_changes set proposed_by = null where proposed_by = ${memberId}`)
       await run(sql`delete from blocks where blocker_id = ${memberId} or blocked_id = ${memberId}`)
       await run(sql`delete from mutes where muter_id = ${memberId} or muted_id = ${memberId}`)
 

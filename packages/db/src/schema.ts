@@ -744,6 +744,8 @@ export const reports = pgTable(
     photoMediaId: uuid('photo_media_id'),
     // A report about a Gist (docs/adr/0017): who was in it is in gist_report_participants.
     gistId: uuid('gist_id').references(() => gists.id),
+    // A report about a school on Find your set (docs/adr/0052): its names, places or details.
+    orgId: uuid('org_id').references((): AnyPgColumn => orgs.id),
     reason: text('reason', { enum: REPORT_REASONS }).notNull(),
     details: text('details').notNull().default(''),
     status: text('status', { enum: ['open', 'actioned', 'dismissed'] }).notNull().default('open'),
@@ -785,6 +787,10 @@ export const MODERATION_ACTIONS = [
   'promise_book_update',
   'promise_book_close_replies',
   'promise_book_open_replies',
+  // Find your set (docs/adr/0052): a site moderator locked or unlocked a school's details, or undid a change to it at once.
+  'lock_school',
+  'unlock_school',
+  'undo_school_change',
 ] as const
 
 // Append-only record of every moderator decision: who did what, to what, and why.
@@ -803,6 +809,8 @@ export const moderationActions = pgTable(
     gistId: uuid('gist_id').references(() => gists.id),
     // Role changes: the community concerned.
     communityId: uuid('community_id').references(() => communities.id),
+    // Locking a school, or undoing a change to it (docs/adr/0052): the school concerned.
+    orgId: uuid('org_id').references((): AnyPgColumn => orgs.id),
     note: text('note').notNull().default(''),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
@@ -1102,9 +1110,18 @@ export const orgs = pgTable(
     // (3 in 30 days) counts these.
     createdBy: uuid('created_by').references(() => members.id),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // Site moderators locked its details (docs/adr/0052): no changes or merges until they unlock it.
+    lockedAt: ts('locked_at'),
+    // Found to be the same school as another and merged into it (docs/adr/0052). It
+    // is kept, so a member can say "This isn't my school" and bring it back, and its
+    // address leads to the school it joined.
+    mergedInto: uuid('merged_into').references((): AnyPgColumn => orgs.id),
+    mergedAt: ts('merged_at'),
   },
   (t) => [
     check('orgs_kind_check', oneOf('kind', ORG_KINDS)),
+    check('orgs_merged_check', sql.raw('(merged_into is null) = (merged_at is null) and merged_into is distinct from id')),
+    index('orgs_merged_into_idx').on(t.mergedInto).where(sql`${t.mergedInto} is not null`),
     check('orgs_operating_check', oneOf('operating', ORG_OPERATING)),
     check('orgs_closed_year_check', sql.raw(`closed_year is null or operating = 'closed'`)),
     check('orgs_years_check', sql.raw('opened_year is null or closed_year is null or opened_year <= closed_year')),
@@ -1131,9 +1148,14 @@ export const orgNames = pgTable(
     toYear: smallint('to_year'),
     createdBy: uuid('created_by').references(() => members.id),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // A copy a merge made (docs/adr/0052): the school it came from, and the name it
+    // copies there, so undoing the merge takes it away again.
+    mergedFrom: uuid('merged_from').references((): AnyPgColumn => orgs.id),
+    copyOf: uuid('copy_of'),
   },
   (t) => [
     index('org_names_org_idx').on(t.orgId),
+    index('org_names_merged_from_idx').on(t.mergedFrom).where(sql`${t.mergedFrom} is not null`),
     // Names spelt a little differently still match (pg_trgm, turned on by migration 0072).
     index('org_names_search_idx').using('gin', t.searchName.op('gin_trgm_ops')),
     index('org_names_created_by_idx').on(t.createdBy),
@@ -1162,9 +1184,13 @@ export const orgSites = pgTable(
     toYear: smallint('to_year'),
     createdBy: uuid('created_by').references(() => members.id),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // A copy a merge made (docs/adr/0052), as for names.
+    mergedFrom: uuid('merged_from').references((): AnyPgColumn => orgs.id),
+    copyOf: uuid('copy_of'),
   },
   (t) => [
     index('org_sites_org_idx').on(t.orgId),
+    index('org_sites_merged_from_idx').on(t.mergedFrom).where(sql`${t.mergedFrom} is not null`),
     // Search narrows by place first.
     index('org_sites_place_idx').on(t.country, t.state, t.lga),
     index('org_sites_created_by_idx').on(t.createdBy),
@@ -1196,6 +1222,9 @@ export const memberOrgs = pgTable(
     // Shown under their bio on their profile; off until they turn it on.
     onProfile: boolean('on_profile').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // Moved here when the school they added was merged into this one (docs/adr/0052):
+    // that school, so "This isn't my school" can take them back to it.
+    mergedFrom: uuid('merged_from').references((): AnyPgColumn => orgs.id),
     // How often their years may change (so nobody steps through a school's years
     // to see who was there) is counted with the rate limits, by member and school,
     // so removing a school and adding it again counts too (LIMITS.schoolYears).
@@ -1234,6 +1263,85 @@ export const orgUnknowns = pgTable(
     // How many have said it about one person at one school, and erasing that person.
     index('org_unknowns_other_idx').on(t.otherId, t.orgId),
   ],
+)
+
+// Members correct the list (docs/adr/0052). What a change is about: one of a
+// school's names, one of its places, its details (kind, opened, open or closed),
+// or a merge with another school.
+export const ORG_CHANGE_WHATS = ['name', 'site', 'details', 'merge'] as const
+// waiting: for answers. live: made. lapsed: never made (lapse_reason says why).
+// withdrawn: by the member who suggested it. undone: made, then undone by a later change.
+export const ORG_CHANGE_STATUSES = ['waiting', 'live', 'lapsed', 'withdrawn', 'undone'] as const
+// expired: 14 days without enough answers. outdated: what it changes was changed
+// first. locked: site moderators locked the school. merged: the school was merged away.
+// refused: more members said no than yes when it was decided.
+export const ORG_CHANGE_LAPSES = ['expired', 'outdated', 'locked', 'merged', 'refused'] as const
+
+// A change members suggested to a school, kept for good as its history.
+export const orgChanges = pgTable(
+  'org_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    // A merge: the school it is the same as, which keeps its address.
+    otherOrgId: uuid('other_org_id').references(() => orgs.id),
+    what: text('what', { enum: ORG_CHANGE_WHATS }).notNull(),
+    // The name or place changed (its id); none for the details or a merge.
+    targetId: uuid('target_id'),
+    // The name, place or details before and after, as the API keeps them. No
+    // `before` adds one; no `after` removes one. A merge keeps what it copied and moved.
+    before: jsonb('before'),
+    after: jsonb('after'),
+    // An undo: the change it undoes.
+    undoes: uuid('undoes').references((): AnyPgColumn => orgChanges.id),
+    // Who suggested it; null once they erase their account. Shown to site moderators only.
+    proposedBy: uuid('proposed_by').references(() => members.id),
+    // A site moderator's Undo now: live at once, written to the moderation log.
+    byModerator: boolean('by_moderator').notNull().default(false),
+    status: text('status', { enum: ORG_CHANGE_STATUSES }).notNull().default('waiting'),
+    lapseReason: text('lapse_reason', { enum: ORG_CHANGE_LAPSES }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    decidedAt: ts('decided_at'),
+  },
+  (t) => [
+    index('org_changes_org_idx').on(t.orgId, t.createdAt),
+    index('org_changes_other_org_idx').on(t.otherOrgId).where(sql`${t.otherOrgId} is not null`),
+    // The hourly pass over what is waiting.
+    index('org_changes_waiting_idx').on(t.createdAt).where(sql`${t.status} = 'waiting'`),
+    index('org_changes_proposed_by_idx').on(t.proposedBy, t.createdAt),
+    // One change at a time waits for each name, place, or the details.
+    uniqueIndex('org_changes_one_waiting_idx')
+      .on(t.orgId, t.what, sql`coalesce(${t.targetId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
+      .where(sql`${t.status} = 'waiting' and ${t.what} <> 'merge'`),
+    check('org_changes_what_check', oneOf('what', ORG_CHANGE_WHATS)),
+    check('org_changes_status_check', oneOf('status', ORG_CHANGE_STATUSES)),
+    check('org_changes_lapse_reason_check', oneOf('lapse_reason', ORG_CHANGE_LAPSES)),
+    check('org_changes_lapsed_check', sql.raw(`(lapse_reason is null) = (status <> 'lapsed')`)),
+    check('org_changes_merge_check', sql.raw(`(what = 'merge') = (other_org_id is not null) and other_org_id is distinct from org_id`)),
+    check('org_changes_decided_check', sql.raw(`(status = 'waiting') = (decided_at is null)`)),
+  ],
+)
+
+// A member's answer to a change: yes or no. For a merge, `side` is which of the two
+// schools they answer for.
+export const orgChangeVotes = pgTable(
+  'org_change_votes',
+  {
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => orgChanges.id),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    side: uuid('side')
+      .notNull()
+      .references(() => orgs.id),
+    yes: boolean('yes').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.changeId, t.memberId] }), index('org_change_votes_member_idx').on(t.memberId)],
 )
 
 // ---------------------------------------------------------------------------

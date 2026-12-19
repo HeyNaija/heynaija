@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  answersText,
+  changeBackPath,
+  changeFromForm,
+  changeHref,
+  changeRows,
+  changeStatusLabel,
+  changeTitle,
+  dayText,
+  doneText,
+  historyCursor,
+  historyHref,
+  mergeSideText,
+  mergeText,
+  nameValueText,
+  operatingText,
+  outcomeText,
+  reportSchoolHref,
+  sameSchoolHref,
+  siteValueText,
+  waitingText,
+  yourPartText,
   emptyPeopleText,
   entryFromForm,
   formValues,
@@ -169,4 +190,174 @@ test('a follow from someone at a school you share says where from', () => {
   assert.equal(schoolTieText({ name, tie: 'set', year: 2009 }), `From your 2009 set at ${name}`)
   assert.equal(schoolTieText({ name, tie: 'years', year: null }), `From around your years at ${name}`)
   assert.equal(schoolTieText({ name, tie: 'school', year: null }), `From ${name}`)
+})
+
+// Step 3 (docs/adr/0052): members correct the list.
+
+const change = (over = {}) => ({
+  id: '0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e',
+  school: { slug: 'sda-eleyi', name: 'SDA Eleyi' },
+  what: 'name',
+  before: null,
+  after: null,
+  merge: null,
+  undoes: null,
+  status: 'waiting',
+  lapseReason: null,
+  createdAt: '2026-12-19T09:00:00.000Z',
+  decidedAt: null,
+  byModerator: false,
+  yours: false,
+  proposedBy: null,
+  yes: 1,
+  no: 0,
+  livesAt: null,
+  lapsesAt: null,
+  yourAnswer: null,
+  canAnswer: false,
+  canWithdraw: false,
+  canUndo: false,
+  canUndoNow: false,
+  ...over,
+})
+
+const fullName = (over = {}) => ({ name: 'Seventh-day Adventist Secondary School', shortForm: false, fromYear: 1976, toYear: null, ...over })
+const shortName = { name: 'SDA', shortForm: true, fromYear: null, toYear: null }
+const details = (over = {}) => ({ kind: 'secondary_school', openedYear: null, operating: 'open', closedYear: null, ...over })
+
+test('a change says what it does in its heading, and an undo names what it undoes', () => {
+  assert.equal(changeTitle(change({ after: fullName() })), 'New name')
+  assert.equal(changeTitle(change({ after: shortName })), 'New short form')
+  assert.equal(changeTitle(change({ before: fullName(), after: fullName({ toYear: 2003 }) })), 'Name change')
+  // A short form made a full name is a name change.
+  assert.equal(changeTitle(change({ before: shortName, after: fullName() })), 'Name change')
+  assert.equal(changeTitle(change({ before: shortName })), 'Short form removal')
+  assert.equal(changeTitle(change({ what: 'site', after: place() })), 'New place')
+  assert.equal(changeTitle(change({ what: 'site', before: place(), after: place({ town: 'Ife' }) })), 'Place change')
+  assert.equal(changeTitle(change({ what: 'details', before: details(), after: details({ operating: 'closed' }) })), 'Details change')
+  assert.equal(changeTitle(change({ what: 'merge', after: { from: 'SDA Eleyi', into: 'Adventist Eleyi' } })), 'Same school as another')
+  // An undo of a new name removes it; its heading says what it undoes.
+  assert.equal(changeTitle(change({ before: fullName(), undoes: 'x' })), 'Undo of a new name')
+  assert.equal(changeTitle(change({ what: 'site', before: place(), after: place({ town: 'Ife' }), undoes: 'x' })), 'Undo of a place change')
+  assert.equal(changeTitle(change({ what: 'merge', before: { from: 'A', into: 'B' }, undoes: 'x' })), 'Undo of a merge')
+})
+
+test('what a change does, before and after; a details change lists only what differs', () => {
+  assert.equal(nameValueText(fullName({ toYear: 2003 })), 'Seventh-day Adventist Secondary School · 1976–2003')
+  assert.equal(nameValueText(shortName), 'SDA (short form)')
+  assert.equal(siteValueText(place({ landmark: 'the old market', fromYear: 1980 })), 'Eleyi, Ife Central, Osun · near the old market · From 1980')
+  assert.deepEqual(changeRows(change({ before: fullName(), after: fullName({ toYear: 2003 }) })), [
+    { label: 'Name', before: 'Seventh-day Adventist Secondary School · From 1976', after: 'Seventh-day Adventist Secondary School · 1976–2003' },
+  ])
+  assert.deepEqual(changeRows(change({ before: shortName })), [{ label: 'Short form', before: 'SDA (short form)', after: null }])
+  assert.deepEqual(changeRows(change({ what: 'site', after: place() })), [{ label: 'Place', before: null, after: 'Eleyi, Ife Central, Osun' }])
+  assert.deepEqual(changeRows(change({ what: 'details', before: details(), after: details({ openedYear: 1976, operating: 'closed', closedYear: 2011 }) })), [
+    { label: 'Year opened', before: 'Not given', after: '1976' },
+    { label: 'Open or closed', before: 'Still open', after: 'Closed in 2011' },
+  ])
+  assert.deepEqual(changeRows(change({ what: 'merge', after: { from: 'A', into: 'B' } })), [])
+  assert.equal(operatingText('closed', null), 'Closed')
+  assert.equal(operatingText('unknown', null), 'Not sure')
+})
+
+test('a merge names both schools and each side’s answers', () => {
+  const sides = [
+    { slug: 'sda-eleyi', name: 'SDA Eleyi', yes: 1, no: 0, needed: 2 },
+    { slug: 'adventist-eleyi', name: 'Adventist Eleyi', yes: 0, no: 1, needed: 1 },
+  ]
+  const merge = { from: { slug: 'sda-eleyi', name: 'SDA Eleyi' }, into: { slug: 'adventist-eleyi', name: 'Adventist Eleyi' }, sides }
+  assert.equal(
+    mergeText(change({ what: 'merge', after: { from: 'SDA Eleyi', into: 'Adventist Eleyi' }, merge })),
+    '“SDA Eleyi” and “Adventist Eleyi” are the same school. “SDA Eleyi” becomes part of “Adventist Eleyi”.',
+  )
+  assert.match(mergeText(change({ what: 'merge', before: { from: 'x', into: 'y' }, merge, undoes: 'x' })), /becomes a school of its own again/)
+  assert.equal(mergeText(change()), null)
+  assert.equal(mergeSideText(sides[0]), 'Yes 1 (2 needed) · No 0')
+  // Undoing a merge needs no count a side.
+  assert.equal(mergeSideText({ ...sides[0], needed: 0 }), 'Yes 1 · No 0')
+  assert.equal(answersText({ yes: 2, no: 1 }), 'Yes 2 · No 1')
+})
+
+test('status, why it lapsed, and when a waiting change goes live or lapses', () => {
+  assert.equal(changeStatusLabel('waiting'), 'Waiting for answers')
+  assert.equal(changeStatusLabel('undone'), 'Undone')
+  assert.equal(outcomeText({ status: 'lapsed', lapseReason: 'refused', yours: false }), 'More members said No than Yes.')
+  assert.equal(outcomeText({ status: 'lapsed', lapseReason: 'locked', yours: false }), 'Site moderators locked the school’s details.')
+  assert.equal(outcomeText({ status: 'withdrawn', lapseReason: null, yours: true }), 'You withdrew it.')
+  assert.equal(outcomeText({ status: 'withdrawn', lapseReason: null, yours: false }), 'The member who suggested it withdrew it.')
+  assert.equal(outcomeText({ status: 'live', lapseReason: null, yours: false }), null)
+
+  // Days in Nigeria: 23:30 UTC is already the next day in Lagos.
+  assert.equal(dayText('2026-12-22T23:30:00.000Z'), '23 December')
+  assert.deepEqual(waitingText(change({ livesAt: '2026-12-22T09:00:00.000Z', lapsesAt: '2027-01-02T09:00:00.000Z' })), [
+    'It goes live on 22 December if nobody says No.',
+    'It goes live sooner if another member says Yes.',
+    'It lapses on 2 January if it is not decided by then.',
+  ])
+  assert.deepEqual(waitingText(change({ no: 1, lapsesAt: '2027-01-02T09:00:00.000Z' })), [
+    'Someone said No, so it needs more Yes than No answers.',
+    'It lapses on 2 January if it is not decided by then.',
+  ])
+  assert.deepEqual(waitingText(change({ what: 'merge', after: { from: 'A', into: 'B' }, livesAt: '2026-12-26T09:00:00.000Z' })), [
+    'It goes live on 26 December if nobody at either school says No.',
+    'It goes live sooner once each school has enough Yes answers.',
+  ])
+  assert.deepEqual(waitingText(change({ status: 'live', livesAt: '2026-12-22T09:00:00.000Z' })), [])
+})
+
+test('your part in a change, and the note after an action', () => {
+  assert.equal(yourPartText({ yours: true, yourAnswer: true, status: 'waiting' }), 'You suggested it.')
+  assert.equal(yourPartText({ yours: false, yourAnswer: false, status: 'waiting' }), 'You said No. You can change your answer while it waits.')
+  assert.equal(yourPartText({ yours: false, yourAnswer: true, status: 'live' }), 'You said Yes.')
+  assert.equal(yourPartText({ yours: false, yourAnswer: null, status: 'waiting' }), null)
+  assert.equal(doneText('suggest', 'live'), 'Your change is live.')
+  assert.equal(doneText('suggest', 'waiting'), 'Your change waits for other members’ answers.')
+  assert.equal(doneText('answer', 'live'), 'Your answer is saved. The change is live now.')
+  assert.equal(doneText('merge', 'waiting'), 'Your merge waits for answers from the members of both schools.')
+  assert.equal(doneText('lock', null), 'The school’s details are locked. Changes that were waiting lapsed.')
+  assert.equal(doneText('nonsense', 'live'), null)
+})
+
+test('the Suggest a change forms become the API’s bodies, or say what to fix first', () => {
+  assert.deepEqual(
+    changeFromForm(form([['what', 'name'], ['op', 'add'], ['targetId', 'ignored'], ['name', ' Adventist High School '], ['fromYear', '1976'], ['toYear', '']])),
+    { body: { what: 'name', targetId: null, after: { name: 'Adventist High School', shortForm: false, fromYear: 1976, toYear: null } } },
+  )
+  // A short form has no years, whatever was typed.
+  assert.deepEqual(changeFromForm(form([['what', 'name'], ['op', 'change'], ['targetId', 'n1'], ['name', 'SDA'], ['shortForm', 'on'], ['fromYear', '19']])), {
+    body: { what: 'name', targetId: 'n1', after: { name: 'SDA', shortForm: true, fromYear: null, toYear: null } },
+  })
+  assert.deepEqual(changeFromForm(form([['what', 'name'], ['op', 'add'], ['name', 'X'], ['toYear', '19']])), { error: 'Give years like 1976, or leave them empty.' })
+  assert.deepEqual(changeFromForm(form([['what', 'name'], ['op', 'remove'], ['targetId', '']])), { error: 'Choose the name.' })
+  assert.deepEqual(changeFromForm(form([['what', 'site'], ['op', 'remove'], ['targetId', 's1']])), { body: { what: 'site', targetId: 's1', after: null } })
+  // Abroad there is no state or LGA.
+  assert.deepEqual(
+    changeFromForm(form([['what', 'site'], ['op', 'add'], ['country', 'gh'], ['state', 'osun'], ['lga', 'x'], ['town', 'Accra'], ['landmark', '']])),
+    { body: { what: 'site', targetId: null, after: { country: 'GH', state: null, lga: null, town: 'Accra', landmark: null, fromYear: null, toYear: null } } },
+  )
+  assert.deepEqual(changeFromForm(form([['what', 'details'], ['kind', 'university'], ['openedYear', ''], ['operating', 'closed'], ['closedYear', '2011']])), {
+    body: { what: 'details', after: { kind: 'university', openedYear: null, operating: 'closed', closedYear: 2011 } },
+  })
+  // A year closed counts only when it is closed.
+  assert.deepEqual(changeFromForm(form([['what', 'details'], ['kind', 'polytechnic'], ['openedYear', '1976'], ['operating', 'open'], ['closedYear', '2011']])), {
+    body: { what: 'details', after: { kind: 'polytechnic', openedYear: 1976, operating: 'open', closedYear: null } },
+  })
+  assert.deepEqual(changeFromForm(form([['what', 'details'], ['kind', 'nonsense']])), { error: 'Choose the kind of school.' })
+  assert.deepEqual(changeFromForm(form([['what', 'merge'], ['op', 'add']])), { error: 'Choose what to change.' })
+})
+
+test('the addresses of a school’s pages, and where a form about a change may go back to', () => {
+  assert.equal(historyHref('sda-eleyi'), '/schools/sda-eleyi/history')
+  assert.equal(historyHref('sda-eleyi', '1766134800000:0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e'), '/schools/sda-eleyi/history?cursor=1766134800000%3A0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e')
+  assert.equal(changeHref('sda-eleyi'), '/schools/sda-eleyi/change')
+  assert.equal(sameSchoolHref('sda-eleyi'), '/schools/sda-eleyi/same')
+  assert.equal(reportSchoolHref('sda-eleyi'), '/report?school=sda-eleyi')
+  assert.equal(historyCursor('1766134800000:0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e'), '1766134800000:0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e')
+  assert.equal(historyCursor('2026:x'), null)
+  assert.equal(historyCursor(['1766134800000:0b5f0c1e-6d0f-4a43-9b8e-1b9a2b3c4d5e']), null)
+  assert.equal(changeBackPath('/schools', 'sda-eleyi'), '/schools')
+  assert.equal(changeBackPath('/schools/sda-eleyi/history?cursor=x#change-1', 'sda-eleyi'), '/schools/sda-eleyi/history')
+  assert.equal(changeBackPath('/schools/another/history', 'sda-eleyi'), '/schools/sda-eleyi/history')
+  assert.equal(changeBackPath('https://example.com/schools', 'sda-eleyi'), '/schools/sda-eleyi/history')
+  assert.equal(changeBackPath(null, 'sda-eleyi'), '/schools/sda-eleyi/history')
 })

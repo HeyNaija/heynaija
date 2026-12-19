@@ -29,6 +29,8 @@ export const LIMITS = {
   // who was there. Removing a school and adding it again counts too. The first
   // add and two changes in 30 days.
   schoolYears: [{ max: 3, windowMs: 30 * 24 * HOUR }],
+  // Changes suggested to schools on Find your set (docs/adr/0052), undos and merges included.
+  schoolChanges: [{ max: 10, windowMs: 24 * HOUR }],
   // Pages of the lists of people at a school (docs/adr/0051): a school's page asks
   // for three at once. Enough to look through several schools, not to copy them.
   schoolPeople: [

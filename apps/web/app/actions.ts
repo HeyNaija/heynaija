@@ -681,6 +681,9 @@ export async function submitReport(_prev: FormState, formData: FormData): Promis
   const postId = String(formData.get('postId') ?? '') || undefined
   const handle = String(formData.get('handle') ?? '') || undefined
   const communitySlug = String(formData.get('community') ?? '') || undefined
+  const school = String(formData.get('school') ?? '') || undefined
+  // Report this school (docs/adr/0052): to site moderators, then back to the school's page.
+  if (school) return reportSchool(school, formData)
   // Report a safety concern names nothing: what happened is in the details, which it requires.
   const concern = !postId && !handle && !communitySlug
   const details = String(formData.get('details') ?? '')
@@ -702,6 +705,26 @@ export async function submitReport(_prev: FormState, formData: FormData): Promis
   }
   if (!res.ok) return { error: 'Could not send the report. Try again in a moment.' }
   return { done: true }
+}
+
+/** Report this school: its own route, with the reasons a school can be reported for; lands on its page with a note. */
+async function reportSchool(slug: string, formData: FormData): Promise<FormState> {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return { error: 'That school is not here.' }
+  const res = await api(`/v1/schools/${encodeURIComponent(slug)}/report`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ reason: String(formData.get('reason') ?? ''), details: String(formData.get('details') ?? '') }),
+  })
+  if (res.status === 401) redirect('/login')
+  if (res.status === 429) return { error: 'You have sent a lot of reports. Please try again later.' }
+  if (res.status === 400) return { error: 'Choose a reason and try again.' }
+  if (res.status === 409 || res.status === 404) {
+    // "You have reported this school already", or it is not there: the API's own words.
+    const body = (await res.json().catch(() => ({}))) as { message?: unknown }
+    return { error: typeof body.message === 'string' && !body.message.startsWith('✖') ? body.message : 'Could not send the report. Try again in a moment.' }
+  }
+  if (!res.ok) return { error: 'Could not send the report. Try again in a moment.' }
+  redirect(`/schools/${encodeURIComponent(slug)}?reported=1`)
 }
 
 export async function submitAppeal(_prev: FormState, formData: FormData): Promise<FormState> {

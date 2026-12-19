@@ -3,7 +3,18 @@
 import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { api } from '@/lib/api'
-import { entryFromForm, formValues, newSchoolFromForm, schoolBackPath, type SchoolResult } from '@/lib/schools'
+import {
+  changeBackPath,
+  changeFromForm,
+  type ChangeView,
+  entryFromForm,
+  formValues,
+  historyCursor,
+  historyHref,
+  newSchoolFromForm,
+  schoolBackPath,
+  type SchoolResult,
+} from '@/lib/schools'
 
 // Find your set's actions (docs/adr/0050). As everywhere, the API decides who may
 // do what and says why it refuses; these only relay the member's own session.
@@ -131,4 +142,135 @@ export async function letMyYearsFindMe(formData: FormData): Promise<void> {
   if (res.status === 401) redirect('/login')
   if (!res.ok) throw new Error(`API PUT /v1/me/schools responded ${res.status}`)
   redirect(`/schools/${encodeURIComponent(slug)}?found=1#people`)
+}
+
+// Step 3 (docs/adr/0052): members correct the list. Each action lands on the page it
+// came from with a status note (`done`, and the change's status after it), or
+// returns the API's words for the form to show.
+
+/** The state of a form about a school's changes: the API's words when it refused, and what was typed. */
+export type ChangeFormState = { error?: string; values?: Record<string, string> }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** Suggesting a change, a merge or an undo counts toward 10 a day; answering toward the everyday limit. */
+const SUGGESTED_TOO_MANY = 'You can suggest up to 10 changes a day. Try again tomorrow.'
+const TOO_FAST = 'You have done a lot in a short time. Wait a minute and try again.'
+
+/** Words for a refused request about a school's changes. */
+async function changeRefusal(res: Response, fallback: string, tooMany = TOO_FAST): Promise<string> {
+  if (res.status === 429) {
+    const { code, message } = await refusalOf(res, tooMany)
+    // The rate limiter's own words are generic; a refusal of the API's own has words for this case.
+    return code === 'rate_limited' ? tooMany : message
+  }
+  if (res.status >= 500) {
+    void res.body?.cancel().catch(() => {})
+    return 'Could not send it. Try again in a moment.'
+  }
+  return (await refusalOf(res, fallback)).message
+}
+
+/** The History page after an action, with its note in the change's own card. */
+function doneOnHistory(slug: string, done: string, change: Pick<ChangeView, 'id' | 'status'>, cursor: string | null = null): string {
+  const query = new URLSearchParams({ done, status: change.status, change: change.id, ...(cursor ? { cursor } : {}) })
+  return `${historyHref(slug)}?${query}#change-${change.id}`
+}
+
+/** Suggests one change to a name, a place or the details, then opens the History page. */
+export async function suggestChange(_prev: ChangeFormState, formData: FormData): Promise<ChangeFormState> {
+  const slug = String(formData.get('slug') ?? '')
+  const values = formValues(formData)
+  if (!SLUG.test(slug)) return { error: 'That school is not here.', values }
+  const parsed = changeFromForm(formData)
+  if ('error' in parsed) return { error: parsed.error, values }
+  const res = await api(`/v1/schools/${encodeURIComponent(slug)}/changes`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parsed.body),
+  })
+  if (res.status === 401) redirect('/login')
+  if (!res.ok) return { error: await changeRefusal(res, 'Could not send it. Check each field.', SUGGESTED_TOO_MANY), values }
+  const { change } = (await res.json()) as { change: ChangeView }
+  redirect(doneOnHistory(slug, 'suggest', change))
+}
+
+/** "Same school": suggests merging the member's school with another, then opens the History page. */
+export async function suggestMerge(_prev: ChangeFormState, formData: FormData): Promise<ChangeFormState> {
+  const slug = String(formData.get('slug') ?? '')
+  const other = String(formData.get('with') ?? '')
+  if (!SLUG.test(slug) || !SLUG.test(other)) return { error: 'That school is not here.' }
+  const res = await api(`/v1/schools/${encodeURIComponent(slug)}/merge`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ with: other }),
+  })
+  if (res.status === 401) redirect('/login')
+  if (!res.ok) return { error: await changeRefusal(res, 'Could not suggest it. Try again.', SUGGESTED_TOO_MANY) }
+  const { change } = (await res.json()) as { change: ChangeView }
+  redirect(doneOnHistory(slug, 'merge', change))
+}
+
+const ACTS = {
+  yes: { path: 'vote', body: { yes: true }, done: 'answer' },
+  no: { path: 'vote', body: { yes: false }, done: 'answer' },
+  withdraw: { path: 'withdraw', body: null, done: 'withdraw' },
+  undo: { path: 'undo', body: null, done: 'undo' },
+  'undo-now': { path: 'undo-now', body: null, done: 'undo-now' },
+} as const
+
+/**
+ * Yes, No, Withdraw, Undo, or a site moderator's Undo now (with a note for the
+ * record): the button pressed says which. Lands back on the History page, or on Find
+ * your set for its questions.
+ */
+export async function actOnChange(_prev: ChangeFormState, formData: FormData): Promise<ChangeFormState> {
+  const id = String(formData.get('id') ?? '')
+  const slug = String(formData.get('slug') ?? '')
+  const name = String(formData.get('act') ?? '')
+  const act = Object.hasOwn(ACTS, name) ? ACTS[name as keyof typeof ACTS] : null
+  if (!act || !UUID.test(id) || !SLUG.test(slug)) return { error: 'That change is not here.' }
+  const back = changeBackPath(formData.get('back'), slug)
+  const body = name === 'undo-now' ? { note: String(formData.get('note') ?? '').trim().slice(0, 500) } : act.body
+  const res = await api(`/v1/schools/changes/${id}/${act.path}`, {
+    method: 'POST',
+    ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  if (res.status === 401) redirect('/login')
+  if (!res.ok) return { error: await changeRefusal(res, 'Could not do that. Reload the page and try again.', name === 'undo' ? SUGGESTED_TOO_MANY : TOO_FAST) }
+  const { change } = (await res.json()) as { change: ChangeView }
+  if (back === '/schools') redirect(`/schools?${new URLSearchParams({ done: act.done, status: change.status })}`)
+  // An undo is a new change, at the top of the first page; an answer stays where it was.
+  const cursor = act.done === 'answer' || act.done === 'withdraw' ? historyCursor(formData.get('cursor')) : null
+  redirect(doneOnHistory(slug, act.done, change, cursor))
+}
+
+/** A site moderator locks or unlocks a school's details (`act`), with a note for the record. */
+export async function lockSchool(_prev: ChangeFormState, formData: FormData): Promise<ChangeFormState> {
+  const slug = String(formData.get('slug') ?? '')
+  const act = formData.get('act') === 'unlock' ? 'unlock' : 'lock'
+  if (!SLUG.test(slug)) return { error: 'That school is not here.' }
+  const res = await api(`/v1/schools/${encodeURIComponent(slug)}/${act}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ note: String(formData.get('note') ?? '').trim().slice(0, 500) }),
+  })
+  if (res.status === 401) redirect('/login')
+  if (!res.ok) return { error: await changeRefusal(res, 'Could not do that. Reload the page and try again.') }
+  redirect(`${historyHref(slug)}?done=${act}`)
+}
+
+/**
+ * "This isn't my school": a member a merge moved here goes back to the school they
+ * added, alone, and lands on its page.
+ */
+export async function notMySchool(_prev: ChangeFormState, formData: FormData): Promise<ChangeFormState> {
+  const slug = String(formData.get('slug') ?? '')
+  if (!SLUG.test(slug)) return { error: 'That school is not here.' }
+  const res = await api(`/v1/me/schools/${encodeURIComponent(slug)}/not-mine`, { method: 'POST' })
+  if (res.status === 401) redirect('/login')
+  if (!res.ok) return { error: await changeRefusal(res, 'Could not move you back. Reload the page and try again.') }
+  const { slug: back } = (await res.json()) as { slug: string }
+  redirect(`/schools/${encodeURIComponent(back)}?moved=1`)
 }

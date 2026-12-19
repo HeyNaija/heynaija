@@ -26,6 +26,7 @@ import { type AuthedRequest, type MaybeAuthedRequest, OptionalSessionGuard, Sess
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { handleParam, parse, routeNotFound } from '../http.js'
 import { RateLimiter } from '../rate-limit.js'
+import { SCHOOL_REPORT_REASONS, SchoolChangesService } from './school-changes.js'
 import { PEOPLE_LISTS, SchoolPeopleService } from './school-people.js'
 import { places, PossibleDuplicatesError, SchoolRefusedError, SchoolsService } from './schools.service.js'
 
@@ -95,10 +96,41 @@ const peopleQuery = z.object({
 
 const handleBody = z.object({ handle: handleParam })
 
+// Step 3 (docs/adr/0052): changes to a school.
+const yearOrNull = year.nullable().default(null)
+const nameValueBody = z.object({ name: z.string().max(400), shortForm: z.boolean().default(false), fromYear: yearOrNull, toYear: yearOrNull })
+const siteValueBody = z.object({
+  country: country.default('NG'),
+  state: placeSlug.nullable().default(null),
+  lga: placeSlug.nullable().default(null),
+  town: z.string().max(400),
+  landmark: z.string().max(400).nullable().default(null),
+  fromYear: yearOrNull,
+  toYear: yearOrNull,
+})
+const changeBody = z.discriminatedUnion('what', [
+  z.object({ what: z.literal('name'), targetId: z.uuid().nullable().default(null), after: nameValueBody.nullable() }),
+  z.object({ what: z.literal('site'), targetId: z.uuid().nullable().default(null), after: siteValueBody.nullable() }),
+  z.object({
+    what: z.literal('details'),
+    after: z.object({ kind: z.enum(ORG_KINDS), openedYear: yearOrNull, operating: z.enum(ORG_OPERATING), closedYear: yearOrNull }),
+  }),
+])
+const mergeBody = z.object({ with: schoolSlug })
+const answerBody = z.object({ yes: z.boolean() })
+const noteBody = z.object({ note: z.string().max(500).default('') })
+const reportBody = z.object({ reason: z.enum(SCHOOL_REPORT_REASONS), details: z.string().max(500).default('') })
+const historyQuery = z.object({ cursor: z.string().max(60).optional() })
+
 const handleOf = (handle: string): string => {
   const parsed = handleParam.safeParse(handle)
   if (!parsed.success) throw new NotFoundException()
   return parsed.data
+}
+
+const changeIdOf = (id: string): string => {
+  if (!z.uuid().safeParse(id).success) throw new NotFoundException()
+  return id
 }
 
 const slugOf = (slug: string): string => {
@@ -244,5 +276,108 @@ export class OwnSchoolsController {
   async remove(@Req() req: AuthedRequest, @Param('slug') slug: string) {
     await this.limits.hit('action', req.member.id)
     if (!(await this.schools.remove(req.member.id, slugOf(slug)))) throw new NotFoundException()
+  }
+}
+
+/**
+ * Members correct the list (docs/adr/0052): a school's history, suggesting a change
+ * or a merge, answering, withdrawing, undoing; "This isn't my school"; Report this
+ * school; and, for site moderators, locking a school and undoing at once.
+ */
+@Controller('v1')
+@UseGuards(...GUARDS)
+export class SchoolChangesController {
+  constructor(
+    @Inject(SchoolChangesService) private readonly changes: SchoolChangesService,
+    @Inject(RateLimiter) private readonly limits: RateLimiter,
+  ) {}
+
+  /** The school's history, newest first. */
+  @Get('schools/:slug/changes')
+  async history(@Req() req: AuthedRequest, @Param('slug') slug: string, @Query() query: unknown) {
+    const { cursor } = parse(historyQuery, query)
+    return answer(() => this.changes.history(req.member.id, slugOf(slug), cursor ?? null))
+  }
+
+  /** Suggests a change to a name, a place or the details. Live at once when no other member could answer it. */
+  @Post('schools/:slug/changes')
+  async propose(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const input = parse(changeBody, body)
+    await this.limits.hit('schoolChanges', req.member.id)
+    return { change: await answer(() => this.changes.propose(req.member.id, slugOf(slug), input)) }
+  }
+
+  /** "This is the same school as…" another school. */
+  @Post('schools/:slug/merge')
+  async merge(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const { with: other } = parse(mergeBody, body)
+    await this.limits.hit('schoolChanges', req.member.id)
+    return { change: await answer(() => this.changes.proposeMerge(req.member.id, slugOf(slug), other)) }
+  }
+
+  @Post('schools/changes/:id/vote')
+  async vote(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const { yes } = parse(answerBody, body)
+    await this.limits.hit('action', req.member.id)
+    return { change: await answer(() => this.changes.answer(req.member.id, changeIdOf(id), yes)) }
+  }
+
+  @Post('schools/changes/:id/withdraw')
+  async withdraw(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.limits.hit('action', req.member.id)
+    return { change: await answer(() => this.changes.withdraw(req.member.id, changeIdOf(id))) }
+  }
+
+  /** Suggests undoing a live change. */
+  @Post('schools/changes/:id/undo')
+  async undo(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.limits.hit('schoolChanges', req.member.id)
+    return { change: await answer(() => this.changes.proposeUndo(req.member.id, changeIdOf(id))) }
+  }
+
+  /** Site moderators: undoes a live change at once. */
+  @Post('schools/changes/:id/undo-now')
+  async undoNow(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const { note } = parse(noteBody, body ?? {})
+    await this.limits.hit('action', req.member.id)
+    return { change: await answer(() => this.changes.undoNow(req.member.id, changeIdOf(id), note)) }
+  }
+
+  @Post('schools/:slug/lock')
+  @HttpCode(204)
+  async lock(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const { note } = parse(noteBody, body ?? {})
+    await this.limits.hit('action', req.member.id)
+    await answer(() => this.changes.lock(req.member.id, slugOf(slug), note))
+  }
+
+  @Post('schools/:slug/unlock')
+  @HttpCode(204)
+  async unlock(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const { note } = parse(noteBody, body ?? {})
+    await this.limits.hit('action', req.member.id)
+    await answer(() => this.changes.unlock(req.member.id, slugOf(slug), note))
+  }
+
+  /** Report this school, to site moderators. */
+  @Post('schools/:slug/report')
+  @HttpCode(204)
+  async report(@Req() req: AuthedRequest, @Param('slug') slug: string, @Body() body: unknown) {
+    const { reason, details } = parse(reportBody, body)
+    await this.limits.hit('report', req.member.id)
+    await answer(() => this.changes.report(req.member.id, slugOf(slug), reason, details))
+  }
+
+  /** What waits for your answer at your schools. */
+  @Get('me/schools/questions')
+  async questions(@Req() req: AuthedRequest) {
+    return { changes: await answer(() => this.changes.questions(req.member.id)) }
+  }
+
+  /** "This isn't my school": back to the school you added, after a merge brought you here. */
+  @Post('me/schools/:slug/not-mine')
+  async notMine(@Req() req: AuthedRequest, @Param('slug') slug: string) {
+    await this.limits.hit('action', req.member.id)
+    return answer(() => this.changes.notMine(req.member.id, slugOf(slug)))
   }
 }

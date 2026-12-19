@@ -211,7 +211,7 @@ test('an export holds your schools and what you added to the list, never othersâ
   assert.equal(data.schools.length, 1)
   assert.deepEqual(
     { ...data.schools[0]!, addedAt: undefined },
-    { school: 'fgc-enugu-enugu', kind: 'secondary_school', startYear: 2006, endYear: 2012, leftEarly: false, place: 'Enugu', whoCanFindYou: 'years', showOnProfile: true, addedAt: undefined },
+    { school: 'fgc-enugu-enugu', kind: 'secondary_school', startYear: 2006, endYear: 2012, leftEarly: false, place: 'Enugu', whoCanFindYou: 'years', showOnProfile: true, addedAt: undefined, movedFrom: null },
   )
   assert.deepEqual(
     data.schoolsYouAdded.schools.map(({ school, operating }) => ({ school, operating })),

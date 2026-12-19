@@ -103,10 +103,11 @@ must hold without trusting invites.
 
 ## Costs and limits
 
-- Until step 3, a wrong name or place can be fixed only by adding the school again
-  and removing yourself from the wrong one. The school with the mistake stays.
+- Until step 3, a wrong name or place could be fixed only by adding the school again
+  and removing yourself from the wrong one. Step 3 ([ADR 0052](0052-find-your-set-corrections.md))
+  lets members change names, places and details.
 - The word filter for school names is the same text check as for towns (letters,
-  no addresses or links). A blocked-words list for names comes with step 3, when
+  no addresses or links). Step 3 adds a blocked-words list for names, now that
   members can change each other's entries.
 - Duplicates in different states are not caught: a school added under the wrong
   state looks new. Step 3's merges fix that.
