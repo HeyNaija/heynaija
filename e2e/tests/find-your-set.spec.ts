@@ -37,7 +37,7 @@ test('a school is searched for by place, added once, found by the next member an
   await page.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
   await page.getByRole('radio', { name: 'Yes, it is still open' }).check()
   await page.getByRole('spinbutton', { name: 'Started' }).fill('2003')
-  await page.getByRole('spinbutton', { name: 'Finished' }).fill('2009')
+  await page.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2009')
   // Private until she chooses otherwise.
   await expect(page.getByRole('radio', { name: /^Only me/ })).toBeChecked()
   await page.getByRole('radio', { name: /^My years/ }).check()
@@ -58,7 +58,7 @@ test('a school is searched for by place, added once, found by the next member an
   await his.getByRole('combobox', { name: /^LGA/ }).selectOption({ label: 'Ife Central' })
   await his.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
   await his.getByRole('spinbutton', { name: 'Started' }).fill('2004')
-  await his.getByRole('spinbutton', { name: 'Finished' }).fill('2010')
+  await his.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2010')
   await his.getByRole('button', { name: 'Add this school' }).click()
   const offered = his.getByRole('region', { name: 'Is it one of these?' })
   await expect(offered).toBeVisible()
@@ -73,7 +73,7 @@ test('a school is searched for by place, added once, found by the next member an
   await his.waitForURL((url) => url.pathname === address)
   await expect(his.getByRole('heading', { name: 'Were you here?' })).toBeVisible()
   await his.getByRole('spinbutton', { name: 'Started' }).fill('2004')
-  await his.getByRole('spinbutton', { name: 'Finished' }).fill('2010')
+  await his.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2010')
   await his.getByRole('button', { name: 'Add to my schools' }).click()
   await expect(his.getByText('Added to your schools.')).toBeVisible()
   await expect(his.getByRole('heading', { name: 'Your years here' })).toBeVisible()
@@ -109,7 +109,7 @@ test('a school is searched for by place, added once, found by the next member an
 // Step 2 (docs/adr/0051): the people from your set and your years, who see you as
 // you see them; following one, which tells them where you are from; "I don't know
 // this person"; and Only me, which sees nobody until it lets its years in.
-test('your set sees each other and who they were there, a follow says where from, and Only me sees nobody until it lets its years find it', async ({ browser }) => {
+test('your set sees each other and who they were there, a follow says where from, Only me sees nobody until it lets its years find it, and a picked set counts', async ({ browser }) => {
   test.setTimeout(120_000)
   const tag = `Zp${Date.now().toString(36)}`
   const name = `Baptist ${tag} High School`
@@ -192,9 +192,29 @@ test('your set sees each other and who they were there, a follow says where from
   await expect(his2).not.toContainText(ada.handle)
   await his2.getByRole('button', { name: 'Let my years find me' }).click()
   await expect(c.getByText('Your years can find you here now')).toBeVisible()
+  // The years form shows the new choice too, so saving it does not put Only me back.
+  await expect(c.getByRole('radio', { name: /^My years/ })).toBeChecked()
   const around = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Around your years' })
   await expect(around.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
   await expect(around.getByRole('button', { name: `I don’t know this person (@${bayo.handle})` })).toBeVisible()
+
+  // Chidi repeated a class: he picks the 2009 set he started with (docs/adr/0051,
+  // picking your set), and he and Ada are in each other's set.
+  await c.getByLabel('Your set, if it isn’t the year you finished').fill('2009')
+  await c.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(c.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await expect(c.getByLabel('Your set, if it isn’t the year you finished')).toHaveValue('2009')
+  const hisSet2 = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' })
+  await expect(hisSet2.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
+  await expect(hisSet2.getByRole('button', { name: `I don’t know this person (@${bayo.handle})` })).toBeVisible()
+  await page.goto(address)
+  await expect(
+    page.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' }).getByRole('button', { name: `I don’t know this person (@${chidi.handle})` }),
+  ).toBeVisible()
+  // A set that does not fit his years is refused in words.
+  await c.getByLabel('Your set, if it isn’t the year you finished').fill('2016')
+  await c.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(c.getByText('Pick a set within 2 years of the year you finished.')).toBeVisible()
 
   await ada.context.close()
   await bayo.context.close()
