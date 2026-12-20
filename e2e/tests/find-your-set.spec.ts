@@ -211,6 +211,22 @@ test('your set sees each other and who they were there, a follow says where from
   await expect(
     page.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' }).getByRole('button', { name: `I don’t know this person (@${chidi.handle})` }),
   ).toBeVisible()
+  // He finished with the 2010 class, so he is in that set too. Two sets more than 2
+  // years apart are refused in words.
+  await c.locator('summary', { hasText: 'Were you in two sets?' }).click()
+  await c.getByLabel('Your other set').fill('2012')
+  await c.getByRole('button', { name: 'Save', exact: true }).click()
+  // (The field's hint says the same, so look for the refusal itself.)
+  await expect(c.getByRole('alert').filter({ hasText: 'Your two sets can be at most 2 years apart.' })).toBeVisible()
+  // The form is drawn again with what he sent: start again from the saved page.
+  await c.goto(address)
+  await c.locator('summary', { hasText: 'Were you in two sets?' }).click()
+  await c.getByLabel('Your other set').fill('2010')
+  await c.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(c.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await expect(c.getByLabel('Your other set')).toHaveValue('2010')
+  const both = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 and 2010 sets' })
+  await expect(both.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
   // A set that does not fit his years is refused in words.
   await c.getByLabel('Your set, if it isn’t the year you finished').fill('2016')
   await c.getByRole('button', { name: 'Save', exact: true }).click()
