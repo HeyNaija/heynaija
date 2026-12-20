@@ -29,7 +29,7 @@ Gists in circles come in a later change of their own.
   - A set's circle: everyone in that set there (the year they finished, or the set
     they picked after leaving early or repeating a class: ADR 0051, picking your
     set) who chose **My years** or **Anyone from this school** under "Who can find
-    you here".
+    you here". Someone in two sets there (ADR 0051) is in both sets' circles.
   - The all-years circle: everyone who chose **Anyone from this school**, left early
     or not.
   - Adults only, as everywhere in Find your set; less anyone who chose **Leave this

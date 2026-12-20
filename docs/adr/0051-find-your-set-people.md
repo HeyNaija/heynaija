@@ -94,6 +94,21 @@ that someone was never there.
   - It adds no way in that was not there: anyone could already give any year as the
     one they finished. The same guards hold (the limit, "I don't know this person",
     reports, adults only).
+  - **Two sets.** The owner, 20 December 2026: someone who repeated a class, or spent
+    an extra year (a university spillover), belongs to two sets. So a member may give
+    one **other set** at each school, in `member_orgs.other_set_year` (the same
+    migration). It must fit their years as any set must, be at most 2 years from
+    their set, and differ from it; they need a set to have one, so picking no set
+    drops it too. Otherwise the API refuses with `other_set`.
+    - A member in two sets is in both: "same set" means one of one member's sets is
+      one of the other's (`sameSet`). **Your set** becomes **Your 2009 and 2010
+      sets**, one list and one count for both. On a school's page they count in each
+      set's number, and once in everyone. A follow's line names the set the two
+      share. They are in both sets' circles (ADR 0053).
+    - Changing it counts as a change of years, and an app that leaves it out keeps
+      it, as for the set.
+    - The privacy cost is one more set per school at most, and only one next to
+      their own.
 
 ## How it works
 
