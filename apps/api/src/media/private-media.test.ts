@@ -10,6 +10,7 @@ import { ExportService } from '../export/export.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { PostsService } from '../posts/posts.service.js'
 import { db, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import { MemoryVideoStore } from '../video/memory-video-store.js'
 import { DEFAULT_VIDEO_CONFIG } from '../video/video-config.js'
 import { master480Key, masterKey, playlistKey, posterKey, videoFolder } from '../video/video-keys.js'
@@ -523,4 +524,20 @@ test('the private bucket is never cached for everyone, and a copy into it does n
   assert.match(url, /\/up\/sensitive\/posts\/p\/640\.webp\?/)
   assert.match(url, /X-Amz-Date=20261107T140000Z/, 'signed at the start of the hour, so the URL is the same all hour')
   assert.match(url, /X-Amz-Expires=7200/)
+})
+
+test('a post in a circle keeps its pictures and video in the private place, signed only for the people in it (docs/adr/0053)', async () => {
+  const { circle } = await aSchoolWithASet(db, [ada, bayo])
+  const image = await readyImage()
+  const video = await readyVideo()
+  const { id: withImage } = await postsService.create(ada, 'the old gate', { images: [{ id: image, alt: 'the gate' }], circle })
+  const { id: withVideo } = await postsService.create(ada, 'the old gate, moving', { video: { id: video.id, description: 'the gate' }, circle })
+  assert.deepEqual(jobs.placed, [withImage, withVideo], 'each move is queued')
+  await runPlacements()
+  assert.deepEqual(inBucket('media', `posts/${image}`), [], 'no picture left in the public bucket')
+  assert.equal(await servedPrivately(image), true)
+  assert.equal(await servedPrivately(video.id), true)
+  const seen = await postsService.post(bayo, withImage)
+  assert.ok(signedFor(seen!.images[0]!.src, image), 'someone in the circle gets a working signed path')
+  for (const viewer of [null, sam]) assert.equal(await postsService.post(viewer, withImage), null, 'anyone else gets no post at all')
 })

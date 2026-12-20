@@ -377,6 +377,10 @@ export const posts = pgTable(
     communityId: uuid('community_id').references(() => communities.id),
     // A reply in a Gist's comment section, inherited by the replies under it. Read only through the Gist's routes.
     gistId: uuid('gist_id').references((): AnyPgColumn => gists.id),
+    // Posted in a circle (docs/adr/0053), inherited by the replies under it: only the
+    // circle's members and its author see it, it is never recommended, and it cannot
+    // be quoted, reposted or pinned. Null for every other post.
+    circleId: uuid('circle_id').references((): AnyPgColumn => circles.id),
     createdAt: ts('created_at').notNull().defaultNow(),
     // Marked sensitive (ADR 0020, the 18+ label), with everything attached to it:
     // never shown to anyone who does not count as an adult, and its images and
@@ -418,6 +422,9 @@ export const posts = pgTable(
     index('posts_quote_idx').on(t.quotePostId).where(sql`quote_post_id is not null`),
     index('posts_gist_created_idx').on(t.gistId, t.createdAt, t.id).where(sql`gist_id is not null`),
     index('posts_story_created_idx').on(t.storyId, t.createdAt, t.id).where(sql`story_id is not null`),
+    // A circle's posts, newest first; the rest of the site's posts are not in it.
+    index('posts_circle_created_idx').on(t.circleId, t.createdAt, t.id).where(sql`circle_id is not null`),
+    check('posts_circle_check', sql`${t.circleId} is null or (${t.communityId} is null and ${t.gistId} is null and ${t.quotePostId} is null)`),
     // The labelled posts list on the moderation page (docs/adr/0049): few rows, read by label.
     index('posts_moderator_label_idx').on(t.moderatorLabel, t.createdAt, t.id).where(sql`moderator_label is not null`),
     // The sitemap's posts, by key (apps/api/src/sitemap, ADR 0045): top-level, live
@@ -1347,6 +1354,62 @@ export const orgChangeVotes = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.changeId, t.memberId] }), index('org_change_votes_member_idx').on(t.memberId)],
+)
+
+// Circles (docs/adr/0053): a private space for the people who were at one school
+// at the same time. 'set' is everyone who finished in `year` (the 2009 set);
+// 'all_years' is everyone from the school who chose "Anyone from this school".
+export const CIRCLE_KINDS = ['set', 'all_years'] as const
+
+// Who is in a circle is never stored: it is worked out from member_orgs each time
+// (apps/api/src/circles/circle-access.ts), so adding a school, changing years or
+// "Who can find you here", removing it, a merge and "This isn't my school" all
+// take effect at once and nothing can drift. A row is made the first time a
+// member's circles are listed or posted to, to give posts something to point at.
+export const circles = pgTable(
+  'circles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id),
+    kind: text('kind', { enum: CIRCLE_KINDS }).notNull(),
+    // The year the set finished; null for all years.
+    year: smallint('year'),
+    // Set while its school is merged into another (docs/adr/0052, 0053): the same
+    // circle at the school that stays, which this one's posts and choices now count
+    // as. Its posts keep pointing here, so undoing the merge gives them back.
+    mergedInto: uuid('merged_into').references((): AnyPgColumn => circles.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('circles_kind_check', oneOf('kind', CIRCLE_KINDS)),
+    check('circles_year_check', sql.raw(`(kind = 'set') = (year is not null)`)),
+    check('circles_merged_check', sql.raw('merged_into is distinct from id')),
+    index('circles_merged_into_idx').on(t.mergedInto).where(sql`merged_into is not null`),
+    uniqueIndex('circles_set_idx').on(t.orgId, t.year).where(sql`kind = 'set'`),
+    uniqueIndex('circles_all_years_idx').on(t.orgId).where(sql`kind = 'all_years'`),
+  ],
+)
+
+// A member's own choices about one of their circles. No row means the defaults:
+// in it (while their school says so) and its posts in their Following feed.
+export const circleChoices = pgTable(
+  'circle_choices',
+  {
+    circleId: uuid('circle_id')
+      .notNull()
+      .references(() => circles.id),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id),
+    // "Leave this circle": out of it, whatever their school says, until "Join again".
+    leftAt: ts('left_at'),
+    // "Show in my Following feed": on until they turn it off.
+    inFollowing: boolean('in_following').notNull().default(true),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.circleId, t.memberId] }), index('circle_choices_member_idx').on(t.memberId)],
 )
 
 // ---------------------------------------------------------------------------

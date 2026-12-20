@@ -6,7 +6,7 @@ import { managesPhoto } from '../communities/photo-managers.js'
 import { SAFETY_ALERTS, type SafetyAlerts } from '../moderation/safety-alerts.js'
 import { DB } from '../tokens.js'
 import type { ObjectStore } from './object-store.js'
-import { type Place, placed, placeFor } from './places.js'
+import { keptPrivate, type Place, placed, placeFor } from './places.js'
 
 export const OBJECT_STORE = Symbol('OBJECT_STORE')
 export const MEDIA_JOBS = Symbol('MEDIA_JOBS')
@@ -488,7 +488,7 @@ export class MediaService {
    */
   async releasePostImages(postId: string): Promise<void> {
     const rows = await this.db
-      .select({ id: media.id, marked: sql<boolean>`${posts.adultLabel} is not null` })
+      .select({ id: media.id, marked: keptPrivate })
       .from(media)
       .innerJoin(posts, eq(posts.id, media.postId))
       .where(and(eq(media.postId, postId), eq(media.kind, 'post_image'), eq(media.status, 'quarantined'), isNull(posts.deletedAt)))
@@ -509,7 +509,7 @@ export class MediaService {
    */
   async placePostImages(postId: string): Promise<void> {
     const rows = await this.db
-      .select({ id: media.id, marked: sql<boolean>`${posts.adultLabel} is not null` })
+      .select({ id: media.id, marked: keptPrivate })
       .from(media)
       .innerJoin(posts, eq(posts.id, media.postId))
       .where(and(eq(media.postId, postId), eq(media.kind, 'post_image'), eq(media.status, 'ready')))
@@ -823,7 +823,7 @@ export class MediaService {
             eq(media.kind, 'post_image'),
             eq(media.status, 'ready'),
             isNull(posts.removedAt),
-            sql`${media.servedPrivately} <> (${posts.adultLabel} is not null)`,
+            sql`${media.servedPrivately} <> ${keptPrivate}`,
           ),
         )
       for (const { postId } of misplaced) await this.placePostImages(postId)

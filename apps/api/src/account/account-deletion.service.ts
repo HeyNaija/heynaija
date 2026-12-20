@@ -372,6 +372,9 @@ export class AccountDeletionService {
       await run(sql`delete from member_orgs where member_id = ${memberId}`)
       // "I don't know this person" (docs/adr/0051), said by them or about them.
       await run(sql`delete from org_unknowns where member_id = ${memberId} or other_id = ${memberId}`)
+      // Their choices about their circles (docs/adr/0053). Who is in a circle is worked out from
+      // member_orgs, gone above; their posts in circles go with their other posts.
+      await run(sql`delete from circle_choices where member_id = ${memberId}`)
       await run(sql`update orgs set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_names set created_by = null where created_by = ${memberId}`)
       await run(sql`update org_sites set created_by = null where created_by = ${memberId}`)

@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
 import { memberOrgs, members, moderationActions, notifications, orgChanges, orgNames, orgs, orgSites, reports } from '@heynaija/db'
 import { and, eq } from 'drizzle-orm'
+import { CirclesService } from '../circles/circles.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
+import { PostsService } from '../posts/posts.service.js'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
 import { type ChangeView, SchoolChangesService } from './school-changes.js'
 import { type EntryInput, type NewSchool, SchoolRefusedError, SchoolsService } from './schools.service.js'
@@ -461,4 +463,65 @@ test('Report this school reaches site moderators, who close it as handled; the r
   assert.equal(closed!.status, 'actioned')
   // Closed, it leaves the queue.
   assert.deepEqual(await moderation.queue(id.mod), [])
+})
+
+/** Ada's and Dami's 2009 sets' circles at each school, each with a post in it. */
+async function twoCircles() {
+  const { stays, goes } = await twoSchools()
+  const circles = new CirclesService(db, new PostsService(db))
+  const [staysSet] = await circles.mine(id.ada)
+  const [goesSet] = await circles.mine(id.dami)
+  const posts = new PostsService(db)
+  const fromStays = (await posts.create(id.ada, 'Eleyi 2009, where are you?', { circle: staysSet!.id })).id
+  const fromGoes = (await posts.create(id.dami, 'Ileyi 2009 sounding off', { circle: goesSet!.id })).id
+  assert.equal(await posts.post(id.ada, fromGoes), null, 'two schools, two circles')
+  return { stays, goes, circles, posts, staysSet: staysSet!.id, goesSet: goesSet!.id, fromStays, fromGoes }
+}
+
+const circlePostIds = async (circles: CirclesService, viewer: string, circle: string) =>
+  (await circles.postsOf(viewer, circle, 20)).posts.map((p) => p.id).sort()
+
+test('a merge makes the two schools’ circles one, with both sets of posts; undoing it parts them again (docs/adr/0053)', async () => {
+  const { stays, goes, circles, posts, staysSet, goesSet, fromStays, fromGoes } = await twoCircles()
+  await circles.setInFollowing(id.dami, goesSet, false)
+  const merge = await changes.proposeMerge(id.efe, goes, stays)
+  for (const who of [id.dami, id.ada, id.bayo]) await changes.answer(who, merge.id, true)
+  // One circle, at the school that stays, for everyone from both.
+  for (const who of [id.ada, id.dami, id.efe]) assert.deepEqual((await circles.mine(who)).map((c) => c.id), [staysSet])
+  assert.equal((await circles.circle(id.ada, staysSet)).members, 5)
+  assert.deepEqual(await circlePostIds(circles, id.ada, staysSet), [fromStays, fromGoes].sort())
+  assert.ok(await posts.post(id.ada, fromGoes))
+  // The old circle's address leads to the one it became; Dami's choice there came with her.
+  assert.equal((await circles.circle(id.dami, goesSet)).id, staysSet)
+  assert.equal((await circles.circle(id.dami, staysSet)).inFollowing, false)
+  // A post written now goes into the circle that stays.
+  const { id: after } = await posts.create(id.efe, 'merged!', { circle: goesSet })
+  assert.deepEqual(await circlePostIds(circles, id.bayo, staysSet), [fromStays, fromGoes, after].sort())
+
+  // Efe leaves while they are one; undoing the merge does not let him back in.
+  await circles.leave(id.efe, goesSet)
+
+  const undo = await changes.proposeUndo(id.chi, merge.id)
+  await changes.answer(id.dami, undo.id, true)
+  assert.equal((await statusOf(undo)).status, 'live')
+  assert.deepEqual((await circles.mine(id.dami)).map((c) => c.id), [goesSet])
+  assert.deepEqual((await circles.mine(id.efe)).map((c) => [c.id, c.joined, c.lastPostAt]), [[goesSet, false, null]])
+  assert.equal(await posts.post(id.efe, fromGoes), null)
+  assert.equal((await circles.circle(id.dami, goesSet)).inFollowing, false, 'Dami’s choice came back with her')
+  assert.deepEqual(await circlePostIds(circles, id.dami, goesSet), [fromGoes])
+  assert.equal(await posts.post(id.ada, fromGoes), null)
+  assert.equal(await posts.post(id.dami, fromStays), null)
+})
+
+test('“This isn’t my school” takes the member back to their school’s own circle (docs/adr/0053)', async () => {
+  const { stays, goes, circles, posts, staysSet, goesSet, fromStays, fromGoes } = await twoCircles()
+  const merge = await changes.proposeMerge(id.efe, goes, stays)
+  for (const who of [id.dami, id.ada, id.bayo]) await changes.answer(who, merge.id, true)
+  await changes.notMine(id.dami, stays)
+  assert.deepEqual((await circles.mine(id.dami)).map((c) => c.id), [goesSet])
+  assert.deepEqual(await circlePostIds(circles, id.dami, goesSet), [fromGoes])
+  assert.equal(await posts.post(id.dami, fromStays), null)
+  // Efe stayed, so he is in the circle at the school that stays, and no longer reads Dami's.
+  assert.deepEqual((await circles.mine(id.efe)).map((c) => c.id), [staysSet])
+  assert.equal(await posts.post(id.efe, fromGoes), null)
 })

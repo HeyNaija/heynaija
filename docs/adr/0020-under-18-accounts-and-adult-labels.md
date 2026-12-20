@@ -362,8 +362,9 @@ place:
 
 **Contact, as built** (questions 12 to 15, `apps/api/src/governance/minors.ts`,
 tested in `minors.test.ts`), the way X keeps a minor's account to the people they
-chose: a minor's circle is the people they follow, and everyone else is a
-stranger, whatever the stranger's own age.
+chose: a minor's contacts are the people they follow, and everyone else is a
+stranger, whatever the stranger's own age. (These were first called the minor's
+"circle"; that word now means Find your set's private places, ADR 0053.)
 - *Replies.* A conversation a minor starts is limited to people they follow
   (`replyAudience` "following", from the existing reply controls); asking for
   "everyone" gets "following", and their posts from before they were known to be
@@ -375,8 +376,8 @@ stranger, whatever the stranger's own age.
   nobody has: not linked, not recorded, and no notification. The post still goes
   up, so nothing tells the writer the account is a minor's.
 - *Discovery.* A minor is in no one's Discover, member search, @mention
-  suggestions or welcome-flow suggestions except their own circle's, and never a
-  signed-out visitor's.
+  suggestions or welcome-flow suggestions except those of the people they follow,
+  and never a signed-out visitor's.
 - *Profile.* A profile has no age band and no location, for anyone; the counts
   stay, as on X. A test pins the profile's fields, so adding one is a decision here
   first. Amended 11 December 2026 by [ADR 0046](0046-followers-and-following-lists.md),
@@ -387,7 +388,7 @@ stranger, whatever the stranger's own age.
   Amended again the same day by [ADR 0047](0047-the-bell-on-profiles.md):
   `viewerBell`, the viewer's own bell on the profile, is added. It says nothing about
   the member, only whether the viewer rang it. On a minor's profile it is null for
-  anyone the minor does not follow, so only their circle is offered the bell and told
+  anyone the minor does not follow, so only the people they follow are offered the bell and told
   of each new post. As with a missing reply choice, a missing bell can hint to a
   careful stranger that the account may be a minor's.
 - *Not loosened.* A minor cannot loosen any of this before 18 (question 13); the

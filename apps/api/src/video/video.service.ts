@@ -4,7 +4,7 @@ import { and, count, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'dri
 import type { MediaJobs } from '../media/media.service.js'
 import { localMediaUrls, MEDIA_URLS, type MediaUrls } from '../media/media-urls.js'
 import type { VideoStore } from '../media/object-store.js'
-import { type Place, placed, placeFor } from '../media/places.js'
+import { keptPrivate, type Place, placed, placeFor } from '../media/places.js'
 import { DB } from '../tokens.js'
 import type { Rejection } from './ffmpeg.js'
 import { type VideoConfig, VIDEO_TYPES, type VideoType } from './video-config.js'
@@ -268,7 +268,7 @@ export class VideoService {
    */
   async releasePostVideos(postId: string): Promise<void> {
     const rows = await this.db
-      .select({ id: media.id, marked: sql<boolean>`${posts.adultLabel} is not null` })
+      .select({ id: media.id, marked: keptPrivate })
       .from(media)
       .innerJoin(videoDetails, eq(videoDetails.mediaId, media.id))
       .innerJoin(posts, eq(posts.id, media.postId))
@@ -287,7 +287,7 @@ export class VideoService {
    */
   async placePostVideos(postId: string): Promise<void> {
     const rows = await this.db
-      .select({ id: media.id, marked: sql<boolean>`${posts.adultLabel} is not null` })
+      .select({ id: media.id, marked: keptPrivate })
       .from(media)
       .innerJoin(posts, eq(posts.id, media.postId))
       .where(and(eq(media.postId, postId), eq(media.kind, 'post_video'), eq(media.status, 'ready')))
@@ -501,7 +501,7 @@ export class VideoService {
       .selectDistinct({ postId: posts.id })
       .from(media)
       .innerJoin(posts, eq(posts.id, media.postId))
-      .where(and(eq(media.kind, 'post_video'), eq(media.status, 'ready'), isNull(posts.removedAt), sql`${media.servedPrivately} <> (${posts.adultLabel} is not null)`))
+      .where(and(eq(media.kind, 'post_video'), eq(media.status, 'ready'), isNull(posts.removedAt), sql`${media.servedPrivately} <> ${keptPrivate}`))
     for (const { postId } of misplaced) await this.placePostVideos(postId)
     const hidden = exposed.length + reported.length
     if (stale.length + unused.length + erased + orphaned.length + hidden + misplaced.length > 0) {

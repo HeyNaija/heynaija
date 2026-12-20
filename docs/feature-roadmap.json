@@ -454,13 +454,18 @@
         "apps/api/src/schools/school-changes.ts",
         "apps/api/src/schools/school-changes.test.ts",
         "apps/web/app/(main)/schools/[slug]/history/page.tsx",
-        "packages/db/drizzle/0075_find_your_set_who_is_who.sql"
+        "packages/db/drizzle/0075_find_your_set_who_is_who.sql",
+        "docs/adr/0053-circles.md",
+        "packages/db/drizzle/0076_circles.sql",
+        "apps/api/src/circles/circle-access.ts",
+        "apps/api/src/circles/circles.service.ts",
+        "apps/api/src/circles/circles.test.ts"
       ],
-      "caveat": "Built only in testing, on the web and in the apps (not in a released app yet): the list of schools, counts, the people from your set and years, members correcting the list, and who is who. Circles (private spaces for each set and school) come next, before launch.",
+      "caveat": "Built only in testing, on the web and in the apps (not in a released app yet): the list of schools, counts, the people from your set and years, members correcting the list, and who is who. Circles (private places for each set and school) are in the API only so far; their web pages and app screens come next, before launch.",
       "dependency": [
         "communities"
       ],
-      "notes": "Step 1 of 8, built 18 Dec 2026 (ADR 0050) behind the findYourSet flag, off in production: the list of schools, search by place, year and name, adding a school, your schools in Settings, export and erasing. Adults only; private to you until you choose who can find you; counts say \"a few\" for one or two. Step 2, built 19 Dec 2026 (ADR 0051): Your set, Around your years and Others from this school, seen both ways or not at all; I don't know this person (3 from a school send moderators a report); a follow says which school you share. Step 3, built 19 Dec 2026 (ADR 0052): members change names, places and details, merge a school added twice (2 yeses on each side, or 7 days with no objection), take themselves back with This isn't my school, and undo; History names nobody but to site moderators, who can lock a school and undo at once; Report this school; blocked words in school names. Not yet: the apps (step 4), set walls (step 5), sharing and notifications (step 6), schools on profiles (step 7) and organisations such as NYSC (step 8). Who is who, added 19 Dec 2026 (ADR 0051, migration 0075): the name you went by at a school and your class or course, optional, shown only in that school's lists."
+      "notes": "Step 1 of 8, built 18 Dec 2026 (ADR 0050) behind the findYourSet flag, off in production: the list of schools, search by place, year and name, adding a school, your schools in Settings, export and erasing. Adults only; private to you until you choose who can find you; counts say \"a few\" for one or two. Step 2, built 19 Dec 2026 (ADR 0051): Your set, Around your years and Others from this school, seen both ways or not at all; I don't know this person (3 from a school send moderators a report); a follow says which school you share. Step 3, built 19 Dec 2026 (ADR 0052): members change names, places and details, merge a school added twice (2 yeses on each side, or 7 days with no objection), take themselves back with This isn't my school, and undo; History names nobody but to site moderators, who can lock a school and undo at once; Report this school; blocked words in school names. Step 4, the apps, built 19 Dec 2026. Not yet: circles on the web and in the apps (step 5), sharing and notifications (step 6), schools on profiles (step 7) and organisations such as NYSC (step 8). Who is who, added 19 Dec 2026 (ADR 0051, migration 0075): the name you went by at a school and your class or course, optional, shown only in that school's lists. Circles in the API, built 20 Dec 2026 (ADR 0053, migration 0076): a private place for each set and each whole school, worked out from your entry at the school; posts there reach only the people in it, in the circle and their Following feed, never Latest, Discover, trending, highlights or anything signed out; no quotes, reposts, pins, bells or Keke; pictures and video kept private; push and email name the circle, never the words. Gists in circles come later."
     },
     {
       "id": "in-app-notifications",

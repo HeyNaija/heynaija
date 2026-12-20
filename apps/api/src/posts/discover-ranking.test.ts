@@ -224,5 +224,5 @@ test('a minute’s rows read back from another process are the rows worked out, 
 test('rows kept by another release are refused, not misread', async () => {
   await assert.rejects(unpackSharedRows(gzipSync(JSON.stringify({ format: 0, ids: [] }))), /format 0/)
   // The key names the format and the rules, so a release with other rules keeps its rows apart.
-  assert.match(sharedRowsKey('2026-12-04T12:00:00.000Z'), /^hn:discover:rows:1:[0-9a-f]{12}:2026-12-04T12:00:00\.000Z$/)
+  assert.match(sharedRowsKey('2026-12-04T12:00:00.000Z'), /^hn:discover:rows:2:[0-9a-f]{12}:2026-12-04T12:00:00\.000Z$/)
 })

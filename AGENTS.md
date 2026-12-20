@@ -150,7 +150,10 @@ other agents on this machine. Do not stop it, reset it or wipe
   communities, invite, moderator, decision log, appeal, Discover / Latest / Following.
 - Never claim community ownership, voting, verification or a treasury is live.
   Never invent members, posts, counts, votes or testimonials in UI or seed copy.
-- Every post is public; communities are public groupings. Do not imply privacy.
+- Every post is public, apart from a circle's (docs/adr/0053), which only the
+  people in that circle see; communities are public groupings. Do not imply privacy
+  anywhere else, and never more for a circle than that ADR gives: it is private to
+  the people who say they were there, and anyone can add a school.
 - Feeds and moderation explain themselves ("why is this here"); keep that when
   changing them.
 - Build for low-end Android on slow connections and for WCAG 2.2 AA: alt text on
