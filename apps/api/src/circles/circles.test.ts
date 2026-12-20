@@ -274,6 +274,21 @@ test('changing your years or “Who can find you here” moves you out at once; 
   assert.deepEqual(await circles().mine(id.femi), [])
 })
 
+test('a set you picked puts you in its circle: left early, or after repeating a class (docs/adr/0051)', async () => {
+  const school = await aSet()
+  const { id: post } = await postsService().create(id.ada, SECRET, { circle: school.circle })
+  // Efe left early in 2006; once she picks the 2009 set she was in, she is in its circle.
+  assert.equal(await postsService().post(id.efe, post), null)
+  await db.update(memberOrgs).set({ setYear: 2009 }).where(and(eq(memberOrgs.memberId, id.efe), eq(memberOrgs.orgId, school.orgId)))
+  assert.ok(await postsService().post(id.efe, post))
+  assert.deepEqual((await circles().mine(id.efe)).map((c) => c.year), [2009, null])
+  assert.ok((await circles().people(id.ada, school.circle, 50)).members.some((m) => m.handle === 'efe'))
+  // Bayo repeated and finished in 2010; with the 2009 set picked he stays in its circle, not 2010's.
+  await db.update(memberOrgs).set({ endYear: 2010, setYear: 2009 }).where(and(eq(memberOrgs.memberId, id.bayo), eq(memberOrgs.orgId, school.orgId)))
+  assert.ok(await postsService().post(id.bayo, post))
+  assert.deepEqual((await circles().mine(id.bayo)).map((c) => c.year), [2009])
+})
+
 test('People: everyone else in the circle with who is who, less anyone blocked either way and your own mutes', async () => {
   const { circle, orgId } = await aSet()
   await db.update(memberOrgs).set({ knownAs: 'Bayo Lagos', classOrCourse: 'SS3 Science' }).where(and(eq(memberOrgs.memberId, id.bayo), eq(memberOrgs.orgId, orgId)))

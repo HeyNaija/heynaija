@@ -72,6 +72,8 @@ const entryBody = z.object({
   // Who is who (docs/adr/0051): left out keeps them as they are, null or blank empties them.
   knownAs: z.string().max(400).nullable().optional(),
   classOrCourse: z.string().max(400).nullable().optional(),
+  // Your set, when not the year you finished (docs/adr/0051): left out keeps it, null clears it.
+  setYear: year.nullable().optional(),
 })
 
 const newSchoolBody = z.object({

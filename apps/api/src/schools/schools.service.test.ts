@@ -95,7 +95,7 @@ test('a new school is added with your years, private to you, and is on your list
     { town: mine!.place!.town, state: mine!.place!.stateName, lga: mine!.place!.lgaName },
     { town: 'Eleyi', state: 'Osun', lga: 'Ife Central' },
   )
-  assert.deepEqual(mine!.entry, { ...entry(), knownAs: null, classOrCourse: null })
+  assert.deepEqual(mine!.entry, { ...entry(), knownAs: null, classOrCourse: null, setYear: null })
   assert.equal(mine!.set, 0)
   const page = await service.school(ada, slug)
   assert.deepEqual(page.shortForms.map((n) => n.name), ['SDA Eleyi'])
@@ -191,6 +191,63 @@ test('around your years leaves out your set, as its list does', async () => {
   const [efe9] = await service.mine(efe)
   assert.equal(efe9!.set, null)
   assert.equal(efe9!.years, 4)
+})
+
+test('a set you pick counts as your set in your schools and on a school’s page (docs/adr/0051)', async () => {
+  const { slug } = await service.create(ada, sda())
+  await join(chi, slug, { startYear: 2003, endYear: 2009 })
+  // Bayo repeated and finished in 2010; Efe left in 2007. Both picked the 2009 set.
+  await join(bayo, slug, { startYear: 2004, endYear: 2010, setYear: 2009 })
+  await join(efe, slug, { startYear: 2003, endYear: 2007, leftEarly: true, setYear: 2009 })
+  await join(dami, slug, { startYear: 2005, endYear: 2011 })
+  const [ada9] = await service.mine(ada)
+  assert.equal(ada9!.set, 3, 'Chi, Bayo and Efe')
+  assert.equal(ada9!.years, 'a_few', 'Dami alone')
+  const [efe9] = await service.mine(efe)
+  assert.equal(efe9!.entry.setYear, 2009)
+  assert.equal(efe9!.set, 3, 'Ada, Chi and Bayo')
+  const page = await service.school(dami, slug)
+  assert.deepEqual(page.sets, [{ year: 2009, people: 4 }])
+  assert.equal(page.mine?.setYear, null)
+})
+
+test('a picked set is checked, kept when a save leaves it out, and counts as a change of years', async () => {
+  const { slug } = await service.create(ada, sda({ entry: { ...sda().entry, setYear: 2009 } }))
+  const setOf = async (who: string) => (await db.select().from(memberOrgs).where(eq(memberOrgs.memberId, who)))[0]!.setYear
+  // The year you finished is your set already: kept as no pick.
+  assert.equal(await setOf(ada), null)
+  const left = { startYear: 2003, endYear: 2007, leftEarly: true }
+  // Within two years of finishing; from two years before leaving to six after; never before starting.
+  for (const [over, why] of [
+    [{ setYear: 2012 }, 'three years after finishing'],
+    [{ setYear: 2002 }, 'before starting'],
+    [{ ...left, setYear: 2014 }, 'seven years after leaving'],
+    [{ ...left, setYear: 2004 }, 'three years before leaving'],
+  ] as const) {
+    assert.equal(await refusal(join(bayo, slug, over)), 'set', why)
+  }
+  // A secondary school's set must have finished, as the school must have for you.
+  const thisYear = lagosYear()
+  assert.equal(await refusal(join(bayo, slug, { startYear: thisYear - 3, endYear: thisYear - 1, leftEarly: true, setYear: thisYear + 1 })), 'set')
+  let counted = 0
+  const count = async () => void counted++
+  await service.setEntry(bayo, slug, entry({ ...left, setYear: 2009 }), count)
+  assert.equal(await setOf(bayo), 2009)
+  // An app that does not know your set sends only the years: it stays, and nothing is counted.
+  await service.setEntry(bayo, slug, entry({ ...left, findable: 'years' }), count)
+  assert.equal(await setOf(bayo), 2009)
+  assert.equal(counted, 1)
+  // Picking another set counts as changing your years.
+  await service.setEntry(bayo, slug, entry({ ...left, setYear: 2010 }), count)
+  assert.equal(counted, 2)
+  // New years it no longer fits drop it, unless it is sent.
+  await service.setEntry(bayo, slug, entry({ startYear: 1996, endYear: 2001, leftEarly: true }), count)
+  assert.equal(await setOf(bayo), null)
+  assert.equal(await refusal(join(bayo, slug, { startYear: 1996, endYear: 2001, leftEarly: true, setYear: 2010 })), 'set')
+  // Null clears it.
+  await join(bayo, slug, { ...left, setYear: 2009 })
+  await join(bayo, slug, { ...left, setYear: null })
+  assert.equal(await setOf(bayo), null)
 })
 
 test('a school’s page lists sets of three or more finishers only, newest first', async () => {

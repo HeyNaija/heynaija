@@ -10,12 +10,13 @@ import { isAutomated, isFounder } from '../members/badges.js'
 import type { FollowListMember } from '../members/members.service.js'
 import { DB } from '../tokens.js'
 import { SchoolRefusedError } from './schools.service.js'
+import { sameSet, setYearOf } from './sets.js'
 
 // Find your set, step 2 (docs/adr/0051): who from your school you can see, and
 // "I don't know this person". The rule every list keeps is that two members see
 // each other, or neither does: each one's "Who can find you here" must let the
-// other in, given whether their years overlap. So nobody can look through a set
-// without being in it, shown to the same people.
+// other in, given whether their years overlap (or they are in the same set). So
+// nobody can look through a set without being in it, shown to the same people.
 
 /** The lists on a school's page: your set, the people around your years, and the rest of the school. */
 export const PEOPLE_LISTS = ['set', 'years', 'school'] as const
@@ -44,9 +45,11 @@ const overlap = (a: string, b: string) => sql.raw(`(${b}.start_year <= ${a}.end_
 const lets = (entry: string, overlaps: SQL) =>
   sql`(${sql.raw(entry)}.findable = 'org' or (${sql.raw(entry)}.findable = 'years' and ${overlaps}))`
 
-/** Same set: both finished, in the same year. */
-const sameSet = (a: string, b: string) =>
-  sql.raw(`(not ${a}.left_early and not ${b}.left_early and ${a}.end_year = ${b}.end_year)`)
+/**
+ * Years that count as together: they overlap, or both are in the same set (someone
+ * who left early can pick the set they were in, whose last years they missed).
+ */
+const together = (a: string, b: string) => sql`(${overlap(a, b)} or ${sameSet(a, b)})`
 
 /** Which list `b` is in, from `a`'s side. Overlapping years outside the set are "around your years". */
 const inList = (list: PeopleList, a: string, b: string): SQL => {
@@ -56,7 +59,7 @@ const inList = (list: PeopleList, a: string, b: string): SQL => {
     case 'years':
       return sql`(${overlap(a, b)} and not ${sameSet(a, b)})`
     case 'school':
-      return sql`not ${overlap(a, b)}`
+      return sql`not ${together(a, b)}`
   }
 }
 
@@ -67,7 +70,7 @@ const inList = (list: PeopleList, a: string, b: string): SQL => {
  * leave people out of the viewer's lists only.
  */
 const seeEachOther = (viewerId: string | SQL, me: string, them: string, person: string) => {
-  const both = overlap(me, them)
+  const both = together(me, them)
   return sql`(
     ${sql.raw(them)}.member_id <> ${viewerId}
     and ${lets(them, both)} and ${lets(me, both)}
@@ -88,8 +91,8 @@ const leftOut = (viewerId: string | SQL, them: string) => sql`(
  * or null. Kept as the notification's detail.
  */
 export async function schoolTie(db: Pick<Db, 'execute'>, followerId: string, followeeId: string): Promise<string | null> {
-  const { rows } = await db.execute<{ org_id: string; end_year: number; tie: 'set' | 'years' | 'school' }>(sql`
-    select me.org_id, me.end_year,
+  const { rows } = await db.execute<{ org_id: string; set_year: number | null; tie: 'set' | 'years' | 'school' }>(sql`
+    select me.org_id, ${sql.raw(setYearOf('me'))} as set_year,
       case when ${sameSet('me', 'them')} then 'set' when ${overlap('me', 'them')} then 'years' else 'school' end as tie
     from member_orgs me
     join member_orgs them on them.org_id = me.org_id and them.member_id = ${followerId}
@@ -102,7 +105,7 @@ export async function schoolTie(db: Pick<Db, 'execute'>, followerId: string, fol
     limit 1`)
   const best = rows[0]
   if (!best) return null
-  return best.tie === 'set' ? `set:${best.org_id}:${best.end_year}` : `${best.tie}:${best.org_id}`
+  return best.tie === 'set' ? `set:${best.org_id}:${best.set_year}` : `${best.tie}:${best.org_id}`
 }
 
 const MUST_BE_YOURS = () => new SchoolRefusedError('not_yours', 'Add this school to your schools to see who else was there.', 403)

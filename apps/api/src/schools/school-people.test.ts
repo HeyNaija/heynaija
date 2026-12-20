@@ -134,6 +134,32 @@ test('someone who left early is around your years, never in a set', async () => 
   assert.deepEqual(await list(id.femi, slug, 'years'), ['ada', 'bayo', 'chi'])
 })
 
+test('a set you pick is your set: left early, repeated, or with no years in common (docs/adr/0051)', async () => {
+  const slug = await aSchool()
+  const [org] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, slug))
+  // Femi left in 2007 and was in the 2009 class; Gbenga repeated and finished in 2010.
+  await schools.setEntry(id.femi, slug, { startYear: 2003, endYear: 2007, leftEarly: true, siteId: null, findable: 'years', onProfile: false, setYear: 2009 }, async () => {})
+  await schools.setEntry(id.gbenga, slug, { startYear: 2003, endYear: 2010, leftEarly: false, siteId: null, findable: 'years', onProfile: false, setYear: 2009 }, async () => {})
+  assert.deepEqual(await list(id.ada, slug, 'set'), ['bayo', 'femi', 'gbenga'])
+  assert.deepEqual(await list(id.ada, slug, 'years'), ['chi'])
+  assert.deepEqual(await list(id.femi, slug, 'set'), ['ada', 'bayo', 'gbenga'])
+  // Chi finished in 2010 too, but Gbenga's set is 2009: he is around Chi's years.
+  assert.deepEqual(await list(id.chi, slug, 'set'), [])
+  assert.deepEqual(await list(id.chi, slug, 'years'), ['ada', 'bayo', 'femi', 'gbenga'])
+  assert.equal(await schoolTie(db, id.femi, id.ada), `set:${org!.id}:2009`)
+  // Hauwa left in her first year, 2003, and picked 2009; Efe joined for 2009 alone.
+  // Their years never met, but a set is together: with My years they see each other.
+  await schools.setEntry(id.hauwa, slug, { startYear: 2003, endYear: 2003, leftEarly: true, siteId: null, findable: 'years', onProfile: false, setYear: 2009 }, async () => {})
+  await join(id.efe, slug, [2009, 2009])
+  assert.ok((await list(id.hauwa, slug, 'set')).includes('efe'))
+  assert.ok((await list(id.efe, slug, 'set')).includes('hauwa'))
+  assert.ok(!(await list(id.efe, slug, 'school')).includes('hauwa'))
+  // Picking none again: back around the years she shared, and in no set.
+  await schools.setEntry(id.femi, slug, { startYear: 2003, endYear: 2007, leftEarly: true, siteId: null, findable: 'years', onProfile: false, setYear: null }, async () => {})
+  assert.deepEqual(await list(id.femi, slug, 'set'), [])
+  assert.ok((await list(id.ada, slug, 'years')).includes('femi'))
+})
+
 test('minors, suspended members and blocks either way are left out; your mutes leave people out of your lists only', async () => {
   const slug = await aSchool()
   const [org] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, slug))
