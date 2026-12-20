@@ -42,6 +42,10 @@ export const PAGES = {
   '/c/[slug]': 'app',
   '/charter': 'browser',
   '/child-safety': 'browser',
+  // Circles (docs/adr/0053): the apps have no screens for them until step 5d.
+  '/circles': 'browser',
+  '/circles/[id]': 'browser',
+  '/circles/[id]/people': 'browser',
   '/election': 'browser',
   '/email-off': 'website',
   '/flash': 'website',

@@ -30,6 +30,23 @@ async function QuoteView({ params }: Props) {
   const [viewer, post] = await Promise.all([getViewer(), getPost(id)])
   if (viewer.state !== 'member') redirect(viewer.state === 'anonymous' ? '/login' : '/')
   if (!post || post.deleted) notFound()
+  // A circle's post stays in its circle (docs/adr/0053): it can't be quoted.
+  if (post.circle) {
+    return (
+      <div className="page-stack">
+        <header className="page-intro">
+          <p className="page-eyebrow">Quote post</p>
+          <h1 className="page-title">This post can’t be quoted</h1>
+          <p className="page-description">
+            It was posted in {post.circle.name}, so it stays there. Only the people in that circle can see it.
+          </p>
+        </header>
+        <Link href={`/p/${encodeURIComponent(post.id)}`} prefetch={false} className="btn btn-secondary self-start">
+          Back to the post
+        </Link>
+      </div>
+    )
+  }
   const joined = (await getCommunities()).filter((c) => c.viewerIsMember && !BOT_ONLY[c.slug])
   const saver = await currentDataSaver()
 

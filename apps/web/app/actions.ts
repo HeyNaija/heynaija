@@ -28,6 +28,7 @@ import { featuredFromForm } from '@/lib/featured-communities'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
+import { circlePostRefusal } from '@/lib/circles'
 import { postTextOf, TEXT_LINKS_REFUSED, textLinksOf } from '@/lib/post-form'
 import { isGistReplyAudience, isReplyAudience } from '@/lib/reply-audience'
 
@@ -45,6 +46,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const text = postTextOf(formData)
   const replyTo = String(formData.get('replyTo') ?? '') || undefined
   const community = String(formData.get('community') ?? '') || undefined
+  // A new post in one of the member's circles (docs/adr/0053), from the circle's page.
+  const circle = String(formData.get('circle') ?? '') || undefined
   const quote = String(formData.get('quote') ?? '') || undefined
   // Left out, it is everyone's, or for an update its story's first post's setting.
   const replyAudience = formData.get('replyAudience') ? String(formData.get('replyAudience')) : undefined
@@ -76,7 +79,7 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   const res = await api('/v1/posts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks }),
+    body: JSON.stringify({ text, replyTo, community, circle, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks }),
   }).catch(() => null)
 
   if (!res) return { error: 'Could not post. Check your connection and try again.' }
@@ -86,6 +89,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   if (res.status === 403) {
     // The session itself can be refused with a 403 too (a suspension, say).
     const body = (await res.json().catch(() => ({}))) as { code?: string }
+    const circleRefusal = circlePostRefusal(body.code)
+    if (circleRefusal) return { error: circleRefusal }
     if (body.code === 'reply_not_allowed') return { error: 'The author has limited who can reply to this conversation.' }
     if (body.code === 'label_not_allowed') return { error: 'Only people 18 or older can mark a post as sensitive.' }
     if (body.code === 'not_a_moderator') return { error: 'Only this community’s moderators can notify its members. Turn that off to post.' }
@@ -94,6 +99,8 @@ export async function createPost(_prev: ComposeState, formData: FormData, refres
   }
   if (res.status === 400) {
     const body = (await res.json().catch(() => ({}))) as { code?: string; nextAt?: string }
+    const circleRefusal = circlePostRefusal(body.code)
+    if (circleRefusal) return { error: circleRefusal }
     if (body.code === 'announcement_too_soon') {
       const wait = announcementWait(body.nextAt, Date.now())
       return { error: `This community has already notified its members today. Turn that off to post now${wait ? `, or try again ${wait}` : ''}.` }

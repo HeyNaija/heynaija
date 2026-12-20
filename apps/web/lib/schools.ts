@@ -161,8 +161,12 @@ export function schoolBackPath(value: unknown, slug: string): string {
   const fallback = `/schools/${encodeURIComponent(slug)}`
   if (typeof value !== 'string') return fallback
   const path = value.split('#')[0]!.split('?')[0]!
-  return path === fallback || PEOPLE_LISTS.some((list) => path === `${fallback}/people/${list}`) ? path : fallback
+  if (path === fallback || PEOPLE_LISTS.some((list) => path === `${fallback}/people/${list}`)) return path
+  // A circle's People (docs/adr/0053), whose rows hide people the same way.
+  return CIRCLE_PEOPLE.test(path) ? path : fallback
 }
+
+const CIRCLE_PEOPLE = /^\/circles\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/people$/
 
 export type PlaceLists = {
   states: { slug: string; name: string; lgas: { slug: string; name: string }[] }[]
@@ -180,9 +184,17 @@ export const KIND_LABELS: Record<SchoolKind, string> = {
 }
 
 export const FINDABLE_CHOICES: { value: Findable; label: string; hint: string }[] = [
-  { value: 'only_me', label: 'Only me', hint: 'Nobody can see that you were here.' },
-  { value: 'years', label: 'My years', hint: 'Members who were here in any of your years, once they add the school too.' },
-  { value: 'org', label: 'Anyone from this school', hint: 'Any member who adds this school, whatever their years.' },
+  { value: 'only_me', label: 'Only me', hint: 'Nobody can see that you were here, and you’re in none of its circles.' },
+  {
+    value: 'years',
+    label: 'My years',
+    hint: 'Members who were here in any of your years, once they add the school too. You join your set’s circle if you finished here.',
+  },
+  {
+    value: 'org',
+    label: 'Anyone from this school',
+    hint: 'Any member who adds this school, whatever their years. You also join its circle for all years.',
+  },
 ]
 
 export const FINDABLE_LABELS = Object.fromEntries(FINDABLE_CHOICES.map((c) => [c.value, c.label])) as Record<Findable, string>
