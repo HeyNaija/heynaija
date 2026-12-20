@@ -188,7 +188,7 @@ export const FINDABLE_CHOICES: { value: Findable; label: string; hint: string }[
   {
     value: 'years',
     label: 'My years',
-    hint: 'Members who were here in any of your years, once they add the school too. You join your set’s circle if you finished here.',
+    hint: 'Members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.',
   },
   {
     value: 'org',

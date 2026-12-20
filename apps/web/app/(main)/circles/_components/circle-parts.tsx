@@ -38,7 +38,7 @@ export function CircleHeader({ circle, done, tab }: { circle: Circle; done: unkn
             {/* The school is the line under it, so the heading is the circle's own short name. */}
             <h1 className="page-title [overflow-wrap:anywhere]">{circleShortName(circle)}</h1>
             <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
-              {circle.kind === 'set' ? `Everyone who finished in ${circle.year} at ` : 'Everyone from every year at '}
+              {circle.kind === 'set' ? `Everyone in the ${circle.year} set at ` : 'Everyone from every year at '}
               <Link href={`/schools/${encodeURIComponent(circle.school.slug)}`} prefetch={false} className="text-ink hover:underline">
                 {circle.school.name}
               </Link>

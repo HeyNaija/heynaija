@@ -43,7 +43,7 @@ test('a circle is addressed by its ID, and nothing else is a circle', () => {
 
 test('a circle says plainly who can see it, and that anyone can add a school', () => {
   const set = circlePrivacyText(circle())
-  assert.match(set, /^Only people who added SDA Secondary School, Eleyi and finished there in 2009 can see/)
+  assert.match(set, /^Only people who added SDA Secondary School, Eleyi and are in its 2009 set can see/)
   assert.match(set, /HeyNaija doesn’t check who went where, so anyone can add a school\.$/)
   assert.match(circlePrivacyText(circle({ kind: 'all_years', year: null })), /chose Anyone from this school/)
 })

@@ -55,7 +55,7 @@ export function circleMembersText(members: number, joined = true): string {
 export function circlePrivacyText(circle: Pick<Circle, 'kind' | 'year' | 'school'>): string {
   const who =
     circle.kind === 'set'
-      ? `people who added ${circle.school.name} and finished there in ${circle.year}`
+      ? `people who added ${circle.school.name} and are in its ${circle.year} set`
       : `people who added ${circle.school.name} and chose Anyone from this school`
   return `Only ${who} can see what is posted here. HeyNaija doesn’t check who went where, so anyone can add a school.`
 }
@@ -63,7 +63,7 @@ export function circlePrivacyText(circle: Pick<Circle, 'kind' | 'year' | 'school
 /** What an empty circle says: who will join it. */
 export function circleAloneText(circle: Pick<Circle, 'kind' | 'year' | 'school'>): string {
   return circle.kind === 'set'
-    ? `No one else is in this circle yet. Anyone who adds ${circle.school.name} with ${circle.year} as their last year, and lets their years find them, joins it.`
+    ? `No one else is in this circle yet. Anyone who adds ${circle.school.name} in its ${circle.year} set, and lets their years find them, joins it.`
     : `No one else is in this circle yet. Anyone who adds ${circle.school.name} and chooses Anyone from this school joins it.`
 }
 

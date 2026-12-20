@@ -22,8 +22,8 @@ export default function CirclesPage({ searchParams }: PageProps<'/circles'>) {
         <p className="page-eyebrow">Find your set</p>
         <h1 className="page-title">Your circles</h1>
         <p className="page-description">
-          A circle is a private place for the people from one of your schools: your set, who finished in the same year as
-          you, and everyone from the school. Only the people in a circle see what is posted there.
+          A circle is a private place for the people from one of your schools: your set, the class you were in, and
+          everyone from the school. Only the people in a circle see what is posted there.
         </p>
       </header>
       <Suspense fallback={<PostsSkeleton />}>

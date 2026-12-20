@@ -50,7 +50,7 @@ test('a set posts in its circle; the set sees it in Following, and nobody else s
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('2009 set')
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
   await expect(page.getByText('2 people', { exact: true })).toBeVisible()
-  await expect(page.getByText(`Only people who added ${name} and finished there in 2009 can see what is posted here.`)).toBeVisible()
+  await expect(page.getByText(`Only people who added ${name} and are in its 2009 set can see what is posted here.`)).toBeVisible()
   await expect(page.getByText('This post stays in')).toBeVisible()
 
   // She posts to her set, naming Bayo.
