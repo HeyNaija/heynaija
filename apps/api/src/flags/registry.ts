@@ -157,6 +157,12 @@ export const FLAGS = {
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  kekeNewsAutoPost: {
+    description:
+      'Keke’s daily news without a check (ADR 0030): at 08:00 a draft no site moderator has approved or skipped is posted as Keke wrote it, with a line saying an AI wrote it and AI can make mistakes. A moderator can still edit, approve or skip it on /mod until then. Off: a draft nobody approves by 08:00 is missed and nothing is posted. Read for everyone, not per member. Needs kekeNews on.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   electionGuide: {
     description:
       'The 2027 election guide: the public page /election (dates, PVCs, voting, how results reach INEC’s portal), Keke answering from it, and one line linking to it in the 08:00 headlines until a week after the governorship vote. Read for everyone, not per member. Off: the page is not found, Keke does not read it and the line is left out. Keke takes up to an hour to follow a change.',

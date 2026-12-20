@@ -121,14 +121,26 @@ export const electionGuideLine = (day: string, siteUrl: string): string | null =
   day <= ELECTION_GUIDE.lastDay ? `Election dates and how to vote: ${siteUrl}${ELECTION_GUIDE.path}` : null
 
 /**
- * The day's post: "Naija today, Saturday 15 November", the sentences, numbered,
- * a blank line between them so each reads as its own headline on a phone, and
- * any fixed lines after them.
+ * The line under the headlines that says who wrote them: always Keke, an AI; then
+ * that a site moderator checked them (approved on /mod), or, when nobody did
+ * (posted at 08:00 without a decision, flag kekeNewsAutoPost), that AI can make
+ * mistakes. Fixed words; the model never writes them.
  */
-export function newsPostText(day: string, stories: NewsStory[], lines: string[] = []): string {
+export const NEWS_WRITTEN_BY = {
+  checked: 'Written by Keke, an AI, from the outlets’ headlines. A site moderator checked it.',
+  unchecked: 'Written by Keke, an AI, from the outlets’ headlines. AI can make mistakes.',
+} as const
+
+/**
+ * The day's post: "Naija today, Saturday 15 November", the sentences, numbered,
+ * a blank line between them so each reads as its own headline on a phone, who
+ * wrote them, and any fixed lines after them.
+ */
+export function newsPostText(day: string, stories: NewsStory[], lines: string[] = [], checked = true): string {
   const date = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   const headlines = stories.flatMap((s, i) => ['', `${i + 1}. ${s.sentence}`])
-  return [`Naija today, ${date}`, ...headlines, '', 'Reply under a headline to talk about it.', ...lines.flatMap((l) => ['', l])].join('\n')
+  const writtenBy = checked ? NEWS_WRITTEN_BY.checked : NEWS_WRITTEN_BY.unchecked
+  return [`Naija today, ${date}`, ...headlines, '', writtenBy, '', 'Reply under a headline to talk about it.', ...lines.flatMap((l) => ['', l])].join('\n')
 }
 
 /** One story's reply: its sentence, who carried it, and one outlet's link (which gets a preview card). */

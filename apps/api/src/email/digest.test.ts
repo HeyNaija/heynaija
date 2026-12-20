@@ -126,6 +126,8 @@ test('Keke’s news: the site moderators are told how the morning went, with a l
   assert.equal(mail.subject, 'Keke’s news for today is ready to check. Nothing is posted unless it is approved by 08:00')
   assert.match(mail.text, /https:\/\/heynaija\.test\/mod#keke-news\n/)
   const said = (detail: string) => linesFor([item({ kind: 'keke_news', actor: null, postId: null, detail })], '')[0]!
+  // With kekeNewsAutoPost on, a waiting draft goes out at 08:00 unless someone acts.
+  assert.equal(said('ready').headline, 'Keke’s news for today is ready. It is posted at 08:00 as Keke wrote it, unless a site moderator changes or skips it')
   assert.match(said('too_few').headline, /^No news from Keke today: fewer than three headlines/)
   assert.match(said('failed').headline, /the model gave no usable answer$/)
   assert.match(said('over_budget').headline, /spending cap$/)

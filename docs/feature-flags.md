@@ -274,6 +274,13 @@ everyone, not per member, as the news is one public post. Off, nothing is read o
 drafted, and an approved draft is not posted. The daily notice also needs
 `communityAnnouncements`; without it the news is posted with no notice.
 
+`kekeNewsAutoPost` (the same defaults) decides what happens to a draft nobody has
+approved or skipped by 08:00. On: it is posted as Keke wrote it, with a line saying
+an AI wrote it and AI can make mistakes, and the moderators' morning notice says it
+will be (`ready`). Off: it is missed and nothing is posted. Either way a moderator
+can edit, approve or skip it on /mod until 08:00. It is read for everyone, not per
+member, and does nothing while `kekeNews` is off.
+
 `electionGuide` (the same defaults) turns on the 2027 election guide. It is read for
 everyone, not per member. On: the public page `/election` is shown, Keke reads it with
 its other pages and answers election questions from it, and the 08:00 post in Naija

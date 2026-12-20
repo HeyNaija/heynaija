@@ -14,12 +14,13 @@ import { type KekeModel, ModelCallError, type ModelRequest } from './keke-model.
 import { ensureKeke } from './keke-setup.js'
 import { type KekeAlerts, KekeService } from './keke.service.js'
 import { parseFeed } from './news-feeds.js'
-import { chooseStories, electionGuideLine, lagosDay, lagosTime, NEWS_RULE, type NewsStory, newsPostText, outletList } from './news-rule.js'
+import { chooseStories, electionGuideLine, lagosDay, lagosTime, NEWS_RULE, NEWS_WRITTEN_BY, type NewsStory, newsPostText, outletList } from './news-rule.js'
 import type { NewsSource } from './news-sources.js'
-import { ensureNaijaToday, KekeNews, NAIJA_TODAY, NAIJA_TODAY_FIRST, NewsDecisionError } from './news.service.js'
+import { ensureNaijaToday, KekeNews, NAIJA_TODAY, NAIJA_TODAY_CHECKED, NAIJA_TODAY_FIRST, NewsDecisionError } from './news.service.js'
 
 // Keke's daily news (docs/adr/0030): feeds, the published rule, drafts a person
 // approves, and the post at 08:00, against the real database with a fake model.
+// kekeNewsAutoPost is off unless a test turns it on: a draft nobody approves is missed.
 const site = 'https://heynaija.test'
 const sources: NewsSource[] = ['A', 'B', 'C', 'D', 'E'].map((x) => ({ id: x.toLowerCase(), name: `Outlet ${x}`, site: `https://${x.toLowerCase()}.example`, feed: `https://${x.toLowerCase()}.example/feed` }))
 
@@ -104,7 +105,7 @@ let news: KekeNews
 before(migrate)
 beforeEach(async () => {
   await reset()
-  await db.delete(featureFlags).where(inArray(featureFlags.key, ['kekeNews', 'kekeDeepSeek', 'communityAnnouncements', 'linkPreviews']))
+  await db.delete(featureFlags).where(inArray(featureFlags.key, ['kekeNews', 'kekeNewsAutoPost', 'kekeDeepSeek', 'communityAnnouncements', 'linkPreviews']))
   flags.invalidate()
   // A suspended site moderator is not told.
   await db.insert(members).values([
@@ -113,6 +114,7 @@ beforeEach(async () => {
     { id: formerMod, handle: 'suspended_mod', role: 'moderator', active: false },
   ])
   await ensureKeke(db)
+  await flags.set(mod, 'kekeNewsAutoPost', { enabled: false })
   fetcher = new Fetcher()
   model = new GroupingModel()
   alerts = new Alerts()
@@ -338,6 +340,8 @@ test('08:00: one announcement in Naija Today and a reply per story; members repl
   assert.equal(main!.communityId, community!.id)
   // A blank line between headlines, so each reads as its own on a phone.
   assert.match(main!.text, /^Naija today, \w+day \d+ \w+\n\n1\. Story 0\.\n\n2\. Story 1\.\n\n3\. Story 2\.\n\n/)
+  // Who wrote it: Keke, an AI, and a site moderator checked it.
+  assert.match(main!.text, /\n\nWritten by Keke, an AI, from the outlets’ headlines\. A site moderator checked it\.\n\n/)
   // "Headline", not "story": a story is a member's post and its updates (ADR 0024).
   // Then the election guide's fixed line, while its flag is on and the season lasts.
   const guide = electionGuideLine(day, site)
@@ -401,14 +405,20 @@ test('the election guide’s line: the same words each morning until a week afte
   assert.equal(electionGuideLine('2027-02-13', site), `Election dates and how to vote: ${site}/election`)
   assert.equal(electionGuideLine('2027-02-14', site), null)
   const story = { sentence: 'Fuel price falls.', outlets: [], link: 'https://a.example/fuel' }
-  assert.equal(newsPostText('2026-12-01', [story]), 'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.')
+  const checked = `\n\n${NEWS_WRITTEN_BY.checked}`
+  assert.equal(newsPostText('2026-12-01', [story]), `Naija today, Tuesday 1 December\n\n1. Fuel price falls.${checked}\n\nReply under a headline to talk about it.`)
   assert.equal(
     newsPostText('2026-12-01', [story, { ...story, sentence: 'Grid restored.' }]),
-    'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\n2. Grid restored.\n\nReply under a headline to talk about it.',
+    `Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\n2. Grid restored.${checked}\n\nReply under a headline to talk about it.`,
   )
   assert.equal(
     newsPostText('2026-12-01', [story], [electionGuideLine('2026-12-01', site)!]),
-    `Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nReply under a headline to talk about it.\n\nElection dates and how to vote: ${site}/election`,
+    `Naija today, Tuesday 1 December\n\n1. Fuel price falls.${checked}\n\nReply under a headline to talk about it.\n\nElection dates and how to vote: ${site}/election`,
+  )
+  // Posted without a decision, it says AI can make mistakes.
+  assert.equal(
+    newsPostText('2026-12-01', [story], [], false),
+    'Naija today, Tuesday 1 December\n\n1. Fuel price falls.\n\nWritten by Keke, an AI, from the outlets’ headlines. AI can make mistakes.\n\nReply under a headline to talk about it.',
   )
 })
 
@@ -428,15 +438,74 @@ test('with community announcements off, the news is posted and nobody is notifie
   assert.ok(after)
 })
 
-test('Naija Today made with the first wording takes the new one, except what a moderator has changed', async () => {
+test('Naija Today made with an earlier wording takes the new one, except what a moderator has changed', async () => {
   await db.insert(communities).values({ slug: NAIJA_TODAY_SLUG, name: 'Naija Today', ...NAIJA_TODAY_FIRST })
   await ensureNaijaToday(db)
   const read = async () => (await db.select().from(communities).where(eq(communities.slug, NAIJA_TODAY_SLUG)))[0]!
   assert.deepEqual([(await read()).description, (await read()).rules], [NAIJA_TODAY.description, NAIJA_TODAY.rules])
   assert.doesNotMatch(NAIJA_TODAY.description + NAIJA_TODAY.rules, /stor(y|ies)/i)
+  // It says an AI writes the lines, and no longer promises that a person checks every one.
+  assert.match(NAIJA_TODAY.description, /written by Keke, an AI/)
+  assert.doesNotMatch(NAIJA_TODAY.description + NAIJA_TODAY.rules, /A person checks every one|once a site moderator has approved/)
+
+  // The wording that said a person checks every headline is replaced too.
+  await db.update(communities).set(NAIJA_TODAY_CHECKED).where(eq(communities.slug, NAIJA_TODAY_SLUG))
+  await ensureNaijaToday(db)
+  assert.deepEqual([(await read()).description, (await read()).rules], [NAIJA_TODAY.description, NAIJA_TODAY.rules])
 
   // A moderator's own description stays; rules still in the first wording are replaced.
   await db.update(communities).set({ description: 'Our own words.', rules: NAIJA_TODAY_FIRST.rules }).where(eq(communities.slug, NAIJA_TODAY_SLUG))
   await ensureNaijaToday(db)
   assert.deepEqual([(await read()).description, (await read()).rules], ['Our own words.', NAIJA_TODAY.rules])
+})
+
+test('kekeNewsAutoPost on: a draft nobody decides on is posted at 08:00 as Keke wrote it, saying AI can make mistakes', async () => {
+  await flags.set(mod, 'kekeNewsAutoPost', { enabled: true })
+  assert.equal(await news.draft(at(5, 30)), 'waiting')
+  // The moderators are told it goes out at 08:00 unless someone acts; /mod knows too.
+  assert.deepEqual(await told(), [['site_mod', 'ready']])
+  const before = (await news.today(at(6)))!
+  assert.deepEqual([before.status, before.open, before.autoPost], ['waiting', true, true])
+
+  assert.equal(await news.publish(at(8)), 'published')
+  const made = await db.select().from(posts).where(eq(posts.authorId, KEKE_ID)).orderBy(posts.createdAt)
+  const [main, ...replies] = made
+  // The model's own sentences, as drafted, and the line that says AI can make mistakes.
+  assert.match(main!.text, /^Naija today, \w+day \d+ \w+\n\n1\. The fuel story, said plainly\. Ask ada\n\n2\. The budget story/)
+  assert.match(main!.text, /\n\nWritten by Keke, an AI, from the outlets’ headlines\. AI can make mistakes\.\n\nReply under a headline to talk about it\./)
+  assert.doesNotMatch(main!.text, /moderator checked/)
+  assert.equal(replies.length, 3)
+  assert.ok(replies.every((r) => r.replyParentId === main!.id))
+  const view = (await news.today(at(8)))!
+  assert.deepEqual([view.status, view.postId, view.decidedBy], ['published', main!.id, null])
+
+  // Again (a retried job): nothing new.
+  assert.equal(await news.publish(at(8, 1)), 'published')
+  assert.equal((await db.select().from(posts).where(eq(posts.authorId, KEKE_ID))).length, 4)
+})
+
+test('kekeNewsAutoPost on: a moderator who approves or skips still decides', async () => {
+  await flags.set(mod, 'kekeNewsAutoPost', { enabled: true })
+  await news.draft(at(5, 30))
+  // Skipped: nothing is posted, as before.
+  await news.decide(mod, day, { skip: true }, at(7))
+  assert.equal(await news.publish(at(8)), 'not_approved')
+  assert.equal((await db.select().from(posts).where(eq(posts.authorId, KEKE_ID))).length, 0)
+})
+
+test('kekeNewsAutoPost on: an approved draft says a moderator checked it', async () => {
+  await flags.set(mod, 'kekeNewsAutoPost', { enabled: true })
+  await news.draft(at(5, 30))
+  await news.decide(mod, day, { stories: [{ index: 0, sentence: 'Fuel price falls.' }] }, at(7))
+  assert.equal(await news.publish(at(8)), 'published')
+  const [main] = await db.select().from(posts).where(and(eq(posts.authorId, KEKE_ID), isNull(posts.replyParentId)))
+  assert.match(main!.text, /1\. Fuel price falls\.\n\nWritten by Keke, an AI, from the outlets’ headlines\. A site moderator checked it\./)
+})
+
+test('kekeNewsAutoPost on, but the news turned off by 08:00: the waiting draft is missed', async () => {
+  await flags.set(mod, 'kekeNewsAutoPost', { enabled: true })
+  await news.draft(at(5, 30))
+  await flags.set(mod, 'kekeNews', { enabled: false })
+  assert.equal(await news.publish(at(8)), 'missed')
+  assert.equal((await db.select().from(posts).where(eq(posts.authorId, KEKE_ID))).length, 0)
 })

@@ -21,7 +21,7 @@ export type DigestItem = {
   challenge?: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game?: { id: string } | null
-  /** keke_news: how the morning's draft went (waiting, too_few, failed, over_budget). gist_reminder: started, moved, cancelled or missed. */
+  /** keke_news: how the morning's draft went (waiting, ready, too_few, failed, over_budget). gist_reminder: started, moved, cancelled or missed. */
   detail?: string | null
   /** gist_reminder: the Gist, its title and when it is meant to start. */
   gist?: { id: string; title: string; scheduledFor: string | null } | null
@@ -63,6 +63,8 @@ export function kekeNewsHeadline(outcome: string | null | undefined): string {
   switch (outcome) {
     case 'waiting':
       return 'Keke’s news for today is ready to check. Nothing is posted unless it is approved by 08:00'
+    case 'ready':
+      return 'Keke’s news for today is ready. It is posted at 08:00 as Keke wrote it, unless a site moderator changes or skips it'
     case 'too_few':
       return 'No news from Keke today: fewer than three headlines were carried by three or more outlets'
     case 'failed':
