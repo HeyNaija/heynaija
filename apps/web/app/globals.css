@@ -3044,6 +3044,8 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .school-place-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .school-place-wide { grid-column: 1 / -1; }
 .school-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 22rem; }
+/* Your set (docs/adr/0051): as wide as one of the years above it. */
+.school-set-year { max-width: calc(11rem - 6px); }
 .school-choice { display: flex; min-height: var(--touch-target); cursor: pointer; align-items: flex-start; gap: 10px; padding-block: 6px; }
 .school-choice > input { margin-top: 4px; flex-shrink: 0; }
 .school-results { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }

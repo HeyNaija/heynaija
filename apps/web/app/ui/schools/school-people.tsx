@@ -7,6 +7,7 @@ import {
   peopleHref,
   peopleListHint,
   peopleListTitle,
+  setYearOf,
   peopleText,
   type People,
   type SchoolEntry,
@@ -77,10 +78,10 @@ export function SchoolPersonRow({ person: p, slug, back }: { person: SchoolPerso
 }
 
 /** One list's people, or what an empty one says. */
-export function PeopleRows({ people, list, endYear, slug, back }: { people: SchoolPerson[]; list: PeopleList; endYear: number; slug: string; back: string }) {
-  if (!people.length) return <p className="field-hint">{emptyPeopleText(list, endYear)}</p>
+export function PeopleRows({ people, list, setYear, slug, back }: { people: SchoolPerson[]; list: PeopleList; setYear: number; slug: string; back: string }) {
+  if (!people.length) return <p className="field-hint">{emptyPeopleText(list, setYear)}</p>
   return (
-    <ul className="follow-list" aria-label={peopleListTitle(list, endYear)}>
+    <ul className="follow-list" aria-label={peopleListTitle(list, setYear)}>
       {people.map((p) => (
         <SchoolPersonRow key={p.handle} person={p} slug={slug} back={back} />
       ))}
@@ -154,7 +155,7 @@ export function PeopleHere({
   found,
 }: {
   slug: string
-  entry: Pick<SchoolEntry, 'startYear' | 'endYear' | 'leftEarly' | 'siteId' | 'findable'>
+  entry: Pick<SchoolEntry, 'startYear' | 'endYear' | 'leftEarly' | 'setYear' | 'siteId' | 'findable'>
   /** How many from your set and your years have added it, whoever can see whom. */
   counts: { set: People | null; years: People }
   lists: { list: PeopleList; answer: PeopleAnswer }[]
@@ -164,6 +165,8 @@ export function PeopleHere({
   found: boolean
 }) {
   const back = `/schools/${encodeURIComponent(slug)}`
+  // Your set's year (the set list shows only when you are in one).
+  const setYear = setYearOf(entry) ?? entry.endYear
   const anyone = counts.years !== 0 || (counts.set !== null && counts.set !== 0)
   return (
     <section id="people" className="content-panel flex flex-col gap-4" aria-labelledby="school-people-heading">
@@ -184,7 +187,7 @@ export function PeopleHere({
           <p className="text-[15px]">
             {anyone
               ? [
-                  counts.set !== null && counts.set !== 0 ? `${peopleText(counts.set)} from your ${entry.endYear} set` : null,
+                  counts.set !== null && counts.set !== 0 ? `${peopleText(counts.set)} from your ${setYear} set` : null,
                   counts.years !== 0 ? `${peopleText(counts.years)} from around your years` : null,
                 ]
                   .filter(Boolean)
@@ -213,16 +216,16 @@ export function PeopleHere({
           <HiddenNotices slug={slug} back={back} hidden={hidden} justHid={justHid} shown={shown} />
           {lists.map(({ list, answer }) => (
             <div key={list} className="flex flex-col gap-1" id={`people-${list}`}>
-              <h3 className="font-semibold">{peopleListTitle(list, entry.endYear)}</h3>
+              <h3 className="font-semibold">{peopleListTitle(list, setYear)}</h3>
               <p className="field-hint">{peopleListHint(list)}</p>
               {'refused' in answer ? (
-                <p className="field-hint">{answer.refused === 'busy' ? 'Too many lists were opened in a short time. Wait a minute and reload the page.' : emptyPeopleText(list, entry.endYear)}</p>
+                <p className="field-hint">{answer.refused === 'busy' ? 'Too many lists were opened in a short time. Wait a minute and reload the page.' : emptyPeopleText(list, setYear)}</p>
               ) : (
                 <>
-                  <PeopleRows people={answer.members} list={list} endYear={entry.endYear} slug={slug} back={back} />
+                  <PeopleRows people={answer.members} list={list} setYear={setYear} slug={slug} back={back} />
                   {answer.cursor ? (
                     <Link href={peopleHref(slug, list)} prefetch={false} className="btn btn-secondary btn-block">
-                      See all {answer.total ?? ''} {list === 'set' ? `from your ${entry.endYear} set` : list === 'years' ? 'around your years' : 'from other years'}
+                      See all {answer.total ?? ''} {list === 'set' ? `from your ${setYear} set` : list === 'years' ? 'around your years' : 'from other years'}
                     </Link>
                   ) : null}
                 </>

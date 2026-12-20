@@ -46,13 +46,27 @@ export type SchoolEntry = {
   knownAs: string | null
   /** Your class or house at a secondary school, or your course or department. */
   classOrCourse: string | null
+  /**
+   * The set you picked (docs/adr/0051), by the year it finished: the class you were
+   * in when you left early, or your set after repeating a class. Null: the year you
+   * finished, or no set if you left early (setYearOf).
+   */
+  setYear: number | null
 }
 
 /**
- * Your years and choices as a form sends them. Who is who goes only from the form
- * that has those fields; left out, the API keeps them as they are.
+ * Your years and choices as a form sends them. Who is who and your set go only from
+ * the form that has those fields; left out, the API keeps them as they are.
  */
-export type SchoolEntryBody = Omit<SchoolEntry, 'knownAs' | 'classOrCourse'> & { knownAs?: string; classOrCourse?: string }
+export type SchoolEntryBody = Omit<SchoolEntry, 'knownAs' | 'classOrCourse' | 'setYear'> & {
+  knownAs?: string
+  classOrCourse?: string
+  setYear?: number | null
+}
+
+/** The set you are in at a school, by the year it finished, or null when you are in none (the API's rule). */
+export const setYearOf = (entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear'>): number | null =>
+  entry.setYear ?? (entry.leftEarly ? null : entry.endYear)
 
 export type MySchool = SchoolSummary & { entry: SchoolEntry; addedAt: string; set: People | null; years: People }
 
@@ -111,16 +125,16 @@ export type SchoolPerson = {
 /** A page of a list, newest added first. `total` comes with the first page only. */
 export type PeoplePage = { members: SchoolPerson[]; cursor: string | null; total: number | null }
 
-/** The lists you get at a school: no set if you left early, the rest of the school only if you let all of it find you. */
-export function peopleListsFor(entry: Pick<SchoolEntry, 'leftEarly' | 'findable'>): PeopleList[] {
-  return PEOPLE_LISTS.filter((list) => (list === 'set' ? !entry.leftEarly : list === 'school' ? entry.findable === 'org' : true))
+/** The lists you get at a school: no set if you are in none, the rest of the school only if you let all of it find you. */
+export function peopleListsFor(entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear' | 'findable'>): PeopleList[] {
+  return PEOPLE_LISTS.filter((list) => (list === 'set' ? setYearOf(entry) !== null : list === 'school' ? entry.findable === 'org' : true))
 }
 
-/** A list's heading. */
-export function peopleListTitle(list: PeopleList, endYear: number): string {
+/** A list's heading. `setYear` is your set's (setYearOf). */
+export function peopleListTitle(list: PeopleList, setYear: number): string {
   switch (list) {
     case 'set':
-      return `Your ${endYear} set`
+      return `Your ${setYear} set`
     case 'years':
       return 'Around your years'
     case 'school':
@@ -132,7 +146,7 @@ export function peopleListTitle(list: PeopleList, endYear: number): string {
 export function peopleListHint(list: PeopleList): string {
   switch (list) {
     case 'set':
-      return 'People who finished the same year as you.'
+      return 'People in the same set as you: they finished that year, or were in that class.'
     case 'years':
       return 'Your seniors and juniors: people who were here in some of your years.'
     case 'school':
@@ -140,11 +154,11 @@ export function peopleListHint(list: PeopleList): string {
   }
 }
 
-/** What an empty list says. */
-export function emptyPeopleText(list: PeopleList, endYear: number): string {
+/** What an empty list says. `setYear` is your set's (setYearOf). */
+export function emptyPeopleText(list: PeopleList, setYear: number): string {
   switch (list) {
     case 'set':
-      return `Nobody from your ${endYear} set can be shown yet. People show here once they add this school and let their years find them.`
+      return `Nobody from your ${setYear} set can be shown yet. People show here once they add this school and let their years find them.`
     case 'years':
       return 'Nobody around your years can be shown yet. People show here once they add this school and let their years find them.'
     case 'school':
@@ -309,6 +323,7 @@ function entryFields(form: FormData): Omit<SchoolEntryBody, 'siteId'> {
     findable: (FINDABLE as readonly string[]).includes(findable) ? (findable as Findable) : 'only_me',
     // Shown on profiles from a later step (docs/adr/0050); never set from these forms yet.
     onProfile: false,
+    ...(form.has('setYear') ? { setYear: setField(form) } : {}),
   }
 }
 
@@ -321,6 +336,15 @@ export function entryFromForm(form: FormData): SchoolEntryBody {
   if (form.has('classOrCourse')) body.classOrCourse = field(form, 'classOrCourse')
   return body
 }
+
+/** The "Your set" field: null when empty (the year you finished), NaN when it is not a year. */
+const setField = (form: FormData): number | null => (field(form, 'setYear') ? yearField(form, 'setYear') : null)
+
+/** Why the "Your set" field cannot be sent, or null. */
+export const setFieldProblem = (body: { setYear?: number | null }): string | null =>
+  body.setYear !== undefined && body.setYear !== null && Number.isNaN(body.setYear)
+    ? 'Give your set as a year, like 2009, or leave it empty.'
+    : null
 
 /** Who is who in one line, "Ada Nwosu · SS3B", or null when they gave neither. */
 export function whoIsWhoText(p: { knownAs: string | null; classOrCourse: string | null }): string | null {

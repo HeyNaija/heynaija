@@ -14,6 +14,7 @@ import {
   newSchoolFromForm,
   schoolBackPath,
   type SchoolResult,
+  setFieldProblem,
 } from '@/lib/schools'
 
 // Find your set's actions (docs/adr/0050). As everywhere, the API decides who may
@@ -47,6 +48,8 @@ export async function addSchool(_prev: AddSchoolState, formData: FormData): Prom
   const values = formValues(formData)
   const school = newSchoolFromForm(formData)
   if (Number.isNaN(school.entry.startYear) || Number.isNaN(school.entry.endYear)) return { error: YEARS_NEEDED, values }
+  const badSet = setFieldProblem(school.entry)
+  if (badSet) return { error: badSet, values }
   if (Number.isNaN(school.closedYear)) return { error: 'Give the year it closed, like 2011, or leave it empty.', values }
   const res = await api('/v1/schools', {
     method: 'POST',
@@ -70,6 +73,8 @@ export async function saveSchoolEntry(_prev: SchoolEntryState, formData: FormDat
   const entry = entryFromForm(formData)
   const values = formValues(formData)
   if (Number.isNaN(entry.startYear) || Number.isNaN(entry.endYear)) return { error: YEARS_NEEDED, values }
+  const badSet = setFieldProblem(entry)
+  if (badSet) return { error: badSet, values }
   const res = await api(`/v1/me/schools/${encodeURIComponent(slug)}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },

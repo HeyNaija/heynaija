@@ -1,9 +1,10 @@
 import { FINDABLE_CHOICES, FIRST_SCHOOL_YEAR, type Findable, type SchoolKind } from '@/lib/schools'
 
 /**
- * Your years at a school and who can find you there (docs/adr/0050). Shared by the
- * Add a school form and a school's own page. "Only me" is chosen until you choose
- * otherwise: every school you add is private to you at first.
+ * Your years at a school, your set if it is not the year you finished (docs/adr/0051),
+ * and who can find you there (docs/adr/0050). Shared by the Add a school form and a
+ * school's own page. "Only me" is chosen until you choose otherwise: every school you
+ * add is private to you at first.
  */
 export function YearsFields({
   id,
@@ -14,7 +15,7 @@ export function YearsFields({
   id: string
   kind: SchoolKind | null
   thisYear: number
-  defaults?: { startYear?: string; endYear?: string; leftEarly?: boolean; findable?: Findable }
+  defaults?: { startYear?: string; endYear?: string; leftEarly?: boolean; setYear?: string; findable?: Findable }
 }) {
   const secondary = kind === 'secondary_school'
   return (
@@ -60,13 +61,33 @@ export function YearsFields({
         </div>
         <p id={`${id}-years-hint`} className="field-hint">
           {secondary
-            ? 'The year you finished is your set: "2009 set". Add a secondary school once you have finished there.'
+            ? 'Your set is usually the year you finished: "2009 set". Add a secondary school once you have finished there.'
             : 'The year you finished, or the year you expect to finish.'}
         </p>
         <label className="settings-check">
           <input type="checkbox" name="leftEarly" defaultChecked={defaults.leftEarly} />
           <span>I left before finishing</span>
         </label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-set`} className="text-sm text-muted">
+            Your set, if it isn’t the year you finished
+          </label>
+          <input
+            id={`${id}-set`}
+            name="setYear"
+            type="number"
+            inputMode="numeric"
+            min={FIRST_SCHOOL_YEAR}
+            max={thisYear + 7}
+            defaultValue={defaults.setYear}
+            placeholder="2009"
+            className="field field-sm school-set-year"
+            aria-describedby={`${id}-set-hint`}
+          />
+          <p id={`${id}-set-hint`} className="field-hint">
+            If you left early or repeated a class, give the year your class finished. Leave it empty otherwise.
+          </p>
+        </div>
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
