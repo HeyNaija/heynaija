@@ -23,7 +23,9 @@ import {
   waitingText,
   yourPartText,
   emptyPeopleText,
+  classOrCourseLabel,
   entryFromForm,
+  whoIsWhoText,
   formValues,
   newSchoolFromForm,
   peopleHref,
@@ -163,6 +165,30 @@ test('the years form on a school’s page, and the values kept to send again', (
   })
   // React's own fields ($ACTION_...) and the "different school" answer are not kept.
   assert.deepEqual(formValues(form([['name', 'SDA'], ['$ACTION_ID_1', 'x'], ['confirmNew', 'on']])), { name: 'SDA' })
+})
+
+test('who is who goes only from the form that has it, blank to empty it, and reads as one line (docs/adr/0051)', () => {
+  const years = [['startYear', '2003'], ['endYear', '2009'], ['findable', 'years']]
+  // The school page's form has both fields: what is typed goes, trimmed; blank empties it.
+  assert.deepEqual(entryFromForm(form([...years, ['knownAs', ' Ada Nwosu '], ['classOrCourse', '']])), {
+    startYear: 2003,
+    endYear: 2009,
+    leftEarly: false,
+    siteId: null,
+    findable: 'years',
+    onProfile: false,
+    knownAs: 'Ada Nwosu',
+    classOrCourse: '',
+  })
+  // A form without them leaves them out, so the API keeps them as they are.
+  const without = entryFromForm(form(years))
+  assert.equal('knownAs' in without, false)
+  assert.equal('classOrCourse' in without, false)
+  assert.equal(whoIsWhoText({ knownAs: 'Ada Nwosu', classOrCourse: 'SS3B' }), 'Ada Nwosu · SS3B')
+  assert.equal(whoIsWhoText({ knownAs: null, classOrCourse: 'SS3B' }), 'SS3B')
+  assert.equal(whoIsWhoText({ knownAs: null, classOrCourse: null }), null)
+  assert.equal(classOrCourseLabel('secondary_school'), 'Class or house')
+  assert.equal(classOrCourseLabel('university'), 'Course or department')
 })
 
 test('the lists of people a member gets at a school, and their words (docs/adr/0051)', () => {

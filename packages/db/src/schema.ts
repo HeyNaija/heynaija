@@ -1225,6 +1225,11 @@ export const memberOrgs = pgTable(
     // Moved here when the school they added was merged into this one (docs/adr/0052):
     // that school, so "This isn't my school" can take them back to it.
     mergedFrom: uuid('merged_from').references((): AnyPgColumn => orgs.id),
+    // Who is who (docs/adr/0051): the name they went by there (a maiden name or a
+    // nickname), and their class or house, or course or department. Optional. Shown
+    // only to people who can see them at this school, in its lists.
+    knownAs: text('known_as'),
+    classOrCourse: text('class_or_course'),
     // How often their years may change (so nobody steps through a school's years
     // to see who was there) is counted with the rate limits, by member and school,
     // so removing a school and adding it again counts too (LIMITS.schoolYears).

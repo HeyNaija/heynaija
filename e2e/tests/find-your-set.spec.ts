@@ -109,7 +109,7 @@ test('a school is searched for by place, added once, found by the next member an
 // Step 2 (docs/adr/0051): the people from your set and your years, who see you as
 // you see them; following one, which tells them where you are from; "I don't know
 // this person"; and Only me, which sees nobody until it lets its years in.
-test('your set sees each other, a follow says where from, and Only me sees nobody until it lets its years find it', async ({ browser }) => {
+test('your set sees each other and who they were there, a follow says where from, and Only me sees nobody until it lets its years find it', async ({ browser }) => {
   test.setTimeout(120_000)
   const tag = `Zp${Date.now().toString(36)}`
   const name = `Baptist ${tag} High School`
@@ -167,6 +167,20 @@ test('your set sees each other, a follow says where from, and Only me sees nobod
   await expect(
     his.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' }).getByRole('button', { name: `I don’t know this person (@${ada.handle})` }),
   ).toBeVisible()
+
+  // Ada says who she was there (docs/adr/0051, who is who): Bayo sees it in his list,
+  // and her Settings shows it.
+  await page.goto(address)
+  await page.getByLabel('The name you went by').fill('Ada Nwosu')
+  await page.getByLabel('Class or house').fill('SS3B')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await his.goto(address)
+  await expect(his.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' })).toContainText(
+    'At school: Ada Nwosu · SS3B',
+  )
+  await page.goto('/settings')
+  await expect(page.getByRole('region', { name: 'Schools' })).toContainText('At school: Ada Nwosu · SS3B')
 
   // Chidi sees how many, never who, until he lets his years find him. A list's own page
   // sends him back to the school.

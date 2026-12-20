@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
 import { type ChangeView, SchoolChangesService } from './school-changes.js'
-import { type Entry, type NewSchool, SchoolRefusedError, SchoolsService } from './schools.service.js'
+import { type EntryInput, type NewSchool, SchoolRefusedError, SchoolsService } from './schools.service.js'
 
 // Find your set, step 3 (docs/adr/0052): members correct the list of schools,
 // merge schools added twice, and undo; site moderators lock and undo at once.
@@ -39,7 +39,7 @@ const sda = (over: Partial<NewSchool> = {}): NewSchool => ({
   ...over,
 })
 
-const join = (who: string, slug: string, over: Partial<Entry> = {}) =>
+const join = (who: string, slug: string, over: Partial<EntryInput> = {}) =>
   schools.setEntry(who, slug, { startYear: 2003, endYear: 2009, leftEarly: false, siteId: null, findable: 'years', onProfile: false, ...over }, async () => {})
 
 async function refusal(promise: Promise<unknown>): Promise<string> {
@@ -375,6 +375,22 @@ test('a member who had both keeps their entry at the school that stays', async (
   assert.equal(entries.length, 1)
   assert.equal(entries[0]!.endYear, 2009)
   assert.equal(entries[0]!.mergedFrom, null)
+})
+
+test('who is who moves with a member in a merge, and fills in what they had left empty at the school that stays', async () => {
+  const { stays, goes } = await twoSchools()
+  // Ada has both: who she was at the school that goes fills in her empty class at the one that stays.
+  await join(id.ada, stays, { knownAs: 'Ada Nwosu' })
+  await join(id.ada, goes, { startYear: 2004, endYear: 2010, knownAs: 'Adanna', classOrCourse: 'SS3B' })
+  // Dami moves over with hers.
+  await join(id.dami, goes, { knownAs: 'Dee' })
+  const merge = await changes.proposeMerge(id.efe, goes, stays)
+  for (const who of [id.dami, id.ada, id.bayo, id.chi]) await changes.answer(who, merge.id, true)
+  assert.equal((await statusOf(merge)).status, 'live')
+  const [ada] = await db.select().from(memberOrgs).where(eq(memberOrgs.memberId, id.ada))
+  assert.deepEqual([ada!.knownAs, ada!.classOrCourse], ['Ada Nwosu', 'SS3B'])
+  const [dami] = await db.select().from(memberOrgs).where(eq(memberOrgs.memberId, id.dami))
+  assert.deepEqual([dami!.knownAs, dami!.classOrCourse], ['Dee', null])
 })
 
 test('with no "no" on either side, a merge goes through after 7 days; a "no" stops that', async () => {

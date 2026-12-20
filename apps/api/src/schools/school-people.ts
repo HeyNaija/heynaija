@@ -22,7 +22,14 @@ export const PEOPLE_LISTS = ['set', 'years', 'school'] as const
 export type PeopleList = (typeof PEOPLE_LISTS)[number]
 
 /** One person in a list: who they are, how they and you relate, and their years at the school. */
-export type SchoolPerson = FollowListMember & { startYear: number; endYear: number; leftEarly: boolean }
+export type SchoolPerson = FollowListMember & {
+  startYear: number
+  endYear: number
+  leftEarly: boolean
+  /** Who is who (docs/adr/0051): the name they went by there, and their class or course, if they gave them. */
+  knownAs: string | null
+  classOrCourse: string | null
+}
 
 /** A page of a list, newest first. `total` (first page only) is how many you can see in the whole list. */
 export type PeoplePage = { members: SchoolPerson[]; cursor: string | null; total: number | null }
@@ -161,13 +168,15 @@ export class SchoolPeopleService {
         start_year: number
         end_year: number
         left_early: boolean
+        known_as: string | null
+        class_or_course: string | null
         cursor_at: string
       }>(sql`
         select them.member_id as person, m.handle, m.display_name, m.avatar_media_id, m.bio,
           ${isFounder(sql`m.id`)} as founder, ${isAutomated(sql`m.id`)} as automated_badge,
           exists(select 1 from follows fy where fy.follower_id = m.id and fy.followee_id = ${viewerId}) as follows_you,
           exists(select 1 from follows vf where vf.follower_id = ${viewerId} and vf.followee_id = m.id) as viewer_follows,
-          them.start_year, them.end_year, them.left_early,
+          them.start_year, them.end_year, them.left_early, them.known_as, them.class_or_course,
           to_char(them.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at
         from member_orgs me
         join member_orgs them on them.org_id = me.org_id
@@ -204,6 +213,8 @@ export class SchoolPeopleService {
         startYear: r.start_year,
         endYear: r.end_year,
         leftEarly: r.left_early,
+        knownAs: r.known_as,
+        classOrCourse: r.class_or_course,
       })),
       cursor: rows.length > limit && last ? encodeExactCursor(last.cursor_at, last.person) : null,
       total,

@@ -110,6 +110,9 @@ export const TEXT_LIMITS = {
   shortForm: { min: 2, max: 120 },
   town: { min: 2, max: 60 },
   landmark: { min: 2, max: 80 },
+  // Who is who (docs/adr/0051): "Ada Nwosu", "Chi-Chi"; "SS3B, Blue House", "Mechanical Engineering".
+  knownAs: { min: 2, max: 60 },
+  classOrCourse: { min: 1, max: 60 },
 } as const
 
 /** The slug part of a school's address: its name and town, lower case, dashes between words, at most 70 characters. */

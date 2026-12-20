@@ -69,6 +69,9 @@ const entryBody = z.object({
   siteId: z.uuid().nullable().default(null),
   findable: z.enum(ORG_FINDABLE).default('only_me'),
   onProfile: z.boolean().default(false),
+  // Who is who (docs/adr/0051): left out keeps them as they are, null or blank empties them.
+  knownAs: z.string().max(400).nullable().optional(),
+  classOrCourse: z.string().max(400).nullable().optional(),
 })
 
 const newSchoolBody = z.object({

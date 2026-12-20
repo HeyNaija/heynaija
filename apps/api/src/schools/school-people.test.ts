@@ -9,7 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
 import { type PeopleList, SchoolPeopleService, schoolTie, UNKNOWN_REPORT_AT } from './school-people.js'
 import { tieOf, tieWords } from './school-ties.js'
-import { type Entry, type NewSchool, SchoolRefusedError, SchoolsService } from './schools.service.js'
+import { type EntryInput, type NewSchool, SchoolRefusedError, SchoolsService } from './schools.service.js'
 
 // Find your set, step 2 (docs/adr/0051): who from your school you can see, and
 // "I don't know this person".
@@ -28,7 +28,7 @@ beforeEach(async () => {
 })
 after(() => pool.end())
 
-const sda = (findable: Entry['findable'] = 'years'): NewSchool => ({
+const sda = (findable: EntryInput['findable'] = 'years'): NewSchool => ({
   kind: 'secondary_school',
   name: 'Seventh-day Adventist Secondary School',
   otherNames: [],
@@ -39,7 +39,7 @@ const sda = (findable: Entry['findable'] = 'years'): NewSchool => ({
   confirmNew: false,
 })
 
-const join = (who: string, slug: string, years: [number, number], findable: Entry['findable'] = 'years', leftEarly = false) =>
+const join = (who: string, slug: string, years: [number, number], findable: EntryInput['findable'] = 'years', leftEarly = false) =>
   schools.setEntry(who, slug, { startYear: years[0], endYear: years[1], leftEarly, siteId: null, findable, onProfile: false }, async () => {})
 
 /** The handles in one list, as `viewer` sees it. */
@@ -106,6 +106,23 @@ test('you see your set and your years, and they see you: never someone who chose
     })),
     [{ handle: 'bayo', startYear: 2004, endYear: 2009, leftEarly: false, followsYou: false, viewerFollows: false, isSelf: false }],
   )
+})
+
+test('who is who shows in the lists of whoever can see you there, and only as you left it', async () => {
+  const slug = await aSchool()
+  await schools.setEntry(
+    id.bayo,
+    slug,
+    { startYear: 2004, endYear: 2009, leftEarly: false, siteId: null, findable: 'years', onProfile: false, knownAs: 'Bayo Ade', classOrCourse: 'SS3A' },
+    async () => {},
+  )
+  const shown = async (viewer: string, which: PeopleList) =>
+    (await people.people(viewer, slug, which, 50)).members.map(({ handle, knownAs, classOrCourse }) => [handle, knownAs, classOrCourse]).sort()
+  assert.deepEqual(await shown(id.ada, 'set'), [['bayo', 'Bayo Ade', 'SS3A']])
+  assert.deepEqual(await shown(id.chi, 'years'), [['ada', null, null], ['bayo', 'Bayo Ade', 'SS3A']].sort())
+  // Efe chose Only me and sees no list at all; Dami, outside Bayo's years, does not see him.
+  assert.equal(await refusal(people.people(id.efe, slug, 'set', 20)), 'only_me')
+  assert.deepEqual(await shown(id.dami, 'school'), [])
 })
 
 test('someone who left early is around your years, never in a set', async () => {

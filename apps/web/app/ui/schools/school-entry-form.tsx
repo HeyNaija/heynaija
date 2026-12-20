@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { removeSchool, saveSchoolEntry, type SchoolEntryState } from '@/app/school-actions'
-import { type Findable, placeText, type SchoolEntry, type SchoolKind, type SchoolPlace, spanText } from '@/lib/schools'
+import { classOrCourseLabel, type Findable, placeText, type SchoolEntry, type SchoolKind, type SchoolPlace, spanText } from '@/lib/schools'
 import { YearsFields } from './years-fields'
 
 /**
@@ -45,6 +45,8 @@ export function SchoolEntryForm({
         leftEarly: sent.leftEarly === 'on',
         findable: (sent.findable ?? 'only_me') as Findable,
         siteId: sent.siteId ?? '',
+        knownAs: sent.knownAs ?? '',
+        classOrCourse: sent.classOrCourse ?? '',
       }
     : mine
       ? {
@@ -53,8 +55,10 @@ export function SchoolEntryForm({
           leftEarly: mine.leftEarly,
           findable: mine.findable,
           siteId: mine.siteId ?? '',
+          knownAs: mine.knownAs ?? '',
+          classOrCourse: mine.classOrCourse ?? '',
         }
-      : { endYear: year ? String(year) : undefined, siteId: '' }
+      : { endYear: year ? String(year) : undefined, siteId: '', knownAs: '', classOrCourse: '' }
 
   return (
     <div className="flex flex-col gap-4">
@@ -76,6 +80,46 @@ export function SchoolEntryForm({
           </div>
         ) : null}
         <YearsFields id="entry" kind={kind} thisYear={thisYear} defaults={defaults} />
+        <fieldset className="flex flex-col gap-3" aria-describedby="entry-known-hint">
+          <legend className="field-label">How people there knew you</legend>
+          <p id="entry-known-hint" className="field-hint">
+            Both are optional. Only people who can find you here see them, in this school’s lists.
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="entry-known-as" className="text-sm text-muted">
+              The name you went by
+            </label>
+            <input
+              id="entry-known-as"
+              name="knownAs"
+              maxLength={60}
+              autoComplete="off"
+              defaultValue={defaults.knownAs}
+              aria-describedby="entry-known-as-hint"
+              className="field field-sm"
+            />
+            <p id="entry-known-as-hint" className="field-hint">
+              A maiden name or a nickname, if people there knew you by another name.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="entry-class" className="text-sm text-muted">
+              {classOrCourseLabel(kind)}
+            </label>
+            <input
+              id="entry-class"
+              name="classOrCourse"
+              maxLength={60}
+              autoComplete="off"
+              defaultValue={defaults.classOrCourse}
+              aria-describedby="entry-class-hint"
+              className="field field-sm"
+            />
+            <p id="entry-class-hint" className="field-hint">
+              {kind === 'secondary_school' ? 'For example, SS3B or Blue House.' : 'For example, Mechanical Engineering.'}
+            </p>
+          </div>
+        </fieldset>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={pending} className="btn btn-primary">
             {pending ? 'Saving…' : mine ? 'Save' : 'Add to my schools'}

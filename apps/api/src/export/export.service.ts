@@ -61,7 +61,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/32'
+export const EXPORT_FORMAT = 'heynaija-export/33'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -484,6 +484,8 @@ export class ExportService {
           place: orgSites.town,
           whoCanFindYou: memberOrgs.findable,
           showOnProfile: memberOrgs.onProfile,
+          nameYouWentBy: memberOrgs.knownAs,
+          classOrCourse: memberOrgs.classOrCourse,
           addedAt: memberOrgs.createdAt,
           movedFrom: sql<string | null>`(select f.slug from orgs f where f.id = ${memberOrgs.mergedFrom})`,
         })
