@@ -14,7 +14,7 @@ import { fromAgeRecord, underAdultAge } from './adult-content.js'
 // - Mentions: a stranger's @handle for a minor is plain text, as for a handle
 //   nobody has, and tells them nothing.
 // - Discovery: a minor is in nobody's Discover, search, @mention suggestions or
-//   welcome-flow suggestions but their own circle's.
+//   welcome-flow suggestions but those of the people they follow.
 // - Profile: no age band, no location and no lists of followers, for anyone.
 // - Posts: shown to signed-in members only (question 7), never to signed-out
 //   visitors or search engines, to whom they are missing, as a deleted post is.

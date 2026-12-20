@@ -208,7 +208,9 @@ export class MembersService {
         avatarMediaId: members.avatarMediaId,
         joinedAt: members.createdAt,
         // None for a signed-out visitor when they are a minor, whose posts such a visitor never sees (ADR 0020).
+        // A circle's posts count only on your own profile: elsewhere they would say you post in circles (docs/adr/0053).
         postCount: sql<number>`(select count(*)::int from posts p where p.author_id = ${outerId} and p.deleted_at is null and p.gist_id is null
+          and ${viewerId ? sql`(p.circle_id is null or p.author_id = ${viewerId})` : sql`p.circle_id is null`}
           and ${reachesViewer(viewerId, outerId)})`,
         followerCount: sql<number>`(select count(*)::int from follows f join members m on m.id = f.follower_id and m.active where f.followee_id = ${outerId})`,
         followingCount: sql<number>`(select count(*)::int from follows f join members m on m.id = f.followee_id and m.active where f.follower_id = ${outerId})`,

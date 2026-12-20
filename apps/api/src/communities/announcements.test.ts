@@ -87,7 +87,7 @@ test('an announcement tells every member of the community once, and nobody else'
   assert.equal(seen!.kind, 'community_announcement')
   assert.equal(seen!.actor!.handle, 'lagos_mod')
   assert.deepEqual(seen!.community, { slug: 'lagos', name: 'Lagos' })
-  assert.deepEqual(seen!.post, { id: post.id, excerpt: 'Meet-up on Saturday at 4pm', gistId: null })
+  assert.deepEqual(seen!.post, { id: post.id, excerpt: 'Meet-up on Saturday at 4pm', gistId: null, circle: null })
   assert.equal(await inbox.unreadCount(ada), 1)
   assert.equal(await inbox.unreadCount(outsider), 0)
 

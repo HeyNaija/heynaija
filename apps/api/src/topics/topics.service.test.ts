@@ -4,7 +4,8 @@ import { after, before, beforeEach, test } from 'node:test'
 import { gists, members, posts } from '@heynaija/db'
 import { eq, inArray } from 'drizzle-orm'
 import { PostsService } from '../posts/posts.service.js'
-import { db, migrate, pool, reset } from '../test-db.js'
+import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import { label, TOPIC_MIN_MEMBERS, TOPIC_WINDOW_DAYS, TopicsService, TOPICS_TTL_MS } from './topics.service.js'
 
 const postsService = new PostsService(db)
@@ -96,4 +97,12 @@ test('the most common spelling wins, the most recent on a tie', () => {
   assert.equal(label('naija', [use('#Naija'), use('#naija'), use('#naija')]), 'naija')
   assert.equal(label('naija', [use('#Naija'), use('#NAIJA')]), 'Naija')
   assert.equal(label('naija', []), 'naija')
+})
+
+test('hashtags in a circle’s posts are not counted (docs/adr/0053)', async () => {
+  await giveBirthDates(people)
+  const { circle } = await aSchoolWithASet(db, people)
+  for (const id of people) await postsService.create(id, 'Who is coming? #Reunion2009', { circle })
+  for (const id of [ada, bayo, chi]) await post(id, '#Jollof again')
+  assert.deepEqual(await ranked(), ['Jollof 3/3'])
 })

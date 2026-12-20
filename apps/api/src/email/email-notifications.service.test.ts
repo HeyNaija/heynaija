@@ -7,7 +7,8 @@ import { MembersService } from '../members/members.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
 import { PostsService } from '../posts/posts.service.js'
-import { db, migrate, pool, reset } from '../test-db.js'
+import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import type { EmailAddresses } from './addresses.js'
 import { EmailNotificationsService, type EmailJobs, type EmailSettings } from './email-notifications.service.js'
 import { type Mail, type Mailer, PermanentMailError } from './mailer.js'
@@ -493,4 +494,18 @@ test('with push off, email does not wait for a push side that is not there', asy
   await age(ada)
   await deliver()
   assert.equal(outbox.sent.length, 1)
+})
+
+test('a reply in a circle is emailed with the circle’s name and none of its words (docs/adr/0053)', async () => {
+  await giveBirthDates([ada, bayo])
+  const { circle } = await aSchoolWithASet(db, [ada, bayo])
+  const { id: post } = await postsService.create(ada, 'Reunion at the old gate?', { circle })
+  await postsService.create(bayo, 'Saturday works', { replyTo: post })
+  await age(ada)
+  await deliver()
+  const [mail] = outbox.sent
+  assert.equal(mail!.subject, '@bayo replied to your post in Seventh-day Adventist Secondary School · 2009 set')
+  for (const part of [mail!.text, mail!.html]) {
+    assert.ok(!part.includes('Saturday works') && !part.includes('Reunion'), 'none of the words')
+  }
 })

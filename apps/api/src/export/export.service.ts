@@ -39,6 +39,7 @@ import {
   storyFollows,
   profileBells,
   memberOrgs,
+  circleChoices,
   orgChanges,
   orgChangeVotes,
   orgNames,
@@ -49,6 +50,7 @@ import {
   gists,
   xpTotals,
 } from '@heynaija/db'
+import { circleNameOf } from '../circles/circle-access.js'
 import { Inject, Injectable, Optional } from '@nestjs/common'
 import { aliasedTable, and, asc, eq, isNotNull, or, sql } from 'drizzle-orm'
 import { avatarPath } from '../media/media.service.js'
@@ -61,7 +63,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/33'
+export const EXPORT_FORMAT = 'heynaija-export/34'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -127,6 +129,8 @@ export class ExportService {
           storyOf: posts.storyId,
           replyAudience: posts.replyAudience,
           community: communities.slug,
+          // The circle it was posted in (docs/adr/0053), by name, or null.
+          circle: circleNameOf(sql`${posts.circleId}`),
           deletedAt: posts.deletedAt,
           removedByModeratorAt: posts.removedAt,
           gistId: posts.gistId,
@@ -274,7 +278,7 @@ export class ExportService {
       db
         .select({
           kind: notifications.kind,
-          postId: sql<string | null>`case when ${postShown(memberId, gistsOn, { gist: sql`${posts.gistId}`, author: sql`${posts.authorId}`, recipient: sql`${notifications.recipientId}` })}
+          postId: sql<string | null>`case when ${postShown(memberId, gistsOn, { gist: sql`${posts.gistId}`, circle: sql`${posts.circleId}`, author: sql`${posts.authorId}`, recipient: sql`${notifications.recipientId}`, kind: sql`${notifications.kind}` })}
             and ${adultContentAllowed(memberId, sql`${posts.adultLabel}`, sql`${posts.authorId}`)} then ${notifications.postId} end`,
           at: notifications.createdAt,
           readAt: notifications.readAt,
@@ -466,14 +470,14 @@ export class ExportService {
    * The schools on your list (docs/adr/0050), what you added to the list of
    * schools (schools, their names and their places), and the people you hid from
    * your lists at a school (docs/adr/0051), and the changes you suggested to schools
-   * and your answers to others' (docs/adr/0052). Others' years at a school are
-   * theirs, so none are here.
+   * and your answers to others' (docs/adr/0052), and your choices about your circles
+   * (docs/adr/0053). Others' years at a school are theirs, so none are here.
    */
   private async schools(memberId: string) {
     const db = this.db
     const hiddenMember = aliasedTable(members, 'hidden_member')
     const otherSchool = aliasedTable(orgs, 'other_school')
-    const [entries, made, names, places, hidden, suggested, answered] = await Promise.all([
+    const [entries, made, names, places, hidden, suggested, answered, circleChoicesMade] = await Promise.all([
       db
         .select({
           school: orgs.slug,
@@ -552,6 +556,16 @@ export class ExportService {
         .innerJoin(orgs, eq(orgs.id, orgChanges.orgId))
         .where(and(eq(orgChangeVotes.memberId, memberId), sql`${orgChanges.proposedBy} is distinct from ${memberId}`))
         .orderBy(asc(orgChangeVotes.createdAt)),
+      db
+        .select({
+          circle: circleNameOf(sql`${circleChoices.circleId}`),
+          leftAt: circleChoices.leftAt,
+          inFollowing: circleChoices.inFollowing,
+          at: circleChoices.updatedAt,
+        })
+        .from(circleChoices)
+        .where(eq(circleChoices.memberId, memberId))
+        .orderBy(asc(circleChoices.updatedAt)),
     ])
     return {
       // Each school by its address (/schools/<school>); `place` is the town you chose when it had several;
@@ -567,6 +581,9 @@ export class ExportService {
       schoolChanges: suggested,
       // Your yes or no to changes others suggested.
       schoolAnswers: answered,
+      // What you chose about your circles (docs/adr/0053): left (when) and whether their posts are in
+      // your Following feed. Who is in a circle is worked out from your schools, so it is not kept.
+      circleChoices: circleChoicesMade,
     }
   }
 

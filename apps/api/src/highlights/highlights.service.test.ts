@@ -8,7 +8,8 @@ import { type Mail, type Mailer, PermanentMailError } from '../email/mailer.js'
 import { unsubscribeKey, unsubscribeToken } from '../email/unsubscribe-token.js'
 import { PostsService } from '../posts/posts.service.js'
 import type { PushMessage } from '../push/push-sender.js'
-import { db, migrate, pool, reset } from '../test-db.js'
+import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import { type HighlightsJobs, HighlightsService, type HighlightsSettings } from './highlights.service.js'
 import { reasonLine } from './highlights-email.js'
 import { HIGHLIGHTS_RULES } from './rules.js'
@@ -436,4 +437,17 @@ test('the published rules carry the schedule and say when highlights are live', 
   assert.equal(rules.live, true)
   assert.equal(rules.awayDays, HIGHLIGHTS_RULES.awayDays)
   assert.equal(rules.maxPosts, HIGHLIGHTS_RULES.maxPosts)
+})
+
+test('nothing from a circle, even for someone in it: highlights go out by email and push (docs/adr/0053)', async () => {
+  await giveBirthDates([ada, bayo, chi, kemi])
+  const { circle } = await aSchoolWithASet(db, [ada, bayo, chi, kemi])
+  const { id: inCircle } = await postsService.create(ada, 'Reunion plans, all of us', { circle })
+  await db.update(posts).set({ createdAt: daysAgo(1) }).where(eq(posts.id, inCircle))
+  await reply(bayo, inCircle)
+  await reply(chi, inCircle)
+  const fine = await post(dayo, 'fine', 1)
+  await reply(eze, fine)
+  await reply(femi, fine)
+  assert.deepEqual(await picked(), ['fine (Active on HeyNaija)'])
 })

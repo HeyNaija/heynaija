@@ -7,7 +7,8 @@ import { MembersService } from '../members/members.service.js'
 import { ModerationService } from '../moderation/moderation.service.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
 import { PostsService } from '../posts/posts.service.js'
-import { db, migrate, pool, reset } from '../test-db.js'
+import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import { type PushJobs, PushNotificationsService } from './push-notifications.service.js'
 import {
   type AppPushSender,
@@ -544,4 +545,16 @@ test('a Gist reminder is pushed with the Gist as its link, and each newer one re
   const base = { kind: 'gist_reminder' as const, actor: 'ada', postId: null, excerpt: null, community: null, gist, pending: true }
   const { messages } = pushMessages([{ ...base, id: 'n1', detail: 'started' }])
   assert.deepEqual(messages, [{ title: '@ada’s Gist has started', body: '“How results are counted”', url: '/gists/g1', tag: 'gist_reminder:g1' }])
+})
+
+test('a reply in a circle is pushed with the circle’s name and none of its words (docs/adr/0053)', async () => {
+  const phone = await browser(ada)
+  await giveBirthDates([ada, bayo])
+  const { circle } = await aSchoolWithASet(db, [ada, bayo])
+  const { id: post } = await postsService.create(ada, 'Reunion at the old gate?', { circle })
+  const { id: reply } = await postsService.create(bayo, 'Saturday works', { replyTo: post })
+  await deliver()
+  assert.deepEqual(services.to(phone), [
+    { title: '@bayo replied to your post in Seventh-day Adventist Secondary School · 2009 set', body: '', url: `/p/${reply}`, tag: `reply:${reply}` },
+  ])
 })

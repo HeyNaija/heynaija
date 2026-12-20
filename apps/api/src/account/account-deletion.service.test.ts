@@ -5,6 +5,8 @@ import {
   ageAssurances,
   appleTokens,
   memberOrgs,
+  circles,
+  circleChoices,
   orgUnknowns,
   orgNames,
   orgSites,
@@ -677,9 +679,16 @@ test('the erase takes their schools, years and hides; schools they added stay fo
     { memberId: zara, orgId, otherId: xena },
     { memberId: zara, orgId, otherId: yemi },
   ])
+  // Their choices about their circles (docs/adr/0053) go; others' stay.
+  const [circle] = await db.insert(circles).values({ orgId, kind: 'set', year: 2009 }).returning({ id: circles.id })
+  await db.insert(circleChoices).values([
+    { circleId: circle!.id, memberId: xena, inFollowing: false },
+    { circleId: circle!.id, memberId: zara, leftAt: new Date() },
+  ])
 
   await deletion.request(xena, { channel: 'self_service' }, now)
   await deletion.erase(xena, days(14))
+  assert.deepEqual((await db.select({ memberId: circleChoices.memberId }).from(circleChoices)).map((row) => row.memberId), [zara])
 
   assert.deepEqual(
     (await db.select({ memberId: memberOrgs.memberId }).from(memberOrgs)).map((row) => row.memberId),
