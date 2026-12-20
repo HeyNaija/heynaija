@@ -85,6 +85,8 @@ const steps = [
   // Find your set (docs/adr/0050): their years go; schools they added stay on the list, unsigned.
   ['school hides', `delete from org_unknowns where member_id in (select id from lt_m) or other_id in (select id from lt_m)`],
   ['school years', `delete from member_orgs where member_id in (select id from lt_m)`],
+  // Their choices about their circles (docs/adr/0053); their posts in circles go with their other posts.
+  ['circle choices', `delete from circle_choices where member_id in (select id from lt_m)`],
   ['schools', `update orgs set created_by = null where created_by in (select id from lt_m)`],
   ['school names', `update org_names set created_by = null where created_by in (select id from lt_m)`],
   ['school places', `update org_sites set created_by = null where created_by in (select id from lt_m)`],

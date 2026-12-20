@@ -142,6 +142,13 @@ export async function cleanTestData(log = (_: string) => {}) {
         ['school answers', `delete from org_change_votes where member_id in (select id from e2e_m)`],
         ['school hides', `delete from org_unknowns where member_id in (select id from e2e_m) or other_id in (select id from e2e_m)`],
         ['school years', `delete from member_orgs where member_id in (select id from e2e_m)`],
+        // Circles (docs/adr/0053): test members' choices, and the circles of the schools that go. Test posts
+        // in them go below with the other test posts; they let go of their circle first.
+        ['circle choices', `delete from circle_choices where member_id in (select id from e2e_m)
+           or circle_id in (select id from circles where org_id in (${TEST_SCHOOLS}))`],
+        ['circle posts', `update posts set circle_id = null where id in (select id from e2e_p) and circle_id is not null`],
+        ['circle merges', `update circles set merged_into = null where merged_into in (select id from circles where org_id in (${TEST_SCHOOLS}))`],
+        ['circles', `delete from circles where org_id in (${TEST_SCHOOLS})`],
         ['school change answers', `delete from org_change_votes where change_id in (select id from org_changes
            where org_id in (${TEST_SCHOOLS}) or other_org_id in (${TEST_SCHOOLS}))`],
         ['school changes', `delete from org_changes where org_id in (${TEST_SCHOOLS}) or other_org_id in (${TEST_SCHOOLS})`],
