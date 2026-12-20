@@ -1229,6 +1229,9 @@ export const memberOrgs = pgTable(
     // when they left early, or the set they count as theirs after repeating a class.
     // Null: the year they finished, or no set if they left early (setYearOf).
     setYear: smallint('set_year'),
+    // A second set they were in there, after repeating a class or an extra year:
+    // never the same as their set, at most 2 years from it, and only with one.
+    otherSetYear: smallint('other_set_year'),
     findable: text('findable', { enum: ORG_FINDABLE }).notNull().default('only_me'),
     // Shown under their bio on their profile; off until they turn it on.
     onProfile: boolean('on_profile').notNull().default(false),

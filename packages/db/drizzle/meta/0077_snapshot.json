@@ -1,5 +1,5 @@
 {
-  "id": "e869b898-2917-44af-bbdb-4c80272b3612",
+  "id": "89a1af59-aa83-43f9-aebb-1ad284ce2eb9",
   "prevId": "ecdb9844-859e-4bda-a97f-46c8bed32f74",
   "version": "7",
   "dialect": "postgresql",
@@ -4818,6 +4818,12 @@
         },
         "set_year": {
           "name": "set_year",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "other_set_year": {
+          "name": "other_set_year",
           "type": "smallint",
           "primaryKey": false,
           "notNull": false
