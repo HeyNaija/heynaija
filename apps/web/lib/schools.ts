@@ -52,21 +52,46 @@ export type SchoolEntry = {
    * finished, or no set if you left early (setYearOf).
    */
   setYear: number | null
+  /**
+   * A second set you were in there, after repeating a class or an extra year: never
+   * your set, at most 2 years from it, and only while you have one. Null: none.
+   */
+  otherSetYear: number | null
 }
 
 /**
- * Your years and choices as a form sends them. Who is who and your set go only from
+ * Your years and choices as a form sends them. Who is who and your sets go only from
  * the form that has those fields; left out, the API keeps them as they are.
  */
-export type SchoolEntryBody = Omit<SchoolEntry, 'knownAs' | 'classOrCourse' | 'setYear'> & {
+export type SchoolEntryBody = Omit<SchoolEntry, 'knownAs' | 'classOrCourse' | 'setYear' | 'otherSetYear'> & {
   knownAs?: string
   classOrCourse?: string
   setYear?: number | null
+  otherSetYear?: number | null
 }
 
 /** The set you are in at a school, by the year it finished, or null when you are in none (the API's rule). */
 export const setYearOf = (entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear'>): number | null =>
   entry.setYear ?? (entry.leftEarly ? null : entry.endYear)
+
+/** Every set you are in at a school, oldest first: your set and your other set. Empty when you are in none. */
+export function setsOf(entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear' | 'otherSetYear'>): number[] {
+  const sets = [setYearOf(entry), entry.otherSetYear].filter((year): year is number => year !== null)
+  return [...new Set(sets)].sort((a, b) => a - b)
+}
+
+/**
+ * The sets your set list and counts are named for: your sets, or the year you
+ * finished while you are in none (when the set list is not shown).
+ */
+export function listSets(entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear' | 'otherSetYear'>): number[] {
+  const sets = setsOf(entry)
+  return sets.length ? sets : [entry.endYear]
+}
+
+/** Your sets by name, after "Your" or "from your": "2009 set", or "2009 and 2010 sets". */
+export const setsName = (sets: number[]): string =>
+  sets.length > 1 ? `${sets.slice(0, -1).join(', ')} and ${sets[sets.length - 1]} sets` : `${sets[0]} set`
 
 export type MySchool = SchoolSummary & { entry: SchoolEntry; addedAt: string; set: People | null; years: People }
 
@@ -130,11 +155,11 @@ export function peopleListsFor(entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' 
   return PEOPLE_LISTS.filter((list) => (list === 'set' ? setYearOf(entry) !== null : list === 'school' ? entry.findable === 'org' : true))
 }
 
-/** A list's heading. `setYear` is your set's (setYearOf). */
-export function peopleListTitle(list: PeopleList, setYear: number): string {
+/** A list's heading. `sets` are your sets (listSets). */
+export function peopleListTitle(list: PeopleList, sets: number[]): string {
   switch (list) {
     case 'set':
-      return `Your ${setYear} set`
+      return `Your ${setsName(sets)}`
     case 'years':
       return 'Around your years'
     case 'school':
@@ -142,11 +167,13 @@ export function peopleListTitle(list: PeopleList, setYear: number): string {
   }
 }
 
-/** What a list says about itself under its heading. */
-export function peopleListHint(list: PeopleList): string {
+/** What a list says about itself under its heading. `sets` are your sets (listSets). */
+export function peopleListHint(list: PeopleList, sets: number[]): string {
   switch (list) {
     case 'set':
-      return 'People in the same set as you: they finished that year, or were in that class.'
+      return sets.length > 1
+        ? 'People in either of your sets: they finished one of those years, or were in that class.'
+        : 'People in the same set as you: they finished that year, or were in that class.'
     case 'years':
       return 'Your seniors and juniors: people who were here in some of your years.'
     case 'school':
@@ -154,11 +181,11 @@ export function peopleListHint(list: PeopleList): string {
   }
 }
 
-/** What an empty list says. `setYear` is your set's (setYearOf). */
-export function emptyPeopleText(list: PeopleList, setYear: number): string {
+/** What an empty list says. `sets` are your sets (listSets). */
+export function emptyPeopleText(list: PeopleList, sets: number[]): string {
   switch (list) {
     case 'set':
-      return `Nobody from your ${setYear} set can be shown yet. People show here once they add this school and let their years find them.`
+      return `Nobody from your ${setsName(sets)} can be shown yet. People show here once they add this school and let their years find them.`
     case 'years':
       return 'Nobody around your years can be shown yet. People show here once they add this school and let their years find them.'
     case 'school':
@@ -323,7 +350,8 @@ function entryFields(form: FormData): Omit<SchoolEntryBody, 'siteId'> {
     findable: (FINDABLE as readonly string[]).includes(findable) ? (findable as Findable) : 'only_me',
     // Shown on profiles from a later step (docs/adr/0050); never set from these forms yet.
     onProfile: false,
-    ...(form.has('setYear') ? { setYear: setField(form) } : {}),
+    ...(form.has('setYear') ? { setYear: setField(form, 'setYear') } : {}),
+    ...(form.has('otherSetYear') ? { otherSetYear: setField(form, 'otherSetYear') } : {}),
   }
 }
 
@@ -337,14 +365,16 @@ export function entryFromForm(form: FormData): SchoolEntryBody {
   return body
 }
 
-/** The "Your set" field: null when empty (the year you finished), NaN when it is not a year. */
-const setField = (form: FormData): number | null => (field(form, 'setYear') ? yearField(form, 'setYear') : null)
+/** The "Your set" or "Your other set" field: null when empty, NaN when it is not a year. */
+const setField = (form: FormData, name: 'setYear' | 'otherSetYear'): number | null => (field(form, name) ? yearField(form, name) : null)
 
-/** Why the "Your set" field cannot be sent, or null. */
-export const setFieldProblem = (body: { setYear?: number | null }): string | null =>
-  body.setYear !== undefined && body.setYear !== null && Number.isNaN(body.setYear)
-    ? 'Give your set as a year, like 2009, or leave it empty.'
-    : null
+/** Why the "Your set" or "Your other set" field cannot be sent, or null. */
+export function setFieldProblem(body: { setYear?: number | null; otherSetYear?: number | null }): string | null {
+  const notAYear = (year: number | null | undefined) => year !== undefined && year !== null && Number.isNaN(year)
+  if (notAYear(body.setYear)) return 'Give your set as a year, like 2009, or leave it empty.'
+  if (notAYear(body.otherSetYear)) return 'Give your other set as a year, like 2010, or leave it empty.'
+  return null
+}
 
 /** Who is who in one line, "Ada Nwosu · SS3B", or null when they gave neither. */
 export function whoIsWhoText(p: { knownAs: string | null; classOrCourse: string | null }): string | null {

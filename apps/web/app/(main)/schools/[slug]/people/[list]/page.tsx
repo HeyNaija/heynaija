@@ -5,7 +5,7 @@ import { Suspense } from 'react'
 import { PreviousIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { HiddenNotices, PeopleRows } from '@/app/ui/schools/school-people'
-import { PEOPLE_LISTS, type PeopleList, peopleHref, peopleListHint, peopleListsFor, peopleListTitle, setYearOf } from '@/lib/schools'
+import { listSets, PEOPLE_LISTS, type PeopleList, peopleHref, peopleListHint, peopleListsFor, peopleListTitle } from '@/lib/schools'
 import { getSchool, getSchoolPeople } from '@/lib/schools-server'
 import { orNotFound, schoolsMember } from '../../../_components/gate'
 
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps<'/schools/[slug]/pe
   const { slug, list } = await params
   const which = listOf(list)
   const school = SLUG.test(slug) && which ? await getSchool(slug).catch(() => null) : null
-  const title = school && which && school.mine ? `${peopleListTitle(which, setYearOf(school.mine) ?? school.mine.endYear)} · ${school.name}` : 'Find your set'
+  const title = school && which && school.mine ? `${peopleListTitle(which, listSets(school.mine))} · ${school.name}` : 'Find your set'
   return { title, robots: { index: false } }
 }
 
@@ -52,8 +52,8 @@ async function PeopleListView({ params, searchParams }: Pick<PageProps<'/schools
   const answer = await orNotFound(getSchoolPeople(school.slug, list, PAGE, cursor))
   if ('refused' in answer && answer.refused !== 'busy') redirect(`${schoolHref}#people`)
   const justHid = typeof query.hidden === 'string' && HANDLE.test(query.hidden) ? query.hidden : null
-  const setYear = setYearOf(school.mine) ?? school.mine.endYear
-  const title = peopleListTitle(list, setYear)
+  const sets = listSets(school.mine)
+  const title = peopleListTitle(list, sets)
 
   return (
     <>
@@ -62,7 +62,7 @@ async function PeopleListView({ params, searchParams }: Pick<PageProps<'/schools
           <PreviousIcon size={16} /> {school.name}
         </Link>
         <h1 className="page-title mt-3">{title}</h1>
-        <p className="page-description">{peopleListHint(list)} You and they see each other, or neither does.</p>
+        <p className="page-description">{peopleListHint(list, sets)} You and they see each other, or neither does.</p>
       </header>
       <section id="people" className="content-panel flex flex-col gap-3" aria-label={title}>
         <HiddenNotices slug={school.slug} back={here} hidden={school.mine.hidden} justHid={justHid} shown={query.shown === '1'} />
@@ -73,7 +73,7 @@ async function PeopleListView({ params, searchParams }: Pick<PageProps<'/schools
             {answer.total !== null ? (
               <p className="text-sm text-muted">{answer.total === 1 ? '1 person' : `${answer.total.toLocaleString('en-NG')} people`}</p>
             ) : null}
-            <PeopleRows people={answer.members} list={list} setYear={setYear} slug={school.slug} back={here} />
+            <PeopleRows people={answer.members} list={list} sets={sets} slug={school.slug} back={here} />
             {answer.cursor ? (
               <Link href={peopleHref(school.slug, list, answer.cursor)} prefetch={false} className="btn btn-secondary btn-block">
                 More people

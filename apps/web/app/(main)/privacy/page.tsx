@@ -84,7 +84,7 @@ export default function PrivacyPage() {
               </dd>
               <dt>Your schools</dt>
               <dd>
-                If you use Find your set: the schools you add, your years at each, whether you left early, your set if you picked one, who you
+                If you use Find your set: the schools you add, your years at each, whether you left early, the sets you picked, if any, who you
                 let find you there, and, if you give them, the name you went by there and your class or course. Only
                 the people who can find you at a school see those two, in its lists. Schools you add to the list (their names and places) stay on it for others if you
                 delete your account, with nothing to say you added them. Only members aged 18 and over can add or find

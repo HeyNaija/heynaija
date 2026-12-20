@@ -44,6 +44,7 @@ export function SchoolEntryForm({
         endYear: sent.endYear,
         leftEarly: sent.leftEarly === 'on',
         setYear: sent.setYear ?? '',
+        otherSetYear: sent.otherSetYear ?? '',
         findable: (sent.findable ?? 'only_me') as Findable,
         siteId: sent.siteId ?? '',
         knownAs: sent.knownAs ?? '',
@@ -55,6 +56,7 @@ export function SchoolEntryForm({
           endYear: String(mine.endYear),
           leftEarly: mine.leftEarly,
           setYear: mine.setYear === null ? '' : String(mine.setYear),
+          otherSetYear: mine.otherSetYear === null ? '' : String(mine.otherSetYear),
           findable: mine.findable,
           siteId: mine.siteId ?? '',
           knownAs: mine.knownAs ?? '',
@@ -65,7 +67,7 @@ export function SchoolEntryForm({
   // changes elsewhere on the page (Let my years find me), or the form would send the old
   // choice back with the next save.
   const saved = mine
-    ? [mine.startYear, mine.endYear, mine.leftEarly, mine.setYear, mine.findable, mine.siteId, mine.knownAs, mine.classOrCourse].join('|')
+    ? [mine.startYear, mine.endYear, mine.leftEarly, mine.setYear, mine.otherSetYear, mine.findable, mine.siteId, mine.knownAs, mine.classOrCourse].join('|')
     : ''
 
   return (
