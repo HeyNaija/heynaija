@@ -203,7 +203,7 @@ test('an export holds your schools and what you added to the list, never othersâ
   ])
   const [site] = await db.insert(orgSites).values({ orgId, country: 'NG', state: 'enugu', lga: 'enugu-north', town: 'Enugu', createdBy: ada }).returning({ id: orgSites.id })
   await db.insert(memberOrgs).values([
-    { memberId: ada, orgId, siteId: site!.id, startYear: 2006, endYear: 2012, findable: 'years', onProfile: true, knownAs: 'Ada Nwosu', classOrCourse: 'SS3B' },
+    { memberId: ada, orgId, siteId: site!.id, startYear: 2006, endYear: 2012, findable: 'years', onProfile: true, knownAs: 'Ada Nwosu', classOrCourse: 'SS3B', otherSetYear: 2011 },
     { memberId: bayo, orgId, startYear: 2005, endYear: 2011 },
   ])
 
@@ -211,7 +211,7 @@ test('an export holds your schools and what you added to the list, never othersâ
   assert.equal(data.schools.length, 1)
   assert.deepEqual(
     { ...data.schools[0]!, addedAt: undefined },
-    { school: 'fgc-enugu-enugu', kind: 'secondary_school', startYear: 2006, endYear: 2012, leftEarly: false, setYouPicked: null, place: 'Enugu', whoCanFindYou: 'years', showOnProfile: true, nameYouWentBy: 'Ada Nwosu', classOrCourse: 'SS3B', addedAt: undefined, movedFrom: null },
+    { school: 'fgc-enugu-enugu', kind: 'secondary_school', startYear: 2006, endYear: 2012, leftEarly: false, setYouPicked: null, otherSetYouPicked: 2011, place: 'Enugu', whoCanFindYou: 'years', showOnProfile: true, nameYouWentBy: 'Ada Nwosu', classOrCourse: 'SS3B', addedAt: undefined, movedFrom: null },
   )
   assert.deepEqual(
     data.schoolsYouAdded.schools.map(({ school, operating }) => ({ school, operating })),

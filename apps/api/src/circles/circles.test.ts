@@ -287,6 +287,11 @@ test('a set you picked puts you in its circle: left early, or after repeating a 
   await db.update(memberOrgs).set({ endYear: 2010, setYear: 2009 }).where(and(eq(memberOrgs.memberId, id.bayo), eq(memberOrgs.orgId, school.orgId)))
   assert.ok(await postsService().post(id.bayo, post))
   assert.deepEqual((await circles().mine(id.bayo)).map((c) => c.year), [2009])
+  // In two sets, he is in both circles; with My years alone, not in the all-years one.
+  await db.update(memberOrgs).set({ setYear: null, otherSetYear: 2009 }).where(and(eq(memberOrgs.memberId, id.bayo), eq(memberOrgs.orgId, school.orgId)))
+  assert.ok(await postsService().post(id.bayo, post))
+  assert.deepEqual((await circles().mine(id.bayo)).map((c) => c.year), [2010, 2009])
+  assert.ok((await circles().people(id.ada, school.circle, 50)).members.some((m) => m.handle === 'bayo'))
 })
 
 test('People: everyone else in the circle with who is who, less anyone blocked either way and your own mutes', async () => {

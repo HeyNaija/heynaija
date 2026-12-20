@@ -10,6 +10,7 @@ import {
   MAX_NEW_SCHOOLS,
   MAX_SCHOOLS,
   type NewSchool,
+  otherSetRefusal,
   PossibleDuplicatesError,
   SchoolRefusedError,
   SchoolsService,
@@ -95,7 +96,7 @@ test('a new school is added with your years, private to you, and is on your list
     { town: mine!.place!.town, state: mine!.place!.stateName, lga: mine!.place!.lgaName },
     { town: 'Eleyi', state: 'Osun', lga: 'Ife Central' },
   )
-  assert.deepEqual(mine!.entry, { ...entry(), knownAs: null, classOrCourse: null, setYear: null })
+  assert.deepEqual(mine!.entry, { ...entry(), knownAs: null, classOrCourse: null, setYear: null, otherSetYear: null })
   assert.equal(mine!.set, 0)
   const page = await service.school(ada, slug)
   assert.deepEqual(page.shortForms.map((n) => n.name), ['SDA Eleyi'])
@@ -248,6 +249,78 @@ test('a picked set is checked, kept when a save leaves it out, and counts as a c
   await join(bayo, slug, { ...left, setYear: 2009 })
   await join(bayo, slug, { ...left, setYear: null })
   assert.equal(await setOf(bayo), null)
+})
+
+test('someone in two sets is in both: in each set’s count, and once among everyone (docs/adr/0051)', async () => {
+  const { slug } = await service.create(ada, sda())
+  await join(chi, slug, { startYear: 2003, endYear: 2009 })
+  await join(dami, slug, { startYear: 2004, endYear: 2010 })
+  await join(efe, slug, { startYear: 2004, endYear: 2010 })
+  // Bayo started with the 2009 class, repeated, and finished with 2010's: he is in both sets.
+  await join(bayo, slug, { startYear: 2003, endYear: 2010, otherSetYear: 2009 })
+  const [bayo9] = await service.mine(bayo)
+  assert.deepEqual([bayo9!.entry.setYear, bayo9!.entry.otherSetYear], [null, 2009])
+  assert.equal(bayo9!.set, 4, 'Ada and Chi from 2009, Dami and Efe from 2010')
+  assert.equal(bayo9!.years, 0, 'everyone his years met is in one of his sets')
+  const [ada9] = await service.mine(ada)
+  assert.equal(ada9!.set, 'a_few', 'Chi and Bayo')
+  assert.equal(ada9!.years, 'a_few', 'Dami and Efe')
+  const page = await service.school(ada, slug)
+  assert.deepEqual(page.sets, [{ year: 2010, people: 3 }], 'Dami, Efe and Bayo; 2009 has two besides Ada')
+  assert.equal(page.people, 4, 'Bayo once')
+  assert.deepEqual([page.mine?.setYear, page.mine?.otherSetYear], [null, null])
+})
+
+test('a second set is checked, kept when a save leaves it out, and counts as a change of years', async () => {
+  const { slug } = await service.create(ada, sda())
+  const setsOf = async (who: string) => {
+    const [row] = await db.select().from(memberOrgs).where(eq(memberOrgs.memberId, who))
+    return [row!.setYear, row!.otherSetYear]
+  }
+  const repeated = { startYear: 2003, endYear: 2010 }
+  const left = { startYear: 2003, endYear: 2007, leftEarly: true }
+  // At most two years from your set, fitting your years as any set must, and only with a set.
+  for (const [over, why] of [
+    [{ ...repeated, otherSetYear: 2007 }, 'three years from the 2010 set'],
+    [{ ...repeated, otherSetYear: 2002 }, 'before starting'],
+    [{ ...left, otherSetYear: 2008 }, 'left early with no set'],
+    [{ ...left, setYear: 2009, otherSetYear: 2012 }, 'three years from the 2009 set'],
+  ] as const) {
+    assert.equal(await refusal(join(bayo, slug, over)), 'other_set', why)
+  }
+  // The words name the other set, so the form says which field is wrong.
+  const finished = { startYear: 2003, endYear: 2010, leftEarly: false }
+  assert.equal(otherSetRefusal('secondary_school', finished, 2010, 2007)?.message, 'Pick your other set within 2 years of the year you finished.')
+  assert.equal(otherSetRefusal('secondary_school', finished, 2009, 2002)?.message, 'Your other set cannot have finished before the year you started.')
+  assert.equal(otherSetRefusal('secondary_school', finished, 2009, 2012)?.message, 'Your two sets can be at most 2 years apart.')
+  assert.equal(otherSetRefusal('secondary_school', finished, null, 2009)?.message, 'Give your set first, then your other set.')
+  assert.equal(otherSetRefusal('secondary_school', finished, 2010, 2009), null)
+  // Your set again is no second set.
+  await join(bayo, slug, { ...repeated, otherSetYear: 2010 })
+  assert.deepEqual(await setsOf(bayo), [null, null])
+  let counted = 0
+  const count = async () => void counted++
+  await service.setEntry(bayo, slug, entry({ ...repeated, otherSetYear: 2009 }), count)
+  assert.deepEqual(await setsOf(bayo), [null, 2009])
+  assert.equal(counted, 1)
+  // An app that does not know it sends only the years: it stays, and nothing is counted.
+  await service.setEntry(bayo, slug, entry({ ...repeated, findable: 'years' }), count)
+  assert.deepEqual(await setsOf(bayo), [null, 2009])
+  assert.equal(counted, 1)
+  // A new set it is too far from drops it, and that counts as a change.
+  await service.setEntry(bayo, slug, entry({ startYear: 2003, endYear: 2012 }), count)
+  assert.deepEqual(await setsOf(bayo), [null, null])
+  assert.equal(counted, 2)
+  // Someone who left early can be in two sets once they pick one; picking none drops both.
+  await join(efe, slug, { ...left, setYear: 2009, otherSetYear: 2010 })
+  assert.deepEqual(await setsOf(efe), [2009, 2010])
+  await join(efe, slug, { ...left, setYear: null })
+  assert.deepEqual(await setsOf(efe), [null, null])
+  // Null clears it.
+  await join(chi, slug, { ...repeated, otherSetYear: 2011 })
+  assert.deepEqual(await setsOf(chi), [null, 2011])
+  await join(chi, slug, { ...repeated, otherSetYear: null })
+  assert.deepEqual(await setsOf(chi), [null, null])
 })
 
 test('a school’s page lists sets of three or more finishers only, newest first', async () => {

@@ -10,12 +10,12 @@ import { isAutomated, isFounder } from '../members/badges.js'
 import type { FollowListMember } from '../members/members.service.js'
 import { DB } from '../tokens.js'
 import { SchoolRefusedError } from './schools.service.js'
-import { sameSet, setYearOf } from './sets.js'
+import { sameSet, sharedSetOf } from './sets.js'
 
 // Find your set, step 2 (docs/adr/0051): who from your school you can see, and
 // "I don't know this person". The rule every list keeps is that two members see
 // each other, or neither does: each one's "Who can find you here" must let the
-// other in, given whether their years overlap (or they are in the same set). So
+// other in, given whether their years overlap (or they share a set). So
 // nobody can look through a set without being in it, shown to the same people.
 
 /** The lists on a school's page: your set, the people around your years, and the rest of the school. */
@@ -46,12 +46,12 @@ const lets = (entry: string, overlaps: SQL) =>
   sql`(${sql.raw(entry)}.findable = 'org' or (${sql.raw(entry)}.findable = 'years' and ${overlaps}))`
 
 /**
- * Years that count as together: they overlap, or both are in the same set (someone
- * who left early can pick the set they were in, whose last years they missed).
+ * Years that count as together: they overlap, or they share a set (someone who left
+ * early can pick the set they were in, whose last years they missed).
  */
 const together = (a: string, b: string) => sql`(${overlap(a, b)} or ${sameSet(a, b)})`
 
-/** Which list `b` is in, from `a`'s side. Overlapping years outside the set are "around your years". */
+/** Which list `b` is in, from `a`'s side: a set they share, or overlapping years outside `a`'s sets ("around your years"). */
 const inList = (list: PeopleList, a: string, b: string): SQL => {
   switch (list) {
     case 'set':
@@ -92,7 +92,7 @@ const leftOut = (viewerId: string | SQL, them: string) => sql`(
  */
 export async function schoolTie(db: Pick<Db, 'execute'>, followerId: string, followeeId: string): Promise<string | null> {
   const { rows } = await db.execute<{ org_id: string; set_year: number | null; tie: 'set' | 'years' | 'school' }>(sql`
-    select me.org_id, ${sql.raw(setYearOf('me'))} as set_year,
+    select me.org_id, ${sql.raw(sharedSetOf('me', 'them'))} as set_year,
       case when ${sameSet('me', 'them')} then 'set' when ${overlap('me', 'them')} then 'years' else 'school' end as tie
     from member_orgs me
     join member_orgs them on them.org_id = me.org_id and them.member_id = ${followerId}

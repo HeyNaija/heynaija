@@ -160,6 +160,21 @@ test('a set you pick is your set: left early, repeated, or with no years in comm
   assert.ok((await list(id.ada, slug, 'years')).includes('femi'))
 })
 
+test('someone in two sets is in both sets’ lists, and the follow line names the set they share (docs/adr/0051)', async () => {
+  const slug = await aSchool()
+  const [org] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, slug))
+  // Gbenga started with the 2009 class (Ada and Bayo), repeated, and finished with 2010's (Chi).
+  await schools.setEntry(id.gbenga, slug, { startYear: 2003, endYear: 2010, leftEarly: false, siteId: null, findable: 'years', onProfile: false, otherSetYear: 2009 }, async () => {})
+  assert.deepEqual(await list(id.gbenga, slug, 'set'), ['ada', 'bayo', 'chi'])
+  assert.deepEqual(await list(id.gbenga, slug, 'years'), [])
+  assert.deepEqual(await list(id.ada, slug, 'set'), ['bayo', 'gbenga'])
+  assert.deepEqual(await list(id.chi, slug, 'set'), ['gbenga'])
+  assert.deepEqual(await list(id.chi, slug, 'years'), ['ada', 'bayo'])
+  assert.equal(await schoolTie(db, id.gbenga, id.ada), `set:${org!.id}:2009`)
+  assert.equal(await schoolTie(db, id.gbenga, id.chi), `set:${org!.id}:2010`)
+  assert.equal(await schoolTie(db, id.ada, id.gbenga), `set:${org!.id}:2009`, 'the set they share, not his own first one')
+})
+
 test('minors, suspended members and blocks either way are left out; your mutes leave people out of your lists only', async () => {
   const slug = await aSchool()
   const [org] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, slug))

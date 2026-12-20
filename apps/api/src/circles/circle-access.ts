@@ -2,7 +2,7 @@ import type { CIRCLE_KINDS } from '@heynaija/db'
 import { type SQL, sql } from 'drizzle-orm'
 import { countsAsAdult } from '../governance/adult-content.js'
 import { nameIn } from '../schools/schools.service.js'
-import { setYearOf } from '../schools/sets.js'
+import { inSet } from '../schools/sets.js'
 
 // Circles (docs/adr/0053): who is in one, and the one test for whether a post in a
 // circle may reach someone. Membership is never stored. It is read from the
@@ -11,8 +11,8 @@ import { setYearOf } from '../schools/sets.js'
 // "This isn't my school" all count at once, and nothing can drift:
 //
 // - a set's circle (the 2009 set): everyone in that set there (the year they
-//   finished, or the set they picked: docs/adr/0051) who chose My years or Anyone
-//   from this school;
+//   finished, or a set they picked: docs/adr/0051; someone in two sets is in both
+//   circles) who chose My years or Anyone from this school;
 // - the all-years circle: everyone from the school who chose Anyone from this school;
 //
 // less anyone who left it ("Leave this circle", circle_choices.left_at), and only
@@ -27,7 +27,7 @@ export type CircleKind = (typeof CIRCLE_KINDS)[number]
 
 /** What a member's entry at the circle's school must say, for `c` (circles) and `mo` (member_orgs). */
 export const entryLetsIn = (c: string, mo: string) =>
-  sql.raw(`case when ${c}.kind = 'set' then ${setYearOf(mo)} = ${c}.year and ${mo}.findable in ('years', 'org')
+  sql.raw(`case when ${c}.kind = 'set' then coalesce(${inSet(mo, `${c}.year`)}, false) and ${mo}.findable in ('years', 'org')
     else ${mo}.findable = 'org' end`)
 
 /** The circle `circleId` counts as: itself, or the one its school's circle was merged into. */

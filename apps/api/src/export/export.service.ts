@@ -487,6 +487,8 @@ export class ExportService {
           leftEarly: memberOrgs.leftEarly,
           // The set you picked (docs/adr/0051), or null: the year you finished, or none if you left early.
           setYouPicked: memberOrgs.setYear,
+          // A second set you were in there, or null.
+          otherSetYouPicked: memberOrgs.otherSetYear,
           place: orgSites.town,
           whoCanFindYou: memberOrgs.findable,
           showOnProfile: memberOrgs.onProfile,
