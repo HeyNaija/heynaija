@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { ageNotifications, pushSubscriptionCount, waitForEmailJob, waitForPushJob } from '../lib/db.ts'
 import { countFor, emailWhere } from '../lib/mailpit.ts'
-import { handleFor, type Member, newMember, post, replyBox, signUpOverHttp } from '../lib/members.ts'
+import { accountMenu, handleFor, type Member, newMember, post, replyBox, signUpOverHttp } from '../lib/members.ts'
 import { allowPush, standInPushService, waitForPushes } from '../lib/push.ts'
 import { reloadSettings } from '../lib/settings.ts'
 
@@ -94,7 +94,7 @@ test('signing out stops the pushes to that browser', async ({ browser }) => {
   await expect(pushGroup(member.page).getByText('On for this device.')).toBeVisible()
   expect(await pushSubscriptionCount(member.handle)).toBe(1)
 
-  await member.page.getByLabel('Account menu').click()
+  await accountMenu(member.page).click()
   await member.page.getByRole('link', { name: 'Sign out' }).click()
   await expect(member.page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
   expect(await pushSubscriptionCount(member.handle)).toBe(0)

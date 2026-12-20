@@ -5,12 +5,15 @@ import { Suspense } from 'react'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { CommunityMark } from '@/app/ui/community-mark'
 import { getCommunity, getGistReply, getProfile, getThread, getViewer } from '@/lib/api'
+import { KIND_LABELS, placeText } from '@/lib/schools'
+import { getSchool } from '@/lib/schools-server'
+import { orNotFound, schoolsMember } from '../schools/_components/gate'
 import { ReportForm } from './report-form'
 
 export async function generateMetadata({ searchParams }: PageProps<'/report'>): Promise<Metadata> {
   const params = await searchParams
   // Nothing named is Report a safety concern.
-  return { title: ['post', 'gist', 'member', 'community'].some((k) => typeof params[k] === 'string') ? 'Report' : 'Report a safety concern' }
+  return { title: ['post', 'gist', 'member', 'community', 'school'].some((k) => typeof params[k] === 'string') ? 'Report' : 'Report a safety concern' }
 }
 
 export default function ReportPage({ searchParams }: PageProps<'/report'>) {
@@ -30,6 +33,10 @@ async function Report({ searchParams }: Pick<PageProps<'/report'>, 'searchParams
   const gistId = typeof params.gist === 'string' ? params.gist : undefined
   const handle = typeof params.member === 'string' ? params.member : undefined
   const communitySlug = typeof params.community === 'string' ? params.community : undefined
+  const schoolSlug = typeof params.school === 'string' ? params.school : undefined
+
+  // Report this school (docs/adr/0052), from its page on Find your set.
+  if (schoolSlug && !postId && !gistId && !handle && !communitySlug) return <ReportSchool slug={schoolSlug} />
 
   // Nothing named: Report a safety concern, from Settings, for whatever a member saw or what happened to them.
   if (!postId && !gistId && !handle && !communitySlug) return <ReportConcern />
@@ -71,6 +78,37 @@ async function Report({ searchParams }: Pick<PageProps<'/report'>, 'searchParams
           // A post not marked already, while marking is switched on (ADR 0020).
           needsLabel={Boolean(post && !gistPost && !post.sensitive && viewer.me.features?.adultLabels)}
         />
+      </div>
+    </div>
+  )
+}
+
+/** Report this school: what it is, so the member sees what they report, and the school's own reasons. */
+async function ReportSchool({ slug }: { slug: string }) {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 80) notFound()
+  await schoolsMember(`/report?school=${slug}`)
+  const school = await orNotFound(getSchool(slug))
+  if (!school) notFound()
+  // A school merged into another is reported there.
+  if (school.mergedInto) redirect(`/report?school=${encodeURIComponent(school.mergedInto)}`)
+  return (
+    <div className="content-panel">
+      <header className="page-intro">
+        <p className="page-eyebrow">Looking out for each other</p>
+        <h1 className="page-title">Report a school</h1>
+        <p className="page-description">
+          Tell site moderators what is wrong with this school on Find your set. They can lock its details and undo changes.
+          Nobody at the school is told who sent it.
+        </p>
+      </header>
+      <div className="mt-4 rounded-lg bg-panel p-4 text-sm">
+        <p className="font-semibold [overflow-wrap:anywhere]">{school.name}</p>
+        <p className="mt-0.5 text-muted [overflow-wrap:anywhere]">
+          {[KIND_LABELS[school.kind], school.place ? placeText(school.place) : null].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      <div className="mt-4">
+        <ReportForm school={school.slug} />
       </div>
     </div>
   )

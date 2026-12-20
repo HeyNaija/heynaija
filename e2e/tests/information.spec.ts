@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { newMember } from '../lib/members.ts'
+import { accountMenu, newMember } from '../lib/members.ts'
 
 const registry = JSON.parse(await readFile(new URL('../../docs/feature-roadmap.json', import.meta.url), 'utf8')) as {
   features: { id: string; status: string; priority: string; caveat?: string }[]
@@ -77,11 +77,11 @@ test('both information pages fit a 320px phone @mobile', async ({ page }) => {
 test('signed-in members reach both pages from the account menu @mobile', async ({ browser }) => {
   const member = await newMember(browser, 'roadmap')
   try {
-    await member.page.getByLabel('Account menu').click()
+    await accountMenu(member.page).click()
     await member.page.getByRole('link', { name: 'What we’re building', exact: true }).click()
     await expect(member.page).toHaveURL(/\/progress$/)
     await expect(member.page.getByRole('heading', { level: 1 })).toHaveText('Building HeyNaija in the open')
-    await member.page.getByLabel('Account menu').click()
+    await accountMenu(member.page).click()
     await member.page.locator('.account-menu-panel').getByRole('link', { name: 'About HeyNaija', exact: true }).click()
     await expect(member.page).toHaveURL(/\/about$/)
     await expect(member.page.getByRole('heading', { level: 1 })).toContainText('A place for our conversations.')

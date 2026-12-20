@@ -24,6 +24,19 @@ export const LIMITS = {
   // past it is saved as usual and rings nobody. Not a request limit: nothing is refused.
   bellRing: [{ max: 4, windowMs: HOUR }],
   search: [{ max: 60, windowMs: MINUTE }],
+  // Find your set (docs/adr/0050): adding a school, or changing your years at it,
+  // counted per member and school, so nobody steps through a school's years to see
+  // who was there. Removing a school and adding it again counts too. The first
+  // add and two changes in 30 days.
+  schoolYears: [{ max: 3, windowMs: 30 * 24 * HOUR }],
+  // Changes suggested to schools on Find your set (docs/adr/0052), undos and merges included.
+  schoolChanges: [{ max: 10, windowMs: 24 * HOUR }],
+  // Pages of the lists of people at a school (docs/adr/0051): a school's page asks
+  // for three at once. Enough to look through several schools, not to copy them.
+  schoolPeople: [
+    { max: 90, windowMs: MINUTE },
+    { max: 900, windowMs: HOUR },
+  ],
   // Pages of the lists of people on profiles (followers, following): enough to
   // scroll far through several, not to copy who follows whom across the site.
   followList: [

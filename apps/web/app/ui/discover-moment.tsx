@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { navigatingAway } from '@/lib/navigation-start'
 
 /**
  * Puts the moment Discover was ranked as of in the page's address
@@ -10,6 +11,9 @@ import { useEffect } from 'react'
  */
 export function DiscoverMoment({ at }: { at: string }) {
   useEffect(() => {
+    // A member who tapped a link while the feed was still loading is on their way
+    // elsewhere: rewriting the address now would make the router drop that tap.
+    if (navigatingAway()) return
     const url = new URL(window.location.href)
     if (url.searchParams.has('cursor') || url.searchParams.get('at') === at) return
     url.searchParams.set('feed', 'discover')

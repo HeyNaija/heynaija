@@ -13,6 +13,8 @@ import { SensitiveSettingsForm } from '@/app/ui/sensitive-settings-form'
 import { ThemeSwitch } from '@/app/ui/theme-switch'
 import { type GovernanceStatus, getGovernanceStatus, getNotificationPreferences, getPushKey, getViewer } from '@/lib/api'
 import { currentDataMode } from '@/lib/low-data-server'
+import { FINDABLE_LABELS, whoIsWhoText, yearsText } from '@/lib/schools'
+import { getMySchools, SchoolsClosedError } from '@/lib/schools-server'
 import { canMarkSensitive } from '@/lib/sensitive'
 import { AuthForm } from '@/lib/auth/server'
 
@@ -46,6 +48,9 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
       </section>
       <Suspense fallback={null}>
         <GamesOnProfile />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Schools />
       </Suspense>
       <section className="content-panel settings-section" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className="section-title">Appearance</h2>
@@ -323,6 +328,61 @@ async function GamesOnProfile() {
         <p className="field-hint mt-1">Choose whether other members see your games when they open your profile.</p>
       </div>
       <GamesOnProfileForm shown={viewer.me.gamesOnProfile} id="settings-games" />
+    </section>
+  )
+}
+
+/**
+ * Your schools (docs/adr/0050): each with your years and who can find you there.
+ * Changes are made on the school's own page. Only while Find your set is open to you.
+ */
+async function Schools() {
+  const viewer = await getViewer()
+  if (viewer.state !== 'member' || !viewer.me.features.findYourSet) return null
+  const schools = await getMySchools().catch((err: unknown) => {
+    if (err instanceof SchoolsClosedError) return null
+    throw err
+  })
+  if (!schools) return null
+  return (
+    <section className="content-panel settings-section" aria-labelledby="schools-heading">
+      <div>
+        <h2 id="schools-heading" className="section-title">Schools</h2>
+        <p className="field-hint mt-1">
+          The schools you added in Find your set, and who can find you at each. Nobody sees them on your profile.
+        </p>
+      </div>
+      {schools.length ? (
+        <ul className="school-results">
+          {schools.map((school) => (
+            <li key={school.slug} className="school-result">
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{school.name}</p>
+                <p className="mt-0.5 text-sm text-muted">
+                  {yearsText(school.entry)} · Who can find you: {FINDABLE_LABELS[school.entry.findable]}
+                </p>
+                {whoIsWhoText(school.entry) ? (
+                  <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">At school: {whoIsWhoText(school.entry)}</p>
+                ) : null}
+              </div>
+              <Link
+                href={`/schools/${school.slug}`}
+                aria-label={`Change ${school.name}`}
+                className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-accent-strong hover:underline"
+              >
+                Change
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[15px]">You have not added a school yet.</p>
+      )}
+      <p>
+        <Link href="/schools" className="btn btn-secondary btn-sm">
+          Find your set
+        </Link>
+      </p>
     </section>
   )
 }

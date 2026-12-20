@@ -74,6 +74,9 @@ const ACTIONS: Record<string, string> = {
   label_unverified: 'added the Unverified result label to a post',
   unlabel_unverified: 'took the Unverified result label off a post',
   close_report: 'closed a safety concern as dealt with',
+  lock_school: 'locked the details of the school',
+  unlock_school: 'unlocked the details of the school',
+  undo_school_change: 'used Undo now on a change to the school',
   promise_book_entry: 'posted a Promise Book entry',
   promise_book_update: 'added an update to a Promise Book entry',
   promise_book_close_replies: 'closed replies on every Promise Book post',
@@ -270,6 +273,7 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
           {REASONS[item.reason] ?? item.reason}
         </span>
         {item.concern ? <span className="chip">Safety concern</span> : null}
+        {item.school ? <span className="chip">School</span> : null}
         <span className="text-muted">
           {item.reporterHandle ? `${isAppeal ? 'from' : 'reported by'} @${item.reporterHandle}` : 'flagged by the upload scanner'} · <LocalTime at={item.createdAt} now={now} />
           {item.reportCount > 1 ? ` · ${item.reportCount} reports` : ''}
@@ -355,6 +359,19 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
           Sent with Report a safety concern, so it is not about one post or account. Act from the posts and accounts it names,
           then close it here.
         </p>
+      ) : item.school ? (
+        // Find your set (docs/adr/0052): a school is dealt with on its History page (Lock, Undo now), then closed here.
+        <div className="rounded-lg bg-panel p-4 text-sm">
+          <p className="[overflow-wrap:anywhere]">
+            <Link href={`/schools/${encodeURIComponent(item.school.slug)}/history`} className="font-semibold hover:underline">
+              {item.school.name}
+            </Link>
+            <span className="text-muted"> · a school on Find your set{item.school.locked ? ' · its details are locked' : ''}</span>
+          </p>
+          <p className="mt-1 text-muted">
+            Lock its details or undo changes on its History page, then close this report as dealt with, or dismiss it.
+          </p>
+        </div>
       ) : item.communityPhoto ? (
         <div className="flex items-center gap-3 rounded-lg bg-panel p-4 text-sm">
           <CommunityMark slug={item.communityPhoto.slug} photo={item.communityPhoto.photo} large />
@@ -397,7 +414,7 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
           <SubmitButton name="resolution" value="reinstate_member" className={button}>
             Reinstate account
           </SubmitButton>
-        ) : item.concern ? (
+        ) : item.concern || item.school ? (
           <SubmitButton name="resolution" value="handled" className={button}>
             Dealt with
           </SubmitButton>
@@ -472,11 +489,18 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
   )
 }
 
+/** What a log entry says was done; a report about a school says so, and the school follows. */
+function actionText(entry: LogEntry): string {
+  if (entry.schoolName && entry.action === 'close_report') return 'dealt with a report about the school'
+  if (entry.schoolName && entry.action === 'dismiss_report') return 'dismissed a report about the school'
+  return ACTIONS[entry.action] ?? entry.action
+}
+
 function Decision({ entry, now, siteWide }: { entry: LogEntry; now: number; siteWide: boolean }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2">
       <span>
-        <span className="font-semibold">@{entry.actorHandle}</span> {ACTIONS[entry.action] ?? entry.action}
+        <span className="font-semibold">@{entry.actorHandle}</span> {actionText(entry)}
         {entry.memberHandle && entry.action !== 'dismiss_report' ? (
           <>
             {ABOUT_A_POST.has(entry.action) ? ' by ' : ' '}
@@ -498,6 +522,15 @@ function Decision({ entry, now, siteWide }: { entry: LogEntry; now: number; site
           ` in ${entry.communityName}`
         ) : null}
         {entry.gistTitle ? <> “{entry.gistTitle}”</> : null}
+        {/* Find your set (docs/adr/0052): the school, linked to its History page, where locks and undos are. */}
+        {entry.schoolName && entry.schoolSlug ? (
+          <>
+            {' '}
+            <Link href={`/schools/${encodeURIComponent(entry.schoolSlug)}/history`} className="font-medium hover:underline">
+              {entry.schoolName}
+            </Link>
+          </>
+        ) : null}
         {/* The Promise Book's posts are public: the log links them. Its reply changes count the posts they changed. */}
         {entry.action.startsWith('promise_book_') && entry.postId ? (
           <>

@@ -1410,6 +1410,8 @@ export type QueueItem = {
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** A reported community photo; `photo` is null if the community no longer has one. */
   communityPhoto: { slug: string; name: string; photo: string | null } | null
+  /** A reported school on Find your set (docs/adr/0052), and whether its details are locked. Site moderators only. */
+  school: { slug: string; name: string; locked: boolean } | null
   /** A report about a Gist: what it is, and who was in it when it was reported. */
   gist: {
     id: string
@@ -1435,6 +1437,9 @@ export type LogEntry = {
   communitySlug: string | null
   /** Ending a Gist: its title. */
   gistTitle: string | null
+  /** Locking a school, unlocking it, undoing a change to it, or closing a report about it (docs/adr/0052). */
+  schoolName: string | null
+  schoolSlug: string | null
 }
 
 export type FlagOverrideView = { enabled: boolean | null; handles: string[] }
@@ -1536,6 +1541,8 @@ export type Notification = {
   game?: { id: string } | null
   /** gist_reminder: the Gist, as it is now. */
   gist?: { id: string; title: string; status: 'scheduled' | 'live' | 'ended'; scheduledFor: string | null } | null
+  /** follow: the school you and the follower shared when they followed you, while it is still one of yours (Find your set, docs/adr/0051). */
+  school?: { slug: string; name: string; tie: 'set' | 'years' | 'school'; year: number | null } | null
 }
 
 /** Null when the visitor is not a signed-in member. */

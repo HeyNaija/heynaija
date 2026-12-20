@@ -73,6 +73,10 @@ export async function cleanTestData(log = (_: string) => {}) {
            and action in ('promise_book_entry', 'promise_book_update') and post_id is not null)
          insert into e2e_p select p.id from posts p where (p.id in (select id from t) or p.root_id in (select id from t)
            or p.story_id in (select id from t)) and p.id not in (select id from e2e_p)`)
+      // Schools test members added that nobody else is on, and nobody hid anyone at (docs/adr/0050).
+      const TEST_SCHOOLS = `select id from orgs where created_by in (select id from e2e_m)
+           and not exists (select 1 from member_orgs mo where mo.org_id = orgs.id)
+           and not exists (select 1 from org_unknowns u where u.org_id = orgs.id)`
       const steps: [string, string][] = [
         ['notifications', `delete from notifications where recipient_id in (select id from e2e_m) or actor_id in (select id from e2e_m)
            or subject_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
@@ -132,6 +136,29 @@ export async function cleanTestData(log = (_: string) => {}) {
         ['competitions', `delete from games.competitions where created_by in (select id from e2e_m)`],
         ['season scores', `delete from games.season_scores where member_id in (select id from e2e_m)`],
         ['game profiles', `delete from games.game_profiles where member_id in (select id from e2e_m)`],
+        // Find your set (docs/adr/0050): test members' years and answers, then the schools they added that
+        // nobody else is on, with their names, places, changes, merges and reports (docs/adr/0052).
+        // A school someone else added years to stays, unsigned.
+        ['school answers', `delete from org_change_votes where member_id in (select id from e2e_m)`],
+        ['school hides', `delete from org_unknowns where member_id in (select id from e2e_m) or other_id in (select id from e2e_m)`],
+        ['school years', `delete from member_orgs where member_id in (select id from e2e_m)`],
+        ['school change answers', `delete from org_change_votes where change_id in (select id from org_changes
+           where org_id in (${TEST_SCHOOLS}) or other_org_id in (${TEST_SCHOOLS}))`],
+        ['school changes', `delete from org_changes where org_id in (${TEST_SCHOOLS}) or other_org_id in (${TEST_SCHOOLS})`],
+        ['school changes kept', `update org_changes set proposed_by = null where proposed_by in (select id from e2e_m)`],
+        ['school moderation', `delete from moderation_actions where org_id in (${TEST_SCHOOLS})
+           or report_id in (select id from reports where org_id in (${TEST_SCHOOLS}))`],
+        ['school reports', `delete from reports where org_id in (${TEST_SCHOOLS})`],
+        ['school merges', `update orgs set merged_into = null, merged_at = null where merged_into in (${TEST_SCHOOLS})`],
+        ['school names copied', `update org_names set merged_from = null where merged_from in (${TEST_SCHOOLS})`],
+        ['school places copied', `update org_sites set merged_from = null where merged_from in (${TEST_SCHOOLS})`],
+        ['school years moved', `update member_orgs set merged_from = null where merged_from in (${TEST_SCHOOLS})`],
+        ['school names', `delete from org_names where org_id in (${TEST_SCHOOLS})`],
+        ['school places', `delete from org_sites where org_id in (${TEST_SCHOOLS})`],
+        ['schools', `delete from orgs where id in (${TEST_SCHOOLS})`],
+        ['schools kept', `update orgs set created_by = null where created_by in (select id from e2e_m)`],
+        ['school names kept', `update org_names set created_by = null where created_by in (select id from e2e_m)`],
+        ['school places kept', `update org_sites set created_by = null where created_by in (select id from e2e_m)`],
         // A community photo points at a media row by id only, so unlink before the media goes.
         ['community photos', `update communities set photo_media_id = null where photo_media_id in (select id from media where owner_id in (select id from e2e_m))`],
         ['media', `delete from media where owner_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],

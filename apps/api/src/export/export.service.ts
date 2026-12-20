@@ -38,6 +38,13 @@ import {
   seasonScores,
   storyFollows,
   profileBells,
+  memberOrgs,
+  orgChanges,
+  orgChangeVotes,
+  orgNames,
+  orgSites,
+  orgUnknowns,
+  orgs,
   gistReminders,
   gists,
   xpTotals,
@@ -54,7 +61,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/29'
+export const EXPORT_FORMAT = 'heynaija-export/33'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -422,6 +429,8 @@ export class ExportService {
       muted,
       blocked,
       communities: joined,
+      // Find your set (docs/adr/0050): the schools you added to your list, with your years and who may find you there.
+      ...(await this.schools(memberId)),
       reportsYouMade: reported,
       moderationDecisionsAboutYou: decisions,
       // Which kinds of activity you are notified about. Moderation and account
@@ -450,6 +459,114 @@ export class ExportService {
       // Games (docs/adr/0028): your stats in each game, your points per season and
       // the competitions you entered.
       games: await this.games(memberId),
+    }
+  }
+
+  /**
+   * The schools on your list (docs/adr/0050), what you added to the list of
+   * schools (schools, their names and their places), and the people you hid from
+   * your lists at a school (docs/adr/0051), and the changes you suggested to schools
+   * and your answers to others' (docs/adr/0052). Others' years at a school are
+   * theirs, so none are here.
+   */
+  private async schools(memberId: string) {
+    const db = this.db
+    const hiddenMember = aliasedTable(members, 'hidden_member')
+    const otherSchool = aliasedTable(orgs, 'other_school')
+    const [entries, made, names, places, hidden, suggested, answered] = await Promise.all([
+      db
+        .select({
+          school: orgs.slug,
+          kind: orgs.kind,
+          startYear: memberOrgs.startYear,
+          endYear: memberOrgs.endYear,
+          leftEarly: memberOrgs.leftEarly,
+          place: orgSites.town,
+          whoCanFindYou: memberOrgs.findable,
+          showOnProfile: memberOrgs.onProfile,
+          nameYouWentBy: memberOrgs.knownAs,
+          classOrCourse: memberOrgs.classOrCourse,
+          addedAt: memberOrgs.createdAt,
+          movedFrom: sql<string | null>`(select f.slug from orgs f where f.id = ${memberOrgs.mergedFrom})`,
+        })
+        .from(memberOrgs)
+        .innerJoin(orgs, eq(orgs.id, memberOrgs.orgId))
+        .leftJoin(orgSites, eq(orgSites.id, memberOrgs.siteId))
+        .where(eq(memberOrgs.memberId, memberId))
+        .orderBy(asc(memberOrgs.createdAt)),
+      db
+        .select({ school: orgs.slug, kind: orgs.kind, operating: orgs.operating, closedYear: orgs.closedYear, at: orgs.createdAt })
+        .from(orgs)
+        .where(eq(orgs.createdBy, memberId))
+        .orderBy(asc(orgs.createdAt)),
+      db
+        .select({ school: orgs.slug, name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear, at: orgNames.createdAt })
+        .from(orgNames)
+        .innerJoin(orgs, eq(orgs.id, orgNames.orgId))
+        .where(eq(orgNames.createdBy, memberId))
+        .orderBy(asc(orgNames.createdAt)),
+      db
+        .select({
+          school: orgs.slug,
+          country: orgSites.country,
+          state: orgSites.state,
+          lga: orgSites.lga,
+          town: orgSites.town,
+          landmark: orgSites.landmark,
+          fromYear: orgSites.fromYear,
+          toYear: orgSites.toYear,
+          at: orgSites.createdAt,
+        })
+        .from(orgSites)
+        .innerJoin(orgs, eq(orgs.id, orgSites.orgId))
+        .where(eq(orgSites.createdBy, memberId))
+        .orderBy(asc(orgSites.createdAt)),
+      db
+        .select({ school: orgs.slug, handle: hiddenMember.handle, at: orgUnknowns.createdAt })
+        .from(orgUnknowns)
+        .innerJoin(orgs, eq(orgs.id, orgUnknowns.orgId))
+        .innerJoin(hiddenMember, eq(hiddenMember.id, orgUnknowns.otherId))
+        .where(eq(orgUnknowns.memberId, memberId))
+        .orderBy(asc(orgUnknowns.createdAt)),
+      db
+        .select({
+          school: orgs.slug,
+          sameAs: otherSchool.slug,
+          what: orgChanges.what,
+          before: orgChanges.before,
+          after: orgChanges.after,
+          status: orgChanges.status,
+          lapseReason: orgChanges.lapseReason,
+          at: orgChanges.createdAt,
+          decidedAt: orgChanges.decidedAt,
+        })
+        .from(orgChanges)
+        .innerJoin(orgs, eq(orgs.id, orgChanges.orgId))
+        .leftJoin(otherSchool, eq(otherSchool.id, orgChanges.otherOrgId))
+        .where(eq(orgChanges.proposedBy, memberId))
+        .orderBy(asc(orgChanges.createdAt)),
+      db
+        .select({ change: orgChangeVotes.changeId, school: orgs.slug, yes: orgChangeVotes.yes, at: orgChangeVotes.createdAt })
+        .from(orgChangeVotes)
+        .innerJoin(orgChanges, eq(orgChanges.id, orgChangeVotes.changeId))
+        .innerJoin(orgs, eq(orgs.id, orgChanges.orgId))
+        .where(and(eq(orgChangeVotes.memberId, memberId), sql`${orgChanges.proposedBy} is distinct from ${memberId}`))
+        .orderBy(asc(orgChangeVotes.createdAt)),
+    ])
+    return {
+      // Each school by its address (/schools/<school>); `place` is the town you chose when it had several;
+      // `movedFrom` is the school you added, when a merge brought you here (docs/adr/0052).
+      schools: entries,
+      // Schools you added to the list, and the names and places you gave them. They stay on
+      // the list for others when you erase your account, without your name on them.
+      schoolsYouAdded: { schools: made, names, places },
+      // People you said you do not know, at each school (docs/adr/0051), hidden from your lists there.
+      schoolPeopleYouHid: hidden,
+      // Changes you suggested to schools (docs/adr/0052): what, before and after, and what became of them.
+      // `sameAs` is the other school of a merge.
+      schoolChanges: suggested,
+      // Your yes or no to changes others suggested.
+      schoolAnswers: answered,
     }
   }
 

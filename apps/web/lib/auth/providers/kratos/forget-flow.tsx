@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { navigatingAway } from '@/lib/navigation-start'
 
 /**
  * Kratos keeps a flow as it was made for as long as it lives (up to an hour): its
@@ -18,6 +19,8 @@ import { useEffect } from 'react'
  */
 export function ForgetFlowParam({ shown }: { shown: boolean }) {
   useEffect(() => {
+    // On the way to another page: rewriting the address now would drop that navigation.
+    if (navigatingAway()) return
     const url = new URL(window.location.href)
     if (!url.searchParams.has('flow')) return
     url.searchParams.delete('flow')

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { newMember } from '../lib/members.ts'
+import { accountMenu, newMember } from '../lib/members.ts'
 
 test('the top bar holds no placeholder while the page streams in', async ({ page }) => {
   // The first thing the server sends: the account controls are still being fetched, and
@@ -103,7 +103,7 @@ test('nothing in the top bar moves when a member’s account menu arrives on a p
       search: '.square-topbar a[aria-label="Search"]',
     })
     await page.goto('/')
-    await expect(page.getByLabel('Account menu')).toBeVisible()
+    await expect(accountMenu(page)).toBeVisible()
     await page.waitForTimeout(300)
     const seen = await places()
     for (const name of ['governance', 'search']) expect(seen[name], name).toHaveLength(1)

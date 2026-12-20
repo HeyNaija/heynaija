@@ -103,6 +103,12 @@ async function clean() {
       ['blocks', 'delete from blocks where blocker_id in (select id from d_m) or blocked_id in (select id from d_m)'],
       ['mutes', 'delete from mutes where muter_id in (select id from d_m) or muted_id in (select id from d_m)'],
       ['community memberships', 'delete from community_memberships where member_id in (select id from d_m)'],
+      // Find your set (docs/adr/0050): their years go; schools they added stay on the list, unsigned.
+      ['school hides', 'delete from org_unknowns where member_id in (select id from d_m) or other_id in (select id from d_m)'],
+      ['school years', 'delete from member_orgs where member_id in (select id from d_m)'],
+      ['schools', 'update orgs set created_by = null where created_by in (select id from d_m)'],
+      ['school names', 'update org_names set created_by = null where created_by in (select id from d_m)'],
+      ['school places', 'update org_sites set created_by = null where created_by in (select id from d_m)'],
       ['released handles', 'delete from released_handles where member_id in (select id from d_m)'],
       ['profile badges', 'delete from profile_badges where member_id in (select id from d_m)'],
       ['verifications', `delete from restricted.identity_verifications where member_id in (select id from d_m)

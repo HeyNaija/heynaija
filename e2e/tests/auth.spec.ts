@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { createInvite } from '../lib/cli.ts'
 import { env, MARK } from '../lib/env.ts'
 import { codeFor, mailMark, messagesAfter } from '../lib/mailpit.ts'
-import { confirmAge, handleFor, newMember, signIn, signUp } from '../lib/members.ts'
+import { accountMenu, confirmAge, handleFor, newMember, signIn, signUp } from '../lib/members.ts'
 
 test('joins with an invite, signs up with an emailed code and lands signed in @mobile', async ({ page, context }) => {
   const handle = handleFor('joiner')
@@ -15,7 +15,7 @@ test('joins with an invite, signs up with an emailed code and lands signed in @m
   expect((await context.cookies()).map((c) => c.name)).not.toContain('hn_age')
   // The composer is there and the account menu names them.
   await expect(page.getByRole('textbox', { name: 'New post' })).toBeVisible()
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   // Phones also have a Profile tab in the bottom bar; use the one in the open menu.
   await page.locator('details[open]').getByRole('link', { name: 'Profile' }).click()
   await expect(page).toHaveURL(new RegExp(`/u/${handle}$`))
@@ -70,7 +70,7 @@ test('the API refuses a signup that lost its age', async ({ page, context }) => 
   await context.clearCookies({ name: 'hn_age' })
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page).toHaveURL(/\/join/)
-  await expect(page.getByLabel('Account menu')).toHaveCount(0)
+  await expect(accountMenu(page)).toHaveCount(0)
   const res = await fetch(`${env.kratosAdminUrl}/admin/identities?credentials_identifier=${encodeURIComponent(email)}`)
   expect(await res.json()).toEqual([])
 })
@@ -79,10 +79,10 @@ test('signs out and back in with an emailed code', async ({ page }) => {
   const handle = handleFor('returner')
   const email = await signUp(page, handle)
 
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   await page.getByRole('link', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
-  await expect(page.getByLabel('Account menu')).toHaveCount(0)
+  await expect(accountMenu(page)).toHaveCount(0)
 
   await signIn(page, email)
 })
@@ -90,7 +90,7 @@ test('signs out and back in with an emailed code', async ({ page }) => {
 test('a wrong sign-in code is refused', async ({ page }) => {
   const handle = handleFor('mistyper')
   const email = await signUp(page, handle)
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   await page.getByRole('link', { name: 'Sign out' }).click()
 
   await page.goto('/login')
@@ -101,7 +101,7 @@ test('a wrong sign-in code is refused', async ({ page }) => {
   await page.getByLabel('Code from the email').fill(real === '000000' ? '111111' : '000000')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible()
-  await expect(page.getByLabel('Account menu')).toHaveCount(0)
+  await expect(accountMenu(page)).toHaveCount(0)
 })
 
 /** Asks Kratos to email `email` a sign-in code, as the apps do (an API flow: no cookies). */

@@ -206,7 +206,7 @@ test('a member downloads their data as JSON', async ({ browser }) => {
   ])
   expect(download.suggestedFilename()).toMatch(new RegExp(`^heynaija-${handle}-\\d{4}-\\d{2}-\\d{2}\\.json$`))
   const data = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(data.format).toBe('heynaija-export/29')
+  expect(data.format).toBe('heynaija-export/33')
   expect(data.account).toMatchObject({ handle, email })
   // They skipped the welcome flow on joining (newMember does), and the export says when.
   expect(Date.parse(data.account.onboardedAt)).not.toBeNaN()
@@ -227,5 +227,13 @@ test('a member downloads their data as JSON', async ({ browser }) => {
   expect(data.emailNotifications).toBe(true)
   // Push is per browser, and they have not turned it on anywhere.
   expect(data.pushNotifications).toEqual([])
+  // No schools added yet (docs/adr/0050).
+  expect(data.schools).toEqual([])
+  expect(data.schoolsYouAdded).toEqual({ schools: [], names: [], places: [] })
+  // Nobody hidden from their lists at a school (docs/adr/0051).
+  expect(data.schoolPeopleYouHid).toEqual([])
+  // No changes suggested to schools, and no answers to others' (docs/adr/0052).
+  expect(data.schoolChanges).toEqual([])
+  expect(data.schoolAnswers).toEqual([])
   await context.close()
 })

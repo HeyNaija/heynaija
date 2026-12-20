@@ -367,6 +367,18 @@ export class AccountDeletionService {
       await run(sql`delete from story_follows where member_id = ${memberId} or story_id in ${own}`)
       // The bells they rang on others' profiles, and everyone's on theirs (docs/adr/0047).
       await run(sql`delete from profile_bells where member_id = ${memberId} or author_id = ${memberId}`)
+      // Their schools and years (docs/adr/0050). Schools, names and places they added
+      // stay on the list for the others who went there, without their name on them.
+      await run(sql`delete from member_orgs where member_id = ${memberId}`)
+      // "I don't know this person" (docs/adr/0051), said by them or about them.
+      await run(sql`delete from org_unknowns where member_id = ${memberId} or other_id = ${memberId}`)
+      await run(sql`update orgs set created_by = null where created_by = ${memberId}`)
+      await run(sql`update org_names set created_by = null where created_by = ${memberId}`)
+      await run(sql`update org_sites set created_by = null where created_by = ${memberId}`)
+      // Their answers to changes (docs/adr/0052) go; changes they suggested stay in the
+      // schools' history without their name.
+      await run(sql`delete from org_change_votes where member_id = ${memberId}`)
+      await run(sql`update org_changes set proposed_by = null where proposed_by = ${memberId}`)
       await run(sql`delete from blocks where blocker_id = ${memberId} or blocked_id = ${memberId}`)
       await run(sql`delete from mutes where muter_id = ${memberId} or muted_id = ${memberId}`)
 

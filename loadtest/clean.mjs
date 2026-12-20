@@ -82,6 +82,15 @@ const steps = [
   ['competitions', `delete from games.competitions where created_by in (select id from lt_m)`],
   ['season scores', `delete from games.season_scores where member_id in (select id from lt_m)`],
   ['game profiles', `delete from games.game_profiles where member_id in (select id from lt_m)`],
+  // Find your set (docs/adr/0050): their years go; schools they added stay on the list, unsigned.
+  ['school hides', `delete from org_unknowns where member_id in (select id from lt_m) or other_id in (select id from lt_m)`],
+  ['school years', `delete from member_orgs where member_id in (select id from lt_m)`],
+  ['schools', `update orgs set created_by = null where created_by in (select id from lt_m)`],
+  ['school names', `update org_names set created_by = null where created_by in (select id from lt_m)`],
+  ['school places', `update org_sites set created_by = null where created_by in (select id from lt_m)`],
+  // Their answers to changes go; changes they suggested stay, unsigned (docs/adr/0052).
+  ['school answers', `delete from org_change_votes where member_id in (select id from lt_m)`],
+  ['school changes', `update org_changes set proposed_by = null where proposed_by in (select id from lt_m)`],
   ['media', `delete from media where owner_id in (select id from lt_m) or post_id in (select id from lt_p)`],
   ['idea votes', `delete from idea_votes where member_id in (select id from lt_m) or post_id in (select id from lt_p)`],
   ['idea history', `delete from idea_status_changes where post_id in (select id from lt_p) or moderator_id in (select id from lt_m)`],

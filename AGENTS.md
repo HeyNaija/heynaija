@@ -198,6 +198,12 @@ here, and the whole of it keeps every core busy for many minutes. So:
   a form before it lands fails now and then (`net::ERR_ABORTED`, or it finds
   itself back on Settings). The one exception is while an email change waits for
   its code, when a reload keeps its form.
+- A test that opens the account menu uses `accountMenu` from `e2e/lib/members.ts`,
+  which finds only the visible one. Right after a page loads, React can still hold
+  streamed parts of the page in hidden `<div id="S:…">` containers for a moment,
+  after their places are filled. `getByLabel` and `getByText` match hidden
+  elements too, so a plain locator can find two and fail its strict check.
+  `getByRole` leaves hidden elements out.
 - Leave the whole suite to CI, which runs it on every pull request. For a branch
   with no pull request: `gh workflow run CI --ref <branch>`, then `gh run watch`.
   Run it here (`E2E_ALL=1 pnpm e2e`) only when asked to.

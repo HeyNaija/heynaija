@@ -1,13 +1,15 @@
 import { blocks, type Db, follows, members, mutes, profileBadges, profileBells, releasedHandles } from '@heynaija/db'
-import { Inject, Injectable } from '@nestjs/common'
+import { Inject, Injectable, Optional } from '@nestjs/common'
 import { and, asc, eq, ilike, like, ne, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { decodeExactCursor, encodeExactCursor, packCursor, unpackCursor } from '../cursor.js'
 import type { Env } from '../env.js'
+import { FeatureFlags } from '../flags/feature-flags.js'
 import { LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
 import { isMinor, reachesViewer, strangerToMinor } from '../governance/minors.js'
 import { avatarPath } from '../media/media.service.js'
 import { notify } from '../notifications/notifications.service.js'
+import { schoolTie } from '../schools/school-people.js'
 import { cleanLine, cleanLines, graphemes } from '../text.js'
 import { DB, ENV } from '../tokens.js'
 import { RESERVED_HANDLES } from './automated.js'
@@ -174,6 +176,8 @@ export class MembersService {
     @Inject(DB) private readonly db: Db,
     // Tests that never touch badges may leave this out: badges then stay hidden.
     @Inject(ENV) private readonly env: Pick<Env, 'NIN_VERIFICATION_ENABLED'> = { NIN_VERIFICATION_ENABLED: false },
+    // For Find your set's word on a follow (docs/adr/0051). Left out, follows say nothing about schools.
+    @Optional() @Inject(FeatureFlags) private readonly flags: Pick<FeatureFlags, 'isEnabled'> | null = null,
   ) {}
 
   /** Active members only: a suspended member's profile is not found. */
@@ -442,7 +446,9 @@ export class MembersService {
     if (followeeId === followerId) throw new CannotFollowSelfError('you cannot follow yourself')
     if (await this.blockedEitherWay(followerId, followeeId, db)) return false
     await db.insert(follows).values({ followerId, followeeId }).onConflictDoNothing()
-    await notify(db, [{ recipientId: followeeId, kind: 'follow', actorId: followerId }])
+    // "From your 2009 set": the school they share, while both see each other there (docs/adr/0051).
+    const tie = (await this.flags?.isEnabled('findYourSet', followeeId)) ? await schoolTie(db, followerId, followeeId) : null
+    await notify(db, [{ recipientId: followeeId, kind: 'follow', actorId: followerId, detail: tie }])
     return true
   }
 

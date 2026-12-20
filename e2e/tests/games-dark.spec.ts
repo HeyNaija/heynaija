@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { grantModerator } from '../lib/cli.ts'
-import { newMember } from '../lib/members.ts'
+import { accountMenu, newMember } from '../lib/members.ts'
 
 // Games for anyone the `games` flag is off for (docs/adr/0028, docs/feature-flags.md),
 // and for anyone signed out. The flag is on in development, as in CI, so a site
@@ -51,7 +51,7 @@ test('a member the games flag is off for is told it is not open to them, with a 
     await page.goto('/')
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveCount(0)
-    await page.getByLabel('Account menu').click()
+    await accountMenu(page).click()
     await expect(page.getByRole('link', { name: 'Governance' }).last()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveCount(0)
     // The member on the list still has it.

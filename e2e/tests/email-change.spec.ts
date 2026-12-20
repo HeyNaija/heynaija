@@ -3,7 +3,7 @@ import pg from 'pg'
 import { ageSignIn } from '../lib/db.ts'
 import { assertLocal, env, MARK } from '../lib/env.ts'
 import { codeFor, emailWhere, mailMark, messagesAfter, messagesFor } from '../lib/mailpit.ts'
-import { newMember, signIn } from '../lib/members.ts'
+import { accountMenu, newMember, signIn } from '../lib/members.ts'
 
 async function identity(id: string) {
   const response = await fetch(`${env.kratosAdminUrl}/admin/identities/${id}`)
@@ -11,7 +11,7 @@ async function identity(id: string) {
   return response.json() as Promise<{ traits: { email: string }; verifiable_addresses: { value: string; verified: boolean }[] }>
 }
 async function signOut(page: Page) {
-  await page.getByLabel('Account menu').click()
+  await accountMenu(page).click()
   await page.getByRole('link', { name: 'Sign out', exact: true }).click()
 }
 async function begin(page: Page, email: string) {
