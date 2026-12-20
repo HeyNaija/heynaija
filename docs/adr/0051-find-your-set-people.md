@@ -25,8 +25,9 @@ that someone was never there.
   as an adult (`countsAsAdult`), as for counts. A block either way removes both
   members from each other's lists. Your mutes leave people out of your lists only.
 - **Three lists.**
-  - **Your 2009 set:** people who finished the same year as you. A member who left
-    early is in no set.
+  - **Your 2009 set:** people in the same set as you: by default, who finished the
+    same year. A member who left early is in no set, unless they pick the one they
+    were in (see **Picking your set** below).
   - **Around your years:** people whose years overlap yours, outside your set (your
     seniors and juniors).
   - **Others from this school:** people whose years do not overlap yours. Only
@@ -65,6 +66,34 @@ that someone was never there.
   merge they move with the member, and fill in what a member who had both schools
   left empty at the one that stays. They are in the data export and erased with the
   account, with the rest of the member's schools.
+- **Picking your set** (added 20 December 2026, migration 0077, export format 35).
+  The owner, 20 December 2026: someone who left in 2008 was in the same class as
+  the 2009 set, and the rule "people who finished the same year" left them out; so
+  did repeating a class. So members pick their set.
+  - Each of a member's schools may hold a **set** in `member_orgs.set_year`, the
+    year that set finished. Null means the year they finished, or no set if they
+    left early. A member's set is `coalesce(set_year, end_year unless left_early)`
+    (`setYearOf` in `apps/api/src/schools/sets.ts`), and it decides **Your set**,
+    the set counts on Your schools and a school's page (a set is listed once 3
+    people are in it), a follow's "from your 2009 set", and the set's circle (ADR
+    0053).
+  - Two members in the same set count as together for **My years**, as overlapping
+    years do: someone who left in their first year and someone who joined for the
+    last one can be in the same class's set without a year in common.
+  - The set must fit the member's years: not before the year they started; within
+    2 years of the year they finished (a class repeated or skipped); or, after
+    leaving early, from 2 years before the year they left to 6 years after it (as
+    from JSS1 to SS3). A secondary school's set must have finished, as the school
+    must have for the member. Picking the year you finished keeps null. Otherwise
+    the API refuses with `set`.
+  - Picking another set counts against the same limit as changing your years
+    (`LIMITS.schoolYears`), so nobody can step through a school's sets.
+  - Left out of a save, the set stays as it is, so an app that does not know it
+    never clears it; null clears it. A kept set that new years no longer fit is
+    dropped.
+  - It adds no way in that was not there: anyone could already give any year as the
+    one they finished. The same guards hold (the limit, "I don't know this person",
+    reports, adults only).
 
 ## How it works
 

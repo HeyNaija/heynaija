@@ -23,11 +23,13 @@ Gists in circles come in a later change of their own.
 
 ## Decision
 
-- **Which circles.** Each school has a circle for each set (everyone who finished
-  in one year, "SDA Secondary School, Eleyi · 2009 set") and one for all years.
+- **Which circles.** Each school has a circle for each set (everyone in one set,
+  "SDA Secondary School, Eleyi · 2009 set") and one for all years.
 - **Who is in one.**
-  - A set's circle: everyone who finished there that year and chose **My years** or
-    **Anyone from this school** under "Who can find you here".
+  - A set's circle: everyone in that set there (the year they finished, or the set
+    they picked after leaving early or repeating a class: ADR 0051, picking your
+    set) who chose **My years** or **Anyone from this school** under "Who can find
+    you here".
   - The all-years circle: everyone who chose **Anyone from this school**, left early
     or not.
   - Adults only, as everywhere in Find your set; less anyone who chose **Leave this
