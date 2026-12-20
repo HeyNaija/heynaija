@@ -540,6 +540,8 @@ export type KekeAbout = {
   /** The daily news: on or not, its rule (Nigerian times) and its outlets. */
   news: {
     live: boolean
+    /** Whether a day nobody checks is posted at 08:00 anyway, saying so (flag kekeNewsAutoPost). */
+    autoPost: boolean
     rule: {
       minOutlets: number
       maxStories: number
@@ -677,6 +679,8 @@ export type KekeNewsDraft = {
   postId: string | null
   cutOff: string
   open: boolean
+  /** Whether a draft still waiting at 08:00 is posted as Keke wrote it (flag kekeNewsAutoPost), rather than missed. */
+  autoPost: boolean
 }
 
 /** Undefined for anyone who is not a site moderator; null when there is no draft today yet. */

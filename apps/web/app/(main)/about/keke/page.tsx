@@ -25,7 +25,7 @@ export default function KekePage() {
         <p className="page-description">
           Keke answers questions about HeyNaija, and questions its guides cover. Write @keke in a post or a reply with your
           question, and it answers in the thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
-          Nigerian news, which a person checks first. It is an automated account, and it can be wrong.
+          Nigerian news, written by AI from the outlets&rsquo; headlines. It is an automated account, and it can be wrong.
         </p>
       </header>
 
@@ -196,8 +196,11 @@ async function Details() {
           {keke.news.live ? null : <p className="notice">The daily news is not running yet. This is how it will work when it is.</p>}
           <p>
             Each morning Keke posts the day&rsquo;s main Nigerian headlines in{' '}
-            <Link href={`/c/${NAIJA_TODAY}`} className={link}>Naija Today</Link>, one neutral line each, once a person has
-            checked them. Join Naija Today to be told each morning; its bell, or the box in Settings, turns that off.
+            <Link href={`/c/${NAIJA_TODAY}`} className={link}>Naija Today</Link>, one neutral line each, written by AI.{' '}
+            {keke.news.autoPost
+              ? 'A person may check them first.'
+              : 'A person checks them first.'}{' '}
+            Join Naija Today to be told each morning; its bell, or the box in Settings, turns that off.
           </p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
@@ -214,14 +217,22 @@ async function Details() {
               and the {keke.news.rule.maxStories} carried by the most outlets are kept. Fewer than{' '}
               {keke.news.rule.minStories} headlines that count, and there is no post that day.
             </li>
-            <li>
-              A site moderator reads the draft and may correct a sentence, remove a headline, approve it or skip the day. Not
-              approved by {time(keke.news.rule.publishAt)}, nothing is posted.
-            </li>
+            {keke.news.autoPost ? (
+              <li>
+                A site moderator may read the draft first, and correct a sentence, remove a headline, approve it or skip the
+                day. If nobody approves or skips it by {time(keke.news.rule.publishAt)}, it is posted as Keke wrote it.
+              </li>
+            ) : (
+              <li>
+                A site moderator reads the draft and may correct a sentence, remove a headline, approve it or skip the day. Not
+                approved by {time(keke.news.rule.publishAt)}, nothing is posted.
+              </li>
+            )}
             <li>
               At {time(keke.news.rule.publishAt)} Keke posts the day&rsquo;s headlines in Naija Today, and under that post one
-              reply per headline: its sentence, the outlets that carried it, and one outlet&rsquo;s link. Reply under the headline
-              you want to talk about.
+              reply per headline: its sentence, the outlets that carried it, and one outlet&rsquo;s link. The post says Keke, an
+              AI, wrote it. It then says a site moderator checked it or, if nobody did, that AI can make mistakes. Reply under the
+              headline you want to talk about.
             </li>
           </ol>
           {keke.pages.includes('/election') ? (
