@@ -61,10 +61,16 @@ export function SchoolEntryForm({
           classOrCourse: mine.classOrCourse ?? '',
         }
       : { endYear: year ? String(year) : undefined, siteId: '', knownAs: '', classOrCourse: '' }
+  // The fields keep what they were first drawn with, so draw them again when what is saved
+  // changes elsewhere on the page (Let my years find me), or the form would send the old
+  // choice back with the next save.
+  const saved = mine
+    ? [mine.startYear, mine.endYear, mine.leftEarly, mine.setYear, mine.findable, mine.siteId, mine.knownAs, mine.classOrCourse].join('|')
+    : ''
 
   return (
     <div className="flex flex-col gap-4">
-      <form key={round} action={action} className="flex flex-col gap-5">
+      <form key={`${round}|${saved}`} action={action} className="flex flex-col gap-5">
         <input type="hidden" name="slug" value={slug} />
         {places.length > 1 ? (
           <div className="flex flex-col gap-1.5">
