@@ -63,7 +63,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/34'
+export const EXPORT_FORMAT = 'heynaija-export/35'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -485,6 +485,10 @@ export class ExportService {
           startYear: memberOrgs.startYear,
           endYear: memberOrgs.endYear,
           leftEarly: memberOrgs.leftEarly,
+          // The set you picked (docs/adr/0051), or null: the year you finished, or none if you left early.
+          setYouPicked: memberOrgs.setYear,
+          // A second set you were in there, or null.
+          otherSetYouPicked: memberOrgs.otherSetYear,
           place: orgSites.town,
           whoCanFindYou: memberOrgs.findable,
           showOnProfile: memberOrgs.onProfile,

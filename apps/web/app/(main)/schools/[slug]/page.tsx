@@ -193,7 +193,7 @@ function MembersHere({ school }: { school: SchoolPage }) {
         </ul>
       ) : null}
       <p className="field-hint">
-        A set is listed once 3 people who finished that year have added the school. Counts leave you out.
+        A set is listed once 3 people from it have added the school. Counts leave you out.
       </p>
     </section>
   )

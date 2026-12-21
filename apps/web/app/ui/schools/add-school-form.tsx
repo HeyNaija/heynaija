@@ -171,6 +171,8 @@ export function AddSchoolForm({
           startYear: values.startYear,
           endYear: values.endYear,
           leftEarly: values.leftEarly === 'on',
+          setYear: values.setYear,
+          otherSetYear: values.otherSetYear,
           findable: values.findable === 'years' || values.findable === 'org' ? values.findable : 'only_me',
         }}
       />
