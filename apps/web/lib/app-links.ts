@@ -42,10 +42,10 @@ export const PAGES = {
   '/c/[slug]': 'app',
   '/charter': 'browser',
   '/child-safety': 'browser',
-  // Circles (docs/adr/0053): the apps have no screens for them until step 5d.
-  '/circles': 'browser',
-  '/circles/[id]': 'browser',
-  '/circles/[id]/people': 'browser',
+  // Circles (docs/adr/0053): the apps' screens came with HeyNaija/heynaija-mobile#76.
+  '/circles': 'app',
+  '/circles/[id]': 'app',
+  '/circles/[id]/people': 'app',
   '/election': 'browser',
   '/email-off': 'website',
   '/flash': 'website',
