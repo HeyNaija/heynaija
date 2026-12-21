@@ -1129,7 +1129,7 @@ export async function acceptInvite(_prev: JoinState, formData: FormData): Promis
   if (!asksBirthDate) {
     const adult = formData.get('adult') === 'yes'
     if (!adult) {
-      return { code: typed, adult, confirmError: 'During the beta, HeyNaija is open to people aged 18 or older. Confirm your age to continue.' }
+      return { code: typed, adult, confirmError: 'HeyNaija is open to people aged 18 or older. Confirm your age to continue.' }
     }
     return checkInviteAndSignUp(code, typed, needsInvite, AGE_COOKIE_VALUE, { adult })
   }

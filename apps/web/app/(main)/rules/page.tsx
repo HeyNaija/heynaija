@@ -14,7 +14,7 @@ export default function RulesPage() {
       eyebrow="How we treat each other"
       title="HeyNaija rules"
       summary="HeyNaija is for real conversations between Nigerians, at home and abroad. These rules apply everywhere on the site. Every post is public, so write as you would in a town square."
-      updated="18 December 2026"
+      updated="21 December 2026"
       draft={false}
       sections={[
         {
@@ -114,18 +114,18 @@ export default function RulesPage() {
           body: (
             <>
               <p>
-                During the beta, HeyNaija is open to people aged <strong>18 or older</strong>. Everyone confirms they are
+                HeyNaija is open to people aged <strong>18 or older</strong>. Everyone confirms they are
                 18 or older when they join. Nobody needs a date of birth, a NIN or any other identity check to have an
                 account.
               </p>
               <p>
-                <strong>The 18+ rule is temporary, for the beta.</strong> HeyNaija intends to open accounts to younger
+                <strong>The 18+ rule is temporary.</strong> HeyNaija intends to open accounts to younger
                 people later, but only once age checks, parental or guardian consent where the law requires it, and
                 child-safety protections have been approved and built. Even then, anything marked for adults would stay
                 hidden from under-18s, and voting in HeyNaija’s governance would stay 18+.
               </p>
               <p>
-                While the beta is 18+, if moderators have good reason to believe an account belongs to someone under 18,
+                While HeyNaija is 18+, if moderators have good reason to believe an account belongs to someone under 18,
                 they may suspend it. You can appeal that like any other suspension. Nobody will be asked to post identity
                 documents publicly to prove their age.
               </p>

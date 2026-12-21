@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="19 December 2026"
+      updated="21 December 2026"
       draft={false}
       sections={[
         {
@@ -340,12 +340,12 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                During the beta, accounts are for people aged <strong>18 or older</strong>. When you join,
+                Accounts are for people aged <strong>18 or older</strong>. When you join,
                 you confirm that you are; accounts for anyone younger are not allowed yet. See the{' '}
                 <Link href="/rules#age">rules</Link> for what happens if an account seems to belong to someone under 18.
               </p>
               <p>
-                This is a temporary restriction for the beta, not a permanent one. If accounts open to younger people
+                This is a temporary restriction, not a permanent one. If accounts open to younger people
                 later, this policy will first say how ages are checked, what parental or guardian consent the law
                 requires and how it is given, what is collected from a parent or guardian, and how children’s data is
                 protected.

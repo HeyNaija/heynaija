@@ -25,7 +25,7 @@ export default function ChildSafetyPage() {
       eyebrow="Keeping children safe"
       title="Child safety standards"
       summary="HeyNaija does not allow child sexual abuse and exploitation (CSAE) of any kind. This page sets out what is not allowed, how we find it and what we do about it, how to report it, and who to contact."
-      updated="20 November 2026"
+      updated="21 December 2026"
       draft={false}
       sections={[
         {
@@ -70,10 +70,10 @@ export default function ChildSafetyPage() {
         },
         {
           id: 'adults',
-          title: 'HeyNaija is for adults during the beta',
+          title: 'HeyNaija is for adults',
           body: (
             <p>
-              During the beta, accounts are for people aged 18 or older, and everyone confirms they are when they join.
+              Accounts are for people aged 18 or older, and everyone confirms they are when they join.
               If moderators have good reason to believe an account belongs to someone under 18, they may suspend it.
               The <Link href="/rules#age">rules</Link> explain this, and what would have to be in place before younger
               people could join.

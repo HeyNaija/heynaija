@@ -27,7 +27,7 @@ const NOTICES: Record<string, { text: string; danger?: boolean }> = {
   link_expired: { text: 'That link to Lichess ran out or was not yours. Start again.', danger: true },
   link_failed: { text: 'Lichess could not be connected. Try again in a moment.', danger: true },
   already_linked: { text: 'That Lichess account is already connected to another HeyNaija member.', danger: true },
-  not_available: { text: 'Connecting Lichess is not available here yet.', danger: true },
+  not_available: { text: 'Connecting Lichess is not available right now.', danger: true },
   reconnect: { text: 'Lichess no longer accepts your connection. Disconnect and connect Lichess again.', danger: true },
   lichess_busy: { text: 'Lichess is busy. Try again in a minute.', danger: true },
   lichess_unavailable: { text: 'Lichess did not answer. Try again in a moment.', danger: true },
@@ -198,7 +198,7 @@ function LichessCard({ chess, now, gamesOnProfile }: { chess: ChessOverview; now
           </form>
         </>
       ) : (
-        <p className="mt-2 text-sm text-muted">Connecting Lichess is not available here yet.</p>
+        <p className="mt-2 text-sm text-muted">Connecting Lichess is not available right now.</p>
       )}
     </section>
   )

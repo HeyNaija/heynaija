@@ -14,7 +14,7 @@ const documents = [
 test('the rules say the 18+ account rule is temporary, and voting stays 18+', async ({ page }) => {
   await page.goto('/rules#age')
   const age = page.locator('#age')
-  await expect(age).toContainText('The 18+ rule is temporary, for the beta.')
+  await expect(age).toContainText('The 18+ rule is temporary.')
   await expect(age).toContainText('voting in HeyNaija’s governance would stay 18+')
   // The box, not a date of birth (BIRTH_DATE_ENABLED is off).
   await expect(age).toContainText('Everyone confirms they are 18 or older when they join.')
