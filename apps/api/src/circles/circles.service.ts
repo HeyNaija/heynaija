@@ -10,6 +10,7 @@ import { isAutomated, isFounder } from '../members/badges.js'
 import { type PostPage, PostsService } from '../posts/posts.service.js'
 import type { SchoolPerson } from '../schools/school-people.js'
 import { nameIn } from '../schools/schools.service.js'
+import { setYearOf } from '../schools/sets.js'
 import { DB } from '../tokens.js'
 import { circleAsNow, circleMemberIds, circleNameOf, type CircleKind, entryLetsIn, postedIn } from './circle-access.js'
 import { CircleRefusedError, NOT_IN_CIRCLE } from './circle-errors.js'
@@ -71,16 +72,17 @@ export class CirclesService {
 
   /**
    * The circles `viewerId`'s schools put them in, left ones included (to join again):
-   * at each school, their set's circle while they finished there and chose My years or
-   * Anyone from this school, and the all-years circle while they chose Anyone from
+   * at each school, their set's circle while they are in a set there (docs/adr/0051; both, in two sets)
+   * and chose My years or Anyone from this school, and the all-years circle while they chose Anyone from
    * this school. A circle is made here the first time anyone in it asks.
    */
   async mine(viewerId: string): Promise<CircleView[]> {
     await this.mustBeAdult(viewerId)
     await this.db.execute(sql`
       insert into circles (org_id, kind, year)
-      select mo.org_id, 'set', mo.end_year from member_orgs mo join orgs o on o.id = mo.org_id and o.merged_into is null
-      where mo.member_id = ${viewerId} and not mo.left_early and mo.findable in ('years', 'org')
+      select mo.org_id, 'set', s.year from member_orgs mo join orgs o on o.id = mo.org_id and o.merged_into is null
+      cross join lateral (values (${sql.raw(setYearOf('mo'))}), (mo.other_set_year)) s(year)
+      where mo.member_id = ${viewerId} and s.year is not null and mo.findable in ('years', 'org')
       on conflict (org_id, year) where kind = 'set' do nothing`)
     await this.db.execute(sql`
       insert into circles (org_id, kind, year)
@@ -90,7 +92,7 @@ export class CirclesService {
     const { rows } = await this.db.execute<CircleRow>(sql`
       ${this.columns(viewerId)}
       where c.merged_into is null
-      order by mo.created_at desc, (c.kind = 'set') desc`)
+      order by mo.created_at desc, (c.kind = 'set') desc, c.year desc`)
     return rows.map(toView)
   }
 

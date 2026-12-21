@@ -1221,10 +1221,17 @@ export const memberOrgs = pgTable(
     // Which of its places, when it had more than one in their years.
     siteId: uuid('site_id').references(() => orgSites.id),
     startYear: smallint('start_year').notNull(),
-    // The year they finished, which names their set ("the 2009 set"); or, with
-    // left_early, the year they left, and then they are in no set.
+    // The year they finished; or, with left_early, the year they left.
     endYear: smallint('end_year').notNull(),
     leftEarly: boolean('left_early').notNull().default(false),
+    // The set they belong to there, named by the year it finished ("the 2009 set"),
+    // when they picked one (docs/adr/0051, picking your set): the class they were in
+    // when they left early, or the set they count as theirs after repeating a class.
+    // Null: the year they finished, or no set if they left early (setYearOf).
+    setYear: smallint('set_year'),
+    // A second set they were in there, after repeating a class or an extra year:
+    // never the same as their set, at most 2 years from it, and only with one.
+    otherSetYear: smallint('other_set_year'),
     findable: text('findable', { enum: ORG_FINDABLE }).notNull().default('only_me'),
     // Shown under their bio on their profile; off until they turn it on.
     onProfile: boolean('on_profile').notNull().default(false),

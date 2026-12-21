@@ -30,6 +30,12 @@ import {
   newSchoolFromForm,
   peopleHref,
   peopleListsFor,
+  listSets,
+  peopleListHint,
+  setFieldProblem,
+  setsName,
+  setsOf,
+  setYearOf,
   peopleListTitle,
   peopleText,
   schoolBackPath,
@@ -192,15 +198,60 @@ test('who is who goes only from the form that has it, blank to empty it, and rea
 })
 
 test('the lists of people a member gets at a school, and their words (docs/adr/0051)', () => {
-  assert.deepEqual(peopleListsFor({ leftEarly: false, findable: 'years' }), ['set', 'years'])
-  assert.deepEqual(peopleListsFor({ leftEarly: false, findable: 'org' }), ['set', 'years', 'school'])
-  // Someone who left early is in no set.
-  assert.deepEqual(peopleListsFor({ leftEarly: true, findable: 'years' }), ['years'])
-  assert.equal(peopleListTitle('set', 2009), 'Your 2009 set')
-  assert.equal(peopleListTitle('years', 2009), 'Around your years')
-  assert.match(emptyPeopleText('set', 2009), /^Nobody from your 2009 set can be shown yet\./)
+  const finished = { endYear: 2009, leftEarly: false, setYear: null }
+  assert.deepEqual(peopleListsFor({ ...finished, findable: 'years' }), ['set', 'years'])
+  assert.deepEqual(peopleListsFor({ ...finished, findable: 'org' }), ['set', 'years', 'school'])
+  // Someone who left early is in no set, unless they picked the one they were in.
+  assert.deepEqual(peopleListsFor({ endYear: 2007, leftEarly: true, setYear: null, findable: 'years' }), ['years'])
+  assert.deepEqual(peopleListsFor({ endYear: 2007, leftEarly: true, setYear: 2009, findable: 'years' }), ['set', 'years'])
+  assert.equal(peopleListTitle('set', [2009]), 'Your 2009 set')
+  assert.equal(peopleListTitle('set', [2009, 2010]), 'Your 2009 and 2010 sets')
+  assert.equal(peopleListTitle('years', [2009]), 'Around your years')
+  assert.match(emptyPeopleText('set', [2009]), /^Nobody from your 2009 set can be shown yet\./)
+  assert.match(emptyPeopleText('set', [2009, 2010]), /^Nobody from your 2009 and 2010 sets can be shown yet\./)
+  assert.match(peopleListHint('set', [2009, 2010]), /^People in either of your sets:/)
+  assert.match(peopleListHint('set', [2009]), /^People in the same set as you:/)
   assert.equal(peopleHref('sda-eleyi', 'set'), '/schools/sda-eleyi/people/set')
   assert.equal(peopleHref('sda-eleyi', 'years', 'a b'), '/schools/sda-eleyi/people/years?cursor=a%20b')
+})
+
+test('your set: the year you finished, or the one you picked; the form sends it only when it has the field (docs/adr/0051)', () => {
+  assert.equal(setYearOf({ endYear: 2009, leftEarly: false, setYear: null }), 2009)
+  assert.equal(setYearOf({ endYear: 2010, leftEarly: false, setYear: 2009 }), 2009)
+  assert.equal(setYearOf({ endYear: 2007, leftEarly: true, setYear: null }), null)
+  assert.equal(setYearOf({ endYear: 2007, leftEarly: true, setYear: 2009 }), 2009)
+  const years = [['startYear', '2003'], ['endYear', '2007'], ['leftEarly', 'on'], ['findable', 'years']]
+  assert.equal(entryFromForm(form([...years, ['setYear', ' 2009 ']])).setYear, 2009)
+  // Empty: the year you finished, or no set if you left early.
+  assert.equal(entryFromForm(form([...years, ['setYear', '']])).setYear, null)
+  // A form without the field (Let my years find me) leaves it out, so the API keeps it.
+  assert.equal('setYear' in entryFromForm(form(years)), false)
+  assert.equal(newSchoolFromForm(form([...years, ['name', 'SDA'], ['setYear', '2009']])).entry.setYear, 2009)
+  assert.equal('setYear' in newSchoolFromForm(form([...years, ['name', 'SDA']])).entry, false)
+  // Not a year: said before anything is sent.
+  assert.equal(setFieldProblem(entryFromForm(form([...years, ['setYear', 'SS3']]))), 'Give your set as a year, like 2009, or leave it empty.')
+  assert.equal(setFieldProblem({ setYear: null }), null)
+  assert.equal(setFieldProblem({}), null)
+})
+
+test('two sets: your set and your other set, oldest first; the form sends the other only when it has the field (docs/adr/0051)', () => {
+  const repeated = { endYear: 2010, leftEarly: false, setYear: null }
+  assert.deepEqual(setsOf({ ...repeated, otherSetYear: null }), [2010])
+  assert.deepEqual(setsOf({ ...repeated, otherSetYear: 2009 }), [2009, 2010])
+  assert.deepEqual(setsOf({ endYear: 2007, leftEarly: true, setYear: null, otherSetYear: null }), [])
+  // The set list is named for the year you finished while you are in none (it is not shown then).
+  assert.deepEqual(listSets({ endYear: 2007, leftEarly: true, setYear: null, otherSetYear: null }), [2007])
+  assert.equal(setsName([2009]), '2009 set')
+  assert.equal(setsName([2009, 2010]), '2009 and 2010 sets')
+  const years = [['startYear', '2003'], ['endYear', '2010'], ['findable', 'years']]
+  assert.equal(entryFromForm(form([...years, ['setYear', ''], ['otherSetYear', '2009']])).otherSetYear, 2009)
+  assert.equal(entryFromForm(form([...years, ['setYear', ''], ['otherSetYear', '']])).otherSetYear, null)
+  assert.equal('otherSetYear' in entryFromForm(form(years)), false)
+  assert.equal(newSchoolFromForm(form([...years, ['name', 'SDA'], ['otherSetYear', '2009']])).entry.otherSetYear, 2009)
+  assert.equal(
+    setFieldProblem(entryFromForm(form([...years, ['otherSetYear', 'SS2']]))),
+    'Give your other set as a year, like 2010, or leave it empty.',
+  )
 })
 
 test('a form goes back only to the school’s own pages', () => {

@@ -19,6 +19,8 @@ import {
   type SchoolSearch,
   searchFromParams,
   searchQueryString,
+  listSets,
+  setsName,
   yearsText,
 } from '@/lib/schools'
 import { getMySchools, getSchoolPlaces, getSchoolQuestions, type SearchAnswer, searchSchools } from '@/lib/schools-server'
@@ -211,7 +213,7 @@ function YourSchools({ schools, circles }: { schools: MySchool[]; circles: Circl
               <dl className="school-counts">
                 {school.set !== null ? (
                   <div>
-                    <dt>Your {school.entry.endYear} set:</dt>
+                    <dt>Your {setsName(listSets(school.entry))}:</dt>
                     <dd>{peopleText(school.set)}</dd>
                   </div>
                 ) : null}

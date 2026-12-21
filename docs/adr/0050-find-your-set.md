@@ -58,7 +58,8 @@ must hold without trusting invites.
   added it, and your schools show how many from your set and around your years.
   A count of 1 or 2 says "a few", never the number. Counts leave out the person
   asking, suspended members and anyone who does not count as an adult. A school's
-  page lists a set only once 3 people who finished that year added it.
+  page lists a set only once 3 people who finished that year added it (3 people in
+  that set, since members can pick their set: ADR 0051).
 - **Adults only.** A member under 18, or with no date of birth, cannot add, search or
   read schools, and is never counted (`isAdultFor(…, 'find_your_set')`, which needs
   a declared adult age, and the SQL `countsAsAdult`). `/v1/me` turns the feature off

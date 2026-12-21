@@ -9,6 +9,7 @@ import { COUNTRY_CODES } from './countries.js'
 import { lgaBySlug, NIGERIAN_STATES, stateBySlug } from './nigeria-places.js'
 import { hasBlockedWord } from './blocked-words.js'
 import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf, TEXT_LIMITS } from './school-names.js'
+import { sameSet, setOf, setYearOf } from './sets.js'
 
 // Find your set, step 1 (docs/adr/0050): the list of schools, which members add
 // themselves, and each member's own schools with their years. Who can see whom is
@@ -35,6 +36,12 @@ export const FIRST_YEAR = 1900
 export const LONGEST_STAY = 15
 /** How far ahead a university, polytechnic or college of education's last year may be, for members still there. */
 export const YEARS_AHEAD = 7
+/** How far from the year you finished the set you pick may be: a class repeated, or one skipped. */
+export const SET_FROM_FINISHING = 2
+/** How long after the year you left early your class may have finished, as from JSS1 to SS3. */
+export const SET_AFTER_LEAVING = 6
+/** How far apart your two sets at one school may be: a class repeated, or an extra year. */
+export const SETS_APART = 2
 
 export type Place = { country: string; state: string | null; lga: string | null; town: string; landmark: string | null }
 export type PlaceView = Place & { id: string; stateName: string | null; lgaName: string | null; fromYear: number | null; toYear: number | null }
@@ -63,22 +70,38 @@ export type Entry = {
   knownAs: string | null
   /** Your class or house (a secondary school), or your course or department. */
   classOrCourse: string | null
+  /**
+   * The set you picked (docs/adr/0051, picking your set), by the year it finished:
+   * the class you were in when you left early, or your set after repeating a class.
+   * Null: your set is the year you finished, or none if you left early (setOf).
+   */
+  setYear: number | null
+  /**
+   * A second set you were in there, after repeating a class or an extra year: never
+   * your set, at most SETS_APART years from it, and only while you have one. Null: none.
+   */
+  otherSetYear: number | null
 }
 
 /**
- * Your years and choices as a member sends them. Who is who left out means "as it
- * is", so an app that does not know those fields yet never empties them; null or
- * blank empties one.
+ * Your years and choices as a member sends them. Who is who and your set left out
+ * mean "as they are", so an app that does not know those fields yet never empties
+ * them; null or blank empties one.
  */
-export type EntryInput = Omit<Entry, 'knownAs' | 'classOrCourse'> & { knownAs?: string | null; classOrCourse?: string | null }
+export type EntryInput = Omit<Entry, 'knownAs' | 'classOrCourse' | 'setYear' | 'otherSetYear'> & {
+  knownAs?: string | null
+  classOrCourse?: string | null
+  setYear?: number | null
+  otherSetYear?: number | null
+}
 
 /** One of your schools: your years, your choices, and how many of your set and of your years have added it too. */
 export type MySchool = SchoolSummary & {
   entry: Entry
   addedAt: string
-  /** People who finished in your year: null if you left before finishing. */
+  /** People in your set, or in either of your two: null if you are in none (you left early and picked none). */
   set: People | null
-  /** People whose years overlap with yours, outside your set: your seniors and juniors, as the Around your years list. */
+  /** People whose years overlap with yours, outside your sets: your seniors and juniors, as the Around your years list. */
   years: People
 }
 
@@ -90,7 +113,7 @@ export type SchoolPage = SchoolSummary & {
   places: PlaceView[]
   /** Everyone who has added it, other than you. */
   people: People
-  /** The sets with 3 or more people who finished that year, newest first. */
+  /** The sets with 3 or more people in them, newest first. */
   sets: { year: number; people: number }[]
   /**
    * Your years and choices here, how many people you hid from your lists here
@@ -163,6 +186,85 @@ export function yearsRefusal(kind: OrgKind, years: { startYear: number; endYear:
     return refuse('not_finished', 'You can add a secondary school once you have finished there.')
   }
   if (endYear > thisYear + YEARS_AHEAD) return refuse('years', `The year you finish can be at most ${YEARS_AHEAD} years from now.`)
+  return null
+}
+
+/**
+ * The sets an entry keeps (docs/adr/0051, picking your set): the ones sent, or,
+ * left out, the ones it had. The year you finished is kept as null, its default,
+ * and an other set the same as your set as none. A set kept from before that no
+ * longer fits new years (or your new set) is dropped; one sent is refused.
+ */
+export function setsToKeep(
+  kind: OrgKind,
+  entry: { startYear: number; endYear: number; leftEarly: boolean; setYear?: number | null; otherSetYear?: number | null },
+  before: { setYear: number | null; otherSetYear: number | null } | null,
+  now = new Date(),
+): { setYear: number | null; otherSetYear: number | null } {
+  const setYear = keep(entry.setYear, before?.setYear ?? null, (year) =>
+    !entry.leftEarly && year === entry.endYear ? 'default' : setRefusal(kind, { ...entry, setYear: year }, now),
+  )
+  const set = setOf({ ...entry, setYear })
+  const otherSetYear = keep(entry.otherSetYear, before?.otherSetYear ?? null, (year) =>
+    year === set ? 'default' : otherSetRefusal(kind, entry, set, year, now),
+  )
+  return { setYear, otherSetYear }
+}
+
+/**
+ * A picked year to keep: the one sent, or, left out, the one from before. Null when
+ * there is none or `check` says it is the default; a refusal throws for one sent and
+ * drops one kept.
+ */
+function keep(sent: number | null | undefined, before: number | null, check: (year: number) => SchoolRefusedError | 'default' | null): number | null {
+  const year = sent === undefined ? before : sent
+  if (year === null) return null
+  const verdict = check(year)
+  if (verdict === null) return year
+  if (verdict === 'default' || sent === undefined) return null
+  throw verdict
+}
+
+/** Why a second set cannot be right next to your set (`set`, null for none) and these years, or null when it can. */
+export function otherSetRefusal(
+  kind: OrgKind,
+  entry: { startYear: number; endYear: number; leftEarly: boolean },
+  set: number | null,
+  otherSetYear: number,
+  now = new Date(),
+): SchoolRefusedError | null {
+  if (set === null) return new SchoolRefusedError('other_set', 'Give your set first, then your other set.')
+  const fits = setRefusal(kind, { ...entry, setYear: otherSetYear }, now, 'other_set')
+  if (fits) return fits
+  if (Math.abs(otherSetYear - set) > SETS_APART) {
+    return new SchoolRefusedError('other_set', `Your two sets can be at most ${SETS_APART} years apart.`)
+  }
+  return null
+}
+
+/** Why a picked set (your set, or your other set) cannot be right for these years, or null when it can. */
+export function setRefusal(
+  kind: OrgKind,
+  entry: { startYear: number; endYear: number; leftEarly: boolean; setYear: number },
+  now = new Date(),
+  which: 'set' | 'other_set' = 'set',
+): SchoolRefusedError | null {
+  const { startYear, endYear, leftEarly, setYear } = entry
+  const refuse = (message: string) => new SchoolRefusedError(which, message)
+  const yours = which === 'set' ? 'your set' : 'your other set'
+  const Yours = which === 'set' ? 'Your set' : 'Your other set'
+  const pick = which === 'set' ? 'a set' : 'your other set'
+  if (!Number.isInteger(setYear)) return refuse(`Give ${yours} as a year, such as 2009.`)
+  if (setYear < startYear) return refuse(`${Yours} cannot have finished before the year you started.`)
+  if (leftEarly && (setYear < endYear - SET_FROM_FINISHING || setYear > endYear + SET_AFTER_LEAVING)) {
+    return refuse(`Pick ${pick} from ${SET_FROM_FINISHING} years before the year you left to ${SET_AFTER_LEAVING} years after it.`)
+  }
+  if (!leftEarly && Math.abs(setYear - endYear) > SET_FROM_FINISHING) {
+    return refuse(`Pick ${pick} within ${SET_FROM_FINISHING} years of the year you finished.`)
+  }
+  const thisYear = lagosYear(now)
+  if (kind === 'secondary_school' && setYear > thisYear) return refuse(`You can pick ${pick} at a secondary school once it has finished.`)
+  if (setYear > thisYear + YEARS_AHEAD) return refuse(`${Yours} can finish at most ${YEARS_AHEAD} years from now.`)
   return null
 }
 
@@ -328,6 +430,7 @@ export class SchoolsService {
     const refusal = yearsRefusal(input.kind, input.entry, now)
     if (refusal) throw refusal
     const whoIsWho = checkedWhoIsWho(input.entry)
+    const sets = setsToKeep(input.kind, input.entry, null, now)
     if (closedYear !== null && input.entry.startYear > closedYear) {
       throw new SchoolRefusedError('closed_year', 'You started after the year it closed. Check both years.')
     }
@@ -368,7 +471,7 @@ export class SchoolsService {
             ...otherNames.map((other) => ({ orgId, name: other, searchName: searchNameOf(other), shortForm: true, createdBy: memberId })),
           ])
           await tx.insert(orgSites).values({ orgId, ...place, createdBy: memberId })
-          await tx.insert(memberOrgs).values({ memberId, orgId, ...yearsAndChoices({ ...input.entry, siteId: null }), ...whoIsWho })
+          await tx.insert(memberOrgs).values({ memberId, orgId, ...yearsAndChoices({ ...input.entry, siteId: null }), ...sets, ...whoIsWho })
         })
         return { slug }
       } catch (err) {
@@ -432,7 +535,7 @@ export class SchoolsService {
     await this.mustBeAdult(viewerId)
     const [org] = await this.db.select().from(orgs).where(eq(orgs.slug, slug))
     if (!org) throw NOT_FOUND()
-    const [names, sites, mine, counts, hidden, extra] = await Promise.all([
+    const [names, sites, mine, counts, everyone, hidden, extra] = await Promise.all([
       this.db
         .select({ id: orgNames.id, name: orgNames.name, shortForm: orgNames.shortForm, fromYear: orgNames.fromYear, toYear: orgNames.toYear })
         .from(orgNames)
@@ -444,11 +547,18 @@ export class SchoolsService {
         .where(eq(orgSites.orgId, org.id))
         .orderBy(sql`${orgSites.fromYear} nulls first`, orgSites.createdAt),
       this.db.select().from(memberOrgs).where(and(eq(memberOrgs.orgId, org.id), eq(memberOrgs.memberId, viewerId))),
-      this.db.execute<{ year: number; everyone: number; finished: number }>(sql`
-        select mo.end_year as year, count(*)::int as everyone, (count(*) filter (where not mo.left_early))::int as finished
+      // Each set and how many are in it: someone in two sets counts in both.
+      this.db.execute<{ year: number; everyone: number }>(sql`
+        select s.year, count(*)::int as everyone
         from member_orgs mo join members m on m.id = mo.member_id
+        cross join lateral (values (${sql.raw(setYearOf('mo'))}), (mo.other_set_year)) s(year)
         where mo.org_id = ${org.id} and m.active and mo.member_id <> ${viewerId} and ${countsAsAdult(sql`mo.member_id`)}
-        group by mo.end_year`),
+          and s.year is not null
+        group by 1`),
+      this.db.execute<{ n: number }>(sql`
+        select count(*)::int as n
+        from member_orgs mo join members m on m.id = mo.member_id
+        where mo.org_id = ${org.id} and m.active and mo.member_id <> ${viewerId} and ${countsAsAdult(sql`mo.member_id`)}`),
       this.db.execute<{ n: number }>(sql`
         select count(*)::int as n from org_unknowns u where u.member_id = ${viewerId} and u.org_id = ${org.id}`),
       // Step 3 (docs/adr/0052): where a merge led, what waits, and whether the viewer moderates.
@@ -468,8 +578,8 @@ export class SchoolsService {
         left join orgs f on f.id = mo.merged_from`),
     ])
     const more = extra.rows[0]
-    // A set is the people who finished that year; everyone counts in the total.
-    const total = counts.rows.reduce((sum, row) => sum + row.everyone, 0)
+    // A set is the people in it (the year they finished, or a set they picked); everyone counts in the total once.
+    const total = everyone.rows[0]?.n ?? 0
     const entry = mine[0]
     const year = entry?.endYear ?? null
     const own = names.filter((n) => !n.shortForm)
@@ -488,8 +598,7 @@ export class SchoolsService {
       places: sites.map((site) => placeView(siteRow(site))),
       people: peopleOf(total),
       sets: counts.rows
-        .filter((row) => row.finished >= 3)
-        .map((row) => ({ year: row.year, people: row.finished }))
+        .flatMap((row) => (row.everyone >= 3 ? [{ year: row.year, people: row.everyone }] : []))
         .sort((a, b) => b.year - a.year),
       mine: entry
         ? {
@@ -519,6 +628,8 @@ export class SchoolsService {
         on_profile: boolean
         known_as: string | null
         class_or_course: string | null
+        set_year: number | null
+        other_set_year: number | null
         created_at: string
         set: number
         years: number
@@ -526,14 +637,14 @@ export class SchoolsService {
     >(sql`
       select o.id, o.slug, o.kind, o.operating, o.closed_year,
         ${nameIn(sql`o.id`, sql`e.end_year`)} as name, ${siteIn(sql`o.id`, sql`e.end_year`)} as site,
-        e.start_year, e.end_year, e.left_early, e.site_id, e.findable, e.on_profile, e.known_as, e.class_or_course, e.created_at,
-        ${peopleAt(sql`o.id`, memberId, sql`mo.end_year = e.end_year and not mo.left_early`)} as set,
+        e.start_year, e.end_year, e.left_early, e.site_id, e.findable, e.on_profile, e.known_as, e.class_or_course, e.set_year,
+        e.other_set_year, e.created_at,
+        ${peopleAt(sql`o.id`, memberId, sameSet('e', 'mo'))} as set,
         ${peopleAt(
           sql`o.id`,
           memberId,
-          // Around your years, as its list on the school's page: overlapping years, outside your set.
-          sql`mo.start_year <= e.end_year and mo.end_year >= e.start_year
-            and not (not e.left_early and not mo.left_early and mo.end_year = e.end_year)`,
+          // Around your years, as its list on the school's page: overlapping years, outside your sets.
+          sql`mo.start_year <= e.end_year and mo.end_year >= e.start_year and not ${sameSet('e', 'mo')}`,
         )} as years
       from member_orgs e join orgs o on o.id = e.org_id
       where e.member_id = ${memberId}
@@ -549,12 +660,14 @@ export class SchoolsService {
           onProfile: row.on_profile,
           knownAs: row.known_as,
           classOrCourse: row.class_or_course,
+          setYear: row.set_year,
+          otherSetYear: row.other_set_year,
         }
         return {
           ...summaryOf(row),
           entry,
           addedAt: new Date(row.created_at).toISOString(),
-          set: row.left_early ? null : peopleOf(row.set),
+          set: setOf(entry) === null ? null : peopleOf(row.set),
           years: peopleOf(row.years),
         }
       })
@@ -584,18 +697,27 @@ export class SchoolsService {
       .select()
       .from(memberOrgs)
       .where(and(eq(memberOrgs.memberId, memberId), eq(memberOrgs.orgId, org.id)))
+    const sets = setsToKeep(org.kind, entry, existing ?? null, now)
     if (!existing) {
       await this.mustHaveRoom(memberId)
       await countYears()
-      await this.db.insert(memberOrgs).values({ memberId, orgId: org.id, ...yearsAndChoices(entry), ...whoIsWho }).onConflictDoNothing()
+      await this.db
+        .insert(memberOrgs)
+        .values({ memberId, orgId: org.id, ...yearsAndChoices(entry), ...sets, ...whoIsWho })
+        .onConflictDoNothing()
       return { added: true }
     }
+    // Your sets count as your years: picking another is as limited as changing them.
     const yearsChanged =
-      existing.startYear !== entry.startYear || existing.endYear !== entry.endYear || existing.leftEarly !== entry.leftEarly
+      existing.startYear !== entry.startYear ||
+      existing.endYear !== entry.endYear ||
+      existing.leftEarly !== entry.leftEarly ||
+      existing.setYear !== sets.setYear ||
+      existing.otherSetYear !== sets.otherSetYear
     if (yearsChanged) await countYears()
     await this.db
       .update(memberOrgs)
-      .set({ ...yearsAndChoices(entry), ...whoIsWho })
+      .set({ ...yearsAndChoices(entry), ...sets, ...whoIsWho })
       .where(and(eq(memberOrgs.memberId, memberId), eq(memberOrgs.orgId, org.id)))
     return { added: false }
   }
@@ -621,10 +743,12 @@ const entryOf = (row: typeof memberOrgs.$inferSelect): Entry => ({
   onProfile: row.onProfile,
   knownAs: row.knownAs,
   classOrCourse: row.classOrCourse,
+  setYear: row.setYear,
+  otherSetYear: row.otherSetYear,
 })
 
-/** Your years and choices alone, without who is who. */
-const yearsAndChoices = (entry: EntryInput): Omit<Entry, 'knownAs' | 'classOrCourse'> => ({
+/** Your years and choices alone, without who is who or your sets. */
+const yearsAndChoices = (entry: EntryInput): Omit<Entry, 'knownAs' | 'classOrCourse' | 'setYear' | 'otherSetYear'> => ({
   startYear: entry.startYear,
   endYear: entry.endYear,
   leftEarly: entry.leftEarly,
