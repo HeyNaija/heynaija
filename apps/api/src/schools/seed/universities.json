@@ -1,0 +1,4030 @@
+{
+  "list": "universities",
+  "kind": "university",
+  "sources": [
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/federal-univeristies/",
+      "what": "NUC federal universities",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/state-univerisity/",
+      "what": "NUC state universities",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/private-univeristies/",
+      "what": "NUC private universities",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/List_of_universities_in_Nigeria",
+      "what": "Wikipedia list of universities in Nigeria (towns, short forms)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://en.wikipedia.org/",
+      "what": "Wikipedia articles on individual universities (towns, former names, short forms)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/",
+      "what": "NUC news posts (renamings, conversions, licences; e.g. AUST renamed, 9 October 2023; Abdulfatai Durojaiye licence, 30 July 2026; Sani Bello and Omega licences, 31 July 2026)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://statehouse.gov.ng/",
+      "what": "State House statements on bills signed and upgrades (2024-2025)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "(various)",
+      "what": "The universities' own websites (names, towns, short forms, histories), cited per school in 'source'",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "(various)",
+      "what": "Nigerian news reports (Premium Times, ThisDay, The Guardian, Leadership, Daily Trust, Tribune, Punch, Blueprint, Nairametrics, Legit.ng), cited per school",
+      "checked": "2026-12-21"
+    }
+  ],
+  "schools": [
+    {
+      "key": "abubakar-tafawa-balewa-university",
+      "name": "Abubakar Tafawa Balewa University",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Bauchi",
+      "opened": 1980,
+      "shortForms": [
+        "ATBU"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal University of Technology, Bauchi",
+          "from": 1980,
+          "to": 1984
+        },
+        {
+          "name": "Abubakar Tafawa Balewa College",
+          "from": 1984,
+          "to": 1988
+        }
+      ]
+    },
+    {
+      "key": "adeyemi-federal-university-of-education",
+      "name": "Adeyemi Federal University of Education",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Ondo",
+      "opened": 1963,
+      "shortForms": [
+        "AFUED"
+      ],
+      "formerNames": [
+        {
+          "name": "Adeyemi College of Education",
+          "from": 1963,
+          "to": 2023
+        }
+      ]
+    },
+    {
+      "key": "admiralty-university-of-nigeria",
+      "name": "Admiralty University of Nigeria",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Ibusa",
+      "opened": 2023,
+      "shortForms": [
+        "ADUN"
+      ]
+    },
+    {
+      "key": "african-aviation-and-aerospace-university",
+      "name": "African Aviation and Aerospace University",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Airport Road, Abuja",
+      "opened": 2023,
+      "shortForms": [
+        "AAAU"
+      ]
+    },
+    {
+      "key": "ahmadu-bello-university",
+      "name": "Ahmadu Bello University",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Zaria",
+      "opened": 1962,
+      "shortForms": [
+        "ABU"
+      ]
+    },
+    {
+      "key": "air-force-institute-of-technology",
+      "name": "Air Force Institute of Technology",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Kawo, Kaduna",
+      "opened": 1977,
+      "shortForms": [
+        "AFIT"
+      ],
+      "formerNames": [
+        {
+          "name": "NAF Technical and Supply School",
+          "from": 1977,
+          "to": 1979
+        },
+        {
+          "name": "NAF Technical Training Group",
+          "from": 1979,
+          "to": 2000
+        },
+        {
+          "name": "320 Technical Training Group",
+          "from": 2000,
+          "to": 2008
+        }
+      ]
+    },
+    {
+      "key": "alex-ekwueme-federal-university-ndufu-alike",
+      "name": "Alex Ekwueme Federal University, Ndufu-Alike",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Ndufu-Alike",
+      "opened": 2011,
+      "shortForms": [
+        "AE-FUNAI",
+        "FUNAI"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal University, Ndufu-Alike, Ikwo",
+          "from": 2011,
+          "to": 2018
+        }
+      ]
+    },
+    {
+      "key": "alvan-ikoku-federal-university-of-education",
+      "name": "Alvan Ikoku Federal University of Education",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Owerri",
+      "opened": 1963,
+      "shortForms": [
+        "AIFUE",
+        "AIFCE"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers Training College, Owerri",
+          "from": 1963,
+          "to": 1973
+        },
+        {
+          "name": "Alvan Ikoku College of Education",
+          "from": 1973,
+          "to": 2007
+        },
+        {
+          "name": "Alvan Ikoku Federal College of Education",
+          "from": 2007,
+          "to": 2023
+        }
+      ]
+    },
+    {
+      "key": "armed-forces-college-of-medicine",
+      "name": "Armed Forces College of Medicine",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Yaba, Lagos",
+      "opened": 2026
+    },
+    {
+      "key": "bayero-university-kano",
+      "name": "Bayero University, Kano",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 1962,
+      "shortForms": [
+        "BUK"
+      ],
+      "formerNames": [
+        {
+          "name": "Abdullahi Bayero College",
+          "from": 1962,
+          "to": 1975
+        }
+      ]
+    },
+    {
+      "key": "david-umahi-federal-university-of-health-sciences",
+      "name": "David Umahi Federal University of Health Sciences",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Uburu",
+      "opened": 2021,
+      "shortForms": [
+        "DUFUHS"
+      ],
+      "formerNames": [
+        {
+          "name": "King David University of Medical Sciences",
+          "from": 2021,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-and-development-studies-iragbiji",
+      "name": "Federal University of Agriculture and Development Studies, Iragbiji",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Iragbiji",
+      "opened": 2025,
+      "shortForms": [
+        "FUADSI"
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-and-technology-obio-akpa",
+      "name": "Federal University of Agriculture and Technology, Obio Akpa",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Obio Akpa",
+      "opened": 2025
+    },
+    {
+      "key": "federal-university-of-agriculture-and-technology-okeho",
+      "name": "Federal University of Agriculture and Technology, Okeho",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Okeho",
+      "opened": 2025,
+      "shortForms": [
+        "FUNATO"
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-abeokuta",
+      "name": "Federal University of Agriculture, Abeokuta",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 1988,
+      "shortForms": [
+        "FUNAAB",
+        "UNAAB"
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-bassambiri",
+      "name": "Federal University of Agriculture, Bassambiri",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Bassambiri",
+      "opened": 2023,
+      "shortForms": [
+        "FUAB"
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-mubi",
+      "name": "Federal University of Agriculture, Mubi",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Mubi",
+      "opened": 2023,
+      "shortForms": [
+        "FUAMB"
+      ]
+    },
+    {
+      "key": "federal-university-of-agriculture-zuru",
+      "name": "Federal University of Agriculture, Zuru",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Zuru",
+      "shortForms": [
+        "FUAZ"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Agriculture, Zuru",
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-allied-health-sciences-enugu",
+      "name": "Federal University of Allied Health Sciences, Enugu",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Trans-Ekulu, Enugu",
+      "shortForms": [
+        "FUAHSE"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal College of Dental Technology and Therapy, Enugu",
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-applied-sciences-kachia",
+      "name": "Federal University of Applied Sciences, Kachia",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Kachia",
+      "opened": 2021,
+      "shortForms": [
+        "FUASK"
+      ],
+      "formerNames": [
+        {
+          "name": "Nok University, Kachia",
+          "from": 2021,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-education-kontagora",
+      "name": "Federal University of Education, Kontagora",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Kontagora",
+      "opened": 1978,
+      "shortForms": [
+        "FUEK"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Advanced Teacher College, Kontagora",
+          "from": 1978,
+          "to": 1986
+        },
+        {
+          "name": "Federal College of Education, Kontagora",
+          "from": 1986,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-education-pankshin",
+      "name": "Federal University of Education, Pankshin",
+      "ownership": "federal",
+      "state": "Plateau",
+      "town": "Pankshin",
+      "shortForms": [
+        "FUEP"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal College of Education, Pankshin",
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-education-zaria",
+      "name": "Federal University of Education, Zaria",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Gyallesu, Zaria",
+      "shortForms": [
+        "FUEZ"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal College of Education, Zaria",
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-environment-and-technology",
+      "name": "Federal University of Environment and Technology",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Saakpenwa",
+      "opened": 2025,
+      "shortForms": [
+        "FUET"
+      ]
+    },
+    {
+      "key": "federal-university-of-health-sciences-and-technology-tsafe",
+      "name": "Federal University of Health Sciences and Technology, Tsafe",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Tsafe",
+      "opened": 2025,
+      "shortForms": [
+        "FUHSATT"
+      ]
+    },
+    {
+      "key": "federal-university-of-health-sciences-azare",
+      "name": "Federal University of Health Sciences, Azare",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Azare",
+      "opened": 2021,
+      "shortForms": [
+        "FUHSA"
+      ]
+    },
+    {
+      "key": "federal-university-of-health-sciences-funtua",
+      "name": "Federal University of Health Sciences, Funtua",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Funtua",
+      "opened": 2023
+    },
+    {
+      "key": "federal-university-of-health-sciences-ila-orangun",
+      "name": "Federal University of Health Sciences, Ila-Orangun",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ila-Orangun",
+      "opened": 2021,
+      "shortForms": [
+        "FUHSI"
+      ]
+    },
+    {
+      "key": "federal-university-of-health-sciences-otukpo",
+      "name": "Federal University of Health Sciences, Otukpo",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Otukpo",
+      "opened": 2020,
+      "shortForms": [
+        "FUHSO"
+      ]
+    },
+    {
+      "key": "federal-university-of-kashere",
+      "name": "Federal University of Kashere",
+      "ownership": "federal",
+      "state": "Gombe",
+      "town": "Kashere",
+      "opened": 2011,
+      "shortForms": [
+        "FUK"
+      ]
+    },
+    {
+      "key": "federal-university-of-lafia",
+      "name": "Federal University of Lafia",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Lafia",
+      "opened": 2011,
+      "shortForms": [
+        "FULAFIA"
+      ]
+    },
+    {
+      "key": "federal-university-of-medical-and-health-sciences-kwale",
+      "name": "Federal University of Medical and Health Sciences, Kwale",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Kwale",
+      "opened": 2023,
+      "shortForms": [
+        "FUMHSK"
+      ]
+    },
+    {
+      "key": "federal-university-of-medicine-and-medical-sciences-abeokuta",
+      "name": "Federal University of Medicine and Medical Sciences, Abeokuta",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 2023,
+      "shortForms": [
+        "FUMMSA"
+      ]
+    },
+    {
+      "key": "federal-university-of-petroleum-resources-effurun",
+      "name": "Federal University of Petroleum Resources, Effurun",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Effurun",
+      "opened": 2007,
+      "shortForms": [
+        "FUPRE"
+      ]
+    },
+    {
+      "key": "federal-university-of-science-and-technology-epe",
+      "name": "Federal University of Science and Technology, Epe",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Epe",
+      "opened": 2025
+    },
+    {
+      "key": "federal-university-of-science-and-technology-kabo",
+      "name": "Federal University of Science and Technology, Kabo",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Kabo",
+      "shortForms": [
+        "FUSTKABO"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Polytechnic, Kabo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-and-environmental-sciences-iyin-ekiti",
+      "name": "Federal University of Technology and Environmental Sciences, Iyin-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Iyin-Ekiti",
+      "opened": 2025,
+      "shortForms": [
+        "FUTES"
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-akure",
+      "name": "Federal University of Technology, Akure",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Akure",
+      "opened": 1981,
+      "shortForms": [
+        "FUTA"
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-babura",
+      "name": "Federal University of Technology, Babura",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Babura",
+      "opened": 2021,
+      "shortForms": [
+        "FUTB"
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-ikot-abasi",
+      "name": "Federal University of Technology, Ikot Abasi",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Ikot Abasi",
+      "opened": 2021,
+      "shortForms": [
+        "FUTIA"
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-ilaro",
+      "name": "Federal University of Technology, Ilaro",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Ilaro",
+      "opened": 1979,
+      "shortForms": [
+        "FUTI"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Polytechnic, Ilaro",
+          "from": 1979,
+          "to": 2026
+        }
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-minna",
+      "name": "Federal University of Technology, Minna",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 1982,
+      "shortForms": [
+        "FUTMINNA"
+      ]
+    },
+    {
+      "key": "federal-university-of-technology-owerri",
+      "name": "Federal University of Technology, Owerri",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Owerri",
+      "opened": 1980,
+      "shortForms": [
+        "FUTO"
+      ]
+    },
+    {
+      "key": "federal-university-of-transportation-daura",
+      "name": "Federal University of Transportation, Daura",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Daura",
+      "opened": 2022,
+      "shortForms": [
+        "FUTD"
+      ]
+    },
+    {
+      "key": "federal-university-birnin-kebbi",
+      "name": "Federal University, Birnin Kebbi",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Birnin Kebbi",
+      "opened": 2013,
+      "shortForms": [
+        "FUBK"
+      ]
+    },
+    {
+      "key": "federal-university-dutse",
+      "name": "Federal University, Dutse",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Dutse",
+      "opened": 2011,
+      "shortForms": [
+        "FUD"
+      ]
+    },
+    {
+      "key": "federal-university-dutsin-ma",
+      "name": "Federal University, Dutsin-Ma",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Dutsin-Ma",
+      "opened": 2011,
+      "shortForms": [
+        "FUDMA"
+      ]
+    },
+    {
+      "key": "federal-university-gashua",
+      "name": "Federal University, Gashua",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Gashua",
+      "opened": 2013,
+      "shortForms": [
+        "FUGASHUA"
+      ]
+    },
+    {
+      "key": "federal-university-gusau",
+      "name": "Federal University, Gusau",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Gusau",
+      "opened": 2013,
+      "shortForms": [
+        "FUGUS"
+      ]
+    },
+    {
+      "key": "federal-university-lokoja",
+      "name": "Federal University, Lokoja",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Lokoja",
+      "opened": 2011,
+      "shortForms": [
+        "FULOKOJA"
+      ]
+    },
+    {
+      "key": "federal-university-otuoke",
+      "name": "Federal University, Otuoke",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Otuoke",
+      "opened": 2011
+    },
+    {
+      "key": "federal-university-oye-ekiti",
+      "name": "Federal University, Oye-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Oye-Ekiti",
+      "opened": 2011,
+      "shortForms": [
+        "FUOYE"
+      ]
+    },
+    {
+      "key": "federal-university-wukari",
+      "name": "Federal University, Wukari",
+      "ownership": "federal",
+      "state": "Taraba",
+      "town": "Wukari",
+      "opened": 2011,
+      "shortForms": [
+        "FUW"
+      ]
+    },
+    {
+      "key": "joseph-sarwuan-tarka-university",
+      "name": "Joseph Sarwuan Tarka University",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Makurdi",
+      "opened": 1988,
+      "shortForms": [
+        "JOSTUM",
+        "UAM"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal University of Agriculture, Makurdi",
+          "from": 1988,
+          "to": 2019
+        }
+      ]
+    },
+    {
+      "key": "michael-okpara-university-of-agriculture-umudike",
+      "name": "Michael Okpara University of Agriculture, Umudike",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Umudike",
+      "opened": 1992,
+      "shortForms": [
+        "MOUAU"
+      ]
+    },
+    {
+      "key": "modibbo-adama-university-yola",
+      "name": "Modibbo Adama University, Yola",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Yola",
+      "opened": 1981,
+      "shortForms": [
+        "MAU",
+        "MAUTECH"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal University of Technology, Yola",
+          "from": 1981,
+          "to": 2011
+        },
+        {
+          "name": "Modibbo Adama University of Technology",
+          "from": 2011,
+          "to": 2021
+        }
+      ]
+    },
+    {
+      "key": "national-open-university-of-nigeria",
+      "name": "National Open University of Nigeria",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Jabi, Abuja",
+      "opened": 2002,
+      "shortForms": [
+        "NOUN"
+      ]
+    },
+    {
+      "key": "nigeria-maritime-university-okerenkoko",
+      "name": "Nigeria Maritime University, Okerenkoko",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Okerenkoko",
+      "opened": 2018,
+      "shortForms": [
+        "NMU"
+      ]
+    },
+    {
+      "key": "nigeria-police-academy-wudil",
+      "name": "Nigeria Police Academy, Wudil",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Wudil",
+      "opened": 2013,
+      "shortForms": [
+        "POLAC"
+      ]
+    },
+    {
+      "key": "nigerian-army-university-biu",
+      "name": "Nigerian Army University Biu",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Biu",
+      "opened": 2018,
+      "shortForms": [
+        "NAUB"
+      ]
+    },
+    {
+      "key": "nigerian-defence-academy",
+      "name": "Nigerian Defence Academy",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 1985,
+      "shortForms": [
+        "NDA"
+      ]
+    },
+    {
+      "key": "nnamdi-azikiwe-university",
+      "name": "Nnamdi Azikiwe University",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Awka",
+      "opened": 1980,
+      "shortForms": [
+        "UNIZIK",
+        "NAU"
+      ],
+      "formerNames": [
+        {
+          "name": "Anambra State University of Technology",
+          "from": 1980,
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "obafemi-awolowo-university",
+      "name": "Obafemi Awolowo University",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ile-Ife",
+      "opened": 1962,
+      "shortForms": [
+        "OAU"
+      ],
+      "formerNames": [
+        {
+          "name": "University of Ife",
+          "from": 1962,
+          "to": 1987
+        }
+      ]
+    },
+    {
+      "key": "tai-solarin-federal-university-of-education",
+      "name": "Tai Solarin Federal University of Education",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Ijagun, Ijebu-Ode",
+      "opened": 1978,
+      "shortForms": [
+        "TASUED",
+        "TASFUED"
+      ],
+      "formerNames": [
+        {
+          "name": "Tai Solarin College of Education",
+          "from": 1978,
+          "to": 2005
+        },
+        {
+          "name": "Tai Solarin University of Education",
+          "from": 2005,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "university-of-benin",
+      "name": "University of Benin",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 1970,
+      "shortForms": [
+        "UNIBEN"
+      ],
+      "formerNames": [
+        {
+          "name": "Institute of Technology, Benin City",
+          "from": 1970,
+          "to": 1971
+        }
+      ]
+    },
+    {
+      "key": "university-of-calabar",
+      "name": "University of Calabar",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Calabar",
+      "opened": 1975,
+      "shortForms": [
+        "UNICAL"
+      ]
+    },
+    {
+      "key": "university-of-ibadan",
+      "name": "University of Ibadan",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 1948,
+      "shortForms": [
+        "UI"
+      ],
+      "formerNames": [
+        {
+          "name": "University College, Ibadan",
+          "from": 1948,
+          "to": 1962
+        }
+      ]
+    },
+    {
+      "key": "university-of-ilorin",
+      "name": "University of Ilorin",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 1975,
+      "shortForms": [
+        "UNILORIN"
+      ]
+    },
+    {
+      "key": "university-of-jos",
+      "name": "University of Jos",
+      "ownership": "federal",
+      "state": "Plateau",
+      "town": "Jos",
+      "opened": 1975,
+      "shortForms": [
+        "UNIJOS"
+      ]
+    },
+    {
+      "key": "university-of-lagos",
+      "name": "University of Lagos",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Akoka, Yaba, Lagos",
+      "opened": 1962,
+      "shortForms": [
+        "UNILAG"
+      ]
+    },
+    {
+      "key": "university-of-maiduguri",
+      "name": "University of Maiduguri",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Maiduguri",
+      "opened": 1975,
+      "shortForms": [
+        "UNIMAID"
+      ]
+    },
+    {
+      "key": "university-of-nigeria-nsukka",
+      "name": "University of Nigeria, Nsukka",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Nsukka",
+      "opened": 1960,
+      "shortForms": [
+        "UNN"
+      ]
+    },
+    {
+      "key": "university-of-port-harcourt",
+      "name": "University of Port Harcourt",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Choba, Port Harcourt",
+      "opened": 1975,
+      "shortForms": [
+        "UNIPORT"
+      ],
+      "formerNames": [
+        {
+          "name": "University College, Port Harcourt",
+          "from": 1975,
+          "to": 1977
+        }
+      ]
+    },
+    {
+      "key": "university-of-uyo",
+      "name": "University of Uyo",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "shortForms": [
+        "UNIUYO"
+      ],
+      "formerNames": [
+        {
+          "name": "University of Cross River State",
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "usmanu-danfodiyo-university-sokoto",
+      "name": "Usmanu Danfodiyo University, Sokoto",
+      "ownership": "federal",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "opened": 1975,
+      "shortForms": [
+        "UDUS"
+      ]
+    },
+    {
+      "key": "yakubu-gowon-university",
+      "name": "Yakubu Gowon University",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Gwagwalada",
+      "opened": 1988,
+      "shortForms": [
+        "UNIABUJA"
+      ],
+      "formerNames": [
+        {
+          "name": "University of Abuja",
+          "from": 1988,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "yusuf-maitama-sule-federal-university-of-education-kano",
+      "name": "Yusuf Maitama Sule Federal University of Education, Kano",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Kano",
+      "shortForms": [
+        "YMSFUEK"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal College of Education, Kano",
+          "to": 2023
+        },
+        {
+          "name": "Federal University of Education, Kano",
+          "from": 2023,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "abdulkadir-kure-university",
+      "name": "Abdulkadir Kure University",
+      "ownership": "state",
+      "state": "Niger",
+      "town": "Minna",
+      "shortForms": [
+        "AKUM"
+      ],
+      "formerNames": [
+        {
+          "name": "Niger State University of Education",
+          "from": 2023,
+          "to": 2024
+        },
+        {
+          "name": "College of Education, Minna",
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "abdulsalami-abubakar-university-of-agriculture-and-climate-action-mokwa",
+      "name": "Abdulsalami Abubakar University of Agriculture and Climate Action, Mokwa",
+      "ownership": "state",
+      "state": "Niger",
+      "town": "Mokwa",
+      "formerNames": [
+        {
+          "name": "Niger College of Agriculture",
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "abia-state-university",
+      "name": "Abia State University",
+      "ownership": "state",
+      "state": "Abia",
+      "town": "Uturu",
+      "opened": 1981,
+      "shortForms": [
+        "ABSU"
+      ],
+      "formerNames": [
+        {
+          "name": "Imo State University",
+          "from": 1981,
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "abiola-ajimobi-technical-university",
+      "name": "Abiola Ajimobi Technical University",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2012,
+      "shortForms": [
+        "Tech-U"
+      ],
+      "formerNames": [
+        {
+          "name": "First Technical University, Ibadan",
+          "from": 2012,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "adamawa-state-university",
+      "name": "Adamawa State University",
+      "ownership": "state",
+      "state": "Adamawa",
+      "town": "Mubi",
+      "opened": 2002,
+      "shortForms": [
+        "ADSU"
+      ]
+    },
+    {
+      "key": "adekunle-ajasin-university",
+      "name": "Adekunle Ajasin University",
+      "ownership": "state",
+      "state": "Ondo",
+      "town": "Akungba-Akoko",
+      "opened": 1999,
+      "shortForms": [
+        "AAUA"
+      ],
+      "formerNames": [
+        {
+          "name": "Ondo State University",
+          "from": 1999,
+          "to": 2004
+        }
+      ]
+    },
+    {
+      "key": "akwa-ibom-state-university",
+      "name": "Akwa Ibom State University",
+      "ownership": "state",
+      "state": "Akwa Ibom",
+      "town": "Ikot Akpaden",
+      "opened": 2010,
+      "shortForms": [
+        "AKSU"
+      ]
+    },
+    {
+      "key": "aliko-dangote-university-of-science-and-technology-wudil",
+      "name": "Aliko Dangote University of Science and Technology, Wudil",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Wudil",
+      "opened": 2000,
+      "shortForms": [
+        "ADUSTECH",
+        "KUST"
+      ],
+      "formerNames": [
+        {
+          "name": "Kano University of Science and Technology",
+          "from": 2000,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "ambrose-alli-university",
+      "name": "Ambrose Alli University",
+      "ownership": "state",
+      "state": "Edo",
+      "town": "Ekpoma",
+      "opened": 1980,
+      "shortForms": [
+        "AAU"
+      ],
+      "formerNames": [
+        {
+          "name": "Bendel State University",
+          "from": 1981,
+          "to": 1992
+        },
+        {
+          "name": "Edo State University",
+          "from": 1992,
+          "to": 1999
+        }
+      ]
+    },
+    {
+      "key": "bamidele-olumilua-university-of-education-science-and-technology-ikere-ekiti",
+      "name": "Bamidele Olumilua University of Education, Science and Technology, Ikere-Ekiti",
+      "ownership": "state",
+      "state": "Ekiti",
+      "town": "Ikere-Ekiti",
+      "shortForms": [
+        "BOUESTI"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education, Ikere-Ekiti",
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "bayelsa-medical-university",
+      "name": "Bayelsa Medical University",
+      "ownership": "state",
+      "state": "Bayelsa",
+      "town": "Onopa, Yenagoa",
+      "opened": 2019,
+      "shortForms": [
+        "BMU"
+      ]
+    },
+    {
+      "key": "benue-state-university-of-agriculture-science-and-technology",
+      "name": "Benue State University of Agriculture, Science and Technology",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Ihugh",
+      "opened": 2025,
+      "shortForms": [
+        "BUSAST"
+      ]
+    },
+    {
+      "key": "chukwuemeka-odumegwu-ojukwu-university",
+      "name": "Chukwuemeka Odumegwu Ojukwu University",
+      "ownership": "state",
+      "state": "Anambra",
+      "town": "Uli",
+      "opened": 2000,
+      "shortForms": [
+        "COOU",
+        "ANSU"
+      ],
+      "formerNames": [
+        {
+          "name": "Anambra State University",
+          "from": 2006,
+          "to": 2014
+        }
+      ]
+    },
+    {
+      "key": "confluence-university-of-science-and-technology",
+      "name": "Confluence University of Science and Technology",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Osara",
+      "opened": 2020,
+      "shortForms": [
+        "CUSTECH"
+      ]
+    },
+    {
+      "key": "cross-river-state-university-of-education-and-entrepreneurship",
+      "name": "Cross River State University of Education and Entrepreneurship",
+      "ownership": "state",
+      "state": "Cross River",
+      "town": "Akamkpa",
+      "opened": 2008,
+      "shortForms": [
+        "UEE"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education, Akamkpa",
+          "from": 2008,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "delta-state-university-abraka",
+      "name": "Delta State University, Abraka",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Abraka",
+      "opened": 1992,
+      "shortForms": [
+        "DELSU"
+      ]
+    },
+    {
+      "key": "dennis-osadebay-university-asaba",
+      "name": "Dennis Osadebay University, Asaba",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Anwai, Asaba",
+      "opened": 2021,
+      "shortForms": [
+        "DOU"
+      ]
+    },
+    {
+      "key": "ebonyi-state-university",
+      "name": "Ebonyi State University",
+      "ownership": "state",
+      "state": "Ebonyi",
+      "town": "Abakaliki",
+      "opened": 2000,
+      "shortForms": [
+        "EBSU"
+      ]
+    },
+    {
+      "key": "ebonyi-state-university-of-aeronautics-and-aerospace-engineering",
+      "name": "Ebonyi State University of Aeronautics and Aerospace Engineering",
+      "ownership": "state",
+      "state": "Ebonyi",
+      "town": "Ezza",
+      "opened": 2025,
+      "shortForms": [
+        "UAAE",
+        "EBSUAAE"
+      ]
+    },
+    {
+      "key": "ebonyi-state-university-of-ict-science-and-technology-oferekpe",
+      "name": "Ebonyi State University of ICT, Science and Technology, Oferekpe",
+      "ownership": "state",
+      "state": "Ebonyi",
+      "town": "Oferekpe",
+      "opened": 2025,
+      "shortForms": [
+        "UICTO"
+      ]
+    },
+    {
+      "key": "edo-state-university-iyamho",
+      "name": "Edo State University, Iyamho",
+      "ownership": "state",
+      "state": "Edo",
+      "town": "Iyamho",
+      "opened": 2016,
+      "shortForms": [
+        "ESUI",
+        "EDSU"
+      ],
+      "formerNames": [
+        {
+          "name": "Edo University, Iyamho",
+          "from": 2016,
+          "to": 2020
+        },
+        {
+          "name": "Edo State University, Uzairue",
+          "from": 2020,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "ekiti-state-university",
+      "name": "Ekiti State University",
+      "ownership": "state",
+      "state": "Ekiti",
+      "town": "Ado-Ekiti",
+      "opened": 1982,
+      "shortForms": [
+        "EKSU",
+        "UNAD"
+      ],
+      "formerNames": [
+        {
+          "name": "Obafemi Awolowo University, Ado-Ekiti",
+          "from": 1982,
+          "to": 1985
+        },
+        {
+          "name": "Ondo State University",
+          "from": 1985,
+          "to": 1999
+        },
+        {
+          "name": "University of Ado-Ekiti",
+          "from": 1999,
+          "to": 2011
+        }
+      ]
+    },
+    {
+      "key": "emmanuel-alayande-university-of-education",
+      "name": "Emmanuel Alayande University of Education",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Oyo",
+      "shortForms": [
+        "EAUED",
+        "EACOED"
+      ],
+      "formerNames": [
+        {
+          "name": "Emmanuel Alayande College of Education",
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "enugu-state-university-of-science-and-technology",
+      "name": "Enugu State University of Science and Technology",
+      "ownership": "state",
+      "state": "Enugu",
+      "town": "Agbani",
+      "opened": 1980,
+      "shortForms": [
+        "ESUT"
+      ],
+      "formerNames": [
+        {
+          "name": "Anambra State University of Technology",
+          "from": 1980,
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "gombe-state-university",
+      "name": "Gombe State University",
+      "ownership": "state",
+      "state": "Gombe",
+      "town": "Gombe",
+      "opened": 2004,
+      "shortForms": [
+        "GSU"
+      ]
+    },
+    {
+      "key": "ibrahim-badamasi-babangida-university-lapai",
+      "name": "Ibrahim Badamasi Babangida University, Lapai",
+      "ownership": "state",
+      "state": "Niger",
+      "town": "Lapai",
+      "opened": 2005,
+      "shortForms": [
+        "IBBU",
+        "IBBUL"
+      ]
+    },
+    {
+      "key": "ignatius-ajuru-university-of-education",
+      "name": "Ignatius Ajuru University of Education",
+      "ownership": "state",
+      "state": "Rivers",
+      "town": "Rumuolumeni, Port Harcourt",
+      "opened": 1971,
+      "shortForms": [
+        "IAUE"
+      ],
+      "formerNames": [
+        {
+          "name": "Rivers State College of Education",
+          "from": 1971,
+          "to": 2009
+        }
+      ]
+    },
+    {
+      "key": "imo-state-university",
+      "name": "Imo State University",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Owerri",
+      "opened": 1992,
+      "shortForms": [
+        "IMSU"
+      ]
+    },
+    {
+      "key": "jigawa-state-university-of-medical-and-allied-health-sciences",
+      "name": "Jigawa State University of Medical and Allied Health Sciences",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Majia",
+      "opened": 2021,
+      "shortForms": [
+        "JSUMAHS"
+      ],
+      "formerNames": [
+        {
+          "name": "Khadija University, Majia",
+          "from": 2021,
+          "to": 2026
+        }
+      ]
+    },
+    {
+      "key": "kaduna-state-university",
+      "name": "Kaduna State University",
+      "ownership": "state",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 2004,
+      "shortForms": [
+        "KASU"
+      ]
+    },
+    {
+      "key": "kashim-ibrahim-university",
+      "name": "Kashim Ibrahim University",
+      "ownership": "state",
+      "state": "Borno",
+      "town": "Maiduguri",
+      "opened": 2016,
+      "shortForms": [
+        "KIU",
+        "BOSU"
+      ],
+      "formerNames": [
+        {
+          "name": "Borno State University",
+          "from": 2016,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "kebbi-state-university-of-science-and-technology-aliero",
+      "name": "Kebbi State University of Science and Technology, Aliero",
+      "ownership": "state",
+      "state": "Kebbi",
+      "town": "Aliero",
+      "opened": 2006,
+      "shortForms": [
+        "KSUSTA"
+      ]
+    },
+    {
+      "key": "kingsley-ozumba-mbadiwe-university",
+      "name": "Kingsley Ozumba Mbadiwe University",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Ogboko",
+      "opened": 2016,
+      "shortForms": [
+        "KOMU"
+      ],
+      "formerNames": [
+        {
+          "name": "Eastern Palm University",
+          "from": 2016,
+          "to": 2021
+        }
+      ]
+    },
+    {
+      "key": "kogi-state-university-kabba",
+      "name": "Kogi State University, Kabba",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Kabba",
+      "opened": 2023,
+      "shortForms": [
+        "KOSU"
+      ]
+    },
+    {
+      "key": "kwara-state-university",
+      "name": "Kwara State University",
+      "ownership": "state",
+      "state": "Kwara",
+      "town": "Malete",
+      "opened": 2009,
+      "shortForms": [
+        "KWASU"
+      ]
+    },
+    {
+      "key": "kwara-state-university-of-education-ilorin",
+      "name": "Kwara State University of Education, Ilorin",
+      "ownership": "state",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 1976,
+      "shortForms": [
+        "KWASUED"
+      ],
+      "formerNames": [
+        {
+          "name": "Kwara State College of Education, Ilorin",
+          "from": 1976,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "ladoke-akintola-university-of-technology",
+      "name": "Ladoke Akintola University of Technology",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Ogbomoso",
+      "opened": 1990,
+      "shortForms": [
+        "LAUTECH"
+      ]
+    },
+    {
+      "key": "lagos-state-university",
+      "name": "Lagos State University",
+      "ownership": "state",
+      "state": "Lagos",
+      "town": "Ojo, Lagos",
+      "opened": 1983,
+      "shortForms": [
+        "LASU"
+      ]
+    },
+    {
+      "key": "lagos-state-university-of-education",
+      "name": "Lagos State University of Education",
+      "ownership": "state",
+      "state": "Lagos",
+      "town": "Oto/Ijanikin, Lagos",
+      "shortForms": [
+        "LASUED",
+        "AOCOED",
+        "MOCPED",
+        "Michael Otedola College of Primary Education"
+      ],
+      "formerNames": [
+        {
+          "name": "Adeniran Ogunsanya College of Education",
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "lagos-state-university-of-science-and-technology",
+      "name": "Lagos State University of Science and Technology",
+      "ownership": "state",
+      "state": "Lagos",
+      "town": "Ikorodu",
+      "opened": 1977,
+      "shortForms": [
+        "LASUSTECH",
+        "LASUST",
+        "LASPOTECH"
+      ],
+      "formerNames": [
+        {
+          "name": "Lagos State College of Science and Technology",
+          "from": 1977,
+          "to": 1986
+        },
+        {
+          "name": "Lagos State Polytechnic",
+          "from": 1986,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "nasarawa-state-university",
+      "name": "Nasarawa State University",
+      "ownership": "state",
+      "state": "Nasarawa",
+      "town": "Keffi",
+      "opened": 2002,
+      "shortForms": [
+        "NSUK"
+      ]
+    },
+    {
+      "key": "niger-delta-university",
+      "name": "Niger Delta University",
+      "ownership": "state",
+      "state": "Bayelsa",
+      "town": "Amassoma",
+      "opened": 2000,
+      "shortForms": [
+        "NDU"
+      ]
+    },
+    {
+      "key": "northwest-university-kano",
+      "name": "Northwest University, Kano",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Kofar Ruwa, Kano",
+      "opened": 2012,
+      "shortForms": [
+        "NWU",
+        "YUMSUK"
+      ],
+      "formerNames": [
+        {
+          "name": "Yusuf Maitama Sule University, Kano",
+          "from": 2017,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "olabisi-onabanjo-university",
+      "name": "Olabisi Onabanjo University",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Ago-Iwoye",
+      "opened": 1982,
+      "shortForms": [
+        "OOU"
+      ],
+      "formerNames": [
+        {
+          "name": "Ogun State University",
+          "from": 1982,
+          "to": 2001
+        }
+      ]
+    },
+    {
+      "key": "olusegun-agagu-university-of-science-and-technology",
+      "name": "Olusegun Agagu University of Science and Technology",
+      "ownership": "state",
+      "state": "Ondo",
+      "town": "Okitipupa",
+      "opened": 2008,
+      "shortForms": [
+        "OAUSTECH",
+        "OSUSTECH"
+      ],
+      "formerNames": [
+        {
+          "name": "Ondo State University of Science and Technology",
+          "from": 2008,
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "osun-state-university",
+      "name": "Osun State University",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Osogbo",
+      "opened": 2006,
+      "shortForms": [
+        "UNIOSUN"
+      ]
+    },
+    {
+      "key": "plateau-state-university",
+      "name": "Plateau State University",
+      "ownership": "state",
+      "state": "Plateau",
+      "town": "Bokkos",
+      "opened": 2005,
+      "shortForms": [
+        "PLASU"
+      ]
+    },
+    {
+      "key": "prince-abubakar-audu-university",
+      "name": "Prince Abubakar Audu University",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Anyigba",
+      "opened": 1999,
+      "shortForms": [
+        "PAAU"
+      ],
+      "formerNames": [
+        {
+          "name": "Kogi State University",
+          "from": 1999,
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "rev-fr-moses-orshio-adasu-university",
+      "name": "Rev. Fr. Moses Orshio Adasu University",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Makurdi",
+      "opened": 1992,
+      "shortForms": [
+        "BSU"
+      ],
+      "formerNames": [
+        {
+          "name": "Benue State University",
+          "from": 1992,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "rivers-state-university",
+      "name": "Rivers State University",
+      "ownership": "state",
+      "state": "Rivers",
+      "town": "Nkpolu-Oroworukwo, Port Harcourt",
+      "opened": 1972,
+      "shortForms": [
+        "RSU",
+        "RSUST"
+      ],
+      "formerNames": [
+        {
+          "name": "Rivers State College of Science and Technology",
+          "from": 1972,
+          "to": 1980
+        },
+        {
+          "name": "Rivers State University of Science and Technology",
+          "from": 1980,
+          "to": 2017
+        }
+      ]
+    },
+    {
+      "key": "saadu-zungur-university",
+      "name": "Sa'adu Zungur University",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Gadau",
+      "opened": 2011,
+      "shortForms": [
+        "SAZU",
+        "BASUG"
+      ],
+      "formerNames": [
+        {
+          "name": "Bauchi State University",
+          "from": 2011,
+          "to": 2021
+        }
+      ]
+    },
+    {
+      "key": "shehu-shagari-university-of-education-sokoto",
+      "name": "Shehu Shagari University of Education, Sokoto",
+      "ownership": "state",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "opened": 1970,
+      "shortForms": [
+        "SSUES",
+        "SSUE",
+        "SSCOE"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers College, Sokoto",
+          "from": 1970,
+          "to": 1995
+        },
+        {
+          "name": "Shehu Shagari College of Education",
+          "from": 1995,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "sokoto-state-university",
+      "name": "Sokoto State University",
+      "ownership": "state",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "opened": 2009,
+      "shortForms": [
+        "SSU"
+      ]
+    },
+    {
+      "key": "southern-delta-university-ozoro",
+      "name": "Southern Delta University, Ozoro",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Ozoro",
+      "opened": 2002,
+      "shortForms": [
+        "SDU"
+      ],
+      "formerNames": [
+        {
+          "name": "Delta State Polytechnic, Ozoro",
+          "from": 2002,
+          "to": 2021
+        },
+        {
+          "name": "Delta State University of Science and Technology, Ozoro",
+          "from": 2021,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "state-university-of-medical-and-applied-sciences",
+      "name": "State University of Medical and Applied Sciences",
+      "ownership": "state",
+      "state": "Enugu",
+      "town": "Igbo-Eno",
+      "opened": 2022,
+      "shortForms": [
+        "SUMAS"
+      ]
+    },
+    {
+      "key": "sule-lamido-university-kafin-hausa",
+      "name": "Sule Lamido University, Kafin Hausa",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Kafin Hausa",
+      "opened": 2013,
+      "shortForms": [
+        "SLUK",
+        "SLU"
+      ],
+      "formerNames": [
+        {
+          "name": "Jigawa State University",
+          "from": 2013,
+          "to": 2014
+        }
+      ]
+    },
+    {
+      "key": "taraba-state-university",
+      "name": "Taraba State University",
+      "ownership": "state",
+      "state": "Taraba",
+      "town": "Jalingo",
+      "opened": 2008,
+      "shortForms": [
+        "TSU"
+      ]
+    },
+    {
+      "key": "taraba-state-university-of-tropical-agriculture-science-technology-and-climate-action-gembu",
+      "name": "Taraba State University of Tropical Agriculture, Science, Technology and Climate Action, Gembu",
+      "ownership": "state",
+      "state": "Taraba",
+      "town": "Gembu",
+      "opened": 2026
+    },
+    {
+      "key": "umaru-musa-yaradua-university",
+      "name": "Umaru Musa Yar'adua University",
+      "ownership": "state",
+      "state": "Katsina",
+      "town": "Katsina",
+      "opened": 2006,
+      "shortForms": [
+        "UMYU"
+      ]
+    },
+    {
+      "key": "university-of-africa-toru-orua",
+      "name": "University of Africa, Toru-Orua",
+      "ownership": "state",
+      "state": "Bayelsa",
+      "town": "Toru-Orua",
+      "opened": 2016,
+      "shortForms": [
+        "UAT"
+      ]
+    },
+    {
+      "key": "university-of-agriculture-and-environmental-sciences-umuagwo",
+      "name": "University of Agriculture and Environmental Sciences, Umuagwo",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Umuagwo",
+      "opened": 2019,
+      "shortForms": [
+        "UAES"
+      ]
+    },
+    {
+      "key": "university-of-cross-river-state",
+      "name": "University of Cross River State",
+      "ownership": "state",
+      "state": "Cross River",
+      "town": "Calabar",
+      "opened": 2002,
+      "shortForms": [
+        "UNICROSS",
+        "CRUTECH"
+      ],
+      "formerNames": [
+        {
+          "name": "Cross River University of Technology",
+          "from": 2002,
+          "to": 2021
+        }
+      ]
+    },
+    {
+      "key": "university-of-delta-agbor",
+      "name": "University of Delta, Agbor",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Agbor",
+      "opened": 1979,
+      "shortForms": [
+        "UNIDEL"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education, Agbor",
+          "from": 1979,
+          "to": 2021
+        }
+      ]
+    },
+    {
+      "key": "university-of-ilesa",
+      "name": "University of Ilesa",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Ilesa",
+      "shortForms": [
+        "UNILESA"
+      ],
+      "formerNames": [
+        {
+          "name": "Osun State College of Education, Ilesa",
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "university-of-innovation-science-and-technology-omuma",
+      "name": "University of Innovation, Science and Technology, Omuma",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Omuma",
+      "opened": 2025,
+      "shortForms": [
+        "UISTO"
+      ]
+    },
+    {
+      "key": "university-of-medical-sciences-ondo",
+      "name": "University of Medical Sciences, Ondo",
+      "ownership": "state",
+      "state": "Ondo",
+      "town": "Ondo",
+      "opened": 2015,
+      "shortForms": [
+        "UNIMED"
+      ]
+    },
+    {
+      "key": "yobe-state-university",
+      "name": "Yobe State University",
+      "ownership": "state",
+      "state": "Yobe",
+      "town": "Damaturu",
+      "opened": 2006,
+      "shortForms": [
+        "YSU"
+      ]
+    },
+    {
+      "key": "zamfara-state-university",
+      "name": "Zamfara State University",
+      "ownership": "state",
+      "state": "Zamfara",
+      "town": "Talata Mafara",
+      "opened": 2018,
+      "shortForms": [
+        "ZAMSUT"
+      ]
+    },
+    {
+      "key": "abdulfattah-durojaiye-university",
+      "name": "Abdulfattah Durojaiye University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 2026,
+      "shortForms": [
+        "ADUA"
+      ]
+    },
+    {
+      "key": "abdulrasaq-abubakar-toyin-university",
+      "name": "Abdulrasaq Abubakar Toyin University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ganmo",
+      "opened": 2025,
+      "shortForms": [
+        "AATU"
+      ]
+    },
+    {
+      "key": "ace-open-university",
+      "name": "ACE Open University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2026
+    },
+    {
+      "key": "achievers-university",
+      "name": "Achievers University",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Owo",
+      "opened": 2007
+    },
+    {
+      "key": "adeche-momoh-university",
+      "name": "Adeche Momoh University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Igarra",
+      "opened": 2026
+    },
+    {
+      "key": "adeleke-university",
+      "name": "Adeleke University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ede",
+      "opened": 2011
+    },
+    {
+      "key": "adin-open-university",
+      "name": "Adin Open University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Ubulu-Unor",
+      "opened": 2026
+    },
+    {
+      "key": "adorable-university-of-nigeria",
+      "name": "Adorable University of Nigeria",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2026
+    },
+    {
+      "key": "afe-babalola-university",
+      "name": "Afe Babalola University",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ado-Ekiti",
+      "opened": 2009,
+      "shortForms": [
+        "ABUAD"
+      ]
+    },
+    {
+      "key": "african-school-of-economics",
+      "name": "African School of Economics",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Gudu, Abuja",
+      "opened": 2024,
+      "shortForms": [
+        "ASE"
+      ]
+    },
+    {
+      "key": "african-university-of-science-and-technology",
+      "name": "African University of Science and Technology",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2007,
+      "shortForms": [
+        "AUST"
+      ]
+    },
+    {
+      "key": "agga-university",
+      "name": "Agga University",
+      "ownership": "private",
+      "state": "Adamawa",
+      "town": "Yola",
+      "opened": 2026
+    },
+    {
+      "key": "ahman-pategi-university",
+      "name": "Ahman Pategi University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Pategi",
+      "opened": 2021,
+      "shortForms": [
+        "APU"
+      ]
+    },
+    {
+      "key": "ajayi-crowther-university",
+      "name": "Ajayi Crowther University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Oyo",
+      "opened": 2005,
+      "shortForms": [
+        "ACU"
+      ]
+    },
+    {
+      "key": "al-ansar-university-maiduguri",
+      "name": "Al-Ansar University, Maiduguri",
+      "ownership": "private",
+      "state": "Borno",
+      "town": "Maiduguri",
+      "opened": 2022,
+      "shortForms": [
+        "AUM"
+      ]
+    },
+    {
+      "key": "al-bayan-university",
+      "name": "Al-Bayan University",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ankpa",
+      "opened": 2023
+    },
+    {
+      "key": "al-hikmah-university",
+      "name": "Al-Hikmah University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 2005
+    },
+    {
+      "key": "al-istiqama-university-sumaila",
+      "name": "Al-Istiqama University, Sumaila",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Sumaila",
+      "opened": 2021,
+      "shortForms": [
+        "AUSU"
+      ]
+    },
+    {
+      "key": "al-muhibbah-open-university",
+      "name": "Al-Muhibbah Open University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Kubwa",
+      "opened": 2023,
+      "shortForms": [
+        "AOU"
+      ]
+    },
+    {
+      "key": "al-qalam-university-katsina",
+      "name": "Al-Qalam University, Katsina",
+      "ownership": "private",
+      "state": "Katsina",
+      "town": "Katsina",
+      "opened": 2005,
+      "shortForms": [
+        "AUK"
+      ]
+    },
+    {
+      "key": "aletheia-university",
+      "name": "Aletheia University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ago-Iwoye",
+      "opened": 2023
+    },
+    {
+      "key": "alolade-oyinlola-university",
+      "name": "Alolade Oyinlola University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Okuku",
+      "opened": 2026
+    },
+    {
+      "key": "amadeus-university-amizi",
+      "name": "Amadeus University, Amizi",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Amizi",
+      "opened": 2023
+    },
+    {
+      "key": "american-imperial-university-of-nigeria",
+      "name": "American Imperial University of Nigeria",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Wasimi",
+      "opened": 2026
+    },
+    {
+      "key": "american-open-university",
+      "name": "American Open University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 2025
+    },
+    {
+      "key": "american-university-of-nigeria",
+      "name": "American University of Nigeria",
+      "ownership": "private",
+      "state": "Adamawa",
+      "town": "Yola",
+      "opened": 2003,
+      "shortForms": [
+        "AUN"
+      ]
+    },
+    {
+      "key": "aminu-dabo-university-of-health-sciences",
+      "name": "Aminu Dabo University of Health Sciences",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 2026
+    },
+    {
+      "key": "anan-university",
+      "name": "ANAN University",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Kwall",
+      "opened": 2021,
+      "shortForms": [
+        "ANUK"
+      ]
+    },
+    {
+      "key": "anchor-university",
+      "name": "Anchor University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ayobo, Lagos",
+      "opened": 2016
+    },
+    {
+      "key": "arthur-jarvis-university",
+      "name": "Arthur Jarvis University",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Akpabuyo",
+      "opened": 2016,
+      "shortForms": [
+        "AJU"
+      ]
+    },
+    {
+      "key": "atiba-university",
+      "name": "Atiba University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Oyo",
+      "opened": 2017
+    },
+    {
+      "key": "augustine-university",
+      "name": "Augustine University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ilara-Epe",
+      "opened": 2015
+    },
+    {
+      "key": "ave-maria-university",
+      "name": "Ave Maria University",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Piyanko",
+      "opened": 2021
+    },
+    {
+      "key": "azione-verde-university",
+      "name": "Azione Verde University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Amaigbo",
+      "opened": 2025,
+      "shortForms": [
+        "AVU"
+      ]
+    },
+    {
+      "key": "baba-ahmed-university",
+      "name": "Baba-Ahmed University",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Sharada, Kano",
+      "opened": 2022
+    },
+    {
+      "key": "babcock-university",
+      "name": "Babcock University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ilishan-Remo",
+      "opened": 1959,
+      "formerNames": [
+        {
+          "name": "Adventist College of West Africa",
+          "from": 1959,
+          "to": 1975
+        },
+        {
+          "name": "Adventist Seminary of West Africa",
+          "from": 1975,
+          "to": 1999
+        }
+      ]
+    },
+    {
+      "key": "baze-university",
+      "name": "Baze University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2011
+    },
+    {
+      "key": "bells-university-of-technology",
+      "name": "Bells University of Technology",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ota",
+      "opened": 2005,
+      "shortForms": [
+        "BELLSTECH"
+      ]
+    },
+    {
+      "key": "benson-idahosa-university",
+      "name": "Benson Idahosa University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 2002,
+      "shortForms": [
+        "BIU"
+      ]
+    },
+    {
+      "key": "bingham-university",
+      "name": "Bingham University",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Karu",
+      "opened": 2005
+    },
+    {
+      "key": "bloomwoods-open-university",
+      "name": "Bloomwoods Open University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ibeju-Lekki, Lagos",
+      "opened": 2026
+    },
+    {
+      "key": "bowen-university",
+      "name": "Bowen University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo",
+      "opened": 2001
+    },
+    {
+      "key": "bridget-university",
+      "name": "Bridget University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Okirika-Nweke",
+      "opened": 2025
+    },
+    {
+      "key": "british-canadian-university",
+      "name": "British Canadian University",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Obudu",
+      "opened": 2023,
+      "shortForms": [
+        "BCU"
+      ]
+    },
+    {
+      "key": "caleb-university",
+      "name": "Caleb University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Imota",
+      "opened": 2007
+    },
+    {
+      "key": "canaanland-university",
+      "name": "Canaanland University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Ezinihitte Mbaise",
+      "opened": 2026
+    },
+    {
+      "key": "canadian-university-of-nigeria",
+      "name": "Canadian University of Nigeria",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2023
+    },
+    {
+      "key": "capital-city-university",
+      "name": "Capital City University",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 2021,
+      "shortForms": [
+        "CCUK"
+      ]
+    },
+    {
+      "key": "caritas-university",
+      "name": "Caritas University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Amorji-Nike, Enugu",
+      "opened": 2005
+    },
+    {
+      "key": "chrisland-university",
+      "name": "Chrisland University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 2015
+    },
+    {
+      "key": "christopher-university",
+      "name": "Christopher University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Mowe",
+      "opened": 2015
+    },
+    {
+      "key": "city-university-abuja",
+      "name": "City University Abuja",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2026
+    },
+    {
+      "key": "claretian-university-of-nigeria",
+      "name": "Claretian University of Nigeria",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Nekede, Owerri",
+      "opened": 2021,
+      "shortForms": [
+        "CUN"
+      ]
+    },
+    {
+      "key": "clifford-university",
+      "name": "Clifford University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Owerrinta",
+      "opened": 2016
+    },
+    {
+      "key": "coal-city-university",
+      "name": "Coal City University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 2016,
+      "shortForms": [
+        "CCU"
+      ]
+    },
+    {
+      "key": "cosmopolitan-university-abuja",
+      "name": "Cosmopolitan University, Abuja",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Central Business District, Abuja",
+      "opened": 2023
+    },
+    {
+      "key": "covenant-university",
+      "name": "Covenant University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ota",
+      "opened": 2002
+    },
+    {
+      "key": "crawford-university",
+      "name": "Crawford University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Igbesa",
+      "opened": 2005
+    },
+    {
+      "key": "crescent-university",
+      "name": "Crescent University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Abeokuta",
+      "opened": 2005
+    },
+    {
+      "key": "crestfield-university",
+      "name": "Crestfield University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Erin-Osun",
+      "opened": 2026
+    },
+    {
+      "key": "david-maduemezia-university",
+      "name": "David Maduemezia University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Asaba",
+      "opened": 2026
+    },
+    {
+      "key": "dolphin-maria-university",
+      "name": "Dolphin Maria University",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "New GRA, Bauchi",
+      "opened": 2026
+    },
+    {
+      "key": "dominican-university",
+      "name": "Dominican University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Samonda, Ibadan",
+      "opened": 2016
+    },
+    {
+      "key": "dominion-university",
+      "name": "Dominion University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2019
+    },
+    {
+      "key": "edusoko-university",
+      "name": "Edusoko University",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Bida",
+      "opened": 2021
+    },
+    {
+      "key": "edwin-clark-university",
+      "name": "Edwin Clark University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Kiagbodo",
+      "opened": 2015
+    },
+    {
+      "key": "ekiti-north-university",
+      "name": "Ekiti-North University",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ire-Ekiti",
+      "opened": 2026
+    },
+    {
+      "key": "eko-university-of-medicine-and-health-sciences",
+      "name": "Eko University of Medicine and Health Sciences",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ijanikin, Lagos",
+      "opened": 2017,
+      "shortForms": [
+        "EkoUNIMED"
+      ]
+    },
+    {
+      "key": "el-amin-university-minna",
+      "name": "El-Amin University, Minna",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 2023
+    },
+    {
+      "key": "elizade-university",
+      "name": "Elizade University",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ilara-Mokin",
+      "opened": 2012
+    },
+    {
+      "key": "elrazi-medical-university-kano",
+      "name": "Elrazi Medical University, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Yargaya, Kano",
+      "opened": 2023,
+      "shortForms": [
+        "EMUK"
+      ]
+    },
+    {
+      "key": "emmanuel-ekott-university",
+      "name": "Emmanuel Ekott University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Eket",
+      "opened": 2026,
+      "shortForms": [
+        "EEU"
+      ]
+    },
+    {
+      "key": "eranova-university",
+      "name": "Eranova University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Mabushi, Abuja",
+      "opened": 2025
+    },
+    {
+      "key": "european-university-of-nigeria",
+      "name": "European University of Nigeria",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Duboyi, Abuja",
+      "opened": 2022,
+      "shortForms": [
+        "EUN"
+      ]
+    },
+    {
+      "key": "euston-university",
+      "name": "Euston University",
+      "ownership": "private",
+      "state": "Ebonyi",
+      "town": "Abakaliki",
+      "opened": 2026
+    },
+    {
+      "key": "evangel-university-akaeze",
+      "name": "Evangel University, Akaeze",
+      "ownership": "private",
+      "state": "Ebonyi",
+      "town": "Akaeze",
+      "opened": 2012
+    },
+    {
+      "key": "fortune-university",
+      "name": "Fortune University",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Magama Gumau",
+      "opened": 2026
+    },
+    {
+      "key": "fountain-university",
+      "name": "Fountain University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Osogbo",
+      "opened": 2007
+    },
+    {
+      "key": "franco-british-international-university",
+      "name": "Franco-British International University",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 2023,
+      "shortForms": [
+        "FBIU"
+      ]
+    },
+    {
+      "key": "frontier-open-university",
+      "name": "Frontier Open University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 2026
+    },
+    {
+      "key": "gerar-university-of-medical-science",
+      "name": "Gerar University of Medical Science",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Imope-Ijebu",
+      "opened": 2023
+    },
+    {
+      "key": "glorious-vision-university",
+      "name": "Glorious Vision University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Ogwa",
+      "opened": 2011,
+      "shortForms": [
+        "GVU",
+        "SAU"
+      ],
+      "formerNames": [
+        {
+          "name": "Samuel Adegboyega University",
+          "from": 2011,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "godday-erewa-university",
+      "name": "Godday Erewa University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Sapele",
+      "opened": 2026
+    },
+    {
+      "key": "godfrey-okoye-university",
+      "name": "Godfrey Okoye University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Ugwuomu-Nike, Enugu",
+      "opened": 2009,
+      "shortForms": [
+        "GOUNI"
+      ]
+    },
+    {
+      "key": "godswill-akpabio-university",
+      "name": "Godswill Akpabio University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "opened": 2026
+    },
+    {
+      "key": "greenfield-university",
+      "name": "Greenfield University",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 2019,
+      "shortForms": [
+        "GFU"
+      ]
+    },
+    {
+      "key": "greenland-university",
+      "name": "Greenland University",
+      "ownership": "private",
+      "state": "Taraba",
+      "town": "Jalingo",
+      "opened": 2025,
+      "shortForms": [
+        "GLU"
+      ]
+    },
+    {
+      "key": "gregory-university",
+      "name": "Gregory University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Uturu",
+      "opened": 2012
+    },
+    {
+      "key": "hallmark-university",
+      "name": "Hallmark University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ijebu-Itele",
+      "opened": 2015
+    },
+    {
+      "key": "havilla-university",
+      "name": "Havilla University",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Nde",
+      "opened": 2021,
+      "shortForms": [
+        "HUNI"
+      ]
+    },
+    {
+      "key": "heerey-university",
+      "name": "Heerey University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba",
+      "opened": 2026
+    },
+    {
+      "key": "hensard-university",
+      "name": "Hensard University",
+      "ownership": "private",
+      "state": "Bayelsa",
+      "town": "Toru-Orua",
+      "opened": 2023
+    },
+    {
+      "key": "hezekiah-university",
+      "name": "Hezekiah University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Umudi",
+      "opened": 2015
+    },
+    {
+      "key": "high-flyers-university",
+      "name": "High-Flyers University",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ikere-Ekiti",
+      "opened": 2026
+    },
+    {
+      "key": "hillside-university-of-science-and-technology",
+      "name": "Hillside University of Science and Technology",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Okemesi",
+      "opened": 2023,
+      "shortForms": [
+        "HUST"
+      ]
+    },
+    {
+      "key": "huda-university-gusau",
+      "name": "Huda University, Gusau",
+      "ownership": "private",
+      "state": "Zamfara",
+      "town": "Gusau",
+      "opened": 2023,
+      "shortForms": [
+        "HUG"
+      ]
+    },
+    {
+      "key": "igbinedion-university-okada",
+      "name": "Igbinedion University, Okada",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Okada",
+      "opened": 1999,
+      "shortForms": [
+        "IUO"
+      ]
+    },
+    {
+      "key": "isaac-balami-university-of-aeronautics-and-management",
+      "name": "Isaac Balami University of Aeronautics and Management",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Cappa, Oshodi, Lagos",
+      "opened": 2025,
+      "shortForms": [
+        "IBUAM"
+      ]
+    },
+    {
+      "key": "james-hope-university",
+      "name": "James Hope University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Lekki, Lagos",
+      "opened": 2021,
+      "shortForms": [
+        "JHU"
+      ]
+    },
+    {
+      "key": "jefap-university",
+      "name": "JEFAP University",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Suleja",
+      "opened": 2025
+    },
+    {
+      "key": "jewel-university-gombe",
+      "name": "Jewel University, Gombe",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Gombe",
+      "opened": 2023
+    },
+    {
+      "key": "jimoh-babalola-university",
+      "name": "Jimoh Babalola University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Asa Dam, Ilorin",
+      "opened": 2025,
+      "shortForms": [
+        "JBU"
+      ]
+    },
+    {
+      "key": "joseph-ayo-babalola-university",
+      "name": "Joseph Ayo Babalola University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ikeji-Arakeji",
+      "opened": 2006,
+      "shortForms": [
+        "JABU"
+      ]
+    },
+    {
+      "key": "karl-kumm-university",
+      "name": "Karl Kumm University",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Vom",
+      "opened": 2021,
+      "shortForms": [
+        "KKU"
+      ]
+    },
+    {
+      "key": "kevin-eze-university",
+      "name": "Kevin Eze University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Mgbowo",
+      "opened": 2025
+    },
+    {
+      "key": "khalifa-isyaku-rabiu-university",
+      "name": "Khalifa Isyaku Rabiu University",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Gwale, Kano",
+      "opened": 2022,
+      "shortForms": [
+        "KHAIRUN"
+      ]
+    },
+    {
+      "key": "kings-university",
+      "name": "Kings University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ode-Omu",
+      "opened": 2015
+    },
+    {
+      "key": "koladaisi-university",
+      "name": "KolaDaisi University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2016
+    },
+    {
+      "key": "kwararafa-university",
+      "name": "Kwararafa University",
+      "ownership": "private",
+      "state": "Taraba",
+      "town": "Wukari",
+      "opened": 2005
+    },
+    {
+      "key": "landmark-university",
+      "name": "Landmark University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Omu-Aran",
+      "opened": 2011,
+      "shortForms": [
+        "LMU"
+      ]
+    },
+    {
+      "key": "lead-city-university",
+      "name": "Lead City University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2005,
+      "shortForms": [
+        "LCU"
+      ]
+    },
+    {
+      "key": "leadership-university",
+      "name": "Leadership University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Kuje",
+      "opened": 2025
+    },
+    {
+      "key": "legacy-university",
+      "name": "Legacy University",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Okija",
+      "opened": 2016
+    },
+    {
+      "key": "legend-metropolitan-university",
+      "name": "Legend Metropolitan University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2026
+    },
+    {
+      "key": "lens-university",
+      "name": "Lens University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilemona",
+      "opened": 2025
+    },
+    {
+      "key": "lighthouse-university",
+      "name": "Lighthouse University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Evbuobanosa",
+      "opened": 2024
+    },
+    {
+      "key": "lux-mundi-university",
+      "name": "Lux Mundi University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Afaraukwu-Ibeku, Umuahia",
+      "opened": 2023
+    },
+    {
+      "key": "madonna-university",
+      "name": "Madonna University",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Elele",
+      "opened": 1999
+    },
+    {
+      "key": "maduka-university",
+      "name": "Maduka University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Ekwegbe",
+      "opened": 2023
+    },
+    {
+      "key": "maranatha-university",
+      "name": "Maranatha University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Lagos",
+      "opened": 2021,
+      "shortForms": [
+        "MUL"
+      ]
+    },
+    {
+      "key": "margaret-lawrence-university",
+      "name": "Margaret Lawrence University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Umunede",
+      "opened": 2022,
+      "shortForms": [
+        "MLU"
+      ]
+    },
+    {
+      "key": "maria-assumpta-university",
+      "name": "Maria Assumpta University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Owerri",
+      "opened": 2026
+    },
+    {
+      "key": "maryam-abacha-american-university-of-nigeria",
+      "name": "Maryam Abacha American University of Nigeria",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Hotoro, Kano",
+      "opened": 2021,
+      "shortForms": [
+        "MAAUN"
+      ]
+    },
+    {
+      "key": "mcpherson-university",
+      "name": "McPherson University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Seriki-Sotayo",
+      "opened": 2012,
+      "shortForms": [
+        "MCU"
+      ]
+    },
+    {
+      "key": "mercy-medical-university-iwo",
+      "name": "Mercy Medical University, Iwo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo",
+      "opened": 2023
+    },
+    {
+      "key": "mewar-international-university-nigeria",
+      "name": "Mewar International University Nigeria",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Masaka",
+      "opened": 2021,
+      "shortForms": [
+        "MIU"
+      ]
+    },
+    {
+      "key": "michael-and-cecilia-ibru-university",
+      "name": "Michael and Cecilia Ibru University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Agbarha-Otor",
+      "opened": 2015,
+      "shortForms": [
+        "MCIU"
+      ]
+    },
+    {
+      "key": "millennium-crest-university",
+      "name": "Millennium-Crest University",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ikare-Akoko",
+      "opened": 2026,
+      "shortForms": [
+        "MCUI"
+      ]
+    },
+    {
+      "key": "minaret-university",
+      "name": "Minaret University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ikirun",
+      "opened": 2025
+    },
+    {
+      "key": "miva-open-university",
+      "name": "Miva Open University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Utako, Abuja",
+      "opened": 2023
+    },
+    {
+      "key": "monarch-university",
+      "name": "Monarch University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Iyesi-Ota",
+      "opened": 2025
+    },
+    {
+      "key": "mountain-top-university",
+      "name": "Mountain Top University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Makogi Oba",
+      "opened": 2015,
+      "shortForms": [
+        "MTU"
+      ]
+    },
+    {
+      "key": "muazu-university",
+      "name": "Mu'azu University",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 2026
+    },
+    {
+      "key": "mudiame-university",
+      "name": "Mudiame University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Irrua",
+      "opened": 2021,
+      "shortForms": [
+        "MUI"
+      ]
+    },
+    {
+      "key": "muhammad-kamalud-deen-university",
+      "name": "Muhammad Kamalud-deen University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Oloje, Ilorin",
+      "opened": 2023,
+      "shortForms": [
+        "MKU"
+      ]
+    },
+    {
+      "key": "nancy-ann-spring-university",
+      "name": "Nancy Ann Spring University",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Makurdi",
+      "opened": 2026
+    },
+    {
+      "key": "new-city-university",
+      "name": "New City University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ayetoro",
+      "opened": 2025
+    },
+    {
+      "key": "newgate-university-minna",
+      "name": "Newgate University, Minna",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 2022,
+      "shortForms": [
+        "NUM"
+      ]
+    },
+    {
+      "key": "nigerian-british-university",
+      "name": "Nigerian British University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Asa",
+      "opened": 2022
+    },
+    {
+      "key": "nigerian-university-of-technology-and-management",
+      "name": "Nigerian University of Technology and Management",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Apapa, Lagos",
+      "opened": 2023,
+      "shortForms": [
+        "NUTM"
+      ]
+    },
+    {
+      "key": "nile-university-of-nigeria",
+      "name": "Nile University of Nigeria",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Jabi, Abuja",
+      "opened": 2009
+    },
+    {
+      "key": "north-eastern-university-gombe",
+      "name": "North-Eastern University, Gombe",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Gombe",
+      "opened": 2022,
+      "shortForms": [
+        "NEU"
+      ],
+      "formerNames": [
+        {
+          "name": "Pen Resource University",
+          "from": 2022,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "northwest-university-sokoto",
+      "name": "Northwest University, Sokoto",
+      "ownership": "private",
+      "state": "Sokoto",
+      "town": "Kalambaina, Sokoto",
+      "opened": 2022,
+      "shortForms": [
+        "NWUS"
+      ]
+    },
+    {
+      "key": "novena-university",
+      "name": "Novena University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Ogume",
+      "opened": 2005
+    },
+    {
+      "key": "obokun-university",
+      "name": "Obokun University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ilase-Ijesa",
+      "opened": 2026
+    },
+    {
+      "key": "obong-university",
+      "name": "Obong University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Obong Ntak",
+      "opened": 2007
+    },
+    {
+      "key": "oduduwa-university",
+      "name": "Oduduwa University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ipetumodu",
+      "opened": 2009,
+      "shortForms": [
+        "OUI"
+      ]
+    },
+    {
+      "key": "ojaja-university",
+      "name": "Ojaja University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Eiyenkorin",
+      "opened": 2016
+    },
+    {
+      "key": "okunland-university",
+      "name": "Okunland University",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Isanlu",
+      "opened": 2026
+    },
+    {
+      "key": "omega-university",
+      "name": "Omega University",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 2026
+    },
+    {
+      "key": "owolabi-university",
+      "name": "Owolabi University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Oke-Ila Orangun",
+      "opened": 2026,
+      "shortForms": [
+        "OUO"
+      ]
+    },
+    {
+      "key": "oyo-empire-university",
+      "name": "Oyo Empire University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Kishi",
+      "opened": 2026
+    },
+    {
+      "key": "pamo-university-of-medical-sciences",
+      "name": "PAMO University of Medical Sciences",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Port Harcourt",
+      "opened": 2017,
+      "shortForms": [
+        "PUMS"
+      ]
+    },
+    {
+      "key": "pan-atlantic-university",
+      "name": "Pan-Atlantic University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ibeju-Lekki, Lagos",
+      "opened": 2002,
+      "shortForms": [
+        "PAU"
+      ],
+      "formerNames": [
+        {
+          "name": "Pan-African University",
+          "from": 2002,
+          "to": 2013
+        }
+      ]
+    },
+    {
+      "key": "paul-university",
+      "name": "Paul University",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Awka",
+      "opened": 2009
+    },
+    {
+      "key": "peaceland-university",
+      "name": "Peaceland University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 2023,
+      "shortForms": [
+        "PUE"
+      ]
+    },
+    {
+      "key": "pearl-university",
+      "name": "Pearl University",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Calabar",
+      "opened": 2026
+    },
+    {
+      "key": "peter-university",
+      "name": "Peter University",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Achina-Onneh",
+      "opened": 2022
+    },
+    {
+      "key": "philomath-university",
+      "name": "Philomath University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Kuje",
+      "opened": 2021
+    },
+    {
+      "key": "phoenix-university-agwada",
+      "name": "Phoenix University, Agwada",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Agwada",
+      "opened": 2023
+    },
+    {
+      "key": "precious-cornerstone-university",
+      "name": "Precious Cornerstone University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2017,
+      "shortForms": [
+        "PCU"
+      ]
+    },
+    {
+      "key": "prime-university",
+      "name": "Prime University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Kuje",
+      "opened": 2023
+    },
+    {
+      "key": "rayhaan-university-birnin-kebbi",
+      "name": "Rayhaan University, Birnin Kebbi",
+      "ownership": "private",
+      "state": "Kebbi",
+      "town": "Birnin Kebbi",
+      "opened": 2023,
+      "shortForms": [
+        "RUBK"
+      ]
+    },
+    {
+      "key": "redeemers-university",
+      "name": "Redeemer's University",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ede",
+      "opened": 2005,
+      "shortForms": [
+        "RUN"
+      ]
+    },
+    {
+      "key": "regnum-medical-university",
+      "name": "Regnum Medical University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Anthony, Lagos",
+      "opened": 2026
+    },
+    {
+      "key": "renaissance-university",
+      "name": "Renaissance University",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Ugbawka",
+      "opened": 2005
+    },
+    {
+      "key": "rhema-university",
+      "name": "Rhema University",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba",
+      "opened": 2009
+    },
+    {
+      "key": "ritman-university",
+      "name": "Ritman University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Ikot Ekpene",
+      "opened": 2015
+    },
+    {
+      "key": "saisa-university-of-medical-sciences-and-technology",
+      "name": "SAISA University of Medical Sciences and Technology",
+      "ownership": "private",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "opened": 2022
+    },
+    {
+      "key": "salem-university",
+      "name": "Salem University",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Lokoja",
+      "opened": 2007
+    },
+    {
+      "key": "sam-maris-university",
+      "name": "Sam Maris University",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Supare Akoko",
+      "opened": 2023,
+      "shortForms": [
+        "SMU"
+      ]
+    },
+    {
+      "key": "sani-bello-university",
+      "name": "Sani Bello University",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Kontagora",
+      "opened": 2026
+    },
+    {
+      "key": "shanahan-university-onitsha",
+      "name": "Shanahan University, Onitsha",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Onitsha",
+      "opened": 2023,
+      "shortForms": [
+        "SUO"
+      ]
+    },
+    {
+      "key": "skaup-open-university",
+      "name": "SKAUP Open University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2026
+    },
+    {
+      "key": "skyline-university-nigeria",
+      "name": "Skyline University Nigeria",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 2018
+    },
+    {
+      "key": "southern-atlantic-university",
+      "name": "Southern Atlantic University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "opened": 2025
+    },
+    {
+      "key": "southwestern-university-nigeria",
+      "name": "Southwestern University, Nigeria",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Okun-Owa",
+      "opened": 2012
+    },
+    {
+      "key": "spiritan-university-nneochi",
+      "name": "Spiritan University, Nneochi",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Nneochi",
+      "opened": 2017
+    },
+    {
+      "key": "sports-university-of-nigeria",
+      "name": "Sports University of Nigeria",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Idumuje-Ugboko",
+      "opened": 2022,
+      "shortForms": [
+        "SUNU"
+      ]
+    },
+    {
+      "key": "stella-maris-university",
+      "name": "Stella Maris University",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Umuechem",
+      "opened": 2026
+    },
+    {
+      "key": "summit-university-offa",
+      "name": "Summit University, Offa",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Offa",
+      "opened": 2015
+    },
+    {
+      "key": "tansian-university",
+      "name": "Tansian University",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Umunya",
+      "opened": 2007
+    },
+    {
+      "key": "tazkiyah-university",
+      "name": "Tazkiyah University",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Zaria",
+      "opened": 2025
+    },
+    {
+      "key": "the-rock-university",
+      "name": "The Rock University",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Awo-Omamma",
+      "opened": 2026
+    },
+    {
+      "key": "thomas-adewumi-university",
+      "name": "Thomas Adewumi University",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Oko-Irese",
+      "opened": 2021,
+      "shortForms": [
+        "TAU"
+      ]
+    },
+    {
+      "key": "tonnie-iredia-university-of-communication",
+      "name": "Tonnie Iredia University of Communication",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 2025,
+      "shortForms": [
+        "TIUC"
+      ]
+    },
+    {
+      "key": "topfaith-university",
+      "name": "Topfaith University",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Mkpatak",
+      "opened": 2021
+    },
+    {
+      "key": "transatlantic-university-of-medicine-and-health-sciences",
+      "name": "Transatlantic University of Medicine and Health Sciences",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Umuchukwu",
+      "opened": 2026
+    },
+    {
+      "key": "trinity-university",
+      "name": "Trinity University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Yaba, Lagos",
+      "opened": 2019
+    },
+    {
+      "key": "ummah-university-of-nigeria",
+      "name": "Ummah University of Nigeria",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja",
+      "opened": 2026
+    },
+    {
+      "key": "unique-open-university",
+      "name": "Unique Open University",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ojo, Lagos",
+      "opened": 2025,
+      "shortForms": [
+        "UOU"
+      ]
+    },
+    {
+      "key": "university-of-fortune",
+      "name": "University of Fortune",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Igbotako",
+      "opened": 2025
+    },
+    {
+      "key": "university-of-mkar",
+      "name": "University of Mkar",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Mkar",
+      "opened": 2005
+    },
+    {
+      "key": "university-of-offa",
+      "name": "University of Offa",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Offa",
+      "opened": 2021
+    },
+    {
+      "key": "university-on-the-niger",
+      "name": "University on the Niger",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Umunya",
+      "opened": 2023,
+      "shortForms": [
+        "UniNiger"
+      ]
+    },
+    {
+      "key": "venite-university",
+      "name": "Venite University",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Iloro-Ekiti",
+      "opened": 2023
+    },
+    {
+      "key": "veritas-university",
+      "name": "Veritas University",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Bwari",
+      "opened": 2007,
+      "shortForms": [
+        "VUNA"
+      ]
+    },
+    {
+      "key": "vision-university",
+      "name": "Vision University",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ikogbo",
+      "opened": 2023
+    },
+    {
+      "key": "wellspring-university",
+      "name": "Wellspring University",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 2009
+    },
+    {
+      "key": "wesley-university",
+      "name": "Wesley University",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ondo",
+      "opened": 2007
+    },
+    {
+      "key": "west-midlands-open-university",
+      "name": "West Midlands Open University",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Felele, Ibadan",
+      "opened": 2023,
+      "shortForms": [
+        "WMOU"
+      ]
+    },
+    {
+      "key": "western-delta-university",
+      "name": "Western Delta University",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Oghara",
+      "opened": 2007,
+      "shortForms": [
+        "WDU"
+      ]
+    },
+    {
+      "key": "westland-university-iwo",
+      "name": "Westland University, Iwo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo",
+      "opened": 2019,
+      "shortForms": [
+        "WUI"
+      ]
+    },
+    {
+      "key": "wigwe-university",
+      "name": "Wigwe University",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Isiokpo",
+      "opened": 2023
+    }
+  ]
+}

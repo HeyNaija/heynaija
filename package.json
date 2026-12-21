@@ -35,6 +35,7 @@
     "db:seed": "pnpm --filter @heynaija/db seed",
     "mod:grant": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api moderator grant",
     "mod:revoke": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api moderator revoke",
+    "schools:seed": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api schools:seed",
     "founder:grant": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api founder grant",
     "founder:revoke": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api founder revoke",
     "keke:try": "pnpm --silent --filter @heynaija/api build && pnpm --silent --filter @heynaija/api keke:try",

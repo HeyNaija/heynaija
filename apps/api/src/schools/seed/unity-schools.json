@@ -1,0 +1,1107 @@
+{
+  "list": "unity-schools",
+  "kind": "secondary_school",
+  "sources": [
+    {
+      "url": "https://web.archive.org/web/20260917121533/https://education.gov.ng/federal-unity-colleges/",
+      "what": "Federal Ministry of Education, 'List of Unity Colleges and Websites' (110 colleges). The live page education.gov.ng/federal-unity-colleges/ now returns 404 after the site redesign; read from the Wayback Machine copy of 17 Sep 2026, unchanged since at least Mar 2024",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://education.gov.ng/senior-school-education-department/",
+      "what": "Federal Ministry of Education, Senior School Education Department: oversees 83 conventional Federal Unity Colleges (FGCs, FGGCs, FSCs)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://education.gov.ng/technology-and-science-education-tse-department/",
+      "what": "Federal Ministry of Education, Technology and Science Education Department: regulates 34 Federal Technical Colleges",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://education.gov.ng/wp-content/uploads/2026/09/Unity-Spotlight-History-of-Unity-Schools-2022.pdf",
+      "what": "Federal Ministry of Education, Unity Spotlight 2022 (draft magazine): history of unity colleges with founding years by group, and a state list that stops after Ekiti",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://education.gov.ng/fg-advances-digital-transformation-in-technical-education-as-nabteb-successfully-conducts-2026-technical-colleges-entrance-examination-and-pilot-cbt/",
+      "what": "Federal Ministry of Education news, July 2026: uses the new name 'Federal Technical College, Orozo'",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://thewhistler.ng/nigeria-shuts-down-41-colleges-over-insecurity/",
+      "what": "The Whistler, 22 Nov 2025: text of the FME circular closing 41 Federal Unity Colleges for security reasons (names FTC Wurno, Gwanara, Gashua, Zambuk, Misau)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/List_of_unity_schools_in_Nigeria",
+      "what": "Wikipedia list of unity schools (104 entries) and the individual Wikipedia articles cited per school",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.premiumtimesng.com/list-federal-unity-colleges-nigeria",
+      "what": "Premium Times list of Federal Unity Colleges by zone (104 entries), used as a cross-check",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.thisdaylive.com/2023/08/28/lawan-hands-over-technical-college-to-yobe-govt/",
+      "what": "ThisDay, Aug 2023: FSTC Gashua built, one of 16 technical colleges approved by the FME",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.kwaramoc.com.ng/2024/06/kwsg-hands-over-federal-government.html",
+      "what": "Kwara State Ministry of Communications, June 2024: FG Science and Technical College, Gwanara handed to the FME",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://educeleb.com/fg-renames-federal-science-and-technical-colleges",
+      "what": "EduCeleb, 22 Mar 2025: FSTCs officially renamed Federal Technical Colleges",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "various *.sch.ng school websites listed by the FME",
+      "what": "Schools' own websites, for names and founding years where they state them",
+      "checked": "2026-12-21"
+    }
+  ],
+  "schools": [
+    {
+      "key": "federal-government-academy-suleja",
+      "name": "Federal Government Academy, Suleja",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Suleja",
+      "opened": 1990,
+      "shortForms": [
+        "FGA",
+        "Suleja Academy"
+      ]
+    },
+    {
+      "key": "federal-government-boys-college-abuja",
+      "name": "Federal Government Boys' College, Abuja",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Abuja"
+    },
+    {
+      "key": "federal-government-college-anka",
+      "name": "Federal Government College, Anka",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Anka"
+    },
+    {
+      "key": "federal-government-college-azare",
+      "name": "Federal Government College, Azare",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Azare"
+    },
+    {
+      "key": "federal-government-college-billiri",
+      "name": "Federal Government College, Billiri",
+      "ownership": "federal",
+      "state": "Gombe",
+      "town": "Billiri"
+    },
+    {
+      "key": "federal-government-college-birnin-yauri",
+      "name": "Federal Government College, Birnin Yauri",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Birnin Yauri"
+    },
+    {
+      "key": "federal-government-college-buni-yadi",
+      "name": "Federal Government College, Buni Yadi",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Buni Yadi"
+    },
+    {
+      "key": "federal-government-college-daura",
+      "name": "Federal Government College, Daura",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Daura"
+    },
+    {
+      "key": "federal-government-college-enugu",
+      "name": "Federal Government College, Enugu",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 1973,
+      "shortForms": [
+        "FGCE"
+      ]
+    },
+    {
+      "key": "federal-government-college-ganye",
+      "name": "Federal Government College, Ganye",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Ganye",
+      "opened": 1994
+    },
+    {
+      "key": "federal-government-college-ibillo",
+      "name": "Federal Government College, Ibillo",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Ibillo"
+    },
+    {
+      "key": "federal-government-college-idoani",
+      "name": "Federal Government College, Idoani",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Idoani",
+      "opened": 1978
+    },
+    {
+      "key": "federal-government-college-ikirun",
+      "name": "Federal Government College, Ikirun",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ikirun"
+    },
+    {
+      "key": "federal-government-college-ikole-ekiti",
+      "name": "Federal Government College, Ikole-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Ikole-Ekiti"
+    },
+    {
+      "key": "federal-government-college-ikom",
+      "name": "Federal Government College, Ikom",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Ikom"
+    },
+    {
+      "key": "federal-government-college-ikot-ekpene",
+      "name": "Federal Government College, Ikot Ekpene",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Ikot Ekpene",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-ilorin",
+      "name": "Federal Government College, Ilorin",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-jos",
+      "name": "Federal Government College, Jos",
+      "ownership": "federal",
+      "state": "Plateau",
+      "town": "Jos",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-kaduna",
+      "name": "Federal Government College, Kaduna",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Kaduna",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-kano",
+      "name": "Federal Government College, Kano",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-keffi",
+      "name": "Federal Government College, Keffi",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Keffi"
+    },
+    {
+      "key": "federal-government-college-kiyawa",
+      "name": "Federal Government College, Kiyawa",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Kiyawa"
+    },
+    {
+      "key": "federal-government-college-kwali",
+      "name": "Federal Government College, Kwali",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Kwali",
+      "opened": 1984
+    },
+    {
+      "key": "federal-government-college-lagos",
+      "name": "Federal Government College, Lagos",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Ijanikin",
+      "opened": 1975,
+      "shortForms": [
+        "FGC Ijanikin"
+      ]
+    },
+    {
+      "key": "federal-government-college-maiduguri",
+      "name": "Federal Government College, Maiduguri",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Maiduguri"
+    },
+    {
+      "key": "federal-government-college-minna",
+      "name": "Federal Government College, Minna",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 1979
+    },
+    {
+      "key": "federal-government-college-nise",
+      "name": "Federal Government College, Nise",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Nise"
+    },
+    {
+      "key": "federal-government-college-odi",
+      "name": "Federal Government College, Odi",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Odi"
+    },
+    {
+      "key": "federal-government-college-odogbolu",
+      "name": "Federal Government College, Odogbolu",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Odogbolu",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-ogbomoso",
+      "name": "Federal Government College, Ogbomoso",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Ogbomoso",
+      "opened": 1977
+    },
+    {
+      "key": "federal-government-college-ohafia",
+      "name": "Federal Government College, Ohafia",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Ohafia"
+    },
+    {
+      "key": "federal-government-college-okigwe",
+      "name": "Federal Government College, Okigwe",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Okigwe"
+    },
+    {
+      "key": "federal-government-college-okposi",
+      "name": "Federal Government College, Okposi",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Okposi",
+      "opened": 1966
+    },
+    {
+      "key": "federal-government-college-otobi",
+      "name": "Federal Government College, Otobi",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Otobi"
+    },
+    {
+      "key": "federal-government-college-port-harcourt",
+      "name": "Federal Government College, Port Harcourt",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Port Harcourt",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-college-rubochi",
+      "name": "Federal Government College, Rubochi",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Rubochi"
+    },
+    {
+      "key": "federal-government-college-sokoto",
+      "name": "Federal Government College, Sokoto",
+      "ownership": "federal",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "opened": 1966
+    },
+    {
+      "key": "federal-government-college-ugwolawo",
+      "name": "Federal Government College, Ugwolawo",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Ugwolawo",
+      "opened": 1978
+    },
+    {
+      "key": "federal-government-college-vandeikya",
+      "name": "Federal Government College, Vandeikya",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Vandeikya"
+    },
+    {
+      "key": "federal-government-college-warri",
+      "name": "Federal Government College, Warri",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Warri",
+      "opened": 1966
+    },
+    {
+      "key": "federal-government-college-wukari",
+      "name": "Federal Government College, Wukari",
+      "ownership": "federal",
+      "state": "Taraba",
+      "town": "Wukari",
+      "opened": 1978
+    },
+    {
+      "key": "federal-government-girls-college-abaji",
+      "name": "Federal Government Girls' College, Abaji",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Abaji",
+      "opened": 1999
+    },
+    {
+      "key": "federal-government-girls-college-abuloma",
+      "name": "Federal Government Girls' College, Abuloma",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Abuloma, Port Harcourt",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-akure",
+      "name": "Federal Government Girls' College, Akure",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Akure",
+      "opened": 1977
+    },
+    {
+      "key": "federal-government-girls-college-bajoga",
+      "name": "Federal Government Girls' College, Bajoga",
+      "ownership": "federal",
+      "state": "Gombe",
+      "town": "Bajoga"
+    },
+    {
+      "key": "federal-government-girls-college-bakori",
+      "name": "Federal Government Girls' College, Bakori",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Bakori",
+      "opened": 1975
+    },
+    {
+      "key": "federal-government-girls-college-bauchi",
+      "name": "Federal Government Girls' College, Bauchi",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Bauchi",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-benin",
+      "name": "Federal Government Girls' College, Benin",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-girls-college-bida",
+      "name": "Federal Government Girls' College, Bida",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Bida",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-bwari",
+      "name": "Federal Government Girls' College, Bwari",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Bwari"
+    },
+    {
+      "key": "federal-government-girls-college-calabar",
+      "name": "Federal Government Girls' College, Calabar",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Calabar",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-efon-alaaye",
+      "name": "Federal Government Girls' College, Efon-Alaaye",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Efon-Alaaye"
+    },
+    {
+      "key": "federal-government-girls-college-ezzamgbo",
+      "name": "Federal Government Girls' College, Ezzamgbo",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Ezzamgbo"
+    },
+    {
+      "key": "federal-government-girls-college-gboko",
+      "name": "Federal Government Girls' College, Gboko",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Gboko"
+    },
+    {
+      "key": "federal-government-girls-college-gusau",
+      "name": "Federal Government Girls' College, Gusau",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Gusau",
+      "opened": 1975
+    },
+    {
+      "key": "federal-government-girls-college-gwandu",
+      "name": "Federal Government Girls' College, Gwandu",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Gwandu"
+    },
+    {
+      "key": "federal-government-girls-college-ibusa",
+      "name": "Federal Government Girls' College, Ibusa",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Ibusa"
+    },
+    {
+      "key": "federal-government-girls-college-ikot-obio-itong",
+      "name": "Federal Government Girls' College, Ikot Obio Itong",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Ikot Obio Itong"
+    },
+    {
+      "key": "federal-government-girls-college-imiringi",
+      "name": "Federal Government Girls' College, Imiringi",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Imiringi",
+      "opened": 1999
+    },
+    {
+      "key": "federal-government-girls-college-ipetumodu",
+      "name": "Federal Government Girls' College, Ipetumodu",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ipetumodu",
+      "opened": 1995
+    },
+    {
+      "key": "federal-government-girls-college-jalingo",
+      "name": "Federal Government Girls' College, Jalingo",
+      "ownership": "federal",
+      "state": "Taraba",
+      "town": "Jalingo"
+    },
+    {
+      "key": "federal-government-girls-college-kabba",
+      "name": "Federal Government Girls' College, Kabba",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Kabba",
+      "opened": 1995
+    },
+    {
+      "key": "federal-government-girls-college-kazaure",
+      "name": "Federal Government Girls' College, Kazaure",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Kazaure",
+      "opened": 1975
+    },
+    {
+      "key": "federal-government-girls-college-keana",
+      "name": "Federal Government Girls' College, Keana",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Keana"
+    },
+    {
+      "key": "federal-government-girls-college-langtang",
+      "name": "Federal Government Girls' College, Langtang",
+      "ownership": "federal",
+      "state": "Plateau",
+      "town": "Langtang"
+    },
+    {
+      "key": "federal-government-girls-college-lejja",
+      "name": "Federal Government Girls' College, Lejja",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Lejja"
+    },
+    {
+      "key": "federal-government-girls-college-minjibir",
+      "name": "Federal Government Girls' College, Minjibir",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Minjibir"
+    },
+    {
+      "key": "federal-government-girls-college-monguno",
+      "name": "Federal Government Girls' College, Monguno",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Monguno"
+    },
+    {
+      "key": "federal-government-girls-college-new-bussa",
+      "name": "Federal Government Girls' College, New Bussa",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "New Bussa",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-omu-aran",
+      "name": "Federal Government Girls' College, Omu-Aran",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Omu-Aran",
+      "opened": 1995
+    },
+    {
+      "key": "federal-government-girls-college-onitsha",
+      "name": "Federal Government Girls' College, Onitsha",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Onitsha"
+    },
+    {
+      "key": "federal-government-girls-college-owerri",
+      "name": "Federal Government Girls' College, Owerri",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Owerri",
+      "opened": 1973
+    },
+    {
+      "key": "federal-government-girls-college-oyo",
+      "name": "Federal Government Girls' College, Oyo",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Oyo",
+      "opened": 1974
+    },
+    {
+      "key": "federal-government-girls-college-potiskum",
+      "name": "Federal Government Girls' College, Potiskum",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Potiskum"
+    },
+    {
+      "key": "federal-government-girls-college-sagamu",
+      "name": "Federal Government Girls' College, Sagamu",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Sagamu"
+    },
+    {
+      "key": "federal-government-girls-college-tambuwal",
+      "name": "Federal Government Girls' College, Tambuwal",
+      "ownership": "federal",
+      "state": "Sokoto",
+      "town": "Tambuwal"
+    },
+    {
+      "key": "federal-government-girls-college-umuahia",
+      "name": "Federal Government Girls' College, Umuahia",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Umuahia",
+      "opened": 1995
+    },
+    {
+      "key": "federal-government-girls-college-yola",
+      "name": "Federal Government Girls' College, Yola",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Yola"
+    },
+    {
+      "key": "federal-government-girls-college-zaria",
+      "name": "Federal Government Girls' College, Zaria",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Zaria"
+    },
+    {
+      "key": "federal-science-college-ogoja",
+      "name": "Federal Science College, Ogoja",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Ogoja"
+    },
+    {
+      "key": "federal-science-college-sokoto",
+      "name": "Federal Science College, Sokoto",
+      "ownership": "federal",
+      "state": "Sokoto",
+      "town": "Sokoto",
+      "shortForms": [
+        "Federal School of Arts and Science, Sokoto"
+      ]
+    },
+    {
+      "key": "federal-technical-college-ahoada",
+      "name": "Federal Technical College, Ahoada",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Ahoada",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ahoada",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-amuzu",
+      "name": "Federal Technical College, Amuzu",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Amuzu",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Amuzu",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-awka",
+      "name": "Federal Technical College, Awka",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Awka",
+      "opened": 2002,
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Awka",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-dayi",
+      "name": "Federal Technical College, Dayi",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Dayi",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Dayi",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-doma",
+      "name": "Federal Technical College, Doma",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Doma",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Doma",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ganduje",
+      "name": "Federal Technical College, Ganduje",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Ganduje",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ganduje",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-gashua",
+      "name": "Federal Technical College, Gashua",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Gashua",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Gashua",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-gwanara",
+      "name": "Federal Technical College, Gwanara",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Gwanara",
+      "formerNames": [
+        {
+          "name": "Federal Government Science and Technical College, Gwanara",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-hadejia",
+      "name": "Federal Technical College, Hadejia",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Hadejia",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Hadejia",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-igangan",
+      "name": "Federal Technical College, Igangan",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Igangan",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Igangan",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ijebu-imusin",
+      "name": "Federal Technical College, Ijebu-Imusin",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Ijebu-Imusin",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ijebu-Imusin",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ikare-akoko",
+      "name": "Federal Technical College, Ikare-Akoko",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Ikare-Akoko",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ikare-Akoko",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ilesa",
+      "name": "Federal Technical College, Ilesa",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ilesa",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ilesa",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-jalingo",
+      "name": "Federal Technical College, Jalingo",
+      "ownership": "federal",
+      "state": "Taraba",
+      "town": "Jalingo",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Jalingo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-kafanchan",
+      "name": "Federal Technical College, Kafanchan",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Kafanchan",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Kafanchan",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-kuta",
+      "name": "Federal Technical College, Kuta",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Kuta",
+      "opened": 1988,
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Kuta",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-lassa",
+      "name": "Federal Technical College, Lassa",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Lassa",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Lassa",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-michika",
+      "name": "Federal Technical College, Michika",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Michika",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Michika",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-misau",
+      "name": "Federal Technical College, Misau",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Misau",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Misau",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ogugu",
+      "name": "Federal Technical College, Ogugu",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Ogugu",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ogugu",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-oguta",
+      "name": "Federal Technical College, Oguta",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Oguta",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Oguta",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-ohanso",
+      "name": "Federal Technical College, Ohanso",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Ohanso",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Ohanso",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-orozo",
+      "name": "Federal Technical College, Orozo",
+      "ownership": "federal",
+      "state": "Federal Capital Territory",
+      "town": "Orozo",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Orozo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-otukpo",
+      "name": "Federal Technical College, Otukpo",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Otukpo",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Otukpo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-tungbo",
+      "name": "Federal Technical College, Tungbo",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Tungbo",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Tungbo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-uromi",
+      "name": "Federal Technical College, Uromi",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Uromi",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Uromi",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-usi-ekiti",
+      "name": "Federal Technical College, Usi-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Usi-Ekiti",
+      "opened": 2002,
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Usi-Ekiti",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-uyo",
+      "name": "Federal Technical College, Uyo",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Uyo",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-yaba",
+      "name": "Federal Technical College, Yaba",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Yaba, Lagos",
+      "opened": 1948,
+      "shortForms": [
+        "Yaba Trade Centre"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Yaba",
+          "from": 2002,
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "federal-technical-college-zuru",
+      "name": "Federal Technical College, Zuru",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Zuru",
+      "formerNames": [
+        {
+          "name": "Federal Science and Technical College, Zuru",
+          "to": 2025
+        }
+      ]
+    },
+    {
+      "key": "kings-college",
+      "name": "King's College",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Lagos Island, Lagos",
+      "opened": 1909,
+      "shortForms": [
+        "KC",
+        "KCL"
+      ]
+    },
+    {
+      "key": "queens-college",
+      "name": "Queen's College",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Yaba, Lagos",
+      "opened": 1927,
+      "shortForms": [
+        "QC"
+      ]
+    }
+  ]
+}

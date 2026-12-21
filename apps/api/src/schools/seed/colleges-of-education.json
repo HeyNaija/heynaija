@@ -1,0 +1,2122 @@
+{
+  "list": "colleges-of-education",
+  "kind": "college_of_education",
+  "sources": [
+    {
+      "url": "https://ncce.gov.ng/AccreditedColleges",
+      "what": "NCCE accredited colleges list (name, ownership, state); all 264 rows marked OPEN",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://ncce.gov.ng/AccreditedColleges/Details?Id=<id>",
+      "what": "NCCE per-college details (address, local government) for all 264 rows",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/federal-univeristies/",
+      "what": "NUC federal universities (converted colleges of education)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/state-univerisity/",
+      "what": "NUC state universities (converted colleges of education)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/List_of_colleges_of_education_in_Nigeria",
+      "what": "Wikipedia list of colleges of education (cross-check, some opening years)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "various",
+      "what": "Colleges' own sites and Wikipedia articles for town, opened, short forms and former names, named in each entry's source",
+      "checked": "2026-12-21"
+    }
+  ],
+  "schools": [
+    {
+      "key": "arolu-federal-college-of-education-ilemona",
+      "name": "Arolu Federal College of Education, Ilemona",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Ilemona",
+      "formerNames": [
+        {
+          "name": "College of Education, Ilemona",
+          "to": 2024
+        },
+        {
+          "name": "Arolu College of Education, Ilemona",
+          "from": 2024,
+          "to": 2026
+        }
+      ]
+    },
+    {
+      "key": "federal-college-of-education-special-oyo",
+      "name": "Federal College of Education (Special), Oyo",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Oyo",
+      "opened": 1977,
+      "shortForms": [
+        "FCES Oyo",
+        "FCE Oyo",
+        "Federal Advanced Teachers College (Special), Oyo"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-akoka",
+      "name": "Federal College of Education (Technical), Akoka",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Akoka, Lagos",
+      "opened": 1967,
+      "shortForms": [
+        "FCET Akoka",
+        "FCE (T) Akoka"
+      ],
+      "formerNames": [
+        {
+          "name": "National Technical Teachers College, Akoka",
+          "from": 1967,
+          "to": 1982
+        }
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-asaba",
+      "name": "Federal College of Education (Technical), Asaba",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Asaba",
+      "opened": 1987,
+      "shortForms": [
+        "FCET Asaba"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-bichi",
+      "name": "Federal College of Education (Technical), Bichi",
+      "ownership": "federal",
+      "state": "Kano",
+      "town": "Bichi",
+      "opened": 1986,
+      "shortForms": [
+        "FCE (T) Bichi",
+        "FCET Bichi"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-ekiadolor",
+      "name": "Federal College of Education (Technical), Ekiadolor",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Ekiadolor",
+      "opened": 2019,
+      "shortForms": [
+        "FCET Ekiadolor",
+        "FCE (T) Ekiadolor"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-gombe",
+      "name": "Federal College of Education (Technical), Gombe",
+      "ownership": "federal",
+      "state": "Gombe",
+      "town": "Gombe",
+      "opened": 1977,
+      "shortForms": [
+        "FCET Gombe",
+        "FCE (T) Gombe",
+        "National Technical Teachers College, Gombe"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-gusau",
+      "name": "Federal College of Education (Technical), Gusau",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Gusau",
+      "opened": 1990,
+      "shortForms": [
+        "FCET Gusau"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-isu",
+      "name": "Federal College of Education (Technical), Isu",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Isu",
+      "opened": 2020,
+      "shortForms": [
+        "FCET Isu",
+        "FCETI"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-keana",
+      "name": "Federal College of Education (Technical), Keana",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Keana",
+      "opened": 2023,
+      "shortForms": [
+        "FCE (T) Keana",
+        "FCET Keana"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-omoku",
+      "name": "Federal College of Education (Technical), Omoku",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Omoku",
+      "opened": 1989,
+      "shortForms": [
+        "FCET Omoku"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-potiskum",
+      "name": "Federal College of Education (Technical), Potiskum",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Potiskum",
+      "opened": 1989,
+      "shortForms": [
+        "FCET Potiskum"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-umunze",
+      "name": "Federal College of Education (Technical), Umunze",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Umunze",
+      "opened": 1989,
+      "shortForms": [
+        "FCET Umunze"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-technical-yauri",
+      "name": "Federal College of Education (Technical), Yauri",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Yauri",
+      "opened": 2022,
+      "shortForms": [
+        "FCET Yauri",
+        "FCE Yauri"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-abeokuta",
+      "name": "Federal College of Education, Abeokuta",
+      "ownership": "federal",
+      "state": "Ogun",
+      "town": "Osiele, Abeokuta",
+      "opened": 1976,
+      "shortForms": [
+        "FCE Abeokuta",
+        "FCEA"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Advanced Teachers College, Abeokuta",
+          "from": 1976,
+          "to": 1982
+        }
+      ]
+    },
+    {
+      "key": "federal-college-of-education-eha-amufu",
+      "name": "Federal College of Education, Eha-Amufu",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Eha-Amufu",
+      "opened": 1981,
+      "shortForms": [
+        "FCE Eha-Amufu"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education, Eha-Amufu",
+          "from": 1981,
+          "to": 1993
+        }
+      ]
+    },
+    {
+      "key": "federal-college-of-education-gidan-madi",
+      "name": "Federal College of Education, Gidan Madi",
+      "ownership": "federal",
+      "state": "Sokoto",
+      "town": "Gidan Madi",
+      "shortForms": [
+        "FCE Gidan Madi"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-gwoza",
+      "name": "Federal College of Education, Gwoza",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Gwoza",
+      "opened": 2023,
+      "shortForms": [
+        "FCE Gwoza"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-ididep",
+      "name": "Federal College of Education, Ididep",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Ididep",
+      "opened": 2023,
+      "shortForms": [
+        "FCE Ididep"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-ilawe-ekiti",
+      "name": "Federal College of Education, Ilawe-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Ilawe-Ekiti",
+      "opened": 2023,
+      "shortForms": [
+        "FCE Ilawe",
+        "FCEILAWE"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-iwo",
+      "name": "Federal College of Education, Iwo",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Iwo",
+      "opened": 2019,
+      "shortForms": [
+        "FCE Iwo"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-jamaare",
+      "name": "Federal College of Education, Jama'are",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Jama'are",
+      "opened": 2020,
+      "shortForms": [
+        "FCE Jama'are"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-katsina",
+      "name": "Federal College of Education, Katsina",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Katsina",
+      "opened": 1976,
+      "shortForms": [
+        "FCE Katsina"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-obudu",
+      "name": "Federal College of Education, Obudu",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Obudu",
+      "opened": 1982,
+      "shortForms": [
+        "FCE Obudu"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-odugbo",
+      "name": "Federal College of Education, Odugbo",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Odugbo",
+      "shortForms": [
+        "FCE Odugbo"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-ofeme-ohuhu",
+      "name": "Federal College of Education, Ofeme Ohuhu",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Ofeme Ohuhu, Umuahia",
+      "shortForms": [
+        "FCE Ofeme",
+        "FCEO"
+      ]
+    },
+    {
+      "key": "federal-college-of-education-okene",
+      "name": "Federal College of Education, Okene",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Okene",
+      "opened": 1974,
+      "shortForms": [
+        "FCE Okene"
+      ],
+      "formerNames": [
+        {
+          "name": "Federal Advanced Teachers College, Okene",
+          "from": 1974,
+          "to": 1985
+        }
+      ]
+    },
+    {
+      "key": "federal-college-of-education-yola",
+      "name": "Federal College of Education, Yola",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Yola",
+      "opened": 1974,
+      "shortForms": [
+        "FCE Yola",
+        "Federal Advanced Teachers College, Yola"
+      ]
+    },
+    {
+      "key": "nigerian-army-college-of-education-ilorin",
+      "name": "Nigerian Army College of Education, Ilorin",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Sobi, Ilorin",
+      "shortForms": [
+        "NACOE"
+      ]
+    },
+    {
+      "key": "abia-state-college-of-education-technical-arochukwu",
+      "name": "Abia State College of Education (Technical), Arochukwu",
+      "ownership": "state",
+      "state": "Abia",
+      "town": "Arochukwu",
+      "opened": 1993,
+      "shortForms": [
+        "ASCETA"
+      ]
+    },
+    {
+      "key": "adamawa-state-college-of-education-hong",
+      "name": "Adamawa State College of Education, Hong",
+      "ownership": "state",
+      "state": "Adamawa",
+      "town": "Hong",
+      "opened": 1981,
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Hong",
+          "from": 1981,
+          "to": 2015
+        }
+      ]
+    },
+    {
+      "key": "adamu-augie-college-of-education-argungu",
+      "name": "Adamu Augie College of Education, Argungu",
+      "ownership": "state",
+      "state": "Kebbi",
+      "town": "Argungu",
+      "opened": 1993,
+      "shortForms": [
+        "AACOE"
+      ]
+    },
+    {
+      "key": "adamu-tafawa-balewa-college-of-education-kangere",
+      "name": "Adamu Tafawa Balewa College of Education, Kangere",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Kangere",
+      "opened": 2014,
+      "formerNames": [
+        {
+          "name": "Bauchi State Institute of Education, Kangere",
+          "from": 2014,
+          "to": 2015
+        },
+        {
+          "name": "College of Education, Kangere",
+          "from": 2015,
+          "to": 2018
+        }
+      ]
+    },
+    {
+      "key": "ahmadu-danyama-rufai-college-of-education-legal-and-general-studies-misau",
+      "name": "Ahmadu Danyama Rufa'i College of Education, Legal and General Studies, Misau",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Misau",
+      "formerNames": [
+        {
+          "name": "A.D. Rufa'i College for Legal and Islamic Studies, Misau",
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "akwa-ibom-state-college-of-education-afaha-nsit",
+      "name": "Akwa Ibom State College of Education, Afaha Nsit",
+      "ownership": "state",
+      "state": "Akwa Ibom",
+      "town": "Afaha Nsit",
+      "opened": 1991,
+      "shortForms": [
+        "AKSCOE"
+      ]
+    },
+    {
+      "key": "aminu-saleh-college-of-education-azare",
+      "name": "Aminu Saleh College of Education, Azare",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Azare",
+      "opened": 1977,
+      "shortForms": [
+        "ASCOEA"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Azare",
+          "from": 1977,
+          "to": 1987
+        },
+        {
+          "name": "College of Education, Azare",
+          "from": 1987,
+          "to": 2015
+        }
+      ]
+    },
+    {
+      "key": "benjamin-uwajumogu-state-college-of-education-ihitte-uboma",
+      "name": "Benjamin Uwajumogu (State) College of Education, Ihitte Uboma",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Ihitte Uboma",
+      "opened": 2010,
+      "shortForms": [
+        "IMSCOED"
+      ],
+      "formerNames": [
+        {
+          "name": "Imo State College of Education, Ihitte Uboma",
+          "from": 2010,
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "college-of-education-technical-dass",
+      "name": "College of Education (Technical), Dass",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Dass"
+    },
+    {
+      "key": "college-of-education-and-legal-studies-nguru",
+      "name": "College of Education and Legal Studies, Nguru",
+      "ownership": "state",
+      "state": "Yobe",
+      "town": "Nguru",
+      "opened": 2000,
+      "shortForms": [
+        "COELS",
+        "Atiku Abubakar College of Legal and Islamic Studies, Nguru"
+      ]
+    },
+    {
+      "key": "college-of-education-akwanga",
+      "name": "College of Education, Akwanga",
+      "ownership": "state",
+      "state": "Nasarawa",
+      "town": "Akwanga",
+      "opened": 1976,
+      "shortForms": [
+        "Advanced Teachers College, Akwanga"
+      ]
+    },
+    {
+      "key": "college-of-education-billiri",
+      "name": "College of Education, Billiri",
+      "ownership": "state",
+      "state": "Gombe",
+      "town": "Billiri",
+      "opened": 2012
+    },
+    {
+      "key": "college-of-education-gindiri",
+      "name": "College of Education, Gindiri",
+      "ownership": "state",
+      "state": "Plateau",
+      "town": "Gindiri",
+      "shortForms": [
+        "COEG"
+      ]
+    },
+    {
+      "key": "college-of-education-katsina-ala",
+      "name": "College of Education, Katsina-Ala",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Katsina-Ala",
+      "shortForms": [
+        "Advanced Teachers' College, Katsina-Ala"
+      ]
+    },
+    {
+      "key": "college-of-education-oju",
+      "name": "College of Education, Oju",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Oju",
+      "opened": 1981,
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Oju",
+          "from": 1981,
+          "to": 1992
+        }
+      ]
+    },
+    {
+      "key": "college-of-education-waka-biu",
+      "name": "College of Education, Waka-Biu",
+      "ownership": "state",
+      "state": "Borno",
+      "town": "Biu",
+      "opened": 1986,
+      "shortForms": [
+        "Advanced Teachers' College, Waka-Biu"
+      ]
+    },
+    {
+      "key": "college-of-education-warri",
+      "name": "College of Education, Warri",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Warri",
+      "opened": 1979,
+      "shortForms": [
+        "COEWARRI",
+        "College of Education, Ihogbe, Benin-City"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Ihogbe, Benin City",
+          "from": 1979,
+          "to": 1980
+        }
+      ]
+    },
+    {
+      "key": "college-of-education-zing",
+      "name": "College of Education, Zing",
+      "ownership": "state",
+      "state": "Taraba",
+      "town": "Zing",
+      "opened": 1977
+    },
+    {
+      "key": "delta-state-college-of-education-mosogar",
+      "name": "Delta State College of Education, Mosogar",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Mosogar",
+      "shortForms": [
+        "DESCOEM",
+        "Delta State College of Physical Education, Mosogar"
+      ]
+    },
+    {
+      "key": "ebonyi-state-college-of-education-ikwo",
+      "name": "Ebonyi State College of Education, Ikwo",
+      "ownership": "state",
+      "state": "Ebonyi",
+      "town": "Ikwo",
+      "opened": 2001,
+      "shortForms": [
+        "EBSCOE"
+      ]
+    },
+    {
+      "key": "edo-state-college-of-education",
+      "name": "Edo State College of Education",
+      "ownership": "state",
+      "state": "Edo",
+      "town": "Igueben",
+      "shortForms": [
+        "EdoCOE"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education, Igueben",
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "enugu-state-college-of-education-technical",
+      "name": "Enugu State College of Education (Technical)",
+      "ownership": "state",
+      "state": "Enugu",
+      "town": "GRA, Enugu",
+      "opened": 2006,
+      "shortForms": [
+        "ESCET"
+      ]
+    },
+    {
+      "key": "fct-college-of-education-zuba",
+      "name": "FCT College of Education, Zuba",
+      "ownership": "state",
+      "state": "Federal Capital Territory",
+      "town": "Zuba",
+      "opened": 1997,
+      "shortForms": [
+        "COE Zuba"
+      ]
+    },
+    {
+      "key": "gombe-state-college-of-education-and-legal-studies-nafada",
+      "name": "Gombe State College of Education and Legal Studies, Nafada",
+      "ownership": "state",
+      "state": "Gombe",
+      "town": "Nafada",
+      "shortForms": [
+        "GSCELS",
+        "College for Legal and Islamic Studies, Nafada"
+      ]
+    },
+    {
+      "key": "isa-kaita-college-of-education-dutsin-ma",
+      "name": "Isa Kaita College of Education, Dutsin-Ma",
+      "ownership": "state",
+      "state": "Katsina",
+      "town": "Dutsin-Ma",
+      "opened": 1991,
+      "shortForms": [
+        "IKCOE"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Education (Technical), Dutsin-Ma",
+          "from": 1991,
+          "to": 1995
+        }
+      ]
+    },
+    {
+      "key": "isaac-jasper-boro-college-of-education-sagbama",
+      "name": "Isaac Jasper Boro College of Education, Sagbama",
+      "ownership": "state",
+      "state": "Bayelsa",
+      "town": "Sagbama",
+      "shortForms": [
+        "IJBCOE"
+      ]
+    },
+    {
+      "key": "jigawa-state-college-of-education-and-legal-studies-ringim",
+      "name": "Jigawa State College of Education and Legal Studies, Ringim",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Ringim",
+      "opened": 1992,
+      "shortForms": [
+        "JSCILS",
+        "JSCOELS",
+        "Jigawa State College of Islamic and Legal Studies, Ringim"
+      ]
+    },
+    {
+      "key": "jigawa-state-college-of-education-gumel",
+      "name": "Jigawa State College of Education, Gumel",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Gumel",
+      "opened": 1976,
+      "shortForms": [
+        "JSCOE"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Gumel",
+          "from": 1976,
+          "to": 1987
+        },
+        {
+          "name": "Kano State College of Education",
+          "from": 1987,
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "kaduna-state-college-of-education-gidan-waya",
+      "name": "Kaduna State College of Education, Gidan Waya",
+      "ownership": "state",
+      "state": "Kaduna",
+      "town": "Gidan Waya",
+      "opened": 1977,
+      "shortForms": [
+        "KSCOE",
+        "Advanced Teachers' College, Kafanchan"
+      ]
+    },
+    {
+      "key": "kano-state-college-of-education-and-preliminary-studies",
+      "name": "Kano State College of Education and Preliminary Studies",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Kano",
+      "shortForms": [
+        "KASCEPS"
+      ]
+    },
+    {
+      "key": "kashim-ibrahim-college-of-education",
+      "name": "Kashim Ibrahim College of Education",
+      "ownership": "state",
+      "state": "Borno",
+      "town": "Maiduguri"
+    },
+    {
+      "key": "kogi-state-college-of-education-technical-kabba",
+      "name": "Kogi State College of Education (Technical), Kabba",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Kabba"
+    },
+    {
+      "key": "kogi-state-college-of-education-ankpa",
+      "name": "Kogi State College of Education, Ankpa",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Ankpa",
+      "opened": 1981,
+      "shortForms": [
+        "COE Ankpa",
+        "College of Education, Ankpa"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Ankpa",
+          "from": 1981,
+          "to": 1986
+        }
+      ]
+    },
+    {
+      "key": "kwara-state-college-of-education-technical-lafiagi",
+      "name": "Kwara State College of Education (Technical), Lafiagi",
+      "ownership": "state",
+      "state": "Kwara",
+      "town": "Lafiagi",
+      "opened": 1991,
+      "shortForms": [
+        "KWACOETL",
+        "COETL"
+      ]
+    },
+    {
+      "key": "kwara-state-college-of-education-oro",
+      "name": "Kwara State College of Education, Oro",
+      "ownership": "state",
+      "state": "Kwara",
+      "town": "Oro",
+      "opened": 1976,
+      "shortForms": [
+        "KWCOED Oro"
+      ]
+    },
+    {
+      "key": "nwafor-orizu-college-of-education-nsugbe",
+      "name": "Nwafor Orizu College of Education, Nsugbe",
+      "ownership": "state",
+      "state": "Anambra",
+      "town": "Nsugbe",
+      "opened": 1976,
+      "shortForms": [
+        "NOCEN",
+        "College of Education, Nsugbe"
+      ]
+    },
+    {
+      "key": "osun-state-college-of-education-ila-orangun",
+      "name": "Osun State College of Education, Ila-Orangun",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Ila-Orangun",
+      "opened": 1979,
+      "shortForms": [
+        "OSSCEILA"
+      ]
+    },
+    {
+      "key": "oyo-state-college-of-education-lanlate",
+      "name": "Oyo State College of Education, Lanlate",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Lanlate",
+      "opened": 2003,
+      "shortForms": [
+        "OYSCOEL"
+      ],
+      "formerNames": [
+        {
+          "name": "Emmanuel Alayande College of Education (Lanlate Campus)",
+          "from": 2003,
+          "to": 2015
+        }
+      ]
+    },
+    {
+      "key": "saadatu-rimi-college-of-education-kumbotso",
+      "name": "Sa'adatu Rimi College of Education, Kumbotso",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Kumbotso, Kano",
+      "opened": 1981,
+      "shortForms": [
+        "SRCOE",
+        "College of Education, Kumbotso"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Waje",
+          "from": 1981,
+          "to": 1982
+        }
+      ]
+    },
+    {
+      "key": "sikiru-adetona-college-of-education-science-and-technology-omu-ajose",
+      "name": "Sikiru Adetona College of Education, Science and Technology, Omu-Ajose",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Omu-Ijebu",
+      "opened": 2008,
+      "shortForms": [
+        "SACOETEC",
+        "TASCE",
+        "Tai Solarin College of Education, Omu-Ijebu"
+      ]
+    },
+    {
+      "key": "umar-ibn-ibrahim-el-kanemi-college-of-education-science-and-technology-bama",
+      "name": "Umar Ibn Ibrahim El-Kanemi College of Education, Science and Technology, Bama",
+      "ownership": "state",
+      "state": "Borno",
+      "town": "Bama"
+    },
+    {
+      "key": "umar-suleiman-college-of-education-gashua",
+      "name": "Umar Suleiman College of Education, Gashua",
+      "ownership": "state",
+      "state": "Yobe",
+      "town": "Gashua",
+      "opened": 1986,
+      "shortForms": [
+        "USCOEGA",
+        "College of Education, Gashua"
+      ],
+      "formerNames": [
+        {
+          "name": "Advanced Teachers' College, Gashua",
+          "from": 1986,
+          "to": 1988
+        }
+      ]
+    },
+    {
+      "key": "umaru-sanda-ahmadu-college-of-education-minna",
+      "name": "Umaru Sanda Ahmadu College of Education, Minna",
+      "ownership": "state",
+      "state": "Niger",
+      "town": "Minna",
+      "opened": 1975,
+      "shortForms": [
+        "USA COE Minna",
+        "Niger State College of Education, Minna"
+      ]
+    },
+    {
+      "key": "yusuf-bala-usman-college-of-education-and-legal-studies-daura",
+      "name": "Yusuf Bala Usman College of Education and Legal Studies, Daura",
+      "ownership": "state",
+      "state": "Katsina",
+      "town": "Daura",
+      "shortForms": [
+        "YBUC",
+        "Yusuf Bala Usman College of Legal and General Studies, Daura"
+      ]
+    },
+    {
+      "key": "yusuf-maitama-sule-college-of-education-and-advanced-studies-ghari",
+      "name": "Yusuf Maitama Sule College of Education & Advanced Studies, Ghari",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Ghari",
+      "shortForms": [
+        "YUMSCEAS"
+      ]
+    },
+    {
+      "key": "zamfara-state-college-of-education-maru",
+      "name": "Zamfara State College of Education, Maru",
+      "ownership": "state",
+      "state": "Zamfara",
+      "town": "Maru",
+      "opened": 2000
+    },
+    {
+      "key": "abdullahi-maikano-college-of-education-wase",
+      "name": "Abdullahi Maikano College of Education, Wase",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Wase"
+    },
+    {
+      "key": "abubakar-garba-zagada-college-of-education-bajoga",
+      "name": "Abubakar Garba Zagada College of Education, Bajoga",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Bajoga"
+    },
+    {
+      "key": "adamu-garkuwa-college-of-education-toro",
+      "name": "Adamu Garkuwa College of Education, Toro",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Toro"
+    },
+    {
+      "key": "adesina-college-of-education-share",
+      "name": "Adesina College of Education, Share",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Share"
+    },
+    {
+      "key": "adigrace-college-of-education-byepyi",
+      "name": "Adigrace College of Education, Byepyi",
+      "ownership": "private",
+      "state": "Taraba",
+      "town": "Wukari"
+    },
+    {
+      "key": "african-thinkers-community-of-inquiry-college-of-education-enugu",
+      "name": "African Thinkers Community of Inquiry College of Education, Enugu",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 1990
+    },
+    {
+      "key": "ahlus-suffah-college-of-education",
+      "name": "Ahlus-Suffah College of Education",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Rigasa, Kaduna"
+    },
+    {
+      "key": "ajetunmobi-college-of-education-ira",
+      "name": "Ajetunmobi College of Education, Ira",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ira",
+      "opened": 2022
+    },
+    {
+      "key": "al-fajr-college-of-education-kano",
+      "name": "Al-Fajr College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kabuga, Kano"
+    },
+    {
+      "key": "al-hikma-college-of-education-ankpa",
+      "name": "Al-Hikma College of Education, Ankpa",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ankpa"
+    },
+    {
+      "key": "al-ibadan-college-of-education",
+      "name": "Al-Ibadan College of Education",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Odinjo, Ibadan"
+    },
+    {
+      "key": "al-iman-college-of-education",
+      "name": "Al-Iman College of Education",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Dogon Dutse, Jos"
+    },
+    {
+      "key": "al-madinah-college-of-education-osogbo",
+      "name": "Al-Madinah College of Education, Osogbo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Osogbo"
+    },
+    {
+      "key": "al-mustafa-college-of-education-kano",
+      "name": "Al-Mustafa College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Farm Centre, Kano"
+    },
+    {
+      "key": "al-ummah-college-of-education",
+      "name": "Al-Ummah College of Education",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo",
+      "shortForms": [
+        "UMCOED"
+      ]
+    },
+    {
+      "key": "ameenuddeen-college-of-education",
+      "name": "Ameenuddeen College of Education",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Nassarawa, Kano"
+    },
+    {
+      "key": "ameer-shehu-idris-college-of-advanced-studies-zaria",
+      "name": "Ameer Shehu Idris College of Advanced Studies, Zaria",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Zaria"
+    },
+    {
+      "key": "aminu-kano-college-of-education",
+      "name": "Aminu Kano College of Education",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano"
+    },
+    {
+      "key": "angel-crown-college-of-education",
+      "name": "Angel Crown College of Education",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Gidan Daya"
+    },
+    {
+      "key": "annur-college-of-education-kano",
+      "name": "Annur College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Rangaza, Kano"
+    },
+    {
+      "key": "ansar-ud-deen-college-of-education-isolo",
+      "name": "Ansar-Ud-Deen College of Education, Isolo",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Isolo, Lagos"
+    },
+    {
+      "key": "apa-college-of-education-aido",
+      "name": "Apa College of Education, Aido",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Aido"
+    },
+    {
+      "key": "assanusiya-college-of-education-odeomu",
+      "name": "Assanusiya College of Education, Odeomu",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Odeomu"
+    },
+    {
+      "key": "awori-district-college-of-education",
+      "name": "Awori District College of Education",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Sango, Ota"
+    },
+    {
+      "key": "bayo-tijani-college-of-education-lagos",
+      "name": "Bayo Tijani College of Education, Lagos",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Alimosho, Lagos"
+    },
+    {
+      "key": "best-legacy-college-of-education-ogbomoso",
+      "name": "Best Legacy College of Education, Ogbomoso",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ogbomoso"
+    },
+    {
+      "key": "bethel-college-of-education-ijare",
+      "name": "Bethel College of Education, Ijare",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ijare"
+    },
+    {
+      "key": "biga-college-of-education",
+      "name": "Biga College of Education",
+      "ownership": "private",
+      "state": "Sokoto",
+      "town": "Arkilla, Sokoto"
+    },
+    {
+      "key": "bogoro-college-of-education",
+      "name": "Bogoro College of Education",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Bogoro"
+    },
+    {
+      "key": "bright-college-of-education-kachia",
+      "name": "Bright College of Education, Kachia",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Kachia"
+    },
+    {
+      "key": "calvin-foundation-college-of-education",
+      "name": "Calvin Foundation College of Education",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Naka"
+    },
+    {
+      "key": "christian-college-of-education-gombe",
+      "name": "Christian College of Education, Gombe",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Gombe"
+    },
+    {
+      "key": "city-college-of-education-mararaba",
+      "name": "City College of Education, Mararaba",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Mararaba"
+    },
+    {
+      "key": "climax-college-of-education-bauchi",
+      "name": "Climax College of Education, Bauchi",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Bauchi"
+    },
+    {
+      "key": "coastline-college-of-education",
+      "name": "Coastline College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Okitipupa"
+    },
+    {
+      "key": "cokwills-college-of-education",
+      "name": "Cokwills College of Education",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ifako-Ijaiye, Lagos"
+    },
+    {
+      "key": "college-of-education-and-entrepreneurship-studies-lessel",
+      "name": "College of Education and Entrepreneurship Studies, Lessel",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Lessel"
+    },
+    {
+      "key": "college-of-education-darazo",
+      "name": "College of Education, Darazo",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Darazo"
+    },
+    {
+      "key": "college-of-education-dutsen-tanshi",
+      "name": "College of Education, Dutsen Tanshi",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Dutsen Tanshi, Bauchi"
+    },
+    {
+      "key": "college-of-education-kura",
+      "name": "College of Education, Kura",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kura"
+    },
+    {
+      "key": "college-of-education-moro",
+      "name": "College of Education, Moro",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Moro"
+    },
+    {
+      "key": "community-college-of-education-kano",
+      "name": "Community College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Sharada, Kano"
+    },
+    {
+      "key": "corner-stone-college-of-education-ikeja",
+      "name": "Corner Stone College of Education, Ikeja",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ikeja, Lagos"
+    },
+    {
+      "key": "corona-college-of-education-lekki",
+      "name": "Corona College of Education, Lekki",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Lekki, Lagos"
+    },
+    {
+      "key": "covenant-college-of-education",
+      "name": "Covenant College of Education",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba",
+      "shortForms": [
+        "CCOE"
+      ]
+    },
+    {
+      "key": "crescent-pearls-technical-college-of-education-abuja",
+      "name": "Crescent Pearls Technical College of Education, Abuja",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja"
+    },
+    {
+      "key": "crestfield-college-of-education",
+      "name": "Crestfield College of Education",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Erin-Osun"
+    },
+    {
+      "key": "dala-college-of-education-kano",
+      "name": "Dala College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano"
+    },
+    {
+      "key": "danyaya-college-of-education-ningi",
+      "name": "Danyaya College of Education, Ningi",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Ningi"
+    },
+    {
+      "key": "dee-perfect-class-college-of-education-ifon-osun",
+      "name": "Dee-Perfect Class College of Education, Ifon-Osun",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ifon-Osun"
+    },
+    {
+      "key": "delar-college-of-education",
+      "name": "Delar College of Education",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 1990
+    },
+    {
+      "key": "diamond-college-of-education-aba",
+      "name": "Diamond College of Education, Aba",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba"
+    },
+    {
+      "key": "doviana-college-of-education-gboko",
+      "name": "Doviana College of Education, Gboko",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Gboko"
+    },
+    {
+      "key": "eagle-mountain-college-of-education-aboh-mbaise",
+      "name": "Eagle Mountain College of Education, Aboh Mbaise",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Aboh Mbaise"
+    },
+    {
+      "key": "ebenezer-college-of-education-amangwu",
+      "name": "Ebenezer College of Education, Amangwu",
+      "ownership": "private",
+      "state": "Ebonyi",
+      "town": "Amangwu"
+    },
+    {
+      "key": "ecwa-college-of-education-bayara",
+      "name": "ECWA College of Education, Bayara",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Bayara"
+    },
+    {
+      "key": "ecwa-college-of-education-igbaja",
+      "name": "ECWA College of Education, Igbaja",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Igbaja"
+    },
+    {
+      "key": "ecwa-college-of-education-jos",
+      "name": "ECWA College of Education, Jos",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Jos",
+      "shortForms": [
+        "ECOEJ"
+      ]
+    },
+    {
+      "key": "elder-oyama-memorial-college-of-education-ofat",
+      "name": "Elder Oyama Memorial College of Education, Ofat",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Ofat"
+    },
+    {
+      "key": "elibest-college-of-education",
+      "name": "Elibest College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ilu-Abo"
+    },
+    {
+      "key": "elizabeth-memorial-college-of-education-nsukka",
+      "name": "Elizabeth Memorial College of Education, Nsukka",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Nsukka"
+    },
+    {
+      "key": "emamor-college-of-education",
+      "name": "Emamor College of Education",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Abua"
+    },
+    {
+      "key": "emirate-college-of-education",
+      "name": "Emirate College of Education",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Bauchi"
+    },
+    {
+      "key": "emmanuel-ebije-ikwue-college-of-education",
+      "name": "Emmanuel Ebije Ikwue College of Education",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Otukpo"
+    },
+    {
+      "key": "festmed-college-of-education",
+      "name": "Festmed College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ajowa"
+    },
+    {
+      "key": "first-de-wise-college-of-education-ilorin",
+      "name": "First De-Wise College of Education, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "folrac-fortified-college-of-education",
+      "name": "Folrac Fortified College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ondo",
+      "shortForms": [
+        "FFCOE"
+      ]
+    },
+    {
+      "key": "gand-plus-college-of-education",
+      "name": "Gand-Plus College of Education",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "gboko-college-of-education",
+      "name": "Gboko College of Education",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Gboko"
+    },
+    {
+      "key": "global-college-of-education-bukuru",
+      "name": "Global College of Education, Bukuru",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Bukuru"
+    },
+    {
+      "key": "grace-city-college-of-education",
+      "name": "Grace City College of Education",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Fate, Ilorin"
+    },
+    {
+      "key": "grace-college-of-education",
+      "name": "Grace College of Education",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Osogbo"
+    },
+    {
+      "key": "hamzainab-college-of-education-osogbo",
+      "name": "Hamzainab College of Education, Osogbo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Osogbo"
+    },
+    {
+      "key": "havard-wilson-college-of-education-aba",
+      "name": "Havard Wilson College of Education, Aba",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba",
+      "opened": 2001
+    },
+    {
+      "key": "hill-college-of-education-gwanje",
+      "name": "Hill College of Education, Gwanje",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Gwanje"
+    },
+    {
+      "key": "his-grace-college-of-education-ilorin",
+      "name": "His Grace College of Education, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "hope-and-anchor-college-of-education",
+      "name": "Hope and Anchor College of Education",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Suleja"
+    },
+    {
+      "key": "ife-college-of-education-abejukolo",
+      "name": "Ife College of Education, Abejukolo",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Abejukolo"
+    },
+    {
+      "key": "ikeduru-college-of-education",
+      "name": "Ikeduru College of Education",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Atta"
+    },
+    {
+      "key": "imam-hamzat-college-of-education-ilorin",
+      "name": "Imam Hamzat College of Education, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "imam-saidu-college-of-education-funtua",
+      "name": "Imam Saidu College of Education, Funtua",
+      "ownership": "private",
+      "state": "Katsina",
+      "town": "Funtua"
+    },
+    {
+      "key": "innovative-college-of-education-karu",
+      "name": "Innovative College of Education, Karu",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Karu"
+    },
+    {
+      "key": "international-college-of-education-langtang",
+      "name": "International College of Education, Langtang",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Langtang"
+    },
+    {
+      "key": "islamic-college-of-education-potiskum",
+      "name": "Islamic College of Education, Potiskum",
+      "ownership": "private",
+      "state": "Yobe",
+      "town": "Potiskum"
+    },
+    {
+      "key": "jibwis-college-of-education",
+      "name": "JIBWIS College of Education",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Keffi"
+    },
+    {
+      "key": "jibwis-college-of-education-gombe",
+      "name": "JIBWIS College of Education, Gombe",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Gombe"
+    },
+    {
+      "key": "jibwis-college-of-education-gumau",
+      "name": "JIBWIS College of Education, Gumau",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Gumau"
+    },
+    {
+      "key": "jibwis-college-of-education-jamaare",
+      "name": "JIBWIS College of Education, Jama'are",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Jama'are"
+    },
+    {
+      "key": "jibwis-college-of-education-jega",
+      "name": "JIBWIS College of Education, Jega",
+      "ownership": "private",
+      "state": "Kebbi",
+      "town": "Jega"
+    },
+    {
+      "key": "jibwis-college-of-education-jos",
+      "name": "JIBWIS College of Education, Jos",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Jos"
+    },
+    {
+      "key": "jibwis-college-of-education-zuru",
+      "name": "JIBWIS College of Education, Zuru",
+      "ownership": "private",
+      "state": "Kebbi",
+      "town": "Zuru"
+    },
+    {
+      "key": "job-college-of-education-ila-orangun",
+      "name": "Job College of Education, Ila-Orangun",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ila-Orangun"
+    },
+    {
+      "key": "jornato-college-of-education",
+      "name": "Jornato College of Education",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Wannune"
+    },
+    {
+      "key": "kazaure-college-of-education",
+      "name": "Kazaure College of Education",
+      "ownership": "private",
+      "state": "Jigawa",
+      "town": "Kazaure"
+    },
+    {
+      "key": "kogi-east-college-of-education",
+      "name": "Kogi East College of Education",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Egbeche"
+    },
+    {
+      "key": "kwaine-college-of-education-gombe",
+      "name": "Kwaine College of Education, Gombe",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Bolari, Gombe"
+    },
+    {
+      "key": "kwararafa-college-of-education-otukpo",
+      "name": "Kwararafa College of Education, Otukpo",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Otukpo"
+    },
+    {
+      "key": "lakeview-college-of-education-jalingo",
+      "name": "Lakeview College of Education, Jalingo",
+      "ownership": "private",
+      "state": "Taraba",
+      "town": "Jalingo"
+    },
+    {
+      "key": "lasting-glory-college-of-education-erunmu",
+      "name": "Lasting Glory College of Education, Erunmu",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Erunmu"
+    },
+    {
+      "key": "lessel-college-of-education-gboko",
+      "name": "Lessel College of Education, Gboko",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Lessel"
+    },
+    {
+      "key": "maryam-idris-umar-college-of-education",
+      "name": "Maryam Idris Umar College of Education",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano"
+    },
+    {
+      "key": "mcf-college-of-education-agbarha-otor",
+      "name": "MCF College of Education, Agbarha-Otor",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Agbarha-Otor"
+    },
+    {
+      "key": "meadow-hall-college-of-education",
+      "name": "Meadow Hall College of Education",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Lekki, Lagos"
+    },
+    {
+      "key": "metro-college-of-education-adogi-lafia",
+      "name": "Metro College of Education, Adogi-Lafia",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Adogi, Lafia"
+    },
+    {
+      "key": "moje-college-of-education-erin-ile",
+      "name": "Moje College of Education, Erin-Ile",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Erin-Ile",
+      "opened": 2017
+    },
+    {
+      "key": "muftau-olanihun-college-of-education-ibadan",
+      "name": "Muftau Olanihun College of Education, Ibadan",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2003
+    },
+    {
+      "key": "muhyideen-college-of-education-ilorin",
+      "name": "Muhyideen College of Education, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "muritadha-college-of-education-olodo",
+      "name": "Muritadha College of Education, Olodo",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Olodo, Ibadan"
+    },
+    {
+      "key": "musab-bn-umair-college-of-education-bajoga",
+      "name": "Mus'ab Bn Umair College of Education, Bajoga",
+      "ownership": "private",
+      "state": "Gombe",
+      "town": "Bajoga"
+    },
+    {
+      "key": "nana-aishat-memorial-college-of-education",
+      "name": "Nana Aishat Memorial College of Education",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 2009
+    },
+    {
+      "key": "nosakhare-college-of-education-benin-city",
+      "name": "Nosakhare College of Education, Benin City",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City"
+    },
+    {
+      "key": "olekamba-college-of-education",
+      "name": "Olekamba College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Akure"
+    },
+    {
+      "key": "omaga-aejigbo-college-of-education-ajiolo-ojiaji",
+      "name": "Omaga Aejigbo College of Education, Ajiolo-Ojiaji",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ajiolo-Ojiaji"
+    },
+    {
+      "key": "onit-college-of-education-abagana",
+      "name": "ONIT College of Education, Abagana",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Abagana"
+    },
+    {
+      "key": "osan-ekiti-college-of-education",
+      "name": "Osan Ekiti College of Education",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Osan-Ekiti"
+    },
+    {
+      "key": "osi-college-of-education",
+      "name": "Osi College of Education",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Osi"
+    },
+    {
+      "key": "osisa-tech-college-of-education-enugu",
+      "name": "Osisa Tech. College of Education, Enugu",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu"
+    },
+    {
+      "key": "oswald-waller-college-of-education-shendam",
+      "name": "Oswald Waller College of Education, Shendam",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Shendam"
+    },
+    {
+      "key": "owu-college-of-education",
+      "name": "Owu College of Education",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Wasinmi"
+    },
+    {
+      "key": "pan-african-college-of-education-offa",
+      "name": "Pan African College of Education, Offa",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Offa"
+    },
+    {
+      "key": "peace-college-of-education-ankpa",
+      "name": "Peace College of Education, Ankpa",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ankpa"
+    },
+    {
+      "key": "peaceland-college-of-education-enugu",
+      "name": "Peaceland College of Education, Enugu",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu"
+    },
+    {
+      "key": "peacock-college-of-education-jalingo",
+      "name": "Peacock College of Education, Jalingo",
+      "ownership": "private",
+      "state": "Taraba",
+      "town": "Jalingo"
+    },
+    {
+      "key": "petriot-college-of-education",
+      "name": "Petriot College of Education",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan"
+    },
+    {
+      "key": "piaget-college-of-education",
+      "name": "Piaget College of Education",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ibara, Abeokuta",
+      "opened": 2015
+    },
+    {
+      "key": "pineville-college-of-education",
+      "name": "Pineville College of Education",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan"
+    },
+    {
+      "key": "premier-college-of-education",
+      "name": "Premier College of Education",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Awo"
+    },
+    {
+      "key": "pristine-college-of-education",
+      "name": "Pristine College of Education",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Aboh Mbaise"
+    },
+    {
+      "key": "providence-international-college-of-education-ibadan",
+      "name": "Providence International College of Education, Ibadan",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan"
+    },
+    {
+      "key": "raphat-college-of-education",
+      "name": "Raphat College of Education",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Igbota"
+    },
+    {
+      "key": "royal-city-college-of-education-iyesi-ota",
+      "name": "Royal City College of Education, Iyesi-Ota",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Iyesi, Ota"
+    },
+    {
+      "key": "royal-college-of-education-ikeja",
+      "name": "Royal College of Education, Ikeja",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ikeja, Lagos"
+    },
+    {
+      "key": "s-light-college-of-education-kano",
+      "name": "S. Light College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano"
+    },
+    {
+      "key": "sam-ale-college-of-education",
+      "name": "Sam Ale College of Education",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Kwali"
+    },
+    {
+      "key": "sarkin-yama-community-college-of-education",
+      "name": "Sarkin Yama Community College of Education",
+      "ownership": "private",
+      "state": "Bauchi",
+      "town": "Tilden Fulani"
+    },
+    {
+      "key": "sharifat-institute-of-professional-and-islamic-legal-studies",
+      "name": "Sharifat Institute of Professional and Islamic Legal Studies",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "sinai-college-of-education-and-entrepreneurship-studies-gboko",
+      "name": "Sinai College of Education and Entrepreneurship Studies, Gboko",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Gboko"
+    },
+    {
+      "key": "st-augustine-college-of-education-akoka",
+      "name": "St. Augustine College of Education, Akoka",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Akoka, Lagos"
+    },
+    {
+      "key": "st-francis-of-assisi-college-of-education-zaria",
+      "name": "St. Francis of Assisi College of Education, Zaria",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Wusasa, Zaria"
+    },
+    {
+      "key": "st-pauls-college-of-education-nnewi",
+      "name": "St. Paul's College of Education, Nnewi",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Nnewi"
+    },
+    {
+      "key": "steady-flow-college-of-education-ikom",
+      "name": "Steady Flow College of Education, Ikom",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Ikom"
+    },
+    {
+      "key": "talent-finders-college-of-education-ilala",
+      "name": "Talent Finders College of Education, Ilala",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilala"
+    },
+    {
+      "key": "tamic-college-of-education",
+      "name": "Tamic College of Education",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ijaiye, Lagos"
+    },
+    {
+      "key": "tcnn-college-of-education-bukuru",
+      "name": "TCNN College of Education, Bukuru",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Bukuru"
+    },
+    {
+      "key": "the-college-of-education-iseyin",
+      "name": "The College of Education, Iseyin",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Iseyin"
+    },
+    {
+      "key": "the-college-of-education-nsukka",
+      "name": "The College of Education, Nsukka",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Nsukka"
+    },
+    {
+      "key": "the-heritage-college-of-education",
+      "name": "The Heritage College of Education",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Owo"
+    },
+    {
+      "key": "tijjani-ibrahim-college-of-education",
+      "name": "Tijjani Ibrahim College of Education",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Yankaba, Kano"
+    },
+    {
+      "key": "tony-g-erewa-college-of-education",
+      "name": "Tony G Erewa College of Education",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Oton, Sapele"
+    },
+    {
+      "key": "top-sprout-college-of-education-ilorin",
+      "name": "Top Sprout College of Education, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "top-most-college-of-education-ipaja-agbado",
+      "name": "Top-Most College of Education, Ipaja-Agbado",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ipaja, Lagos"
+    },
+    {
+      "key": "turath-college-of-education-kano",
+      "name": "Turath College of Education, Kano",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Goron Dutse, Kano"
+    },
+    {
+      "key": "uli-college-of-education",
+      "name": "Uli College of Education",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Uli"
+    },
+    {
+      "key": "umar-bun-khatab-college-of-education-tudun-nupawa",
+      "name": "Umar Bun Khatab College of Education, Tudun Nupawa",
+      "ownership": "private",
+      "state": "Kaduna",
+      "town": "Tudun Nupawa, Kaduna"
+    },
+    {
+      "key": "unity-college-of-education-aukpa-adoka",
+      "name": "Unity College of Education, Aukpa Adoka",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Adoka"
+    },
+    {
+      "key": "upland-college-of-education-science-and-technology",
+      "name": "Upland College of Education, Science and Technology",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ipesi-Ifira"
+    },
+    {
+      "key": "victory-belt-college-of-education-iyale",
+      "name": "Victory Belt College of Education, Iyale",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Iyale"
+    },
+    {
+      "key": "waterside-college-of-education",
+      "name": "Waterside College of Education",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Abigi"
+    },
+    {
+      "key": "yewa-central-college-of-education-ayetoro",
+      "name": "Yewa Central College of Education, Ayetoro",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ayetoro",
+      "opened": 2004
+    }
+  ]
+}

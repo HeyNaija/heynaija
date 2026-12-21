@@ -32,7 +32,9 @@ must hold without trusting invites.
 
 ## Decision
 
-- **A list members add to.** Nobody seeds it yet. A member searches, and adds the
+- **A list members add to.** The public lists of universities, polytechnics,
+  colleges of education and unity schools are seeded ([ADR 0054](0054-seeding-the-list-of-schools.md));
+  members add every other school. A member searches, and adds the
   school if it is not there, with its kind, name, up to 3 other names, its place
   (country; in Nigeria, state, optional LGA, town; an optional landmark) and
   whether it is still open. They add their own years in the same step.

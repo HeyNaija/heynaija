@@ -17,6 +17,7 @@
     "keke:try": "node --env-file=../../.env dist/cli/keke-try.js",
     "invite:create": "node --env-file=../../.env dist/cli/create-invite.js",
     "moderator": "node --env-file=../../.env dist/cli/moderator.js",
+    "schools:seed": "node --env-file=../../.env dist/cli/school-seed.js",
     "founder": "node --env-file=../../.env dist/cli/founder.js",
     "privacy-request": "node --env-file=../../.env dist/cli/privacy-request.js",
     "media:init": "node --env-file=../../.env dist/cli/media-init.js",
