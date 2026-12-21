@@ -3057,3 +3057,15 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 /* Find your set, step 2 (docs/adr/0051): "I don't know this person" under each person in a list. */
 .school-person-hide { display: inline-flex; min-height: 32px; align-items: center; color: var(--muted); font-size: 13px; }
 .school-person-hide:hover { color: var(--ink); text-decoration: underline; }
+/* Circles (docs/adr/0053): the lock that marks a circle, its list and its privacy line. */
+.circle-mark { display: inline-flex; width: 52px; height: 52px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); border-radius: var(--r-panel); background: var(--accent-soft); color: var(--accent-strong); }
+.circle-mark.is-small { width: 38px; height: 38px; border-radius: var(--r-control); }
+.circle-privacy { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; border-radius: var(--r-control); background: var(--panel); padding: 10px 12px; color: var(--muted); font-size: 13px; line-height: 19px; }
+.circle-privacy > svg { margin-top: 1px; flex-shrink: 0; color: var(--accent-strong); }
+.circle-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.circle-row { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-block: 12px; }
+.circle-row:first-child { border-top: 0; padding-top: 0; }
+.circle-row:last-child { padding-bottom: 0; }
+/* One line, cut with an ellipsis; the whole name is still read out. */
+.chip.circle-chip { gap: 4px; max-width: 100%; min-width: 0; }
+.chip.circle-chip svg { flex-shrink: 0; }

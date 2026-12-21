@@ -110,6 +110,27 @@ Gists in circles come in a later change of their own.
   circle that is not there), `left_circle`, `adults_only`, `circle_quote`,
   `circle_community`, `circle_repost` and `circle_mismatch`.
 
+## On the web (5c, 20 Dec 2026)
+
+- **Your circles** (`/circles`, in the account menu under **Find your set**) lists the
+  circles you are in, newest post first, with how many people, the last post and
+  whether they show in your Following feed; **Circles you left** has **Join again**.
+- A circle's page (`/circles/<id>`) is headed by its short name ("2009 set",
+  "All years") with the school under it, and says plainly who can see what is posted
+  there and that HeyNaija does not check who went where. It has the post box ("This
+  post stays in …"), the posts, **People** (`/circles/<id>/people`), **Show in my
+  Following feed** and **Leave this circle**. Someone who left sees only **Join
+  again**; someone not in it sees "You're not in this circle", never the posts.
+- A circle's post carries a lock and the circle's name (in Following, "From your
+  circle …"; in a thread, on the post in focus only). Its reply box says replies
+  stay in the circle. It has no repost, quote, share or pin, and its quote page says
+  it can't be quoted. Its own page has no title, description or structured data for
+  link previews and search, and is never indexed.
+- Notifications about a circle's post say "in" the circle. A school's page lists
+  **Your circles here**, and **Your schools** links each school's circles.
+- The circle pages are `browser` in the app-links list until the apps have them
+  (5d).
+
 ## Costs and limits
 
 - **Private means private to the people who say they were there.** Sign-up is open
@@ -138,6 +159,8 @@ Gists in circles come in a later change of their own.
 - Working out who is in a circle costs one more lookup for each circle post a query
   shows; the Following feed works out the viewer's circles once.
 - A circle's member count leaves out people blocked either way, as its list does.
+- The web's pages for circles are behind `findYourSet` like the API: with the flag
+  off they are "not found", and signed out they send you to sign in.
 - The iPhone and Android apps before 5d would show a circle's posts in Following
   without the lock. No circle posts exist in production until `findYourSet` is on
   there, which waits for 5d.

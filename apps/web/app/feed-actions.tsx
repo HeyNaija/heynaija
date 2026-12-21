@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { PostItem } from '@/app/ui/post-item'
+import { isCircleId } from '@/lib/circles'
+import { getCirclePosts } from '@/lib/circles-server'
 import type { FeedSource } from '@/app/ui/feed-source'
 import {
   type Feed,
@@ -35,6 +37,9 @@ function fetchPage(source: FeedSource, cursor: string): Promise<Feed | null> {
       return getDiscoverFeed(cursor)
     case 'community':
       return getCommunityPosts(source.slug, cursor)
+    case 'circle':
+      // Someone who left the circle meanwhile, or was never in it, gets nothing more.
+      return getCirclePosts(source.id, cursor).then((page) => ('refused' in page ? null : page))
     case 'hashtag':
       return getHashtagPosts(source.tag, cursor)
     case 'member':
@@ -48,6 +53,7 @@ const isSource = (s: unknown): s is FeedSource => {
   if (!s || typeof s !== 'object') return false
   const { kind, slug, tag, handle, filter } = s as Record<string, unknown>
   if (kind === 'community') return typeof slug === 'string' && slug.length <= 100
+  if (kind === 'circle') return isCircleId((s as Record<string, unknown>).id)
   if (kind === 'hashtag') return typeof tag === 'string' && tag.length <= 200
   if (kind === 'member') {
     return typeof handle === 'string' && handle.length <= 100 && PROFILE_FILTERS.includes(filter as never)
@@ -89,6 +95,7 @@ export async function loadOlderPosts(source: FeedSource, cursor: string, batches
           viewerId={viewerId}
           now={now}
           hideCommunity={source.kind === 'community'}
+          hideCircle={source.kind === 'circle'}
           explain={source.kind === 'latest' || source.kind === 'following' || source.kind === 'discover'}
         />
       </li>

@@ -24,6 +24,7 @@ import {
   IdeaIcon,
   InfoIcon,
   PeopleIcon,
+  LockIcon,
   SchoolIcon,
   SearchIcon,
   ShieldIcon,
@@ -335,10 +336,17 @@ async function UserMenu() {
           ) : null}
           {/* Not in the sidebar: one more row there would push Games into More on a 1280×720 screen. */}
           {viewer.state === 'member' && viewer.me.features.findYourSet ? (
-            <Link href="/schools" className="menu-item">
-              <SchoolIcon size={18} />
-              Find your set
-            </Link>
+            <>
+              <Link href="/schools" className="menu-item">
+                <SchoolIcon size={18} />
+                Find your set
+              </Link>
+              {/* The private places its schools give (docs/adr/0053). */}
+              <Link href="/circles" className="menu-item">
+                <LockIcon size={18} />
+                Your circles
+              </Link>
+            </>
           ) : null}
           {viewer.state === 'member' && viewer.me.moderates ? (
             <Link href="/mod" className="menu-item">

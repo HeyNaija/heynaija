@@ -20,7 +20,8 @@ import { FounderBadge } from './founder-badge'
 import { LinkCard } from './link-card'
 import { addressAt, useLinkPreview } from './use-link-preview'
 import { browserDataSaver } from '@/lib/low-data'
-import { BubbleIcon, CloseIcon, GifIcon, ImageIcon, LinkIcon, MegaphoneIcon, PeopleIcon, PlusIcon, SensitiveIcon, SmileIcon, VideoIcon, VoteIcon } from './icons'
+import { BubbleIcon, CloseIcon, GifIcon, ImageIcon, LinkIcon, LockIcon, MegaphoneIcon, PeopleIcon, PlusIcon, SensitiveIcon, SmileIcon, VideoIcon, VoteIcon } from './icons'
+import { circleComposerText } from '@/lib/circles'
 import { IMAGE_TYPES } from './shrink-image'
 import { useAutoGrow } from './use-auto-grow'
 import { type VideoDraft, useVideoDraft } from './use-video-draft'
@@ -85,6 +86,12 @@ type Props = {
   /** Post straight into this community (used on a community's own page). */
   community?: string
   /**
+   * A post in a circle (docs/adr/0053): with `id`, a new post goes into that circle
+   * (on the circle's own page); a reply or an update goes where its conversation is,
+   * so it needs only the name, for the line that says who will see it.
+   */
+  circle?: { id?: string; name: string }
+  /**
    * With `community`: the member may notify its members of this post (docs/adr/0029),
    * as one of its moderators. `nextAt` is when it can next be done, if today's has gone.
    */
@@ -141,7 +148,7 @@ const REPLY_AUDIENCE_CHOICE = {
 
 const NO_GIF_SEARCHES: readonly string[] = []
 
-export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
+export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, circle, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
   const inputId = useId()
   const privacyId = `${inputId}-privacy`
   const recipientId = `${inputId}-recipient`
@@ -568,6 +575,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       {replyDepth ? <input type="hidden" name="threadDepth" value={replyDepth} /> : null}
       {replyHandle ? <input type="hidden" name="replyHandle" value={replyHandle} /> : null}
       {community ? <input type="hidden" name="community" value={community} /> : null}
+      {circle?.id && !replyTo && !story ? <input type="hidden" name="circle" value={circle.id} /> : null}
       {/* The text as posted (short links in full, trimmed) and its links behind words. Only once the page is
           alive: before that, or without JavaScript, the box itself sends the text (createPost reads either). */}
       {live ? <input type="hidden" name="postText" value={sent.text} /> : null}
@@ -1050,6 +1058,11 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
               ))}
             </select>
           </label>
+        ) : circle ? (
+          <span className="composer-audience">
+            <LockIcon size={16} />
+            This circle
+          </span>
         ) : (
           <span className="composer-audience">
             <Globe size={16} aria-hidden="true" />
@@ -1086,7 +1099,9 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       </div>
 
       <p id={privacyId} className="composer-privacy">
-        {replyTo ? 'Replies' : story ? 'Updates' : 'Posts'} are public. Anyone can see and copy them.
+        {circle
+          ? circleComposerText(circle.name, replyTo ? 'reply' : story ? 'update' : 'post')
+          : `${replyTo ? 'Replies' : story ? 'Updates' : 'Posts'} are public. Anyone can see and copy them.`}
         {!replyTo && replyAudience !== 'everyone' ? ' This post limits who may join its replies.' : ''}
         {announcing ? ' Every member of this community will be notified. A community can do this once a day.' : ''}
       </p>
