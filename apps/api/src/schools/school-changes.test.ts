@@ -225,6 +225,9 @@ test('a blocked word is refused when a school is added, too', async () => {
   // A whole word only: a town that contains one is fine.
   const { slug } = await schools.create(id.ada, sda({ name: 'Ewu Grammar School', place: { country: 'NG', state: 'edo', lga: null, town: 'Ewu', landmark: null } }))
   assert.ok(slug)
+  // A real place is never blocked, whatever else the word means: Olodo is a part of Ibadan.
+  const olodo = await schools.create(id.ada, sda({ name: 'Muritadha College of Education, Olodo', place: { country: 'NG', state: 'oyo', lga: null, town: 'Olodo, Ibadan', landmark: null } }))
+  assert.ok(olodo.slug)
 })
 
 test('undo puts back what a change replaced, and only the latest change can be undone', async () => {

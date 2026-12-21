@@ -12,7 +12,8 @@ const BLOCKED = new Set([
   'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'faggots', 'fag', 'retard', 'retarded', 'rapist', 'rapists',
   'porn', 'porno',
   // Nigerian insults
-  'ashawo', 'ashawos', 'olosho', 'oloshi', 'werey', 'mumu', 'mumus', 'olodo', 'mugu', 'mugus',
+  // Not "olodo": Olodo is a part of Ibadan, with a college of education named after it.
+  'ashawo', 'ashawos', 'olosho', 'oloshi', 'werey', 'mumu', 'mumus', 'mugu', 'mugus',
 ])
 
 /** Whether `text` has a blocked word in it, as a whole word. */

@@ -1124,8 +1124,13 @@ export const orgs = pgTable(
     // address leads to the school it joined.
     mergedInto: uuid('merged_into').references((): AnyPgColumn => orgs.id),
     mergedAt: ts('merged_at'),
+    // The entry of a public list the team imported (docs/adr/0054), as "<list>:<key>",
+    // such as "universities:university-of-ibadan". Running the import again skips it,
+    // even after members renamed or merged the school. Null for schools members added.
+    seedKey: text('seed_key'),
   },
   (t) => [
+    uniqueIndex('orgs_seed_key_idx').on(t.seedKey),
     check('orgs_kind_check', oneOf('kind', ORG_KINDS)),
     check('orgs_merged_check', sql.raw('(merged_into is null) = (merged_at is null) and merged_into is distinct from id')),
     index('orgs_merged_into_idx').on(t.mergedInto).where(sql`${t.mergedInto} is not null`),

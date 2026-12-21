@@ -115,16 +115,26 @@ export const TEXT_LIMITS = {
   classOrCourse: { min: 1, max: 60 },
 } as const
 
-/** The slug part of a school's address: its name and town, lower case, dashes between words, at most 70 characters. */
+/**
+ * The slug part of a school's address: its name and town, lower case, dashes between
+ * words, at most 70 characters. A name that ends with its town, or with a part of a
+ * town written "Yaba, Lagos", leaves the town out ("Federal Government College, Enugu"
+ * in Enugu is federal-government-college-enugu).
+ */
 export function slugBaseOf(name: string, town: string): string {
-  const words = `${name} ${town}`
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/['’`]/g, '')
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
+  const wordsOf = (text: string) =>
+    text
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/&/g, ' and ')
+      .replace(/['’`]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+  const nameWords = wordsOf(name)
+  const endsWith = (part: string[]) => part.length > 0 && nameWords.slice(-part.length).join(' ') === part.join(' ')
+  const saysTown = [town, ...town.split(',')].some((part) => endsWith(wordsOf(part)))
+  const words = saysTown ? nameWords : [...nameWords, ...wordsOf(town)]
   let slug = ''
   for (const word of words) {
     const next = slug ? `${slug}-${word}` : word

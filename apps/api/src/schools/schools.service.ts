@@ -513,14 +513,8 @@ export class SchoolsService {
     return rows.map((row) => ({ ...summaryOf(row), people: peopleOf(row.people), mine: row.mine }))
   }
 
-  /** `base`, or `base-2`, `base-3` and so on: the first not taken. */
-  private async freeSlug(base: string): Promise<string> {
-    const { rows } = await this.db.execute<{ slug: string }>(
-      sql`select slug from orgs where slug = ${base} or slug like ${`${base}-%`}`,
-    )
-    const taken = new Set(rows.map((row) => row.slug))
-    if (!taken.has(base)) return base
-    for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
+  private freeSlug(base: string): Promise<string> {
+    return freeSlugIn(this.db, base)
   }
 
   private async mustHaveRoom(memberId: string): Promise<void> {
@@ -834,7 +828,15 @@ export function checkedPlace(place: Place): Place {
   return { country: place.country, state: null, lga: null, town, landmark }
 }
 
-const isUniqueViolation = (err: unknown, constraint: string): boolean => {
+/** `base`, or `base-2`, `base-3` and so on: the first address not taken. */
+export async function freeSlugIn(db: Db, base: string): Promise<string> {
+  const { rows } = await db.execute<{ slug: string }>(sql`select slug from orgs where slug = ${base} or slug like ${`${base}-%`}`)
+  const taken = new Set(rows.map((row) => row.slug))
+  if (!taken.has(base)) return base
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
+}
+
+export const isUniqueViolation = (err: unknown, constraint: string): boolean => {
   const cause = (err as { cause?: { code?: string; constraint?: string } }).cause ?? (err as { code?: string; constraint?: string })
   return cause?.code === '23505' && cause.constraint === constraint
 }
