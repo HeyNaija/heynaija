@@ -7,11 +7,21 @@ import { accountMenu, confirmWith, newMember } from '../lib/members.ts'
 // the counts. Step 2: the people from your years. Step 3: members correct the list,
 // merge a school added twice and undo. The `findYourSet` flag is on in development.
 
+// A word in a school's name that no other school has, not even a retry's or a parallel
+// run's. Search finds a name spelt a little differently (a word similarity of 0.45), so
+// two tags made from the time seconds apart, or two short tags after the same first word,
+// find each other; 16 random letters keep it under that.
+function freshTag(prefix: string): string {
+  const letters = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  return prefix + Array.from({ length: 16 }, () => letters[Math.floor(Math.random() * letters.length)]).join('')
+}
+
 test('a school is searched for by place, added once, found by the next member and counted', async ({ browser }) => {
   test.setTimeout(120_000)
-  // A word no other run's school has, so this run's school is the one found.
-  const tag = `Zq${Date.now().toString(36)}`
-  const name = `Adventist ${tag} Grammar School`
+  const tag = freshTag('Zq')
+  // Its tag is its only telling word: adding a school offers any other in the same LGA that
+  // shares one ("Adventist"), such as an earlier attempt's, and "Grammar School" says nothing.
+  const name = `${tag} Grammar School`
   const ada = await newMember(browser, 'fys1')
   const bayo = await newMember(browser, 'fys2')
 
@@ -23,7 +33,7 @@ test('a school is searched for by place, added once, found by the next member an
   await page.waitForURL((url) => url.pathname === '/schools')
   await expect(page.getByRole('heading', { name: 'Find your school' })).toBeVisible()
   await page.getByRole('combobox', { name: 'State', exact: true }).selectOption({ label: 'Osun' })
-  await page.getByRole('textbox', { name: /^Name/ }).fill(`Adventist ${tag}`)
+  await page.getByRole('textbox', { name: /^Name/ }).fill(tag)
   await page.getByRole('button', { name: 'Search' }).click()
   await expect(page.getByText('No school matches')).toBeVisible()
   await page.getByRole('link', { name: 'Add your school' }).click()
@@ -31,7 +41,7 @@ test('a school is searched for by place, added once, found by the next member an
   await page.waitForURL((url) => url.pathname === '/schools/new')
   // The place and name searched for are filled in.
   await expect(page.getByRole('combobox', { name: 'State', exact: true })).toHaveValue('osun')
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(`Adventist ${tag}`)
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(tag)
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await page.getByRole('combobox', { name: /^LGA/ }).selectOption({ label: 'Ife Central' })
   await page.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
@@ -53,7 +63,7 @@ test('a school is searched for by place, added once, found by the next member an
   // Bayo tries to add it again with short forms: he is offered Ada's school first.
   const his = bayo.page
   await his.goto('/schools/new')
-  await his.getByRole('textbox', { name: 'Name', exact: true }).fill(`Adventist ${tag} Gram. Sch.`)
+  await his.getByRole('textbox', { name: 'Name', exact: true }).fill(`${tag} Gram. Sch.`)
   await his.getByRole('combobox', { name: 'State', exact: true }).selectOption({ label: 'Osun' })
   await his.getByRole('combobox', { name: /^LGA/ }).selectOption({ label: 'Ife Central' })
   await his.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
@@ -88,6 +98,8 @@ test('a school is searched for by place, added once, found by the next member an
 
   // Settings lists it with who can find him, which he left as "Only me".
   await his.goto('/settings')
+  // Settings sends the browser on to Kratos and back with ?flow= for its sign-in form; leaving before then lands back here.
+  await his.waitForURL((url) => url.searchParams.has('flow'))
   const settings = his.getByRole('region', { name: 'Schools' })
   await expect(settings).toContainText(name)
   await expect(settings).toContainText('2004–2010 · Who can find you: Only me')
@@ -111,7 +123,7 @@ test('a school is searched for by place, added once, found by the next member an
 // this person"; and Only me, which sees nobody until it lets its years in.
 test('your set sees each other and who they were there, a follow says where from, Only me sees nobody until it lets its years find it, and a picked set counts', async ({ browser }) => {
   test.setTimeout(120_000)
-  const tag = `Zp${Date.now().toString(36)}`
+  const tag = freshTag('Zp')
   const name = `Baptist ${tag} High School`
   const ada = await newMember(browser, 'fyp1')
   const bayo = await newMember(browser, 'fyp2')
@@ -147,8 +159,11 @@ test('your set sees each other and who they were there, a follow says where from
   await expect(set).toContainText('2004–2009')
   // Chidi chose Only me: nowhere in her lists.
   await expect(here).not.toContainText(chidi.handle)
+  // The button changes at once; the follow is stored when its request comes back.
+  const stored = page.waitForResponse((r) => r.request().method() === 'POST' && !!r.request().headers()['next-action'])
   await set.getByRole('button', { name: `Follow @${bayo.handle}` }).click()
   await expect(set.getByRole('button', { name: `Following @${bayo.handle}` })).toBeVisible()
+  await stored
 
   // Bayo is told she is from his set.
   const his = bayo.page
@@ -180,6 +195,8 @@ test('your set sees each other and who they were there, a follow says where from
     'At school: Ada Nwosu · SS3B',
   )
   await page.goto('/settings')
+  // As above: wait for its sign-in form before this page goes anywhere else.
+  await page.waitForURL((url) => url.searchParams.has('flow'))
   await expect(page.getByRole('region', { name: 'Schools' })).toContainText('At school: Ada Nwosu · SS3B')
 
   // Chidi sees how many, never who, until he lets his years find him. A list's own page
@@ -256,7 +273,7 @@ async function addSchool(page: import('@playwright/test').Page, name: string, to
 // member is there, a change waits for an answer, and an undo is a change like any other.
 test('a change goes live at once for a member alone, then waits for another member’s answer', async ({ browser }) => {
   test.setTimeout(150_000)
-  const tag = `Zc${Date.now().toString(36)}`
+  const tag = freshTag('Zc')
   const name = `Methodist ${tag} Grammar School`
   const ada = await newMember(browser, 'fyc1')
   const bayo = await newMember(browser, 'fyc2')
@@ -322,7 +339,7 @@ test('a change goes live at once for a member alone, then waits for another memb
 // moderators, who close it and can lock the school's details.
 test('a school added twice is merged, a moved member goes back, and a report reaches moderators', async ({ browser }) => {
   test.setTimeout(150_000)
-  const tag = `Zm${Date.now().toString(36)}`
+  const tag = freshTag('Zm')
   const name = `Anglican ${tag} Grammar School`
   const other = `Anglican ${tag} Gram Sch Ileyi`
   const ada = await newMember(browser, 'fym1')
