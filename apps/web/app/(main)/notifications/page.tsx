@@ -96,21 +96,23 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
       {n.actor?.founder ? <> <FounderBadge plain /></> : null}
     </>
   )
+  // Something in one of your circles (docs/adr/0053) says which one.
+  const inCircle = n.post?.circle ? <> in {n.post.circle.name}</> : null
   switch (n.kind) {
     case 'reply':
-      return { icon: <BubbleIcon size={18} />, text: <>{who} {n.post?.gistId ? 'replied in a Gist' : 'replied to your post'}</> }
+      return { icon: <BubbleIcon size={18} />, text: <>{who} {n.post?.gistId ? 'replied in a Gist' : 'replied to your post'}{inCircle}</> }
     case 'like':
-      return { icon: <HeartIcon size={18} filled />, text: <>{who} liked your post</> }
+      return { icon: <HeartIcon size={18} filled />, text: <>{who} liked your post{inCircle}</> }
     case 'repost':
       return { icon: <RepostIcon size={18} />, text: <>{who} reposted your post</> }
     case 'quote':
       return { icon: <QuoteIcon size={17} />, text: <>{who} quoted your post</> }
     case 'mention':
-      return { icon: <MentionIcon size={18} />, text: <>{who} mentioned you{n.post?.gistId ? ' in a Gist' : ''}</> }
+      return { icon: <MentionIcon size={18} />, text: <>{who} mentioned you{n.post?.gistId ? ' in a Gist' : inCircle}</> }
     case 'follow':
       return { icon: <FollowIcon size={18} />, text: <>{who} followed you</> }
     case 'story_update':
-      return { icon: <StoryIcon size={18} />, text: <>{who} added to their story</> }
+      return { icon: <StoryIcon size={18} />, text: <>{who} added to their story{inCircle}</> }
     case 'community_announcement':
       return { icon: <MegaphoneIcon size={18} />, text: <>{who} posted an announcement in {n.community?.name ?? 'a community'}</> }
     case 'new_post':

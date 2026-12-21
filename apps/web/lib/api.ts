@@ -2,6 +2,7 @@ import 'server-only'
 import { headers } from 'next/headers'
 import { cache } from 'react'
 import { getApiAuthHeaders, hasSessionCredentials } from './auth/server'
+import type { PostCircle } from './circles'
 import { LISTS, type ListKind } from './follow-lists'
 import type { GifTag } from './gif/types.ts'
 import type { GistView } from './gists'
@@ -246,6 +247,11 @@ export type Post = {
   viewerCanPinInCommunity: boolean
   deleted: boolean
   community: { slug: string; name: string } | null
+  /**
+   * The circle it was posted in (docs/adr/0053), shown with a lock: only the people
+   * in that circle see it. Null for every other post.
+   */
+  circle: PostCircle | null
   /** A quote post's quoted post; null for other posts. */
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
@@ -254,9 +260,10 @@ export type Post = {
   wholeInLists?: true
   /**
    * Why the post is in the Following feed or Discover, or 'repost' on a profile;
-   * null elsewhere. 'network', 'active' and 'recent' are Discover's.
+   * null elsewhere. 'network', 'active' and 'recent' are Discover's; 'circle' is
+   * Following's, for a post in one of the viewer's circles.
    */
-  reason: 'own' | 'following' | 'community' | 'repost' | 'network' | 'active' | 'recent' | null
+  reason: 'own' | 'following' | 'community' | 'circle' | 'repost' | 'network' | 'active' | 'recent' | null
   /** Who reposted it, when `reason` is 'repost'. */
   repostedBy: { id: string; handle: string; displayName: string | null } | null
   /** In Discover, when `reason` is 'network': who the viewer follows that took part, and how many others did. */
@@ -1531,7 +1538,8 @@ export type Notification = {
   read: boolean
   /** Null for moderation decisions. */
   actor: { handle: string; displayName: string | null; avatar: string | null; founder: boolean } | null
-  post: { id: string; excerpt: string; gistId: string | null } | null
+  /** The post it is about; `circle` when it was written in a circle (docs/adr/0053). */
+  post: { id: string; excerpt: string; gistId: string | null; circle?: PostCircle | null } | null
   subjectHandle: string | null
   /** moderator_granted, moderator_revoked, community_announcement: which community. */
   community: { slug: string; name: string } | null

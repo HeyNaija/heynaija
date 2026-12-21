@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { EmptyState } from '@/app/ui/empty-state'
-import { SchoolIcon, SearchIcon } from '@/app/ui/icons'
+import { LockIcon, SchoolIcon, SearchIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { FocusedStatus } from '@/app/ui/schools/change-actions'
 import { ChangeCard } from '@/app/ui/schools/change-card'
@@ -24,6 +24,8 @@ import {
   yearsText,
 } from '@/lib/schools'
 import { getMySchools, getSchoolPlaces, getSchoolQuestions, type SearchAnswer, searchSchools } from '@/lib/schools-server'
+import { type Circle, circleHref, circlesAt } from '@/lib/circles'
+import { getMyCircles } from '@/lib/circles-server'
 import { lagosYear, orNotFound, schoolsMember } from './_components/gate'
 
 // Members only, and only while the `findYourSet` flag is on for them (docs/adr/0050).
@@ -52,8 +54,14 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
   const params = await searchParams
   const search = searchFromParams(params)
   await schoolsMember(search ? `/schools?${searchQueryString(search)}` : '/schools')
-  const [places, mine, found, questions] = await orNotFound(
-    Promise.all([getSchoolPlaces(), getMySchools(), search ? searchSchools(search) : Promise.resolve(null), getSchoolQuestions()]),
+  const [places, mine, found, questions, circles] = await orNotFound(
+    Promise.all([
+      getSchoolPlaces(),
+      getMySchools(),
+      search ? searchSchools(search) : Promise.resolve(null),
+      getSchoolQuestions(),
+      getMyCircles(),
+    ]),
   )
   // After an answer to one of the questions (docs/adr/0052).
   const answered = typeof params.done === 'string' ? doneText(params.done, typeof params.status === 'string' ? params.status : null) : null
@@ -67,7 +75,7 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
       ) : null}
       {answered ? <FocusedStatus className="content-panel text-sm">{answered}</FocusedStatus> : null}
       {questions.length ? <Questions changes={questions} /> : null}
-      {mine.length ? <YourSchools schools={mine} /> : null}
+      {mine.length ? <YourSchools schools={mine} circles={circles} /> : null}
 
       <section className="content-panel flex flex-col gap-4" aria-labelledby="school-search-heading">
         <div>
@@ -170,12 +178,19 @@ function Questions({ changes }: { changes: ChangeView[] }) {
 }
 
 /** One card per school you added: your years, how many from your set and your years are here, and a link to who they are. */
-function YourSchools({ schools }: { schools: MySchool[] }) {
+function YourSchools({ schools, circles }: { schools: MySchool[]; circles: Circle[] }) {
   return (
     <section className="content-panel flex flex-col gap-4" aria-labelledby="your-schools-heading">
-      <h2 id="your-schools-heading" className="section-title">
-        Your schools
-      </h2>
+      <div className="section-heading">
+        <h2 id="your-schools-heading" className="section-title">
+          Your schools
+        </h2>
+        {circles.length ? (
+          <Link href="/circles" prefetch={false} className="text-sm font-semibold text-accent-strong hover:underline">
+            Your circles
+          </Link>
+        ) : null}
+      </div>
       <ul className="school-results">
         {schools.map((school) => (
           <li key={school.slug} className="school-result">
@@ -207,11 +222,21 @@ function YourSchools({ schools }: { schools: MySchool[] }) {
                   <dd>{peopleText(school.years)}</dd>
                 </div>
               </dl>
-              <p className="mt-2 text-sm">
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <Link href={`/schools/${school.slug}#people`} className="font-semibold text-accent-strong hover:underline">
                   {school.entry.findable === 'only_me' ? 'See how to find them' : 'See who’s here'}
                   <span className="sr-only"> at {school.name}</span>
                 </Link>
+                {/* Its circles you are in (docs/adr/0053), your set's first. */}
+                {circlesAt(circles, school.slug)
+                  .filter((circle) => circle.joined)
+                  .map((circle) => (
+                    <Link key={circle.id} href={circleHref(circle.id)} prefetch={false} className="inline-flex items-center gap-1 font-semibold text-accent-strong hover:underline">
+                      <LockIcon size={14} />
+                      {circle.kind === 'set' ? `Your ${circle.year} set’s circle` : 'All-years circle'}
+                      <span className="sr-only"> at {school.name}</span>
+                    </Link>
+                  ))}
               </p>
             </div>
           </li>

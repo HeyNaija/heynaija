@@ -54,7 +54,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
   const thread = await getThread(id)
   const post = thread?.post
-  if (!thread || !post || post.deleted) {
+  // Only a circle's people ever get its posts (docs/adr/0053); even so, nothing of one
+  // goes into the page's preview, and it is kept out of search.
+  if (!thread || !post || post.deleted || post.circle) {
     return {
       title: 'Post',
       robots: { index: false },
@@ -126,6 +128,8 @@ async function ThreadView({ params, searchParams }: Props) {
   // top-level post of theirs gets the same box from Add update in its menu
   // (?add=update), and becomes a story with the first.
   const me = viewer.state === 'member' && viewer.me.id === thread.post.authorId ? viewer.me : null
+  // A conversation in a circle stays there (docs/adr/0053): its replies and updates too.
+  const conversationCircle = thread.post.circle?.name
   // A story's first post shows its updates under it (docs/adr/0024): the first
   // few, the rest folded after them, or all of them once asked. Its author always
   // sees them all, so the update they just added shows above their box.
@@ -147,6 +151,7 @@ async function ThreadView({ params, searchParams }: Props) {
       sensitiveLabels={composerOffersMark(me)}
       placeholder={`Add update ${(story?.updates ?? 0) + 1}…`}
       story={{ id }}
+      circle={conversationCircle ? { name: conversationCircle } : undefined}
     />
   ) : null
   const storyParts = storyPage || starting ? (
@@ -157,7 +162,7 @@ async function ThreadView({ params, searchParams }: Props) {
   ) : undefined
 
   // For search engines: the post, its author and the replies shown under it (lib/structured-data.ts).
-  const structured = thread.post.deleted
+  const structured = thread.post.deleted || thread.post.circle
     ? null
     : postStructuredData(thread.post, siteOrigin, { replies: replies.filter((reply) => !reply.unavailable) })
 
@@ -230,7 +235,7 @@ async function ThreadView({ params, searchParams }: Props) {
       <ThreadConversation
         key={`${viewerId ?? 'visitor'}:${id}:${order}`}
         focus={{ id, parentId: thread.post.replyParentId, handle: thread.post.authorHandle, depth: 0 }}
-        member={viewer.state === 'member' && thread.post.viewerCanReply ? { handle: viewer.me.handle, avatar: viewer.me.avatar, sensitiveLabels: composerOffersMark(viewer.me), gifs: gifSearchNames(viewer.me.features) } : null}
+        member={viewer.state === 'member' && thread.post.viewerCanReply ? { handle: viewer.me.handle, avatar: viewer.me.avatar, sensitiveLabels: composerOffersMark(viewer.me), gifs: gifSearchNames(viewer.me.features), circle: conversationCircle } : null}
         limited={viewer.state === 'member' && !thread.post.viewerCanReply}
         initialRows={replies.map((post) => renderThreadRow(post, viewerId, now, 1, thread.post.authorHandle))}
         cursor={cursor}
