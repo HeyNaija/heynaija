@@ -16,6 +16,15 @@ const STATUS: Record<KekeNewsDraft['status'], string> = {
   over_budget: 'No news today: Keke has reached this month’s spending cap (Keke this month, below).',
 }
 
+/** The status line, where it depends on kekeNewsAutoPost or on whether anyone decided. */
+function statusLine(draft: KekeNewsDraft): string {
+  if (draft.status === 'waiting' && draft.autoPost) {
+    return 'Waiting for a decision. If nobody approves or skips it by 08:00, it is posted as Keke wrote it.'
+  }
+  if (draft.status === 'published' && !draft.decidedBy) return 'Posted in Naija Today as Keke wrote it: nobody approved it.'
+  return STATUS[draft.status]
+}
+
 /**
  * Keke's news for today on /mod (ADR 0030): each story's sentence, which can be
  * edited, its outlets and link, a box to keep or remove it, and Approve or Skip
@@ -31,7 +40,7 @@ export function KekeNewsPanel({ draft }: { draft: KekeNewsDraft | null }) {
       <input type="hidden" name="day" value={draft.day} />
       <input type="hidden" name="count" value={draft.stories.length} />
       <p className="text-sm text-muted">
-        {STATUS[draft.status]} From {draft.items} headlines by {draft.outlets} outlets.
+        {statusLine(draft)} From {draft.items} headlines by {draft.outlets} outlets.
         {draft.decidedAt ? ' A site moderator has decided on it.' : ''}
       </p>
       {draft.stories.length > 0 ? (

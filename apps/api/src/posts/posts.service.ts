@@ -35,6 +35,8 @@ import { type ModeratorLabel, moderatorLabel } from '../moderation/moderator-lab
 import { decodeCursor, decodeExactCursor, encodeCursor, encodeExactCursor, InvalidCursorError } from '../cursor.js'
 import { adultContentAllowed, communityOpenTo, LabelNotAllowedError, seesAdultContent } from '../governance/adult-content.js'
 import { isMinor, reachesViewer, ReplyAudienceNotAllowedError, strangerToMinor } from '../governance/minors.js'
+import { circleAsNow, circleOpenTo, followedCircles, inCircle, type PostCircle, postCircleOf, postedIn } from '../circles/circle-access.js'
+import { CircleRefusedError, NOT_IN_CIRCLE } from '../circles/circle-errors.js'
 import { RateLimiter } from '../rate-limit.js'
 import { mayAnnounce, nextAnnouncementAt } from '../communities/announcements.js'
 import { excerpt, notify, notifyCommunity } from '../notifications/notifications.service.js'
@@ -152,6 +154,8 @@ export const newPost = (slug: z.ZodType<string>) =>
       announce: z.boolean().default(false),
       /** Links behind words (the Link button): offsets into `text` as sent, which must already be trimmed. */
       textLinks: textLinksInput,
+      /** A new post in one of the author's circles (docs/adr/0053): its ID. Replies and updates stay in their own. */
+      circle: z.uuid().optional(),
     })
     .refine((p) => p.text.length > 0 || p.images.length > 0 || p.video || p.gif, { message: 'post is empty', path: ['text'] })
     .refine((p) => !p.gif || (p.images.length === 0 && !p.video && !p.poll), {
@@ -166,6 +170,7 @@ export const newPost = (slug: z.ZodType<string>) =>
     .refine((p) => !p.poll || !p.replyTo, { message: 'a poll cannot be added to a reply', path: ['poll'] })
     .refine((p) => !p.storyOf || !p.replyTo, { message: 'an update to a story is not a reply', path: ['storyOf'] })
     .refine((p) => !p.announce || (!!p.community && !p.replyTo && !p.storyOf), { message: 'only a new post in a community can notify its members', path: ['announce'] })
+    .refine((p) => !p.circle || (!p.community && !p.quote), { message: 'a post in a circle cannot be in a community or quote a post', path: ['circle'] })
 
 /** An address in a post: written out, or behind words (`words`: the reader sees the words, then the site). */
 export type PostLink = FoundLink & { words?: true }
@@ -359,6 +364,11 @@ export type PostView = {
   deleted: boolean
   /** The community it was posted in, if any (and if that community is still active). */
   community: { slug: string; name: string } | null
+  /**
+   * The circle it was posted in (docs/adr/0053), shown with a lock: only the
+   * circle's members see it. Null for every other post.
+   */
+  circle: PostCircle | null
   /** A quote post's quoted post. Null for other posts, and when `deleted`. */
   quote: QuotedPost | null
   /** The story it is part of (docs/adr/0024): its first post with updates, or one of them. Null for other posts. */
@@ -385,10 +395,10 @@ export type PostView = {
 
 /**
  * 'own', 'network', 'following', 'community', 'active' and 'recent' are
- * Discover's, in the order they are chosen; 'own', 'following', 'community' and
- * 'repost' are Following's.
+ * Discover's, in the order they are chosen; 'own', 'following', 'community',
+ * 'circle' (one of the viewer's circles, docs/adr/0053) and 'repost' are Following's.
  */
-export type FeedReason = 'own' | 'following' | 'community' | 'repost' | 'network' | 'active' | 'recent'
+export type FeedReason = 'own' | 'following' | 'community' | 'circle' | 'repost' | 'network' | 'active' | 'recent'
 
 export type DiscoverVia = {
   id: string
@@ -485,7 +495,7 @@ const TRENDING_WINDOW_DAYS = 7
 export const TRENDING_TTL_MS = 60_000
 // Where the trending list is kept for the other API processes. Raise its number
 // when the query below changes.
-const TRENDING_KEY = 'hn:trending:1'
+const TRENDING_KEY = 'hn:trending:2'
 const TRENDING_CANDIDATES = 50
 // How many members a Following list has before its repost checks look members up
 // in a hash rather than one by one in the index (PostsService.entries). Measured
@@ -523,15 +533,17 @@ export const visibleAuthor = (viewerId: string | null, authorId: SQL, active: SQ
 
 /**
  * Whether the post itself may reach `viewerId`, on top of `visibleAuthor`: one
- * marked sensitive only an adult or its author (`adultContentAllowed`), and a
- * minor's only a signed-in member (`reachesViewer`, ADR 0020). The one test for
- * every query that shows posts. Where a conversation needs a stand-in, a post
- * that fails it is the placeholder a deleted one is; elsewhere it is left out.
+ * marked sensitive only an adult or its author (`adultContentAllowed`), a minor's
+ * only a signed-in member (`reachesViewer`, ADR 0020), and one in a circle only
+ * the circle's members and its author (`circleOpenTo`, docs/adr/0053). The one
+ * test for every query that shows posts. Where a conversation needs a stand-in, a
+ * post that fails it is the placeholder a deleted one is; elsewhere it is left
+ * out. A circle's posts are never stand-ins: see `circleOpenTo`.
  */
-export const postAllowed = (viewerId: string | null, label: SQL, authorId: SQL): SQL<boolean> =>
+export const postAllowed = (viewerId: string | null, label: SQL, authorId: SQL, circleId: SQL): SQL<boolean> =>
   viewerId
-    ? adultContentAllowed(viewerId, label, authorId)
-    : sql<boolean>`(${adultContentAllowed(null, label, authorId)} and ${reachesViewer(null, authorId)})`
+    ? sql<boolean>`(${adultContentAllowed(viewerId, label, authorId)} and ${circleOpenTo(viewerId, circleId, authorId)})`
+    : sql<boolean>`(${adultContentAllowed(null, label, authorId)} and ${reachesViewer(null, authorId)} and ${circleOpenTo(null, circleId, authorId)})`
 
 /**
  * A post a signed-out visitor may open, as `select` decides with no viewer outside
@@ -541,7 +553,7 @@ export const postAllowed = (viewerId: string | null, label: SQL, authorId: SQL):
  * alike, such as the sitemap.
  */
 export const openToVisitors = sql<boolean>`(${visibleAuthor(null, sql`${posts.authorId}`, sql`${members.active}`)} and ${shown}
-  and ${posts.gistId} is null and ${postAllowed(null, sql`${posts.adultLabel}`, sql`${posts.authorId}`)})`
+  and ${posts.gistId} is null and ${postAllowed(null, sql`${posts.adultLabel}`, sql`${posts.authorId}`, sql`${posts.circleId}`)})`
 
 /**
  * Whether a marked post's media waits behind a cover for `viewerId` (see
@@ -625,7 +637,7 @@ const quoteOf = (viewerId: string | null, quotePostId: SQL) => sql<QuoteRow | nu
   where q.id = ${quotePostId} and q.deleted_at is null and q.removed_at is null and q.gist_id is null
     and ${visibleAuthor(viewerId, sql`q.author_id`, sql`qa.active`)}
     and not ${hiddenFromPlayer(viewerId, sql`q.root_id`, sql`q.author_id`)}
-    and ${postAllowed(viewerId, sql`q.adult_label`, sql`q.author_id`)}
+    and ${postAllowed(viewerId, sql`q.adult_label`, sql`q.author_id`, sql`q.circle_id`)}
 ), json_build_object('unavailable', true)) end`
 
 const toQuote = (row: QuoteRow | null, urls: MediaUrls): QuotedPost | null => {
@@ -765,7 +777,7 @@ const pollReadableBy = (viewerId: string | null) =>
   and(
     live,
     visibleAuthor(viewerId, sql`${posts.authorId}`, sql`${members.active}`),
-    postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`),
+    postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`, sql`${posts.circleId}`),
   )
 type ReplyContextRow =
   | { id: string; authorHandle: string; authorName: string | null; authorAvatarId: string | null; text: string }
@@ -784,7 +796,7 @@ const replyContextOf = (viewerId: string | null, parentId: SQL) => sql<ReplyCont
   where rp.id = ${parentId} and rp.deleted_at is null and rp.removed_at is null
     and ${visibleAuthor(viewerId, sql`rp.author_id`, sql`ra.active`)}
     and not ${hiddenFromPlayer(viewerId, sql`rp.root_id`, sql`rp.author_id`)}
-    and ${postAllowed(viewerId, sql`rp.adult_label`, sql`rp.author_id`)}
+    and ${postAllowed(viewerId, sql`rp.adult_label`, sql`rp.author_id`, sql`rp.circle_id`)}
 ), json_build_object('unavailable', true)) end`
 
 const toReplyContext = (row: ReplyContextRow | null): ReplyContext | null => {
@@ -883,8 +895,9 @@ export class PostsService implements OnModuleDestroy {
   ): Promise<PostView[]> {
     // A post the viewer may not see (marked sensitive, or a minor's to someone
     // signed out) is left out, or, where deleted posts stand in as placeholders
-    // (a thread's ancestors), is one.
-    const allowed = postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`)
+    // (a thread's ancestors), is one. One in a circle the viewer is not in is
+    // never even a placeholder (`circleOpenTo`).
+    const allowed = postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`, sql`${posts.circleId}`)
     const shownTo = sql`${shown} and ${allowed}`
     const rows = await this.db
       .select({
@@ -938,6 +951,7 @@ export class PostsService implements OnModuleDestroy {
         communityName: communities.name,
         quote: sql<QuoteRow | null>`case when ${shownTo} then ${quoteOf(viewerId, sql`${posts.quotePostId}`)} end`,
         story: storyOf(viewerId),
+        circle: postCircleOf(sql`"posts"."circle_id"`),
         reason: opts.reason ?? sql<null>`null`,
       })
       .from(posts)
@@ -954,6 +968,7 @@ export class PostsService implements OnModuleDestroy {
             opts.unmuted,
           ),
           sql`not ${hiddenFromPlayer(viewerId, sql`${posts.rootId}`, sql`${posts.authorId}`)}`,
+          circleOpenTo(viewerId, sql`${posts.circleId}`, sql`${posts.authorId}`),
           opts.includeDeleted ? undefined : and(live, allowed),
           opts.gist ? eq(posts.gistId, opts.gist) : isNull(posts.gistId),
           where,
@@ -1007,15 +1022,26 @@ export class PostsService implements OnModuleDestroy {
     }
   }
 
-  /** Everyone's top-level posts. */
+  /**
+   * A circle's posts, newest first (docs/adr/0053), its merged schools' included.
+   * Every post is also checked against `postAllowed`, so someone not in the circle
+   * gets none; the circles module refuses them before asking.
+   */
+  circlePosts(viewerId: string, circleId: string, limit: number, cursor?: string): Promise<PostPage> {
+    return this.page(viewerId, and(inFeeds, sql`${posts.circleId} in (${postedIn(sql`${circleId}::uuid`)})`), limit, cursor)
+  }
+
+  /** Everyone's top-level posts. Never a circle's, for anyone (docs/adr/0053). */
   feed(viewerId: string | null, limit: number, cursor?: string): Promise<PostPage> {
-    return this.page(viewerId, inFeeds, limit, cursor)
+    return this.page(viewerId, and(inFeeds, isNull(posts.circleId)), limit, cursor)
   }
 
   /**
-   * Top-level posts from the people `viewerId` follows and the communities they
-   * have joined, plus their own, and what they and the people they follow
-   * reposted. Each post says which of those brought it in.
+   * Top-level posts from the people `viewerId` follows, the communities they have
+   * joined and the circles they are in (docs/adr/0053), plus their own, and what
+   * they and the people they follow reposted. Each post says which of those
+   * brought it in. A circle's posts come only from circles whose "Show in my
+   * Following feed" is on, whoever wrote them.
    */
   followingFeed(viewerId: string, limit: number, cursor?: string): Promise<PostPage> {
     return this.entries(
@@ -1024,6 +1050,7 @@ export class PostsService implements OnModuleDestroy {
         members: sql`(select ${viewerId}::uuid union all select f.followee_id from follows f where f.follower_id = ${viewerId})`,
         communities: sql`select cm.community_id from community_memberships cm
           join communities c on c.id = cm.community_id and c.active where cm.member_id = ${viewerId}`,
+        circles: followedCircles(viewerId),
         reasons: true,
       },
       limit,
@@ -1038,13 +1065,17 @@ export class PostsService implements OnModuleDestroy {
    * it. A repost by someone the viewer cannot see (inactive, blocked either way,
    * muted) does not count, so the post falls back to the next way in, if any.
    * `members` and `communities` are subqueries of IDs. With `reasons`, each post
-   * says why it is there, as the Following feed does.
+   * says why it is there, as the Following feed does. With `circles` (a subquery
+   * of circle IDs, the Following feed's), posts in those circles are in it too,
+   * and posts in any other circle are not, whoever wrote them; without it, a
+   * circle's posts are listed only where `postAllowed` lets the viewer see them.
    */
   private async entries(
     viewerId: string | null,
-    { members: candidates, communities: joined, reasons, unmuted }: {
+    { members: candidates, communities: joined, circles: inCircles, reasons, unmuted }: {
       members: SQL
       communities?: SQL
+      circles?: SQL
       reasons?: boolean
       unmuted?: string
     },
@@ -1057,12 +1088,13 @@ export class PostsService implements OnModuleDestroy {
     // own posts and reposts for someone who follows a few. As subqueries they were
     // estimated alike for every viewer, and every repost on the site was read.
     // A minor's reposts, like their posts, are not listed for a signed-out viewer.
-    const sources = await this.db.execute<{ members: string[]; communities: string[] }>(sql`
+    const sources = await this.db.execute<{ members: string[]; communities: string[]; circles: string[] }>(sql`
       select array(select m.id from members m where m.id in ${candidates}
           and ${visibleAuthor(viewerId, sql`m.id`, sql`m.active`, unmuted)} and ${reachesViewer(viewerId, sql`m.id`)}) as members,
-        ${joined ? sql`array(${joined})` : sql`'{}'::uuid[]`} as communities`)
-    const { members: memberIds, communities: communityIds } = sources.rows[0]!
-    if (!memberIds.length && !communityIds.length) return { posts: [], cursor: null }
+        ${joined ? sql`array(${joined})` : sql`'{}'::uuid[]`} as communities,
+        ${inCircles ? sql`array(${inCircles})` : sql`'{}'::uuid[]`} as circles`)
+    const { members: memberIds, communities: communityIds, circles: circleIds } = sources.rows[0]!
+    if (!memberIds.length && !communityIds.length && !circleIds.length) return { posts: [], cursor: null }
     const ids = (list: string[]) => sql`${sql.param(list)}::uuid[]`
     // With one member, `=` keeps their posts and reposts in index order, so a page
     // is read newest first and the read stops when it is full.
@@ -1073,7 +1105,13 @@ export class PostsService implements OnModuleDestroy {
     const before = (at: SQL, id: SQL) =>
       after ? sql`and (${at}, ${id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql``
     const postVisible = sql`p.deleted_at is null and p.removed_at is null and ${visibleAuthor(viewerId, sql`p.author_id`, sql`a.active`, unmuted)}
-      and ${postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`)}`
+      and ${postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`, sql`p.circle_id`)}`
+    // The Following feed's circles: only those whose posts the viewer wants there.
+    const circleFilter = !inCircles
+      ? sql``
+      : circleIds.length
+        ? sql`and (p.circle_id is null or p.circle_id = any(${ids(circleIds)}))`
+        : sql`and p.circle_id is null`
     // A repost of `post` by one of `members`, made after `since` (if given). A few
     // members are each looked up in the index. For a long list it is cheaper to
     // read the post's reposts and find the members in a hash: `is true` stops the
@@ -1096,7 +1134,9 @@ export class PostsService implements OnModuleDestroy {
         (select p.id as post_id, p.created_at as at, null::uuid as reposter_id
         from posts p join members a on a.id = p.author_id
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded
-          and (${byMember(sql`p.author_id`)}${communityIds.length ? sql` or p.community_id = any(${ids(communityIds)})` : sql``})
+          and (${byMember(sql`p.author_id`)}${communityIds.length ? sql` or p.community_id = any(${ids(communityIds)})` : sql``}${
+            circleIds.length ? sql` or p.circle_id = any(${ids(circleIds)})` : sql``})
+          ${circleFilter}
           and ${postVisible} and not ${memberRepost(sql`p.id`)}
           ${before(sql`p.created_at`, sql`p.id`)}
         order by p.created_at desc, p.id desc
@@ -1104,7 +1144,7 @@ export class PostsService implements OnModuleDestroy {
         union all
         (select r.post_id, r.created_at, r.member_id
         from reposts r join posts p on p.id = r.post_id join members a on a.id = p.author_id
-        where ${byMember(sql`r.member_id`)} and ${postVisible} and p.gist_id is null
+        where ${byMember(sql`r.member_id`)} and ${postVisible} and p.gist_id is null and p.circle_id is null
           and not ${memberRepost(sql`r.post_id`, sql`(r.created_at, r.member_id)`)}
           ${before(sql`r.created_at`, sql`r.post_id`)}
         order by r.created_at desc, r.post_id desc
@@ -1124,8 +1164,8 @@ export class PostsService implements OnModuleDestroy {
     // Only posts by members the viewer can see are shown, so for them being in
     // `members` means being the viewer or someone they follow.
     const listed = new Set(memberIds)
-    const reasonFor = (authorId: string): FeedReason | null =>
-      !reasons ? null : authorId === viewerId ? 'own' : listed.has(authorId) ? 'following' : 'community'
+    const reasonFor = (post: PostView): FeedReason | null =>
+      !reasons ? null : post.authorId === viewerId ? 'own' : listed.has(post.authorId) ? 'following' : post.circle ? 'circle' : 'community'
     const last = page.at(-1)
     return {
       // A post that went out of sight between the two reads is simply left out.
@@ -1136,7 +1176,7 @@ export class PostsService implements OnModuleDestroy {
           const repostedBy = { id: e.reposter_id, handle: e.reposter_handle!, displayName: e.reposter_name }
           return [{ ...post, reason: 'repost', repostedBy }]
         }
-        return [{ ...post, reason: reasonFor(post.authorId), repostedBy: null }]
+        return [{ ...post, reason: reasonFor(post), repostedBy: null }]
       }),
       cursor: rows.length > limit && last ? encodeExactCursor(last.cursor_at, last.post_id) : null,
     }
@@ -1196,6 +1236,8 @@ export class PostsService implements OnModuleDestroy {
             and(
               inFeeds,
               eq(posts.authorId, viewerId),
+              // Discover never shows a circle's posts, not even to their author (docs/adr/0053).
+              isNull(posts.circleId),
               sql`${posts.createdAt} > now() - make_interval(mins => ${DISCOVER_RULES.ownPostsMinutes}::int)`,
             ),
             { order: [desc(posts.createdAt), desc(posts.id)], limit: 20 },
@@ -1258,8 +1300,8 @@ export class PostsService implements OnModuleDestroy {
         where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.created_at > ${since} and p.created_at <= ${until}
           and p.deleted_at is null and p.removed_at is null and a.active
           -- Posts marked sensitive are never recommended, to anyone (ADR 0020), nor
-          -- posts with a moderator's label (docs/adr/0049).
-          and p.adult_label is null and p.moderator_label is null
+          -- posts with a moderator's label (docs/adr/0049), nor a circle's (docs/adr/0053).
+          and p.adult_label is null and p.moderator_label is null and p.circle_id is null
           and not exists(select 1 from held h where h.post_id = p.id)
       ),
       -- Under 18, worked out once for each author rather than for each post.
@@ -1273,12 +1315,12 @@ export class PostsService implements OnModuleDestroy {
         select r.root_id as post_id, r.author_id as member_id
         from posts r join members m on m.id = r.author_id and m.active
         where r.created_at > ${since} and r.created_at <= ${until} and r.root_id in (select id from candidates)
-          and r.deleted_at is null and r.removed_at is null
+          and r.deleted_at is null and r.removed_at is null and r.circle_id is null
         union all
         select q.quote_post_id, q.author_id
         from posts q join members m on m.id = q.author_id and m.active
         where q.created_at > ${since} and q.created_at <= ${until} and q.quote_post_id in (select id from candidates)
-          and q.deleted_at is null and q.removed_at is null
+          and q.deleted_at is null and q.removed_at is null and q.circle_id is null
       ),
       conversations as (
         select a.post_id, count(distinct a.member_id) as people
@@ -1348,11 +1390,14 @@ export class PostsService implements OnModuleDestroy {
         from posts p
         where p.author_id in (select id from followed) and p.root_id is not null
           and p.created_at > ${since} and p.created_at <= ${until} and p.deleted_at is null and p.removed_at is null
+          -- What someone did inside a circle is never named to anyone outside it (docs/adr/0053).
+          and p.circle_id is null
         union all
         select p.quote_post_id, p.author_id, p.created_at, 'quoted'
         from posts p
         where p.author_id in (select id from followed) and p.quote_post_id is not null
           and p.created_at > ${since} and p.created_at <= ${until} and p.deleted_at is null and p.removed_at is null
+          and p.circle_id is null
         union all
         select rp.post_id, rp.member_id, rp.created_at, 'reposted'
         from reposts rp
@@ -1439,7 +1484,8 @@ export class PostsService implements OnModuleDestroy {
 
   /**
    * Keeps one of the member's own live top-level posts at the top of their
-   * profile, in place of any they pinned before. False if it is not one.
+   * profile, in place of any they pinned before. False if it is not one, and for a
+   * post in a circle, which never leaves it (docs/adr/0053).
    */
   async pinToProfile(memberId: string, postId: string): Promise<boolean> {
     const rows = await this.db
@@ -1449,7 +1495,7 @@ export class PostsService implements OnModuleDestroy {
         and(
           eq(members.id, memberId),
           sql`exists(select 1 from posts p where p.id = ${postId} and p.author_id = ${memberId}
-            and p.reply_parent_id is null and p.gist_id is null and p.deleted_at is null and p.removed_at is null)`,
+            and p.reply_parent_id is null and p.gist_id is null and p.circle_id is null and p.deleted_at is null and p.removed_at is null)`,
         ),
       )
       .returning({ id: members.id })
@@ -1548,8 +1594,9 @@ export class PostsService implements OnModuleDestroy {
       join members m on m.id = p.author_id and m.active
       where p.reply_parent_id is null and p.gist_id is null and not p.superseded and p.deleted_at is null and p.removed_at is null and p.created_at > ${since}
         and p.like_count + p.reply_count > 0
-        -- Posts marked sensitive never trend (ADR 0020), nor posts with a moderator's label (docs/adr/0049).
-        and p.adult_label is null and p.moderator_label is null
+        -- Posts marked sensitive never trend (ADR 0020), nor posts with a moderator's label (docs/adr/0049),
+        -- nor a circle's (docs/adr/0053).
+        and p.adult_label is null and p.moderator_label is null and p.circle_id is null
       order by p.reply_count * 2 + p.like_count desc, p.created_at desc, p.id desc
       limit ${TRENDING_CANDIDATES}`)
     return rows.map((r) => r.id)
@@ -1707,7 +1754,7 @@ export class PostsService implements OnModuleDestroy {
           eq(posts.gistId, gistId),
           visibleAuthor(viewerId, sql`${posts.authorId}`, sql`${members.active}`),
           or(
-            and(live, postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`)),
+            and(live, postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`, sql`${posts.circleId}`)),
             sql`exists(select 1 from posts child where child.reply_parent_id = ${posts.id})`,
           ),
         ),
@@ -1763,9 +1810,11 @@ export class PostsService implements OnModuleDestroy {
           eq(posts.id, parentId),
           isNull(posts.gistId),
           visibleAuthor(viewerId, sql`${posts.authorId}`, sql`${members.active}`),
+          // A circle's thread is wholly inside it: outside it, not even a placeholder (docs/adr/0053).
+          circleOpenTo(viewerId, sql`${posts.circleId}`, sql`${posts.authorId}`),
           // A parent the viewer may not see (gone, marked sensitive, or a minor's to someone signed out) is a placeholder that keeps the replies under it in reach.
           or(
-            and(live, postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`)),
+            and(live, postAllowed(viewerId, sql`${posts.adultLabel}`, sql`${posts.authorId}`, sql`${posts.circleId}`)),
             sql`exists(select 1 from posts child where child.reply_parent_id = ${posts.id})`,
           ),
         ),
@@ -1805,9 +1854,14 @@ export class PostsService implements OnModuleDestroy {
     }
     const parentAuthor = parentId ? sql`(select author_id from posts where id = ${parentId})` : sql`(select host_id from gists where id = ${gist})`
     const within = parentId ? sql`p.reply_parent_id = ${parentId}` : sql`(p.reply_parent_id is null and p.gist_id = ${gist})`
-    const visible = and(visibleAuthor(viewerId, sql`p.author_id`, sql`a.active`), sql`not ${hiddenFromPlayer(viewerId, sql`p.root_id`, sql`p.author_id`)}`)
+    // A reply in a circle the viewer is not in is not even a placeholder (docs/adr/0053).
+    const visible = and(
+      visibleAuthor(viewerId, sql`p.author_id`, sql`a.active`),
+      sql`not ${hiddenFromPlayer(viewerId, sql`p.root_id`, sql`p.author_id`)}`,
+      circleOpenTo(viewerId, sql`p.circle_id`, sql`p.author_id`),
+    )
     // A reply the viewer may not see (marked sensitive, or a minor's to someone signed out) is a placeholder, like a deleted one.
-    const allowed = postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`)
+    const allowed = postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`, sql`p.circle_id`)
     type ReplyRow = {
       id: string
       reply_parent_id: string | null
@@ -1848,7 +1902,7 @@ export class PostsService implements OnModuleDestroy {
               or not ${allowed})
             -- An erased account's replies are all deleted, so they come only as
             -- placeholders keeping other people's replies under them in reach.
-            and (${visible} or a.deleted_at is not null)
+            and (${visible} or (a.deleted_at is not null and ${circleOpenTo(viewerId, sql`p.circle_id`, sql`p.author_id`)}))
             and ((p.deleted_at is null and p.removed_at is null and p.hidden_by_host_at is null and ${allowed})
               or (p.hidden_by_host_at is not null and p.deleted_at is null and p.removed_at is null)
               or exists(select 1 from posts child where child.reply_parent_id = p.id))
@@ -1884,7 +1938,8 @@ export class PostsService implements OnModuleDestroy {
           'story', null,
           'deleted', false, 'reason', null, 'repostedBy', null,
           'pinnedOnProfile', false, 'pinnedInCommunity', false, 'viewerCanPinInCommunity', false,
-          'community', case when c.id is null then null else json_build_object('slug', c.slug, 'name', c.name) end
+          'community', case when c.id is null then null else json_build_object('slug', c.slug, 'name', c.name) end,
+          'circle', ${postCircleOf(sql`p.circle_id`)}
         ) end as view
       from page join posts p on p.id = page.id
       join members a on a.id = p.author_id
@@ -1937,6 +1992,13 @@ export class PostsService implements OnModuleDestroy {
    * (NotAnAnnouncementError), only from one of its moderators
    * (NotACommunityModeratorError), and once a day per community
    * (AnnouncementTooSoonError).
+   *
+   * `circle` posts into one of the author's circles (docs/adr/0053); a reply and a
+   * story's update land in their parent's or story's circle whatever is asked. Only
+   * someone in the circle now may post there (NOT_IN_CIRCLE). A post in a circle
+   * cannot quote or be quoted, nor be in a community; only the circle's members are
+   * told about it; it rings no bells and Keke does not answer it; and its pictures
+   * and video are kept in the private place.
    */
   async create(
     authorId: string,
@@ -1958,6 +2020,7 @@ export class PostsService implements OnModuleDestroy {
       gist,
       gistAccess,
       storyOf: storyId,
+      circle,
     }: {
       replyTo?: string
       communitySlug?: string
@@ -1981,12 +2044,14 @@ export class PostsService implements OnModuleDestroy {
       gistAccess?: (memberId: string) => boolean
       /** An update to this story (docs/adr/0024): the first post's ID. Only its author adds one. */
       storyOf?: string
+      /** A new post in this circle (docs/adr/0053): its ID. */
+      circle?: string
     } = {},
   ): Promise<{ id: string; linkUrl: string | null }> {
-    let parent: { id: string; authorId: string; rootId: string | null; communityId: string | null } | undefined
+    let parent: { id: string; authorId: string; rootId: string | null; communityId: string | null; circleId: string | null } | undefined
     let communityId: string | null = null
     let quoted: { id: string; authorId: string } | undefined
-    let story: { id: string; communityId: string | null; replyAudience: ReplyAudience } | undefined
+    let story: { id: string; communityId: string | null; circleId: string | null; replyAudience: ReplyAudience } | undefined
 
     if (announce && (replyTo || gist || storyId || !communitySlug)) {
       throw new NotAnAnnouncementError('only a new post in a community can notify its members')
@@ -1997,7 +2062,7 @@ export class PostsService implements OnModuleDestroy {
       // which is not itself an update.
       if (replyTo || gist) throw new StoryNotFoundError('an update to a story is not a reply')
       ;[story] = await this.db
-        .select({ id: posts.id, communityId: posts.communityId, replyAudience: posts.replyAudience })
+        .select({ id: posts.id, communityId: posts.communityId, circleId: posts.circleId, replyAudience: posts.replyAudience })
         .from(posts)
         .where(and(eq(posts.id, storyId), eq(posts.authorId, authorId), topLevel, isNull(posts.storyId), live))
       if (!story) throw new StoryNotFoundError('you can only add updates to your own posts')
@@ -2005,9 +2070,9 @@ export class PostsService implements OnModuleDestroy {
     }
 
     if (quote) {
-      // The same test as for replying: live, by an active member, no block either way.
-      ;[quoted] = await this.db
-        .select({ id: posts.id, authorId: posts.authorId })
+      // The same test as for replying: live, by an active member, no block either way, and seen by the author.
+      const [found] = await this.db
+        .select({ id: posts.id, authorId: posts.authorId, circleId: posts.circleId })
         .from(posts)
         .innerJoin(members, eq(members.id, posts.authorId))
         .where(
@@ -2018,15 +2083,19 @@ export class PostsService implements OnModuleDestroy {
             eq(members.active, true),
             sql`not ${blockedEitherWay(authorId, sql`"posts"."author_id"`)}`,
             adultContentAllowed(authorId, sql`"posts"."adult_label"`, sql`"posts"."author_id"`),
+            circleOpenTo(authorId, sql`"posts"."circle_id"`, sql`"posts"."author_id"`),
           ),
         )
-      if (!quoted) throw new QuotedPostNotFoundError('the post you are quoting is no longer available')
+      if (!found) throw new QuotedPostNotFoundError('the post you are quoting is no longer available')
+      // A circle's post never leaves it, even for its members (docs/adr/0053).
+      if (found.circleId) throw new CircleRefusedError('circle_quote', 'A post in a circle can’t be quoted.')
+      quoted = { id: found.id, authorId: found.authorId }
     }
 
     if (replyTo) {
       // You can only reply to something a reader could currently see.
       ;[parent] = await this.db
-        .select({ id: posts.id, authorId: posts.authorId, rootId: posts.rootId, communityId: posts.communityId })
+        .select({ id: posts.id, authorId: posts.authorId, rootId: posts.rootId, communityId: posts.communityId, circleId: posts.circleId })
         .from(posts)
         .innerJoin(members, eq(members.id, posts.authorId))
         .where(
@@ -2037,6 +2106,8 @@ export class PostsService implements OnModuleDestroy {
             eq(members.active, true),
             sql`not ${blockedEitherWay(authorId, sql`"posts"."author_id"`)}`,
             adultContentAllowed(authorId, sql`"posts"."adult_label"`, sql`"posts"."author_id"`),
+            // A circle's post is not there for anyone outside it (docs/adr/0053).
+            circleOpenTo(authorId, sql`"posts"."circle_id"`, sql`"posts"."author_id"`),
           ),
         )
       if (!parent) throw new ParentNotFoundError('the post you are replying to no longer exists')
@@ -2059,6 +2130,18 @@ export class PostsService implements OnModuleDestroy {
       if (!community.joined && !anyMember) throw new NotACommunityMemberError('join the community to post in it')
       if (announce && !community.mayAnnounce) throw new NotACommunityModeratorError("only its moderators can notify a community's members")
       communityId = community.id
+    }
+
+    // A reply and a story's update stay in their conversation's circle; a new post goes where it was asked (docs/adr/0053).
+    let circleId = parent ? parent.circleId : story ? story.circleId : gist ? null : (circle ?? null)
+    // A circle asked for that the conversation is not in is refused, never posted somewhere else.
+    const mismatch = () => new CircleRefusedError('circle_mismatch', 'This conversation isn’t in that circle.')
+    if (circle && !circleId) throw mismatch()
+    if (circleId) {
+      if (quote) throw new CircleRefusedError('circle_quote', 'A post in a circle can’t quote another post.')
+      if (communityId || (communitySlug && !parent && !story)) {
+        throw new CircleRefusedError('circle_community', 'A post in a circle can’t also be in a community.')
+      }
     }
 
     if (sensitive) {
@@ -2110,6 +2193,19 @@ export class PostsService implements OnModuleDestroy {
         if (!locked.allowed) throw new ReplyNotAllowedError('the host limited who can reply')
         gistHost = locked.hostId
       }
+      // Only someone in the circle now posts in it, a reply or an update included. A new
+      // post goes into the circle a merged school's circle counts as now.
+      if (circleId) {
+        const [member] = await tx
+          .execute<{ in: boolean; now: string | null; asked: string | null }>(
+            sql`select ${inCircle(authorId, sql`${circleId}::uuid`)} as in, ${circleAsNow(sql`${circleId}::uuid`)} as now,
+              ${circle ? circleAsNow(sql`${circle}::uuid`) : sql`null::uuid`} as asked`,
+          )
+          .then((r) => r.rows)
+        if (!member?.in) throw NOT_IN_CIRCLE()
+        if (circle && member.asked !== member.now) throw mismatch()
+        if (!parent && !story) circleId = member.now
+      }
       // An announcement takes the community's one for the day, or is refused: the
       // update lets a single post through when two moderators send at once, and
       // is undone with everything else if the post fails further down.
@@ -2143,6 +2239,7 @@ export class PostsService implements OnModuleDestroy {
           gifAlt: gif ? gif.description : null,
           communityId,
           gistId: gist ?? null,
+          circleId,
           replyParentId: parent?.id ?? null,
           rootId: parent ? (parent.rootId ?? parent.id) : null,
           quotePostId: quoted?.id ?? null,
@@ -2219,13 +2316,20 @@ export class PostsService implements OnModuleDestroy {
       // told again that it mentions them, and only the first few others named are told at all.
       const replyRecipient = parent?.authorId ?? gistHost
       const mentionable = await recordMentions(tx, { id: row!.id, authorId, text })
-      // Keke answers a mention in a conversation, never in a Gist and never its own (docs/adr/0030).
+      // Keke answers a mention in a conversation, never in a Gist or a circle (its text would go to an
+      // outside model, docs/adr/0053) and never its own (docs/adr/0030).
       // recordMentions has already left Keke out if either side blocked the other.
-      askKeke = !gist && authorId !== KEKE_ID && mentionable.includes(KEKE_ID)
+      askKeke = !gist && !circleId && authorId !== KEKE_ID && mentionable.includes(KEKE_ID)
       const named = mentionable.filter(
         (id) => id !== replyRecipient && id !== quoted?.authorId && !followers.includes(id),
       )
-      const told = gist ? new Set(await this.whoOpensGist(tx, gist, [...named, ...(replyRecipient ? [replyRecipient] : [])], gistAccess)) : null
+      // In a Gist, only those who can open it are told; in a circle, only its members (docs/adr/0053).
+      const toTell = [...named, ...followers, ...(replyRecipient ? [replyRecipient] : [])]
+      const told = gist
+        ? new Set(await this.whoOpensGist(tx, gist, toTell, gistAccess))
+        : circleId
+          ? new Set(await this.whoIsInCircle(tx, circleId, toTell))
+          : null
       const mentioned = named.filter((id) => !told || told.has(id)).slice(0, MENTIONS_NOTIFIED_MAX)
       await notify(tx, [
         ...(replyRecipient && (!told || told.has(replyRecipient))
@@ -2237,7 +2341,7 @@ export class PostsService implements OnModuleDestroy {
           : []),
         ...mentioned.map((recipientId) => ({ recipientId, kind: 'mention' as const, actorId: authorId, postId: row!.id })),
         ...followers
-          .filter((recipientId) => recipientId !== quoted?.authorId)
+          .filter((recipientId) => recipientId !== quoted?.authorId && (!told || told.has(recipientId)))
           .map((recipientId) => ({ recipientId, kind: 'story_update' as const, actorId: authorId, postId: row!.id })),
       ])
       // After the mentions, so a member the post names is told that and not both.
@@ -2245,11 +2349,12 @@ export class PostsService implements OnModuleDestroy {
       await alongside?.(tx, row!.id)
       return { id: row!.id, linkUrl, marked: row!.adultLabel !== null }
     })
-    // Its pictures or video were published before it was marked: they move to the private place (ADR 0025).
-    if (created.marked && (images.length > 0 || video)) await this.placeMedia(created.id)
+    // Its pictures or video were published before it was marked, or before it went into its circle:
+    // they move to the private place (ADR 0025, docs/adr/0053).
+    if ((created.marked || circleId) && (images.length > 0 || video)) await this.placeMedia(created.id)
     if (askKeke) await this.queueKeke(created.id)
-    // A new post or quote rings the bells on its author's profile; a reply or a Gist's comment does not.
-    if (!parent && !gist) this.ring(authorId, created.id)
+    // A new post or quote rings the bells on its author's profile; a reply, a Gist's comment and a circle's post do not.
+    if (!parent && !gist && !circleId) this.ring(authorId, created.id)
     return { id: created.id, linkUrl: created.linkUrl }
   }
 
@@ -2303,6 +2408,15 @@ export class PostsService implements OnModuleDestroy {
         and not ${strangerToMinor(sql`pb.member_id`, author)}
         and not exists(select 1 from notifications told where told.post_id = ${postId}::uuid and told.recipient_id = pb.member_id)`)
     return rowCount ?? 0
+  }
+
+  /** Which of `ids` are in the circle now (docs/adr/0053): the only ones told about a post in it. */
+  private async whoIsInCircle(q: Pick<Db, 'execute'>, circleId: string, ids: string[]): Promise<string[]> {
+    const candidates = [...new Set(ids)]
+    if (!candidates.length) return []
+    const { rows } = await q.execute<{ id: string }>(sql`
+      select m.id from unnest(${sql.param(candidates)}::uuid[]) as m(id) where ${inCircle(sql`m.id`, sql`${circleId}::uuid`)}`)
+    return rows.map((r) => r.id)
   }
 
   private async whoOpensGist(q: Pick<Db, 'execute'>, gistId: string, ids: string[], flagAllows: ((memberId: string) => boolean) | undefined): Promise<string[]> {
@@ -2430,7 +2544,8 @@ export class PostsService implements OnModuleDestroy {
       .from(postPolls)
       .innerJoin(posts, eq(posts.id, postPolls.postId))
       .innerJoin(members, eq(members.id, posts.authorId))
-      .where(and(eq(postPolls.postId, postId), pollReadableBy(viewerId)))
+      // Who voted names who is in a circle, so it is for its members now: not its author once they left (docs/adr/0053).
+      .where(and(eq(postPolls.postId, postId), pollReadableBy(viewerId), sql`(${posts.circleId} is null or ${viewerId ? inCircle(viewerId, sql`${posts.circleId}`) : sql`false`})`))
     if (!visible) return null
     let before = sql`true`
     if (cursor) {
@@ -2515,6 +2630,8 @@ export class PostsService implements OnModuleDestroy {
   async repost(memberId: string, postId: string): Promise<boolean> {
     const [visible] = await this.select(memberId, eq(posts.id, postId), { limit: 1 })
     if (!visible) return false
+    // A circle's post never leaves it, even for its members (docs/adr/0053).
+    if (visible.circle) throw new CircleRefusedError('circle_repost', 'A post in a circle can’t be reposted.')
     await this.db.insert(reposts).values({ memberId, postId }).onConflictDoNothing()
     await notify(this.db, [{ recipientId: visible.authorId, kind: 'repost', actorId: memberId, postId }])
     return true

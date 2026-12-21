@@ -21,6 +21,8 @@ import {
   spanText,
 } from '@/lib/schools'
 import { getMySchools, getSchool, getSchoolPeople } from '@/lib/schools-server'
+import { type Circle, circleHref, circleMembersText, circleShortName, circlesAt } from '@/lib/circles'
+import { getMyCircles } from '@/lib/circles-server'
 import { lagosYear, orNotFound, schoolsMember } from '../_components/gate'
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -62,7 +64,7 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
   const year = typeof query.year === 'string' && /^\d{4}$/.test(query.year) ? Number(query.year) : null
   const mine = school.mine
   // Your lists, a few people each, while you let anyone see you here; your counts otherwise.
-  const [lists, counts] = mine
+  const [lists, counts, circles] = mine
     ? await Promise.all([
         mine.findable === 'only_me'
           ? []
@@ -70,8 +72,10 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
               peopleListsFor(mine).map(async (list) => ({ list, answer: await orNotFound(getSchoolPeople(school.slug, list, FIRST_FEW)) })),
             ),
         orNotFound(getMySchools()).then((schools) => schools.find((s) => s.slug === school.slug)),
+        // Its circles you are in (docs/adr/0053).
+        orNotFound(getMyCircles()).then((all) => circlesAt(all, school.slug)),
       ])
-    : [[], undefined]
+    : [[], undefined, []]
   const justHid = typeof query.hidden === 'string' && HANDLE.test(query.hidden) ? query.hidden : null
 
   return (
@@ -122,6 +126,8 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
           <NotMySchoolForm slug={school.slug} fromName={mine.mergedFrom.name} />
         </section>
       ) : null}
+
+      {mine ? <CirclesHere circles={circles} onlyMe={mine.findable === 'only_me'} /> : null}
 
       {mine ? (
         <PeopleHere
@@ -286,3 +292,40 @@ function NamesAndPlaces({ school }: { school: SchoolPage }) {
 }
 
 const LINK = 'inline-flex min-h-10 items-center gap-2 font-semibold text-accent-strong hover:underline'
+
+/** Your circles at this school (docs/adr/0053), or why you are in none of them. */
+function CirclesHere({ circles, onlyMe }: { circles: Circle[]; onlyMe: boolean }) {
+  return (
+    <section className="content-panel flex flex-col gap-3" aria-labelledby="school-circles-heading">
+      <h2 id="school-circles-heading" className="section-title">
+        Your circles here
+      </h2>
+      {circles.length ? (
+        <ul className="circle-list">
+          {circles.map((circle) => (
+            <li key={circle.id} className="circle-row">
+              <span className="circle-mark is-small" aria-hidden="true">
+                <LockIcon size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  <Link href={circleHref(circle.id)} prefetch={false} className="hover:underline">
+                    {circleShortName(circle)}
+                  </Link>
+                </p>
+                <p className="text-sm text-muted">{circle.joined ? circleMembersText(circle.members) : 'You left it'}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="field-hint">
+          {onlyMe
+            ? 'You chose Only me here, so you’re in none of its circles. Choose My years to join your set’s circle.'
+            : 'You’re in none of its circles.'}
+        </p>
+      )}
+      <p className="field-hint">Only the people in a circle see what is posted there.</p>
+    </section>
+  )
+}

@@ -12,12 +12,13 @@ import { excerpt } from '@/lib/previews'
 import { REPLY_AUDIENCES } from '@/lib/reply-audience'
 import { replyContextView } from '@/lib/reply-context'
 import { canMarkSensitive } from '@/lib/sensitive'
+import { circleHref } from '@/lib/circles'
 import { Avatar } from './avatar'
 import { EmptyState } from './empty-state'
 import type { FeedSource } from './feed-source'
 import { FounderBadge } from './founder-badge'
 import { OfficialBadge } from './official-badge'
-import { BookmarkIcon, BubbleIcon, DotsIcon, HeartIcon, PinIcon, RepostIcon } from './icons'
+import { BookmarkIcon, BubbleIcon, DotsIcon, HeartIcon, LockIcon, PinIcon, RepostIcon } from './icons'
 import { LikeButton } from './like-button'
 import { LinkCard } from './link-card'
 import { ModeratorLabelNote } from './moderator-label'
@@ -124,6 +125,7 @@ export function PostItem({
   focused = false,
   inThread = false,
   hideCommunity = false,
+  hideCircle = false,
   explain = false,
   replyAction,
   threadToggle,
@@ -140,6 +142,8 @@ export function PostItem({
   inThread?: boolean
   /** On a community's own page, every post is from it; the label would be noise. */
   hideCommunity?: boolean
+  /** On a circle's own page, likewise for its circle (docs/adr/0053). */
+  hideCircle?: boolean
   /** Home feeds say why every post is there, not only the ones the Following feed picked. */
   explain?: boolean
   /** A thread supplies an in-place target picker; ordinary feeds retain navigation. */
@@ -170,6 +174,12 @@ export function PostItem({
   const community = post.community ? (
     <Link prefetch={false} href={`/c/${post.community.slug}`} className="font-semibold text-accent-strong hover:underline">
       {post.community.name}
+    </Link>
+  ) : null
+  // A post in a circle (docs/adr/0053) shows a lock and the circle's name, wherever it is shown.
+  const circle = post.circle ? (
+    <Link prefetch={false} href={circleHref(post.circle.id)} className="font-semibold text-accent-strong hover:underline">
+      {post.circle.name}
     </Link>
   ) : null
   const reposter = post.reason === 'repost' ? post.repostedBy : null
@@ -211,6 +221,11 @@ export function PostItem({
       <>You follow @{post.authorHandle}</>
     ) : post.reason === 'community' && community ? (
       <>From {community}, which you joined</>
+    ) : post.reason === 'circle' && circle ? (
+      <span className="inline-flex items-center gap-1.5">
+        <LockIcon size={13} />
+        <span>From your circle {circle}</span>
+      </span>
     ) : explain && community ? (
       <>Posted in {community}</>
     ) : null
@@ -228,6 +243,8 @@ export function PostItem({
   // The reason line already links the community when it names it; a chip would say it twice.
   const namesOther = post.reason !== null && post.reason !== 'community'
   const showChip = post.community && !hideCommunity && !compact && !(why && !namesOther && !reposter)
+  // In a thread only the post in focus says which circle; every post around it is in the same one.
+  const showCircle = post.circle && !hideCircle && post.reason !== 'circle' && (!inThread || focused)
 
   // In a list, a reply says whom it answers and shows the start of that post, joined to
   // it by a line; a thread already shows the conversation.
@@ -305,6 +322,15 @@ export function PostItem({
                   {post.community!.name}
                 </Link>
               ) : null}
+              {showCircle ? (
+                <Link prefetch={false} href={circleHref(post.circle!.id)} className="chip circle-chip mt-1.5">
+                  <LockIcon size={12} />
+                  <span className="min-w-0 truncate">
+                    <span className="sr-only">Only for </span>
+                    {post.circle!.name}
+                  </span>
+                </Link>
+              ) : null}
             </div>
 
             {viewerId ? (
@@ -333,13 +359,16 @@ export function PostItem({
                         >
                           Add update
                         </ComposeLink>
-                        <form action={setProfilePin}>
-                          <input type="hidden" name="id" value={post.id} />
-                          <input type="hidden" name="on" value={post.pinnedOnProfile ? '0' : '1'} />
-                          <SubmitButton className="menu-item">
-                            {post.pinnedOnProfile ? 'Unpin from your profile' : 'Pin to your profile'}
-                          </SubmitButton>
-                        </form>
+                        {/* A circle's post can't be pinned to a profile, where others would see it. */}
+                        {post.circle ? null : (
+                          <form action={setProfilePin}>
+                            <input type="hidden" name="id" value={post.id} />
+                            <input type="hidden" name="on" value={post.pinnedOnProfile ? '0' : '1'} />
+                            <SubmitButton className="menu-item">
+                              {post.pinnedOnProfile ? 'Unpin from your profile' : 'Pin to your profile'}
+                            </SubmitButton>
+                          </form>
+                        )}
                         <ReplyAudienceMenuItems post={post} />
                       </>
                     )}
@@ -465,7 +494,8 @@ export function PostItem({
       <div className="post-actions">
         {replyAction ?? <ReplyLink id={post.id} href={`${href}#compose`} count={post.replyCount} disabled={viewerId !== null && !post.viewerCanReply} />}
 
-        {gist ? null : viewerId ? (
+        {/* A circle's post can't be reposted or quoted: it stays in its circle. */}
+        {gist || post.circle ? null : viewerId ? (
           <RepostButton id={post.id} reposted={post.viewerReposted} count={post.repostCount} />
         ) : (
           <span className="icon-btn pointer-events-none">
@@ -501,7 +531,8 @@ export function PostItem({
               </SubmitButton>
             </form>
           ) : null}
-          {gist ? null : <ShareButton id={post.id} handle={post.authorHandle} name={post.authorName} avatar={post.authorAvatar} text={excerpt(post.text)} />}
+          {/* Sharing sends the post's words to other apps, so a circle's post has no Share. */}
+          {gist || post.circle ? null : <ShareButton id={post.id} handle={post.authorHandle} name={post.authorName} avatar={post.authorAvatar} text={excerpt(post.text)} />}
         </div>
       </div>
     </article>
@@ -526,6 +557,7 @@ export function PostList({
   empty,
   more,
   hideCommunity,
+  hideCircle,
   explain,
   end,
 }: {
@@ -537,6 +569,7 @@ export function PostList({
   /** The feed these posts come from and where they end, so older posts can load onto the list. */
   more?: { source: FeedSource; cursor: string | null }
   hideCommunity?: boolean
+  hideCircle?: boolean
   explain?: boolean
   /** Said where the list ends, in place of "No older posts". */
   end?: ReactNode
@@ -553,7 +586,7 @@ export function PostList({
       <ul className="post-list">
         {posts.map((post) => (
           <li key={post.id}>
-            <PostItem post={post} viewerId={viewerId} now={now} hideCommunity={hideCommunity} explain={explain} />
+            <PostItem post={post} viewerId={viewerId} now={now} hideCommunity={hideCommunity} hideCircle={hideCircle} explain={explain} />
           </li>
         ))}
       </ul>

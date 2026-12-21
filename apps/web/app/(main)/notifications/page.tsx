@@ -96,21 +96,23 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
       {n.actor?.founder ? <> <FounderBadge plain /></> : null}
     </>
   )
+  // Something in one of your circles (docs/adr/0053) says which one.
+  const inCircle = n.post?.circle ? <> in {n.post.circle.name}</> : null
   switch (n.kind) {
     case 'reply':
-      return { icon: <BubbleIcon size={18} />, text: <>{who} {n.post?.gistId ? 'replied in a Gist' : 'replied to your post'}</> }
+      return { icon: <BubbleIcon size={18} />, text: <>{who} {n.post?.gistId ? 'replied in a Gist' : 'replied to your post'}{inCircle}</> }
     case 'like':
-      return { icon: <HeartIcon size={18} filled />, text: <>{who} liked your post</> }
+      return { icon: <HeartIcon size={18} filled />, text: <>{who} liked your post{inCircle}</> }
     case 'repost':
       return { icon: <RepostIcon size={18} />, text: <>{who} reposted your post</> }
     case 'quote':
       return { icon: <QuoteIcon size={17} />, text: <>{who} quoted your post</> }
     case 'mention':
-      return { icon: <MentionIcon size={18} />, text: <>{who} mentioned you{n.post?.gistId ? ' in a Gist' : ''}</> }
+      return { icon: <MentionIcon size={18} />, text: <>{who} mentioned you{n.post?.gistId ? ' in a Gist' : inCircle}</> }
     case 'follow':
       return { icon: <FollowIcon size={18} />, text: <>{who} followed you</> }
     case 'story_update':
-      return { icon: <StoryIcon size={18} />, text: <>{who} added to their story</> }
+      return { icon: <StoryIcon size={18} />, text: <>{who} added to their story{inCircle}</> }
     case 'community_announcement':
       return { icon: <MegaphoneIcon size={18} />, text: <>{who} posted an announcement in {n.community?.name ?? 'a community'}</> }
     case 'new_post':
@@ -213,6 +215,7 @@ function describe(n: Notification): { icon: ReactNode; text: ReactNode } {
 /** keke_news (ADR 0030): how the morning's draft went, for site moderators. The push and email say the same (apps/api/src/email/digest.ts). */
 const KEKE_NEWS: Record<string, string> = {
   waiting: 'Keke’s news for today is ready to check. Nothing is posted unless a site moderator approves it by 08:00.',
+  ready: 'Keke’s news for today is ready. It is posted at 08:00 as Keke wrote it, unless a site moderator changes or skips it.',
   too_few: 'No news from Keke today: fewer than three headlines were carried by three or more outlets.',
   failed: 'Keke could not draft today’s news: the model gave no usable answer.',
   over_budget: 'Keke did not draft today’s news: it has reached this month’s spending cap.',

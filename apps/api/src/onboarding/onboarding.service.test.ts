@@ -15,6 +15,7 @@ import { ModerationService } from '../moderation/moderation.service.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
 import type { LimitKind, RateLimiter } from '../rate-limit.js'
 import { db, migrate, pool, reset } from '../test-db.js'
+import { aSchoolWithASet } from '../circles/test-circles.js'
 import { OnboardingController } from './onboarding.controller.js'
 import { OnboardingService, SUGGESTION_LIMIT } from './onboarding.service.js'
 
@@ -246,4 +247,11 @@ test('completing draws one action from the shared budget per join and follow', a
   await assert.rejects(controller.complete(req, { communities: Array(51).fill('lagos') }), BadRequestException)
   assert.throws(() => controller.suggestions(req, { communities: 'lagos,../etc' }), BadRequestException)
   assert.deepEqual(await controller.suggestions(req, { communities: 'lagos,abuja' }), [])
+})
+
+test('posts in a circle do not make someone a suggestion (docs/adr/0053)', async () => {
+  const { circle } = await aSchoolWithASet(db, [ada, bayo])
+  await say(ada, 5, null, { circleId: circle })
+  await say(bayo, 30)
+  assert.deepEqual((await service.suggestions(me, [])).map((p) => p.handle), ['bayo'])
 })

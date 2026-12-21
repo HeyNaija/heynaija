@@ -180,7 +180,7 @@ export class IdeasService {
       from ideas i join posts p on p.id = i.post_id join members a on a.id = p.author_id
       where p.deleted_at is null and p.removed_at is null
         and ${visibleAuthor(viewerId, sql`p.author_id`, sql`a.active`)}
-        and ${postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`)}
+        and ${postAllowed(viewerId, sql`p.adult_label`, sql`p.author_id`, sql`p.circle_id`)}
         and ${where}
       order by ${order}
       limit ${limit} offset ${offset}`)
@@ -245,7 +245,7 @@ export class IdeasService {
           and exists(select 1 from posts dp join members da on da.id = dp.author_id
             where dp.id = d.post_id and dp.deleted_at is null and dp.removed_at is null
               and ${visibleAuthor(viewerId, sql`dp.author_id`, sql`da.active`)}
-              and ${postAllowed(viewerId, sql`dp.adult_label`, sql`dp.author_id`)})
+              and ${postAllowed(viewerId, sql`dp.adult_label`, sql`dp.author_id`, sql`dp.circle_id`)})
         where i.post_id = ${id}`)
     ).rows
     const timeline = await this.db

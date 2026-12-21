@@ -1,4 +1,5 @@
 import { type Db, members, notifications, OPTIONAL_NOTIFICATION_KINDS, type PushDeviceService, pushDevices, pushSubscriptions } from '@heynaija/db'
+import { circleNameOf } from '../circles/circle-access.js'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { EXCERPT_MAX, KINDS_WITH_EXCERPT } from '../email/digest.js'
@@ -375,14 +376,16 @@ export class PushNotificationsService {
       gist_id: string | null
       post_text: string | null
       community_name: string | null
+      circle_name: string | null
       detail: string | null
       idea_kind: string | null
       idea_yours: boolean
       pending: boolean
     } & ChallengeColumns & ReminderGistColumns>(sql`
       select n.id, n.kind, a.handle as actor_handle, case when ${shown} then n.post_id end as post_id, case when ${shown} then p.gist_id end as gist_id,
-        -- The text of a post is read only for the kinds that quote it.
-        case when n.kind in (${excerptKinds}) then p.text end as post_text,
+        -- The text of a post is read only for the kinds that quote it, and never a circle's (docs/adr/0053).
+        case when n.kind in (${excerptKinds}) and p.circle_id is null then p.text end as post_text,
+        case when ${shown} then ${circleNameOf(sql`p.circle_id`)} end as circle_name,
         c.name as community_name, n.detail, i.kind as idea_kind, coalesce(p.author_id = n.recipient_id, false) as idea_yours, ${challengeColumns}, ${reminderGistColumns}, n.push_settled_at is null as pending
       ${joins}
       where ${visible(memberId, gistsOn)} and n.read_at is null
@@ -402,6 +405,7 @@ export class PushNotificationsService {
       gistId: r.gist_id,
       excerpt: r.post_text ? excerpt(r.post_text, EXCERPT_MAX) : null,
       community: r.community_name,
+      circle: r.circle_name,
       idea: r.idea_kind ? { status: r.detail, kind: r.idea_kind, yours: r.idea_yours } : null,
       challenge: challengeOf(r),
       game: r.game_id ? { id: r.game_id } : null,

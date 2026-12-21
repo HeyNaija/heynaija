@@ -703,7 +703,8 @@ export class SchoolChangesService {
    * Merges `goesId` into `staysId` (docs/adr/0052): copies its names (one with no
    * years as a short form) and its places, apart from ones the school that stays
    * has; moves its members over, marked with where they came from (a member with
-   * both keeps the entry they have there); copies their hides; and marks it merged.
+   * both keeps the entry they have there); copies their hides; points each of its
+   * circles at the same circle there (docs/adr/0053); and marks it merged.
    */
   private async merge(tx: Tx, goesId: string, staysId: string, now: Date, changeId: string): Promise<void> {
     const [names, staysNames, sites, staysSites] = await Promise.all([
@@ -765,6 +766,7 @@ export class SchoolChangesService {
       insert into org_unknowns (member_id, org_id, other_id, created_at)
       select member_id, ${staysId}, other_id, created_at from org_unknowns where org_id = ${goesId}
       on conflict do nothing`)
+    await mergeCircles(tx, goesId, staysId)
     await tx.update(orgs).set({ mergedInto: staysId, mergedAt: now }).where(eq(orgs.id, goesId))
     // What waited for the school that goes no longer can.
     await tx
@@ -792,6 +794,7 @@ export class SchoolChangesService {
       where org_id = ${staysId} and site_id in (select id from org_sites where org_id = ${staysId} and merged_from = ${goesId})`)
     await tx.delete(orgSites).where(and(eq(orgSites.orgId, staysId), eq(orgSites.mergedFrom, goesId)))
     await tx.delete(orgNames).where(and(eq(orgNames.orgId, staysId), eq(orgNames.mergedFrom, goesId)))
+    await unmergeCircles(tx, goesId)
     await tx.update(orgs).set({ mergedInto: null, mergedAt: null }).where(eq(orgs.id, goesId))
   }
 
@@ -839,7 +842,11 @@ export class SchoolChangesService {
       const locked = await this.lockOrgs(tx, [org.id, entry.mergedFrom])
       const back = locked.get(entry.mergedFrom)!
       await this.moveBack(tx, entry, back.id)
-      if (back.mergedInto) await tx.update(orgs).set({ mergedInto: null, mergedAt: null }).where(eq(orgs.id, back.id))
+      if (back.mergedInto) {
+        // Its circles are its own again too, with the posts written in them (docs/adr/0053).
+        await unmergeCircles(tx, back.id)
+        await tx.update(orgs).set({ mergedInto: null, mergedAt: null }).where(eq(orgs.id, back.id))
+      }
       return { slug: back.slug }
     })
   }
@@ -1151,4 +1158,62 @@ export class SchoolChangesService {
       lgaName: site.state && site.lga ? (lgaBySlug(site.state, site.lga)?.name ?? null) : null,
     }
   }
+}
+
+/**
+ * A merge's circles (docs/adr/0053): each circle at the school that goes counts as
+ * the same circle at the school that stays, made there if need be, so its posts
+ * are read by that circle's members. Circles already merged into it point one step
+ * on, and members' choices there ("Leave this circle", "Show in my Following feed")
+ * carry over unless they made one at the school that stays. Nothing is moved, so
+ * `unmergeCircles` gives everything back.
+ */
+async function mergeCircles(tx: Tx, goesId: string, staysId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into circles (org_id, kind, year)
+    select ${staysId}, g.kind, g.year from circles g where g.org_id = ${goesId} and g.kind = 'set'
+    on conflict (org_id, year) where kind = 'set' do nothing`)
+  await tx.execute(sql`
+    insert into circles (org_id, kind, year)
+    select ${staysId}, g.kind, g.year from circles g where g.org_id = ${goesId} and g.kind = 'all_years'
+    on conflict (org_id) where kind = 'all_years' do nothing`)
+  await tx.execute(sql`
+    update circles g set merged_into = s.id from circles s
+    where g.org_id = ${goesId} and s.org_id = ${staysId} and s.kind = g.kind and s.year is not distinct from g.year`)
+  await tx.execute(sql`
+    update circles c set merged_into = g.merged_into from circles g
+    where c.merged_into = g.id and g.org_id = ${goesId}`)
+  await tx.execute(sql`
+    insert into circle_choices (circle_id, member_id, left_at, in_following, updated_at)
+    select g.merged_into, cc.member_id, cc.left_at, cc.in_following, cc.updated_at
+    from circle_choices cc join circles g on g.id = cc.circle_id
+    where g.org_id = ${goesId}
+    on conflict do nothing`)
+}
+
+/**
+ * Undoing a merge's circles: the school's circles are its own again, and so are
+ * those of every school merged into it before, which point at its circles once more.
+ * Choices made while they were one ("Leave this circle", "Show in my Following feed")
+ * were kept on the circle that stays; they come back with the members, so nobody
+ * who left is let back in. The choices copied to the school that stays stay there,
+ * for the members who stay.
+ */
+async function unmergeCircles(tx: Tx, goesId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into circle_choices (circle_id, member_id, left_at, in_following, updated_at)
+    select g.id, cc.member_id, cc.left_at, cc.in_following, cc.updated_at
+    from circles g join circle_choices cc on cc.circle_id = g.merged_into
+    where g.org_id = ${goesId}
+    on conflict (circle_id, member_id) do update
+      set left_at = excluded.left_at, in_following = excluded.in_following, updated_at = excluded.updated_at
+      where circle_choices.updated_at < excluded.updated_at`)
+  await tx.execute(sql`update circles set merged_into = null where org_id = ${goesId}`)
+  await tx.execute(sql`
+    with recursive under(id) as (
+      select o.id from orgs o where o.merged_into = ${goesId}
+      union select o.id from orgs o join under u on o.merged_into = u.id
+    )
+    update circles c set merged_into = g.id from circles g
+    where c.org_id in (select id from under) and g.org_id = ${goesId} and g.kind = c.kind and g.year is not distinct from c.year`)
 }

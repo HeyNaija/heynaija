@@ -21,10 +21,15 @@ export type DigestItem = {
   challenge?: { id: string; phrase: string } | null
   /** chess_game_started: the game. */
   game?: { id: string } | null
-  /** keke_news: how the morning's draft went (waiting, too_few, failed, over_budget). gist_reminder: started, moved, cancelled or missed. */
+  /** keke_news: how the morning's draft went (waiting, ready, too_few, failed, over_budget). gist_reminder: started, moved, cancelled or missed. */
   detail?: string | null
   /** gist_reminder: the Gist, its title and when it is meant to start. */
   gist?: { id: string; title: string; scheduledFor: string | null } | null
+  /**
+   * The name of the circle the post is in (docs/adr/0053). The headline says where; a
+   * circle's post is never quoted, so its words stay on HeyNaija, behind a sign-in.
+   */
+  circle?: string | null
 }
 
 const nigerianTime = new Intl.DateTimeFormat('en-GB', {
@@ -63,6 +68,8 @@ export function kekeNewsHeadline(outcome: string | null | undefined): string {
   switch (outcome) {
     case 'waiting':
       return 'Keke’s news for today is ready to check. Nothing is posted unless it is approved by 08:00'
+    case 'ready':
+      return 'Keke’s news for today is ready. It is posted at 08:00 as Keke wrote it, unless a site moderator changes or skips it'
     case 'too_few':
       return 'No news from Keke today: fewer than three headlines were carried by three or more outlets'
     case 'failed':
@@ -143,22 +150,24 @@ export function linesFor<T extends DigestItem>(items: T[], webUrl: string): Line
 
   function describe(item: DigestItem, actors: string[], count: number): Omit<Line, 'items'> {
     const who = names(actors)
-    const quote = KINDS_WITH_EXCERPT.includes(item.kind) && item.excerpt ? item.excerpt : null
+    const quote = KINDS_WITH_EXCERPT.includes(item.kind) && item.excerpt && !item.circle ? item.excerpt : null
+    // "… in SDA Eleyi · 2009 set": where a circle's post is, instead of its words.
+    const inCircle = item.circle ? ` in ${item.circle}` : ''
     const inApp = `${webUrl}/notifications`
     const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
     switch (item.kind) {
       case 'reply':
-        return { headline: item.gistId ? `${who} replied in a Gist` : `${who} replied to your post`, quote, href: post(item.postId, item.gistId) }
+        return { headline: item.gistId ? `${who} replied in a Gist` : `${who} replied to your post${inCircle}`, quote, href: post(item.postId, item.gistId) }
       case 'quote':
         return { headline: `${who} quoted your post`, quote, href: post(item.postId, item.gistId) }
       case 'mention':
-        return { headline: item.gistId ? `${who} mentioned you in a Gist` : `${who} mentioned you`, quote, href: post(item.postId, item.gistId) }
+        return { headline: item.gistId ? `${who} mentioned you in a Gist` : `${who} mentioned you${inCircle}`, quote, href: post(item.postId, item.gistId) }
       case 'like':
-        return { headline: `${who} liked your post`, quote, href: post(item.postId, item.gistId) }
+        return { headline: `${who} liked your post${inCircle}`, quote, href: post(item.postId, item.gistId) }
       case 'repost':
         return { headline: `${who} reposted your post`, quote, href: post(item.postId, item.gistId) }
       case 'story_update':
-        return { headline: `${who} added to their story`, quote, href: post(item.postId, item.gistId) }
+        return { headline: `${who} added to their story${inCircle}`, quote, href: post(item.postId, item.gistId) }
       case 'community_announcement':
         return { headline: `${who} posted an announcement in ${item.community ?? 'a community'}`, quote, href: post(item.postId, item.gistId) }
       // The bell on their profile (docs/adr/0047). Pushed only, never emailed.

@@ -213,8 +213,8 @@ async function Moderation() {
         <section id="keke-news" aria-labelledby="keke-news-title" className="content-panel">
           <h2 id="keke-news-title" className="section-title">Keke&rsquo;s news for today</h2>
           <p className="mt-1 text-sm text-muted">
-            Stories carried by three or more outlets, drafted at 05:30. Edit a sentence, untick a story to leave it out, then
-            approve; or skip today. Nothing is posted in Naija Today unless it is approved by 08:00.{' '}
+            Headlines carried by three or more outlets, drafted at 05:30. Edit a sentence, untick a headline to leave it out,
+            then approve; or skip today.{' '}
             <Link href="/about/keke#news" className="font-semibold text-accent-strong hover:underline">The rule</Link>
           </p>
           <KekeNewsPanel draft={news} />

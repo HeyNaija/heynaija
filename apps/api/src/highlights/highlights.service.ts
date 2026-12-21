@@ -242,8 +242,8 @@ export class HighlightsService {
           and p.created_at > ${from} and p.created_at <= ${until}
           and p.deleted_at is null and p.removed_at is null
           -- Posts marked sensitive are never recommended, to anyone (ADR 0020), nor
-          -- posts with a moderator's label (docs/adr/0049).
-          and p.adult_label is null and p.moderator_label is null
+          -- posts with a moderator's label (docs/adr/0049), nor a circle's (docs/adr/0053).
+          and p.adult_label is null and p.moderator_label is null and p.circle_id is null
           and p.author_id <> ${memberId}
           and ${visibleAuthor(memberId, sql`p.author_id`, sql`a.active`)}
           and not exists(select 1 from held h where h.post_id = p.id)
@@ -256,12 +256,12 @@ export class HighlightsService {
         select r.root_id as post_id, r.author_id as member_id, r.created_at as at, 'replied' as action
         from posts r join members m on m.id = r.author_id and m.active
         where r.created_at > ${from} and r.created_at <= ${until} and r.root_id in (select id from candidates)
-          and r.deleted_at is null and r.removed_at is null
+          and r.deleted_at is null and r.removed_at is null and r.circle_id is null
         union all
         select q.quote_post_id, q.author_id, q.created_at, 'quoted'
         from posts q join members m on m.id = q.author_id and m.active
         where q.created_at > ${from} and q.created_at <= ${until} and q.quote_post_id in (select id from candidates)
-          and q.deleted_at is null and q.removed_at is null
+          and q.deleted_at is null and q.removed_at is null and q.circle_id is null
         union all
         select rp.post_id, rp.member_id, rp.created_at, 'reposted'
         from reposts rp join members m on m.id = rp.member_id and m.active

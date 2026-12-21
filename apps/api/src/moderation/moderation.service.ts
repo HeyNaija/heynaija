@@ -17,6 +17,7 @@ import {
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { managesPhoto } from '../communities/photo-managers.js'
+import { circleOpenTo } from '../circles/circle-access.js'
 import { countsAsAdult } from '../governance/adult-content.js'
 import { memberOpensGist } from '../gists/gist-open.js'
 import { GistsService } from '../gists/gists.service.js'
@@ -255,7 +256,13 @@ export class ModerationService {
       const [post] = await this.db
         .select({ id: posts.id, authorId: posts.authorId })
         .from(posts)
-        .where(and(eq(posts.id, target.postId), isNull(posts.deletedAt), isNull(posts.removedAt)))
+        .where(and(
+          eq(posts.id, target.postId),
+          isNull(posts.deletedAt),
+          isNull(posts.removedAt),
+          // A circle's post is reported only by someone in the circle (docs/adr/0053).
+          circleOpenTo(reporterId, sql`${posts.circleId}`, sql`${posts.authorId}`),
+        ))
       if (!post) throw new ModerationTargetError('that post is no longer available')
       if (post.authorId === reporterId) throw new ModerationTargetError('you cannot report your own post')
       postId = post.id

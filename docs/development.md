@@ -154,6 +154,9 @@ With the `kekeNews` flag on as well, Keke also writes a daily news roundup
 - At 05:30 Nigerian time, it drafts the day's stories for a site moderator to
   approve on `/mod`.
 - At 08:00, it posts the approved stories in Naija Today.
+- With the `kekeNewsAutoPost` flag on (as it is in development), a draft nobody
+  approved or skipped is posted at 08:00 too, with a line saying AI can make
+  mistakes. Off, that day is missed.
 
 ## Stop the stack
 

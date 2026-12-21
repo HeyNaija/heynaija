@@ -53,7 +53,9 @@ review exist, the product must not claim ownership that members do not yet have.
   (`/join?code=…`); while it is off, anyone 18 or older can join without one (ADR 0033).
   The owner turned it off in production on 4 December 2026, for now. There are no
   passwords; sign-in uses an emailed code or Google.
-- Every post is public. Communities are public groupings, not private groups, and the
+- Every post is public, apart from posts in a circle (Find your set's private place
+  for a set or a school, ADR 0053, not in production yet), which only the people in
+  that circle see. Communities are public groupings, not private groups, and the
   composer says so.
 - Designed primarily for phones, including constrained connections. Core social
   pages are server-rendered but their streamed content currently needs JavaScript;

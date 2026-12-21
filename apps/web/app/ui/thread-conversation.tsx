@@ -71,7 +71,8 @@ export function ThreadConversation({
 }: {
   focus: ReplyTarget
   /** Null for a visitor, and for a member who may not reply here (`limited`). */
-  member: { handle: string; avatar: string | null; sensitiveLabels?: boolean; gifs?: string[] } | null
+  /** `circle`: the name of the circle the conversation is in (docs/adr/0053), for the box's line on who sees replies. */
+  member: { handle: string; avatar: string | null; sensitiveLabels?: boolean; gifs?: string[]; circle?: string } | null
   limited: boolean
   initialRows: ThreadRow[]
   cursor: string | null
@@ -234,6 +235,7 @@ export function ThreadConversation({
       media={!gist}
       sensitiveLabels={member.sensitiveLabels ?? false}
       gifs={member.gifs ?? []}
+      circle={member.circle ? { name: member.circle } : undefined}
       portalTarget={portalTarget}
       focusRequest={focusRequest}
     />

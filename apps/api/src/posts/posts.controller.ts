@@ -56,6 +56,7 @@ import {
   VideoNotReadyError,
 } from './posts.service.js'
 import { LabelNotAllowedError } from '../governance/adult-content.js'
+import { CircleRefusedError, circleHttpError } from '../circles/circle-errors.js'
 import { ReplyAudienceNotAllowedError } from '../governance/minors.js'
 import { DISCOVER_RULES, discoverPageQuery } from './discover.js'
 import { parseHashtag } from './hashtags.js'
@@ -194,7 +195,7 @@ export class PostsController {
   @Post('posts')
   @UseGuards(SessionGuard)
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
-    const { text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks } = parse(createPostBody, body)
+    const { text, replyTo, community, images, video, gif, quote, poll, replyAudience, sensitive, storyOf, announce, textLinks, circle } = parse(createPostBody, body)
     if (video && !(await this.videoGate?.isOpen(req.member.id))) {
       throw new BadRequestException({ code: 'feature_unavailable', message: 'Videos are not available yet' })
     }
@@ -212,6 +213,7 @@ export class PostsController {
     if (quote) await this.requireFeature(req, 'quotePosts', 'Quote posts')
     if (sensitive) await this.requireFeature(req, 'adultLabels', 'Content warnings')
     if (announce) await this.requireFeature(req, 'communityAnnouncements', 'Community announcements')
+    if (circle) await this.requireFeature(req, 'findYourSet', 'Circles')
     await this.limits.hit('post', req.member.id)
     try {
       const { id, linkUrl } = await this.posts.create(req.member.id, text, {
@@ -227,6 +229,7 @@ export class PostsController {
         storyOf,
         announce,
         textLinks,
+        circle,
       })
       // The card appears once the page has been read, a few seconds on; the post does not wait for it.
       if (linkUrl && (await this.flags.isEnabled('linkPreviews', req.member.id))) await this.links.request(linkUrl)
@@ -234,6 +237,7 @@ export class PostsController {
     } catch (err) {
       // The trust rules, re-checked at attach: same answers as starting an upload.
       if (err instanceof VideoError) throw videoHttpError(err)
+      if (err instanceof CircleRefusedError) throw circleHttpError(err)
       if (err instanceof ReplyNotAllowedError) {
         throw new ForbiddenException({ code: 'reply_not_allowed', message: err.message })
       }
@@ -386,7 +390,12 @@ export class PostsController {
   @Feature('reposts')
   async repost(@Req() req: AuthedRequest, @Param('id') id: string) {
     await this.limits.hit('action', req.member.id)
-    if (!(await this.posts.repost(req.member.id, postId(id)))) throw new NotFoundException()
+    try {
+      if (!(await this.posts.repost(req.member.id, postId(id)))) throw new NotFoundException()
+    } catch (err) {
+      if (err instanceof CircleRefusedError) throw circleHttpError(err)
+      throw err
+    }
   }
 
   @Delete('posts/:id/repost')

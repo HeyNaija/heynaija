@@ -63,6 +63,7 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   keke: false,
   kekeDeepSeek: false,
   kekeNews: false,
+  kekeNewsAutoPost: false,
   electionGuide: false,
   kekeSources: false,
   promiseBook: false,

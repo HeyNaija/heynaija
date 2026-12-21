@@ -7,6 +7,7 @@ export type FeedSource =
   | { kind: 'following' }
   | { kind: 'discover' }
   | { kind: 'community'; slug: string }
+  | { kind: 'circle'; id: string }
   | { kind: 'hashtag'; tag: string }
   | { kind: 'member'; handle: string; filter: ProfileFilter }
   | { kind: 'bookmarks' }
@@ -23,6 +24,8 @@ export function olderHref(source: FeedSource, cursor: string) {
       return `/?feed=discover&${c}`
     case 'community':
       return `/c/${encodeURIComponent(source.slug)}?${c}`
+    case 'circle':
+      return `/circles/${encodeURIComponent(source.id)}?${c}`
     case 'hashtag':
       return `${hashtagHref(source.tag)}?${c}`
     case 'member':

@@ -225,7 +225,7 @@ export const RANKINGS_KEPT = 10
 // others (docs/adr/0039, shared-work.ts). The key names the rules, so a release
 // with other rules never reads another's points. Raise ROWS_FORMAT when the
 // query or the packing below changes.
-const ROWS_FORMAT = 1
+const ROWS_FORMAT = 2
 const rulesTag = createHash('sha256').update(JSON.stringify(DISCOVER_RULES)).digest('hex').slice(0, 12)
 /** Where a minute's rows are kept for the other API processes. */
 export const sharedRowsKey = (asOf: string) => `hn:discover:rows:${ROWS_FORMAT}:${rulesTag}:${asOf}`

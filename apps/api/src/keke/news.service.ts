@@ -34,6 +34,13 @@ const KEEP_HOURS = 48
 /** How a morning's draft went; each is saved for /mod and told to every site moderator. */
 export type DraftOutcome = 'waiting' | 'too_few' | 'failed' | 'over_budget'
 
+/**
+ * What the moderators' notice says (its `detail`): the outcome, except that a draft
+ * waiting while kekeNewsAutoPost is on is 'ready', because it is posted at 08:00
+ * unless someone acts. Apps that do not know 'ready' show their general line.
+ */
+export type DraftNotice = DraftOutcome | 'ready'
+
 /** A morning that ended like this is tried again (NEWS_RULE.retryAt, or the API starting) before 08:00. */
 const TRIED_AGAIN: DraftOutcome[] = ['failed', 'over_budget']
 
@@ -57,9 +64,21 @@ const CALL_MIN_MS = 60_000
 const ANNOUNCEMENT_WAIT_MAX_MS = 15 * 60 * 1000
 
 // Each item is a "headline" on screen: a "story" is one member's post and its updates (ADR 0024).
+// Since 20 December 2026 it says an AI writes the lines, and not that a person checks
+// them: with kekeNewsAutoPost on, a day nobody approves is posted unchecked.
 export const NAIJA_TODAY = {
   slug: NAIJA_TODAY_SLUG,
   name: 'Naija Today',
+  description: 'Each morning, the Nigerian headlines carried by three or more outlets, in one neutral line each, written by Keke, an AI. It can be wrong: each headline links to an outlet. Reply under a headline to talk about it.',
+  rules: [
+    'Posts here are Keke’s daily news, started only by Keke. Reply under a headline to talk about it.',
+    'Disagree with the news, not with each other. HeyNaija’s rules apply here as everywhere.',
+    'How the headlines are chosen, from which outlets, and whether a person checks them, is on /about/keke.',
+  ].join('\n'),
+}
+
+/** The wording of 19 November 2026, which said a person checks every headline. */
+export const NAIJA_TODAY_CHECKED = {
   description: 'Each morning, the Nigerian headlines carried by three or more outlets, in one neutral line each. A person checks every one before it is posted. Reply under a headline to talk about it.',
   rules: [
     'Posts here are Keke’s daily news, started only by Keke once a site moderator has approved them. Reply under a headline to talk about it.',
@@ -68,7 +87,7 @@ export const NAIJA_TODAY = {
   ].join('\n'),
 }
 
-/** The first wording, which called each headline a story. Where it is still unchanged, the wording above replaces it. */
+/** The first wording, which called each headline a story. */
 export const NAIJA_TODAY_FIRST = {
   description: 'Each morning, the Nigerian stories carried by three or more outlets, in one neutral line each. A person checks every one before it is posted. Reply under a story to talk about it.',
   rules: [
@@ -78,15 +97,19 @@ export const NAIJA_TODAY_FIRST = {
   ].join('\n'),
 }
 
+/** Wordings Naija Today was made with before; where one is still unchanged, the current one replaces it. */
+const NAIJA_TODAY_EARLIER = [NAIJA_TODAY_FIRST, NAIJA_TODAY_CHECKED]
+
 /**
  * Makes Naija Today with Keke as its moderator, if it is not there yet. Made with the first draft, never before.
- * A description or rules still in the first wording take the new one; any a moderator has edited are left alone.
+ * A description or rules still in an earlier wording take the current one; any a moderator has edited are left alone.
  */
 export async function ensureNaijaToday(db: Db): Promise<void> {
   await db.insert(communities).values(NAIJA_TODAY).onConflictDoNothing({ target: communities.slug })
   const here = eq(communities.slug, NAIJA_TODAY_SLUG)
-  await db.update(communities).set({ description: NAIJA_TODAY.description }).where(and(here, eq(communities.description, NAIJA_TODAY_FIRST.description)))
-  await db.update(communities).set({ rules: NAIJA_TODAY.rules }).where(and(here, eq(communities.rules, NAIJA_TODAY_FIRST.rules)))
+  const earlier = (key: 'description' | 'rules') => inArray(communities[key], NAIJA_TODAY_EARLIER.map((w) => w[key]))
+  await db.update(communities).set({ description: NAIJA_TODAY.description }).where(and(here, earlier('description')))
+  await db.update(communities).set({ rules: NAIJA_TODAY.rules }).where(and(here, earlier('rules')))
   const [made] = await db.select({ id: communities.id }).from(communities).where(here)
   await db.insert(communityMemberships).values({ communityId: made!.id, memberId: KEKE_ID, role: 'moderator' }).onConflictDoNothing()
 }
@@ -112,6 +135,8 @@ export type NewsDraftView = {
   /** Approving or skipping is open until then: 08:00 in Nigeria. */
   cutOff: Date
   open: boolean
+  /** Whether a draft still waiting at the cut-off is posted unchecked (flag kekeNewsAutoPost), rather than missed. */
+  autoPost: boolean
 }
 
 export const NEWS_FETCHER = Symbol('NEWS_FETCHER')
@@ -124,7 +149,8 @@ export const NEWS_SOURCE_LIST = Symbol('NEWS_SOURCE_LIST')
  * saves them for a site moderator, and every site moderator is told how it went
  * (ready, too few stories, the model failed, the cap reached). At 08:00,
  * `publish` posts an approved draft in Naija Today as the day's announcement,
- * with a reply per story. A day nobody approves is skipped.
+ * with a reply per story. A day nobody decides on is posted as drafted, saying AI
+ * can make mistakes, while kekeNewsAutoPost is on, and missed while it is off.
  */
 @Injectable()
 export class KekeNews {
@@ -271,7 +297,8 @@ export class KekeNews {
         .select({ id: members.id })
         .from(members)
         .where(and(eq(members.role, 'moderator'), eq(members.active, true), isNull(members.deletedAt)))
-      await notify(tx, moderators.map((m) => ({ recipientId: m.id, kind: 'keke_news' as const, detail: outcome })))
+      const notice: DraftNotice = outcome === 'waiting' && (await this.autoPost()) ? 'ready' : outcome
+      await notify(tx, moderators.map((m) => ({ recipientId: m.id, kind: 'keke_news' as const, detail: notice })))
       return true
     })
     if (!saved) return 'exists'
@@ -281,11 +308,17 @@ export class KekeNews {
     return outcome
   }
 
-  /** For /about/keke: whether the news is on, its rule and its outlets. */
+  /** Whether a draft nobody has decided on is posted at 08:00 (flag kekeNewsAutoPost), rather than missed. */
+  private autoPost(): Promise<boolean> {
+    return this.flags.isEnabled('kekeNewsAutoPost', null)
+  }
+
+  /** For /about/keke: whether the news is on, its rule, its outlets, and whether a day nobody checks is posted. */
   async about() {
     const configured = Boolean(this.models.haiku || this.models.deepseek)
     return {
       live: configured && (await this.flags.isEnabled('kekeNews', null)),
+      autoPost: await this.autoPost(),
       rule: NEWS_RULE,
       sources: this.sources.map((s) => ({ name: s.name, site: s.site })),
     }
@@ -308,6 +341,7 @@ export class KekeNews {
       postId: row.postId,
       cutOff,
       open: ['waiting', 'approved', 'skipped'].includes(row.status) && now < cutOff,
+      autoPost: await this.autoPost(),
     }
   }
 
@@ -345,24 +379,31 @@ export class KekeNews {
 
   /**
    * At 08:00: posts the approved draft in Naija Today as its announcement for the
-   * day, then a reply per story, the last first. A draft still waiting is missed. Safe to run
-   * again: what was posted is recorded as it goes, and is not posted twice.
+   * day, then a reply per story, the last first. A draft still waiting is posted
+   * as drafted, saying AI can make mistakes, while kekeNewsAutoPost is on, and is
+   * missed while it is off. Safe to run again: what was posted is recorded as it
+   * goes, and is not posted twice.
    */
   async publish(now = new Date()): Promise<'none' | 'off' | 'missed' | 'published' | 'not_approved'> {
     const day = lagosDay(now)
     const [row] = await this.db.select().from(kekeNewsDrafts).where(eq(kekeNewsDrafts.day, day))
     if (!row) return 'none'
-    if (row.status === 'waiting') {
+    const unchecked = row.status === 'waiting'
+    if (unchecked && !((await this.autoPost()) && (await this.flags.isEnabled('kekeNews', null)))) {
       await this.db.update(kekeNewsDrafts).set({ status: 'missed' }).where(and(eq(kekeNewsDrafts.day, day), eq(kekeNewsDrafts.status, 'waiting')))
       return 'missed'
     }
-    if (row.status !== 'approved' && row.status !== 'published') return 'not_approved'
+    if (!unchecked && row.status !== 'approved' && row.status !== 'published') return 'not_approved'
     if (!(await this.flags.isEnabled('kekeNews', null))) return 'off'
     await ensureNaijaToday(this.db)
     const stories = row.stories as NewsStory[]
 
     let postId = row.postId
-    if (!postId) postId = await this.postAnnouncement(day, stories)
+    if (!postId) {
+      // Only an approved draft has someone's decision on it; a waiting one goes out as Keke wrote it.
+      postId = await this.postAnnouncement(day, stories, !unchecked)
+      if (unchecked) this.log.log(`the news for ${day} was posted without a check: nobody approved or skipped it`)
+    }
     // Last headline first: the post author's replies are listed first, newest
     // first (ADR 0014), so headline 1 ends up at the top, as in the post.
     for (const [i, story] of [...stories.entries()].reverse()) {
@@ -381,9 +422,9 @@ export class KekeNews {
   }
 
   /** The day's post, as Naija Today's announcement; waits for its daily slot if it is only minutes away. */
-  private async postAnnouncement(day: string, stories: NewsStory[]): Promise<string> {
+  private async postAnnouncement(day: string, stories: NewsStory[], checked: boolean): Promise<string> {
     const guide = (await this.flags.isEnabled('electionGuide', null)) ? electionGuideLine(day, this.settings.siteUrl) : null
-    const text = newsPostText(day, stories, guide ? [guide] : [])
+    const text = newsPostText(day, stories, guide ? [guide] : [], checked)
     const record = async (tx: Pick<Db, 'update'>, id: string) => {
       await tx.update(kekeNewsDrafts).set({ status: 'published', postId: id, publishedAt: sql`now()` }).where(eq(kekeNewsDrafts.day, day))
     }
