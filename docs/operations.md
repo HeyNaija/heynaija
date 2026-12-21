@@ -1,7 +1,7 @@
 # Running the service
 
 This page is for whoever runs a HeyNaija server. It covers the roles that only the
-command line can give, new communities, and how members' pictures are stored. Setting up a server is
+command line can give, new communities, the list of schools, and how members' pictures are stored. Setting up a server is
 in [deployment/](deployment/staging.md).
 
 The commands below are for your own machine. On a server, run the same command inside
@@ -92,6 +92,39 @@ Site moderators choose up to five featured communities on the Moderation page, u
 - Each community featured, moved or taken off is kept in the decision log.
 - Naija Today was made the first featured community when this arrived (migration 0071),
   where it already existed.
+
+## The list of schools
+
+Find your set starts with the public lists of universities, polytechnics, colleges of
+education and unity schools (ADR 0054). They are files in `apps/api/src/schools/seed/`,
+added by a command. Run it on a new server, and again after a deploy that changes a
+list, before `findYourSet` is switched on:
+
+```bash
+pnpm schools:seed                         # says what it would add; writes nothing
+pnpm schools:seed --apply                 # adds it
+pnpm schools:seed --list universities     # one list only
+```
+
+On a server: `docker compose exec api node dist/cli/school-seed.js`, then the same
+with `--apply`.
+
+Each list gets one line: how many schools it adds and how many are already here, and
+how many members already added under the same name, if any. Below that:
+
+- **same name:** a school members added with the entry's name, in the same state. It
+  becomes the entry; nothing is added, and nothing members gave it changes.
+- **check:** a school members added whose name is close. The entry is added all the
+  same. If they are the same school, its members can say so on its page (**Same school
+  as another?**).
+
+Running it again adds only what is new, even after members renamed or merged a
+seeded school. It never changes or removes a school. If a list has a mistake, the
+command says what is wrong with each entry and writes nothing.
+
+To add a list: put a file in the same form in `apps/api/src/schools/seed/`, with a
+`list` name of its own and a `key` for each school that never changes, add it to
+`seed/index.ts`, and deploy. The API tests check every list.
 
 ## The moderation queue around elections
 

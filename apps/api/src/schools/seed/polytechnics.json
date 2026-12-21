@@ -1,0 +1,2017 @@
+{
+  "list": "polytechnics",
+  "kind": "polytechnic",
+  "sources": [
+    {
+      "url": "https://web.nbte.gov.ng/tvet%20institutions",
+      "what": "NBTE approved institutions page (links to the register)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.digitalnbte.nbte.gov.ng/Public/Institutions?type=polytechnic",
+      "what": "NBTE register: all 207 polytechnics (federal, state, private), 18 pages, and each institution's record page",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/federal-univeristies/",
+      "what": "NUC federal universities list (to find polytechnics now universities)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://www.nuc.edu.ng/nigerian-univerisities/state-univerisity/",
+      "what": "NUC state universities list (to find polytechnics now universities)",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/List_of_polytechnics_in_Nigeria",
+      "what": "Wikipedia list of polytechnics in Nigeria, and linked articles, for towns, years opened, former names",
+      "checked": "2026-12-21"
+    },
+    {
+      "url": "https://web.nbte.gov.ng/node/47",
+      "what": "NBTE notice 'The Illegal Activities of Novelty Polytechnic, Kishi, Oyo State' (suspends its new admissions)",
+      "checked": "2026-12-21"
+    }
+  ],
+  "schools": [
+    {
+      "key": "akanu-ibiam-federal-polytechnic-unwana",
+      "name": "Akanu Ibiam Federal Polytechnic, Unwana",
+      "ownership": "federal",
+      "state": "Ebonyi",
+      "town": "Unwana",
+      "opened": 1981,
+      "shortForms": [
+        "POLYUNWANA"
+      ]
+    },
+    {
+      "key": "auchi-polytechnic-auchi",
+      "name": "Auchi Polytechnic, Auchi",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Auchi",
+      "opened": 1963,
+      "shortForms": [
+        "AUCHIPOLY"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-nyak-shendam",
+      "name": "Federal Polytechnic N'yak Shendam",
+      "ownership": "federal",
+      "state": "Plateau",
+      "town": "Nyak",
+      "opened": 2021,
+      "shortForms": [
+        "FPNS"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-of-oil-and-gas-bonny",
+      "name": "Federal Polytechnic of Oil and Gas, Bonny",
+      "ownership": "federal",
+      "state": "Rivers",
+      "town": "Bonny",
+      "opened": 2014,
+      "shortForms": [
+        "FPOG"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-ado-ekiti",
+      "name": "Federal Polytechnic, Ado-Ekiti",
+      "ownership": "federal",
+      "state": "Ekiti",
+      "town": "Ado-Ekiti",
+      "opened": 1977
+    },
+    {
+      "key": "federal-polytechnic-ayede",
+      "name": "Federal Polytechnic, Ayede",
+      "ownership": "federal",
+      "state": "Oyo",
+      "town": "Ayede"
+    },
+    {
+      "key": "federal-polytechnic-bali",
+      "name": "Federal Polytechnic, Bali",
+      "ownership": "federal",
+      "state": "Taraba",
+      "town": "Bali",
+      "opened": 2007
+    },
+    {
+      "key": "federal-polytechnic-bauchi",
+      "name": "Federal Polytechnic, Bauchi",
+      "ownership": "federal",
+      "state": "Bauchi",
+      "town": "Bauchi",
+      "opened": 1979
+    },
+    {
+      "key": "federal-polytechnic-bida",
+      "name": "Federal Polytechnic, Bida",
+      "ownership": "federal",
+      "state": "Niger",
+      "town": "Bida",
+      "opened": 1977,
+      "shortForms": [
+        "Bidapoly"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-damaturu",
+      "name": "Federal Polytechnic, Damaturu",
+      "ownership": "federal",
+      "state": "Yobe",
+      "town": "Damaturu"
+    },
+    {
+      "key": "federal-polytechnic-daura",
+      "name": "Federal Polytechnic, Daura",
+      "ownership": "federal",
+      "state": "Katsina",
+      "town": "Daura",
+      "opened": 2019,
+      "shortForms": [
+        "FEDPODRA"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-ede",
+      "name": "Federal Polytechnic, Ede",
+      "ownership": "federal",
+      "state": "Osun",
+      "town": "Ede",
+      "opened": 1992
+    },
+    {
+      "key": "federal-polytechnic-ekowe",
+      "name": "Federal Polytechnic, Ekowe",
+      "ownership": "federal",
+      "state": "Bayelsa",
+      "town": "Ekowe",
+      "opened": 2007
+    },
+    {
+      "key": "federal-polytechnic-idah",
+      "name": "Federal Polytechnic, Idah",
+      "ownership": "federal",
+      "state": "Kogi",
+      "town": "Idah",
+      "opened": 1977
+    },
+    {
+      "key": "federal-polytechnic-ile-oluji",
+      "name": "Federal Polytechnic, Ile-Oluji",
+      "ownership": "federal",
+      "state": "Ondo",
+      "town": "Ile-Oluji",
+      "opened": 2014
+    },
+    {
+      "key": "federal-polytechnic-kaltungo",
+      "name": "Federal Polytechnic, Kaltungo",
+      "ownership": "federal",
+      "state": "Gombe",
+      "town": "Kaltungo",
+      "opened": 2019
+    },
+    {
+      "key": "federal-polytechnic-kaura-namoda",
+      "name": "Federal Polytechnic, Kaura Namoda",
+      "ownership": "federal",
+      "state": "Zamfara",
+      "town": "Kaura Namoda",
+      "opened": 1983
+    },
+    {
+      "key": "federal-polytechnic-monguno",
+      "name": "Federal Polytechnic, Monguno",
+      "ownership": "federal",
+      "state": "Borno",
+      "town": "Monguno",
+      "opened": 2021
+    },
+    {
+      "key": "federal-polytechnic-mubi",
+      "name": "Federal Polytechnic, Mubi",
+      "ownership": "federal",
+      "state": "Adamawa",
+      "town": "Mubi",
+      "opened": 1979,
+      "formerNames": [
+        {
+          "name": "Federal Polytechnic, Yola",
+          "from": 1979,
+          "to": 1982
+        }
+      ]
+    },
+    {
+      "key": "federal-polytechnic-nasarawa",
+      "name": "Federal Polytechnic, Nasarawa",
+      "ownership": "federal",
+      "state": "Nasarawa",
+      "town": "Nasarawa",
+      "opened": 1983,
+      "shortForms": [
+        "FedPolyNas"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-nekede",
+      "name": "Federal Polytechnic, Nekede",
+      "ownership": "federal",
+      "state": "Imo",
+      "town": "Nekede",
+      "opened": 1978,
+      "shortForms": [
+        "FPNO"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Technology, Owerri",
+          "from": 1978,
+          "to": 1993
+        }
+      ]
+    },
+    {
+      "key": "federal-polytechnic-ngodo-isuochi",
+      "name": "Federal Polytechnic, Ngodo Isuochi",
+      "ownership": "federal",
+      "state": "Abia",
+      "town": "Isuochi"
+    },
+    {
+      "key": "federal-polytechnic-offa",
+      "name": "Federal Polytechnic, Offa",
+      "ownership": "federal",
+      "state": "Kwara",
+      "town": "Offa",
+      "opened": 1992,
+      "shortForms": [
+        "FEDPOFFA"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-ohodo",
+      "name": "Federal Polytechnic, Ohodo",
+      "ownership": "federal",
+      "state": "Enugu",
+      "town": "Ohodo",
+      "opened": 2021,
+      "shortForms": [
+        "FEDPOD"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-oko",
+      "name": "Federal Polytechnic, Oko",
+      "ownership": "federal",
+      "state": "Anambra",
+      "town": "Oko",
+      "opened": 1979,
+      "shortForms": [
+        "Oko Poly"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-orogun",
+      "name": "Federal Polytechnic, Orogun",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Orogun",
+      "shortForms": [
+        "FEPO"
+      ]
+    },
+    {
+      "key": "federal-polytechnic-ugep",
+      "name": "Federal Polytechnic, Ugep",
+      "ownership": "federal",
+      "state": "Cross River",
+      "town": "Ugep"
+    },
+    {
+      "key": "federal-polytechnic-ukana",
+      "name": "Federal Polytechnic, Ukana",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Ukana",
+      "opened": 2014
+    },
+    {
+      "key": "federal-polytechnic-wannune",
+      "name": "Federal Polytechnic, Wannune",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Wannune"
+    },
+    {
+      "key": "hussaini-adamu-federal-polytechnic-kazaure",
+      "name": "Hussaini Adamu Federal Polytechnic, Kazaure",
+      "ownership": "federal",
+      "state": "Jigawa",
+      "town": "Kazaure",
+      "opened": 1991,
+      "shortForms": [
+        "HAFEDPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Jigawa State Polytechnic",
+          "from": 1991,
+          "to": 1998
+        },
+        {
+          "name": "Hussaini Adamu Polytechnic",
+          "from": 1998,
+          "to": 2007
+        }
+      ]
+    },
+    {
+      "key": "kaduna-polytechnic",
+      "name": "Kaduna Polytechnic",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Tudun Wada, Kaduna",
+      "opened": 1956,
+      "shortForms": [
+        "KADPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Kaduna Technical Institute",
+          "from": 1956,
+          "to": 1962
+        },
+        {
+          "name": "The Polytechnic, Kaduna",
+          "from": 1962,
+          "to": 1968
+        }
+      ]
+    },
+    {
+      "key": "maritime-academy-of-nigeria-oron",
+      "name": "Maritime Academy of Nigeria, Oron",
+      "ownership": "federal",
+      "state": "Akwa Ibom",
+      "town": "Oron",
+      "opened": 1979,
+      "shortForms": [
+        "MAN Oron"
+      ],
+      "formerNames": [
+        {
+          "name": "Nautical College of Nigeria",
+          "from": 1979,
+          "to": 1988
+        }
+      ]
+    },
+    {
+      "key": "national-institute-of-construction-technology-and-management-uromi",
+      "name": "National Institute of Construction Technology and Management, Uromi",
+      "ownership": "federal",
+      "state": "Edo",
+      "town": "Uromi",
+      "opened": 2014,
+      "shortForms": [
+        "NICTM"
+      ]
+    },
+    {
+      "key": "nigerian-army-college-of-environmental-science-and-technology-makurdi",
+      "name": "Nigerian Army College of Environmental Science and Technology, Makurdi",
+      "ownership": "federal",
+      "state": "Benue",
+      "town": "Makurdi",
+      "opened": 1978,
+      "shortForms": [
+        "NACEST"
+      ]
+    },
+    {
+      "key": "nigerian-college-of-aviation-technology-zaria",
+      "name": "Nigerian College of Aviation Technology, Zaria",
+      "ownership": "federal",
+      "state": "Kaduna",
+      "town": "Zaria",
+      "opened": 1964,
+      "shortForms": [
+        "NCAT"
+      ],
+      "formerNames": [
+        {
+          "name": "Nigerian Civil Aviation Training Centre",
+          "from": 1964,
+          "to": 1990
+        }
+      ]
+    },
+    {
+      "key": "petroleum-training-institute-effurun",
+      "name": "Petroleum Training Institute, Effurun",
+      "ownership": "federal",
+      "state": "Delta",
+      "town": "Effurun",
+      "opened": 1972,
+      "shortForms": [
+        "PTI"
+      ]
+    },
+    {
+      "key": "waziri-umaru-federal-polytechnic-birnin-kebbi",
+      "name": "Waziri Umaru Federal Polytechnic, Birnin Kebbi",
+      "ownership": "federal",
+      "state": "Kebbi",
+      "town": "Birnin Kebbi",
+      "opened": 1976,
+      "shortForms": [
+        "WUFPBK"
+      ],
+      "formerNames": [
+        {
+          "name": "Sokoto State College of Technology",
+          "from": 1976,
+          "to": 1980
+        },
+        {
+          "name": "Polytechnic of Sokoto State",
+          "from": 1980,
+          "to": 1991
+        },
+        {
+          "name": "The Polytechnic, Birnin Kebbi",
+          "from": 1991,
+          "to": 2002
+        },
+        {
+          "name": "Waziri Umaru Polytechnic",
+          "from": 2002,
+          "to": 2007
+        }
+      ]
+    },
+    {
+      "key": "yaba-college-of-technology",
+      "name": "Yaba College of Technology",
+      "ownership": "federal",
+      "state": "Lagos",
+      "town": "Yaba, Lagos",
+      "opened": 1947,
+      "shortForms": [
+        "YABATECH",
+        "YCT"
+      ],
+      "formerNames": [
+        {
+          "name": "Yaba Technical Institute",
+          "from": 1947,
+          "to": 1963
+        },
+        {
+          "name": "Federal Polytechnic, Yaba",
+          "from": 1979,
+          "to": 1980
+        }
+      ]
+    },
+    {
+      "key": "abdu-gusau-polytechnic-talata-mafara",
+      "name": "Abdu Gusau Polytechnic, Talata Mafara",
+      "ownership": "state",
+      "state": "Zamfara",
+      "town": "Talata Mafara",
+      "opened": 1992,
+      "formerNames": [
+        {
+          "name": "Talata Mafara Polytechnic",
+          "from": 1992,
+          "to": 1995
+        }
+      ]
+    },
+    {
+      "key": "abraham-adesanya-polytechnic-ijebu-igbo",
+      "name": "Abraham Adesanya Polytechnic, Ijebu-Igbo",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Ijebu-Igbo",
+      "opened": 2005,
+      "shortForms": [
+        "AAPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "The Polytechnic, Ijebu-Igbo",
+          "from": 2005,
+          "to": 2009
+        }
+      ]
+    },
+    {
+      "key": "abubakar-tatari-ali-polytechnic-bauchi",
+      "name": "Abubakar Tatari Ali Polytechnic, Bauchi",
+      "ownership": "state",
+      "state": "Bauchi",
+      "town": "Bauchi",
+      "opened": 1988,
+      "shortForms": [
+        "ATAPOLY",
+        "ATAP"
+      ]
+    },
+    {
+      "key": "adamawa-state-polytechnic-yola",
+      "name": "Adamawa State Polytechnic, Yola",
+      "ownership": "state",
+      "state": "Adamawa",
+      "town": "Yola",
+      "opened": 1991
+    },
+    {
+      "key": "adeseun-ogundoyin-polytechnic-eruwa",
+      "name": "Adeseun Ogundoyin Polytechnic, Eruwa",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Eruwa",
+      "opened": 2014,
+      "shortForms": [
+        "AOPE"
+      ]
+    },
+    {
+      "key": "akawe-torkula-polytechnic-makurdi",
+      "name": "Akawe Torkula Polytechnic, Makurdi",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Makurdi",
+      "formerNames": [
+        {
+          "name": "Akawe Torkula College of Advanced and Professional Studies",
+          "to": 2020
+        }
+      ]
+    },
+    {
+      "key": "akwa-ibom-state-college-of-arts-and-science-nung-ukim",
+      "name": "Akwa Ibom State College of Arts and Science, Nung Ukim",
+      "ownership": "state",
+      "state": "Akwa Ibom",
+      "town": "Nung Ukim"
+    },
+    {
+      "key": "akwa-ibom-state-polytechnic-ikot-osurua",
+      "name": "Akwa Ibom State Polytechnic, Ikot Osurua",
+      "ownership": "state",
+      "state": "Akwa Ibom",
+      "town": "Ikot Osurua",
+      "opened": 1991
+    },
+    {
+      "key": "anambra-state-polytechnic-mgbakwu",
+      "name": "Anambra State Polytechnic, Mgbakwu",
+      "ownership": "state",
+      "state": "Anambra",
+      "town": "Mgbakwu"
+    },
+    {
+      "key": "bayelsa-state-polytechnic-aleibiri",
+      "name": "Bayelsa State Polytechnic, Aleibiri",
+      "ownership": "state",
+      "state": "Bayelsa",
+      "town": "Aleibiri",
+      "opened": 2014,
+      "shortForms": [
+        "BYSPOLY"
+      ]
+    },
+    {
+      "key": "benue-state-polytechnic-ugbokolo",
+      "name": "Benue State Polytechnic, Ugbokolo",
+      "ownership": "state",
+      "state": "Benue",
+      "town": "Ugbokolo",
+      "opened": 1977,
+      "shortForms": [
+        "BENPOLY"
+      ]
+    },
+    {
+      "key": "binyaminu-usman-polytechnic-hadejia",
+      "name": "Binyaminu Usman Polytechnic, Hadejia",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Hadejia",
+      "opened": 1992,
+      "shortForms": [
+        "BUPOLY"
+      ]
+    },
+    {
+      "key": "captain-elechi-amadi-polytechnic",
+      "name": "Captain Elechi Amadi Polytechnic",
+      "ownership": "state",
+      "state": "Rivers",
+      "town": "Rumuola, Port Harcourt",
+      "opened": 1977,
+      "shortForms": [
+        "CEAPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Rivers State School of Basic Studies",
+          "from": 1977,
+          "to": 1992
+        },
+        {
+          "name": "Rivers State College of Arts and Science",
+          "from": 1992,
+          "to": 2016
+        },
+        {
+          "name": "Port Harcourt Polytechnic",
+          "from": 2016,
+          "to": 2016
+        }
+      ]
+    },
+    {
+      "key": "college-of-agriculture-science-and-technology-gujba",
+      "name": "College of Agriculture, Science and Technology, Gujba",
+      "ownership": "state",
+      "state": "Yobe",
+      "town": "Gujba"
+    },
+    {
+      "key": "college-of-agriculture-science-and-technology-lafia",
+      "name": "College of Agriculture, Science and Technology, Lafia",
+      "ownership": "state",
+      "state": "Nasarawa",
+      "town": "Lafia",
+      "opened": 1977,
+      "formerNames": [
+        {
+          "name": "College of Agriculture, Lafia",
+          "from": 1987,
+          "to": 1996
+        }
+      ]
+    },
+    {
+      "key": "cross-river-institute-of-technology-and-management-ugep",
+      "name": "Cross River Institute of Technology and Management, Ugep",
+      "ownership": "state",
+      "state": "Cross River",
+      "town": "Ugep"
+    },
+    {
+      "key": "d-s-adegbenro-ict-polytechnic-itori-ewekoro",
+      "name": "D.S. Adegbenro ICT Polytechnic, Itori-Ewekoro",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Itori",
+      "shortForms": [
+        "DSAP"
+      ]
+    },
+    {
+      "key": "delta-state-maritime-polytechnic-burutu",
+      "name": "Delta State Maritime Polytechnic, Burutu",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Burutu",
+      "opened": 2006,
+      "shortForms": [
+        "DESMAPOLY"
+      ]
+    },
+    {
+      "key": "delta-state-polytechnic-ogwashi-uku",
+      "name": "Delta State Polytechnic, Ogwashi-Uku",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Ogwashi-Uku",
+      "opened": 2002,
+      "shortForms": [
+        "DSPG"
+      ]
+    },
+    {
+      "key": "delta-state-polytechnic-otefe-oghara",
+      "name": "Delta State Polytechnic, Otefe-Oghara",
+      "ownership": "state",
+      "state": "Delta",
+      "town": "Oghara",
+      "opened": 2002
+    },
+    {
+      "key": "edo-state-polytechnic-usen",
+      "name": "Edo State Polytechnic, Usen",
+      "ownership": "state",
+      "state": "Edo",
+      "town": "Usen",
+      "opened": 2002,
+      "shortForms": [
+        "Edo Poly"
+      ],
+      "formerNames": [
+        {
+          "name": "Edo State Institute of Technology and Management, Usen",
+          "from": 2002,
+          "to": 2019
+        }
+      ]
+    },
+    {
+      "key": "ekiti-state-polytechnic-isan-ekiti",
+      "name": "Ekiti State Polytechnic, Isan-Ekiti",
+      "ownership": "state",
+      "state": "Ekiti",
+      "town": "Isan-Ekiti",
+      "opened": 2014,
+      "shortForms": [
+        "EKSPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Technical and Commercial Agriculture",
+          "from": 2014,
+          "to": 2019
+        },
+        {
+          "name": "Ekiti State College of Agriculture and Technology",
+          "from": 2019,
+          "to": 2023
+        }
+      ]
+    },
+    {
+      "key": "enugu-state-polytechnic-iwollo",
+      "name": "Enugu State Polytechnic, Iwollo",
+      "ownership": "state",
+      "state": "Enugu",
+      "town": "Iwollo",
+      "shortForms": [
+        "ESPOLY"
+      ]
+    },
+    {
+      "key": "gateway-ict-polytechnic-saapade",
+      "name": "Gateway ICT Polytechnic, Saapade",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Saapade",
+      "opened": 2006
+    },
+    {
+      "key": "gombe-state-polytechnic-bajoga",
+      "name": "Gombe State Polytechnic, Bajoga",
+      "ownership": "state",
+      "state": "Gombe",
+      "town": "Bajoga",
+      "opened": 2012,
+      "shortForms": [
+        "GSPB"
+      ]
+    },
+    {
+      "key": "hassan-usman-katsina-polytechnic-katsina",
+      "name": "Hassan Usman Katsina Polytechnic, Katsina",
+      "ownership": "state",
+      "state": "Katsina",
+      "town": "Katsina",
+      "shortForms": [
+        "HUKPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Katsina College of Arts, Science and Technology",
+          "to": 1983
+        }
+      ]
+    },
+    {
+      "key": "imo-state-polytechnic-omuma",
+      "name": "Imo State Polytechnic, Omuma",
+      "ownership": "state",
+      "state": "Imo",
+      "town": "Omuma",
+      "opened": 1978,
+      "shortForms": [
+        "IMOPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Michael Okpara College of Agriculture and Technology, Umuagwo",
+          "from": 2005,
+          "to": 2007
+        }
+      ]
+    },
+    {
+      "key": "institute-of-management-and-technology-enugu",
+      "name": "Institute of Management and Technology, Enugu",
+      "ownership": "state",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 1973,
+      "shortForms": [
+        "IMT"
+      ]
+    },
+    {
+      "key": "isa-mustapha-agwai-i-polytechnic-lafia",
+      "name": "Isa Mustapha Agwai I Polytechnic, Lafia",
+      "ownership": "state",
+      "state": "Nasarawa",
+      "town": "Lafia",
+      "opened": 2000,
+      "shortForms": [
+        "IMAP"
+      ],
+      "formerNames": [
+        {
+          "name": "Nasarawa State Polytechnic, Lafia",
+          "from": 2000,
+          "to": 2019
+        }
+      ]
+    },
+    {
+      "key": "jigawa-state-polytechnic-dutse",
+      "name": "Jigawa State Polytechnic, Dutse",
+      "ownership": "state",
+      "state": "Jigawa",
+      "town": "Dutse",
+      "opened": 2007,
+      "shortForms": [
+        "JigPoly"
+      ]
+    },
+    {
+      "key": "kano-state-polytechnic",
+      "name": "Kano State Polytechnic",
+      "ownership": "state",
+      "state": "Kano",
+      "town": "Kano",
+      "opened": 1975,
+      "shortForms": [
+        "Kanopoly"
+      ]
+    },
+    {
+      "key": "katsina-state-institute-of-technology-and-management",
+      "name": "Katsina State Institute of Technology and Management",
+      "ownership": "state",
+      "state": "Katsina",
+      "town": "Katsina",
+      "opened": 2013,
+      "shortForms": [
+        "KSITM"
+      ]
+    },
+    {
+      "key": "kebbi-state-polytechnic-dakingari",
+      "name": "Kebbi State Polytechnic, Dakingari",
+      "ownership": "state",
+      "state": "Kebbi",
+      "town": "Dakingari",
+      "shortForms": [
+        "Kespodak"
+      ]
+    },
+    {
+      "key": "kenule-beeson-saro-wiwa-polytechnic-bori",
+      "name": "Kenule Beeson Saro-Wiwa Polytechnic, Bori",
+      "ownership": "state",
+      "state": "Rivers",
+      "town": "Bori",
+      "opened": 1988,
+      "shortForms": [
+        "Kenpoly"
+      ],
+      "formerNames": [
+        {
+          "name": "Rivers State Polytechnic",
+          "from": 1988,
+          "to": 2015
+        }
+      ]
+    },
+    {
+      "key": "kogi-state-polytechnic-lokoja",
+      "name": "Kogi State Polytechnic, Lokoja",
+      "ownership": "state",
+      "state": "Kogi",
+      "town": "Lokoja",
+      "opened": 1993
+    },
+    {
+      "key": "kwara-state-polytechnic-ilorin",
+      "name": "Kwara State Polytechnic, Ilorin",
+      "ownership": "state",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 1973,
+      "shortForms": [
+        "Kwarapoly"
+      ]
+    },
+    {
+      "key": "mai-idris-alooma-polytechnic-geidam",
+      "name": "Mai Idris Alooma Polytechnic, Geidam",
+      "ownership": "state",
+      "state": "Yobe",
+      "town": "Geidam",
+      "opened": 2002,
+      "shortForms": [
+        "MIAPOLY"
+      ]
+    },
+    {
+      "key": "moshood-abiola-polytechnic-abeokuta",
+      "name": "Moshood Abiola Polytechnic, Abeokuta",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Ojere, Abeokuta",
+      "opened": 1979,
+      "shortForms": [
+        "MAPOLY"
+      ],
+      "formerNames": [
+        {
+          "name": "Moshood Abiola University of Science and Technology",
+          "from": 2017,
+          "to": 2019
+        }
+      ]
+    },
+    {
+      "key": "niger-state-polytechnic-zungeru",
+      "name": "Niger State Polytechnic, Zungeru",
+      "ownership": "state",
+      "state": "Niger",
+      "town": "Zungeru",
+      "opened": 1977,
+      "shortForms": [
+        "Nigerpoly"
+      ],
+      "formerNames": [
+        {
+          "name": "Zungeru College of Advanced Studies",
+          "from": 1977,
+          "to": 1991
+        }
+      ]
+    },
+    {
+      "key": "nuhu-bamalli-polytechnic-zaria",
+      "name": "Nuhu Bamalli Polytechnic, Zaria",
+      "ownership": "state",
+      "state": "Kaduna",
+      "town": "Zaria",
+      "opened": 1989
+    },
+    {
+      "key": "ogbonnaya-onu-polytechnic-aba",
+      "name": "Ogbonnaya Onu Polytechnic, Aba",
+      "ownership": "state",
+      "state": "Abia",
+      "town": "Aba",
+      "opened": 1992,
+      "formerNames": [
+        {
+          "name": "Abia State Polytechnic, Aba",
+          "from": 1992,
+          "to": 2024
+        }
+      ]
+    },
+    {
+      "key": "ogun-state-institute-of-technology-igbesa",
+      "name": "Ogun State Institute of Technology, Igbesa",
+      "ownership": "state",
+      "state": "Ogun",
+      "town": "Igbesa",
+      "shortForms": [
+        "OGITECH"
+      ]
+    },
+    {
+      "key": "osun-state-college-of-technology-esa-oke",
+      "name": "Osun State College of Technology, Esa-Oke",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Esa-Oke",
+      "opened": 1993,
+      "shortForms": [
+        "OSCOTECH"
+      ]
+    },
+    {
+      "key": "osun-state-polytechnic-iree",
+      "name": "Osun State Polytechnic, Iree",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Iree",
+      "opened": 1992,
+      "shortForms": [
+        "OSPOLY"
+      ]
+    },
+    {
+      "key": "oyo-state-college-of-agriculture-and-technology-igbo-ora",
+      "name": "Oyo State College of Agriculture and Technology, Igbo-Ora",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Igbo-Ora",
+      "opened": 2006,
+      "shortForms": [
+        "OYSCATECH"
+      ]
+    },
+    {
+      "key": "plateau-state-polytechnic-barkin-ladi",
+      "name": "Plateau State Polytechnic, Barkin Ladi",
+      "ownership": "state",
+      "state": "Plateau",
+      "town": "Barkin Ladi",
+      "opened": 1978,
+      "shortForms": [
+        "PLAPOLY"
+      ]
+    },
+    {
+      "key": "ramat-polytechnic-maiduguri",
+      "name": "Ramat Polytechnic, Maiduguri",
+      "ownership": "state",
+      "state": "Borno",
+      "town": "Maiduguri",
+      "opened": 1973,
+      "formerNames": [
+        {
+          "name": "Ramat College of Technology",
+          "from": 1978,
+          "to": 1979
+        }
+      ]
+    },
+    {
+      "key": "rufus-giwa-polytechnic-owo",
+      "name": "Rufus Giwa Polytechnic, Owo",
+      "ownership": "state",
+      "state": "Ondo",
+      "town": "Owo",
+      "opened": 1979,
+      "shortForms": [
+        "RUGIPO"
+      ],
+      "formerNames": [
+        {
+          "name": "The Polytechnic, Owo",
+          "from": 1979,
+          "to": 1990
+        },
+        {
+          "name": "Ondo State Polytechnic",
+          "from": 1990,
+          "to": 2003
+        }
+      ]
+    },
+    {
+      "key": "taraba-state-polytechnic-suntai",
+      "name": "Taraba State Polytechnic, Suntai",
+      "ownership": "state",
+      "state": "Taraba",
+      "town": "Suntai"
+    },
+    {
+      "key": "the-oke-ogun-polytechnic-saki",
+      "name": "The Oke-Ogun Polytechnic, Saki",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Saki",
+      "opened": 2001,
+      "shortForms": [
+        "TOPS"
+      ],
+      "formerNames": [
+        {
+          "name": "The Polytechnic, Ibadan, Saki Campus",
+          "from": 2001,
+          "to": 2014
+        }
+      ]
+    },
+    {
+      "key": "the-polytechnic-ibadan",
+      "name": "The Polytechnic, Ibadan",
+      "ownership": "state",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 1970,
+      "shortForms": [
+        "Poly Ibadan"
+      ]
+    },
+    {
+      "key": "the-polytechnic-iresi",
+      "name": "The Polytechnic, Iresi",
+      "ownership": "state",
+      "state": "Osun",
+      "town": "Iresi"
+    },
+    {
+      "key": "umaru-ali-shinkafi-polytechnic-sokoto",
+      "name": "Umaru Ali Shinkafi Polytechnic, Sokoto",
+      "ownership": "state",
+      "state": "Sokoto",
+      "town": "Sokoto"
+    },
+    {
+      "key": "ajayi-polytechnic-ikere-ekiti",
+      "name": "Ajayi Polytechnic, Ikere-Ekiti",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ikere-Ekiti",
+      "opened": 2017,
+      "shortForms": [
+        "Ajayi Poly"
+      ]
+    },
+    {
+      "key": "al-hikma-polytechnic-karu",
+      "name": "Al-Hikma Polytechnic, Karu",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Karu",
+      "opened": 2016
+    },
+    {
+      "key": "allover-central-polytechnic-sango-ota",
+      "name": "Allover Central Polytechnic, Sango-Ota",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Sango-Ota"
+    },
+    {
+      "key": "american-polytechnic-wasimi",
+      "name": "American Polytechnic, Wasimi",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Wasimi",
+      "operating": "unknown"
+    },
+    {
+      "key": "ashi-polytechnic-anyiin",
+      "name": "Ashi Polytechnic, Anyiin",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Anyiin"
+    },
+    {
+      "key": "bellarks-polytechnic-kwale",
+      "name": "Bellarks Polytechnic, Kwale",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Kwale"
+    },
+    {
+      "key": "best-solution-polytechnic-akure",
+      "name": "Best Solution Polytechnic, Akure",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Akure",
+      "opened": 2014,
+      "shortForms": [
+        "BESTPOTECH"
+      ]
+    },
+    {
+      "key": "bolmor-polytechnic-ibadan",
+      "name": "Bolmor Polytechnic, Ibadan",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan"
+    },
+    {
+      "key": "brainfill-polytechnic-ikot-ekpene",
+      "name": "Brainfill Polytechnic, Ikot Ekpene",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Ikot Ekpene",
+      "opened": 2016
+    },
+    {
+      "key": "british-transatlantic-polytechnic-akure",
+      "name": "British Transatlantic Polytechnic, Akure",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Akure",
+      "shortForms": [
+        "British Poly"
+      ]
+    },
+    {
+      "key": "calvary-polytechnic",
+      "name": "Calvary Polytechnic",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Owa-Oyibu",
+      "opened": 2015,
+      "operating": "unknown"
+    },
+    {
+      "key": "citi-polytechnic-abuja",
+      "name": "Citi Polytechnic, Abuja",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Dutse Alhaji, Abuja",
+      "opened": 2018
+    },
+    {
+      "key": "coastal-polytechnic",
+      "name": "Coastal Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Magbon",
+      "opened": 2015
+    },
+    {
+      "key": "covenant-polytechnic-aba",
+      "name": "Covenant Polytechnic, Aba",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Owerrinta"
+    },
+    {
+      "key": "crown-polytechnic-ado-ekiti",
+      "name": "Crown Polytechnic, Ado-Ekiti",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ado-Ekiti"
+    },
+    {
+      "key": "daboss-polytechnic-idominasi",
+      "name": "Daboss Polytechnic, Idominasi",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Idominasi"
+    },
+    {
+      "key": "distinct-polytechnic-ekosin",
+      "name": "Distinct Polytechnic, Ekosin",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ekosin"
+    },
+    {
+      "key": "dorben-polytechnic-abuja",
+      "name": "Dorben Polytechnic, Abuja",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Bwari",
+      "opened": 1996
+    },
+    {
+      "key": "eastern-polytechnic-port-harcourt",
+      "name": "Eastern Polytechnic, Port Harcourt",
+      "ownership": "private",
+      "state": "Rivers",
+      "town": "Rumuokwurusi, Port Harcourt",
+      "opened": 2008
+    },
+    {
+      "key": "edward-olaseni-polytechnic-ajowa-akoko",
+      "name": "Edward Olaseni Polytechnic, Ajowa-Akoko",
+      "ownership": "private",
+      "state": "Ondo",
+      "town": "Ajowa-Akoko",
+      "shortForms": [
+        "EDOLA"
+      ]
+    },
+    {
+      "key": "ekiti-city-polytechnic-umuooke-ekiti",
+      "name": "Ekiti City Polytechnic, Umuooke-Ekiti",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Umuooke-Ekiti",
+      "operating": "unknown"
+    },
+    {
+      "key": "eko-city-polytechnic",
+      "name": "Eko City Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ikotun, Lagos",
+      "shortForms": [
+        "EKOCITY"
+      ]
+    },
+    {
+      "key": "el-thomp-polytechnic",
+      "name": "El-Thomp Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Abak",
+      "opened": 2024
+    },
+    {
+      "key": "enville-polytechnic",
+      "name": "Enville Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Epe"
+    },
+    {
+      "key": "fidei-polytechnic-gboko",
+      "name": "Fidei Polytechnic, Gboko",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Gboko",
+      "opened": 2001,
+      "shortForms": [
+        "Fidei Poly"
+      ]
+    },
+    {
+      "key": "first-city-polytechnic-abeokuta",
+      "name": "First City Polytechnic, Abeokuta",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ibara, Abeokuta",
+      "opened": 2022,
+      "shortForms": [
+        "FCP"
+      ]
+    },
+    {
+      "key": "foundation-polytechnic-ikot-ekpene",
+      "name": "Foundation Polytechnic, Ikot Ekpene",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Ikot Ekpene"
+    },
+    {
+      "key": "gboko-polytechnic-gboko",
+      "name": "Gboko Polytechnic, Gboko",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Gboko",
+      "shortForms": [
+        "Gboko Poly"
+      ]
+    },
+    {
+      "key": "gestric-polytechnic",
+      "name": "Gestric Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Obot Akara"
+    },
+    {
+      "key": "global-polytechnic",
+      "name": "Global Polytechnic",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City"
+    },
+    {
+      "key": "gloryland-polytechnic-ankpa",
+      "name": "Gloryland Polytechnic, Ankpa",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ankpa"
+    },
+    {
+      "key": "gozie-anyachebelu-oragram-polytechnic",
+      "name": "Gozie Anyachebelu Oragram Polytechnic",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Onitsha",
+      "shortForms": [
+        "GozPoly"
+      ]
+    },
+    {
+      "key": "grace-polytechnic",
+      "name": "Grace Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Surulere, Lagos",
+      "opened": 1999
+    },
+    {
+      "key": "graceland-polytechnic-offa",
+      "name": "Graceland Polytechnic, Offa",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Offa"
+    },
+    {
+      "key": "grundtvig-polytechnic",
+      "name": "Grundtvig Polytechnic",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Oba",
+      "opened": 2019
+    },
+    {
+      "key": "harry-pass-polytechnic",
+      "name": "Harry Pass Polytechnic",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Mkar"
+    },
+    {
+      "key": "harvard-polytechnic-ilorin",
+      "name": "Harvard Polytechnic, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "heritage-polytechnic",
+      "name": "Heritage Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Eket",
+      "opened": 1994,
+      "shortForms": [
+        "Heritage Poly"
+      ],
+      "formerNames": [
+        {
+          "name": "Christian Continuing Education Centre",
+          "from": 1996,
+          "to": 1999
+        },
+        {
+          "name": "Christian Institute of Continuing Education",
+          "from": 1999,
+          "to": 2000
+        },
+        {
+          "name": "Heritage College",
+          "from": 2000,
+          "to": 2010
+        }
+      ]
+    },
+    {
+      "key": "hope-polytechnic",
+      "name": "Hope Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "operating": "unknown"
+    },
+    {
+      "key": "i-con-universal-polytechnic-osogbo",
+      "name": "I-CON Universal Polytechnic, Osogbo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Osogbo"
+    },
+    {
+      "key": "ibadan-city-polytechnic",
+      "name": "Ibadan City Polytechnic",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Ibadan",
+      "opened": 2015,
+      "shortForms": [
+        "ICP"
+      ]
+    },
+    {
+      "key": "ibom-metropolitan-polytechnic",
+      "name": "Ibom Metropolitan Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Atan Offot, Uyo",
+      "opened": 2001,
+      "shortForms": [
+        "IMP"
+      ],
+      "formerNames": [
+        {
+          "name": "College of Petroleum Technology",
+          "from": 2001,
+          "to": 2016
+        }
+      ]
+    },
+    {
+      "key": "igbajo-polytechnic-igbajo",
+      "name": "Igbajo Polytechnic, Igbajo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Igbajo",
+      "opened": 2005
+    },
+    {
+      "key": "ihechukwu-madubuike-institute-of-technology",
+      "name": "Ihechukwu Madubuike Institute of Technology",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Isuochi",
+      "opened": 2020,
+      "shortForms": [
+        "IMIT"
+      ]
+    },
+    {
+      "key": "inspire-polytechnic",
+      "name": "Inspire Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Egbeda, Lagos"
+    },
+    {
+      "key": "intercontinental-polytechnic-makurdi",
+      "name": "Intercontinental Polytechnic, Makurdi",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Makurdi",
+      "opened": 2020,
+      "shortForms": [
+        "ICTM"
+      ]
+    },
+    {
+      "key": "interlink-polytechnic-ijebu-jesa",
+      "name": "Interlink Polytechnic, Ijebu-Jesa",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ijebu-Jesa"
+    },
+    {
+      "key": "iwo-city-polytechnic-iwo",
+      "name": "Iwo City Polytechnic, Iwo",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo"
+    },
+    {
+      "key": "kalac-crystal-polytechnic-lekki",
+      "name": "Kalac Crystal Polytechnic, Lekki",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Sangotedo, Lagos",
+      "operating": "unknown"
+    },
+    {
+      "key": "kings-polytechnic-ubiaja",
+      "name": "Kings Polytechnic, Ubiaja",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Ubiaja",
+      "opened": 2005,
+      "operating": "unknown"
+    },
+    {
+      "key": "lagos-city-polytechnic",
+      "name": "Lagos City Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ikeja, Lagos",
+      "opened": 1990,
+      "shortForms": [
+        "LCP"
+      ]
+    },
+    {
+      "key": "landmark-polytechnic",
+      "name": "Landmark Polytechnic",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Aiyetoro"
+    },
+    {
+      "key": "leadtech-school-of-management-and-technology",
+      "name": "LeadTech School of Management and Technology",
+      "ownership": "private",
+      "state": "Federal Capital Territory",
+      "town": "Abuja"
+    },
+    {
+      "key": "lens-polytechnic-offa",
+      "name": "Lens Polytechnic, Offa",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Offa",
+      "operating": "unknown"
+    },
+    {
+      "key": "lighthouse-polytechnic-evbuobanosa",
+      "name": "Lighthouse Polytechnic, Evbuobanosa",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Evbuobanosa"
+    },
+    {
+      "key": "loam-polytechnic",
+      "name": "Loam Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Ikono"
+    },
+    {
+      "key": "marist-polytechnic-enugu",
+      "name": "Marist Polytechnic, Enugu",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Emene, Enugu",
+      "opened": 2016
+    },
+    {
+      "key": "mater-dei-polytechnic",
+      "name": "Mater Dei Polytechnic",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Ugwuoba",
+      "operating": "unknown"
+    },
+    {
+      "key": "montgomery-polytechnic",
+      "name": "Montgomery Polytechnic",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ikere-Ekiti"
+    },
+    {
+      "key": "mustibrah-polytechnic",
+      "name": "Mustibrah Polytechnic",
+      "ownership": "private",
+      "state": "Kano",
+      "town": "Kano"
+    },
+    {
+      "key": "nacabs-polytechnic-akwanga",
+      "name": "NACABS Polytechnic, Akwanga",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Akwanga"
+    },
+    {
+      "key": "nation-builders-college-of-technology",
+      "name": "Nation Builders College of Technology",
+      "ownership": "private",
+      "state": "Delta",
+      "town": "Asaba",
+      "opened": 2018,
+      "shortForms": [
+        "NABCOTECH"
+      ]
+    },
+    {
+      "key": "newland-polytechnic-ilorin",
+      "name": "Newland Polytechnic, Ilorin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin",
+      "opened": 2022
+    },
+    {
+      "key": "nogak-polytechnic-ikom",
+      "name": "Nogak Polytechnic, Ikom",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Ikom"
+    },
+    {
+      "key": "odaji-agbo-polytechnic-ayeko-yala",
+      "name": "Odaji Agbo Polytechnic, Ayeko-Yala",
+      "ownership": "private",
+      "state": "Cross River",
+      "town": "Ayeko-Yala",
+      "operating": "unknown"
+    },
+    {
+      "key": "oduduwa-polytechnic-idimu",
+      "name": "Oduduwa Polytechnic, Idimu",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Idimu, Lagos",
+      "operating": "unknown"
+    },
+    {
+      "key": "our-saviour-institute-of-science-agriculture-and-technology",
+      "name": "Our Saviour Institute of Science, Agriculture and Technology",
+      "ownership": "private",
+      "state": "Enugu",
+      "town": "Enugu",
+      "opened": 1988,
+      "shortForms": [
+        "OSISAT",
+        "OSISATECH"
+      ]
+    },
+    {
+      "key": "paramount-polytechnic",
+      "name": "Paramount Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ejigbo, Lagos"
+    },
+    {
+      "key": "prime-polytechnic-ajaokuta",
+      "name": "Prime Polytechnic, Ajaokuta",
+      "ownership": "private",
+      "state": "Kogi",
+      "town": "Ajaokuta"
+    },
+    {
+      "key": "raindrops-institute-of-management-and-technology",
+      "name": "Raindrops Institute of Management and Technology",
+      "ownership": "private",
+      "state": "Imo",
+      "town": "Amannachi",
+      "opened": 2022,
+      "shortForms": [
+        "RIMTECH"
+      ]
+    },
+    {
+      "key": "redeemers-college-of-technology-and-management",
+      "name": "Redeemer's College of Technology and Management",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Mowe",
+      "opened": 2018,
+      "shortForms": [
+        "RECTEM"
+      ]
+    },
+    {
+      "key": "renaissance-modern-polytechnic-mbaukwu",
+      "name": "Renaissance Modern Polytechnic, Mbaukwu",
+      "ownership": "private",
+      "state": "Anambra",
+      "town": "Mbaukwu"
+    },
+    {
+      "key": "ronik-polytechnic",
+      "name": "Ronik Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Ejigbo, Lagos",
+      "opened": 1991,
+      "formerNames": [
+        {
+          "name": "Ronik International Institute of Secretarial, Computer and Management Studies",
+          "from": 1991,
+          "to": 2003
+        }
+      ]
+    },
+    {
+      "key": "saf-polytechnic-iseyin",
+      "name": "SAF Polytechnic, Iseyin",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Iseyin",
+      "opened": 2018
+    },
+    {
+      "key": "shaka-polytechnic",
+      "name": "Shaka Polytechnic",
+      "ownership": "private",
+      "state": "Edo",
+      "town": "Benin City",
+      "opened": 1986
+    },
+    {
+      "key": "southern-atlantic-polytechnic-uyo",
+      "name": "Southern Atlantic Polytechnic, Uyo",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "operating": "unknown"
+    },
+    {
+      "key": "st-mary-polytechnic-kwamba",
+      "name": "St. Mary Polytechnic, Kwamba",
+      "ownership": "private",
+      "state": "Niger",
+      "town": "Kwamba, Suleja"
+    },
+    {
+      "key": "stars-polytechnic-ota",
+      "name": "Stars Polytechnic, Ota",
+      "ownership": "private",
+      "state": "Ogun",
+      "town": "Ota",
+      "opened": 2016,
+      "operating": "unknown"
+    },
+    {
+      "key": "sure-foundation-polytechnic",
+      "name": "Sure Foundation Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Ikot Akai",
+      "shortForms": [
+        "SFP"
+      ]
+    },
+    {
+      "key": "teedek-polytechnic-ilogbo-ekiti",
+      "name": "Teedek Polytechnic, Ilogbo-Ekiti",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Ilogbo-Ekiti",
+      "operating": "unknown"
+    },
+    {
+      "key": "temple-gate-polytechnic",
+      "name": "Temple Gate Polytechnic",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Aba",
+      "opened": 2005
+    },
+    {
+      "key": "the-polytechnic-adoka",
+      "name": "The Polytechnic, Adoka",
+      "ownership": "private",
+      "state": "Benue",
+      "town": "Adoka"
+    },
+    {
+      "key": "the-polytechnic-aran-orin",
+      "name": "The Polytechnic, Aran-Orin",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Aran-Orin",
+      "shortForms": [
+        "TPA"
+      ]
+    },
+    {
+      "key": "the-polytechnic-igbo-owu",
+      "name": "The Polytechnic, Igbo-Owu",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ilorin"
+    },
+    {
+      "key": "the-polytechnic-ile-ife",
+      "name": "The Polytechnic, Ile-Ife",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ile-Ife",
+      "opened": 1984,
+      "operating": "unknown"
+    },
+    {
+      "key": "the-polytechnic-imesi-ile",
+      "name": "The Polytechnic, Imesi-Ile",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Imesi-Ile",
+      "opened": 2013,
+      "formerNames": [
+        {
+          "name": "Villanova Polytechnic",
+          "from": 2017,
+          "to": 2022
+        }
+      ]
+    },
+    {
+      "key": "the-polytechnic-ojoku",
+      "name": "The Polytechnic, Ojoku",
+      "ownership": "private",
+      "state": "Kwara",
+      "town": "Ojoku"
+    },
+    {
+      "key": "the-polytechnic-omuo",
+      "name": "The Polytechnic, Omuo",
+      "ownership": "private",
+      "state": "Ekiti",
+      "town": "Omuo-Ekiti",
+      "opened": 2022,
+      "shortForms": [
+        "TPO"
+      ]
+    },
+    {
+      "key": "the-west-african-polytechnic",
+      "name": "The West African Polytechnic",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Iseyin",
+      "operating": "unknown"
+    },
+    {
+      "key": "timeon-kairos-polytechnic",
+      "name": "TimeOn Kairos Polytechnic",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Abule Egba, Lagos"
+    },
+    {
+      "key": "tower-polytechnic-ibadan",
+      "name": "Tower Polytechnic, Ibadan",
+      "ownership": "private",
+      "state": "Oyo",
+      "town": "Oluyole Extension, Ibadan",
+      "operating": "unknown"
+    },
+    {
+      "key": "trinity-polytechnic",
+      "name": "Trinity Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo"
+    },
+    {
+      "key": "ultra-excellence-polytechnic-uyo",
+      "name": "Ultra Excellence Polytechnic, Uyo",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo"
+    },
+    {
+      "key": "uma-ukpai-polytechnic",
+      "name": "Uma Ukpai Polytechnic",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Asaga",
+      "operating": "unknown"
+    },
+    {
+      "key": "unique-college-of-management-and-technology",
+      "name": "Unique College of Management and Technology",
+      "ownership": "private",
+      "state": "Lagos",
+      "town": "Lagos"
+    },
+    {
+      "key": "united-polytechnic",
+      "name": "United Polytechnic",
+      "ownership": "private",
+      "state": "Plateau",
+      "town": "Gamajigo, Jos",
+      "opened": 2003
+    },
+    {
+      "key": "uyo-city-polytechnic",
+      "name": "Uyo City Polytechnic",
+      "ownership": "private",
+      "state": "Akwa Ibom",
+      "town": "Uyo",
+      "opened": 2014
+    },
+    {
+      "key": "valley-view-polytechnic-ohafia",
+      "name": "Valley View Polytechnic, Ohafia",
+      "ownership": "private",
+      "state": "Abia",
+      "town": "Ohafia",
+      "operating": "unknown"
+    },
+    {
+      "key": "vineyard-polytechnic",
+      "name": "Vineyard Polytechnic",
+      "ownership": "private",
+      "state": "Nasarawa",
+      "town": "Kuchikau"
+    },
+    {
+      "key": "westland-polytechnic-ilobu",
+      "name": "Westland Polytechnic, Ilobu",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Ilobu"
+    },
+    {
+      "key": "wolex-polytechnic",
+      "name": "Wolex Polytechnic",
+      "ownership": "private",
+      "state": "Osun",
+      "town": "Iwo",
+      "opened": 1999,
+      "operating": "unknown"
+    },
+    {
+      "key": "yenagoa-polytechnic",
+      "name": "Yenagoa Polytechnic",
+      "ownership": "private",
+      "state": "Bayelsa",
+      "town": "Yenagoa"
+    }
+  ]
+}
