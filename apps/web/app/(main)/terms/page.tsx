@@ -14,7 +14,7 @@ export default function TermsPage() {
       eyebrow="Using HeyNaija"
       title="Terms of use"
       summary="The agreement between you and HeyNaija’s founders when you use HeyNaija: who can use it, what you post and what we may do with it, how accounts end, and the limits of what we promise. It goes with the rules and the privacy policy."
-      updated="3 December 2026"
+      updated="21 December 2026"
       draft={false}
       sections={[
         {
@@ -45,7 +45,7 @@ export default function TermsPage() {
           body: (
             <ul>
               <li>
-                During the beta, HeyNaija is open to people aged <strong>18 or older</strong>. You
+                HeyNaija is open to people aged <strong>18 or older</strong>. You
                 confirm you are when you join (<Link href="/rules#age">who can join</Link>).
               </li>
               <li>One account per person. Your account is yours alone: do not sell it, lend it or give it away.</li>
@@ -113,7 +113,7 @@ export default function TermsPage() {
           body: (
             <>
               <p>
-                HeyNaija is in beta: free, without advertising, and still changing. Features may change, pause or stop,
+                HeyNaija is free and without advertising. Its features may change, pause or stop,
                 and the service may sometimes be unavailable. We work to keep it running and your data safe, but we
                 provide it as it is, without a promise that it will always be available or free of mistakes.
               </p>

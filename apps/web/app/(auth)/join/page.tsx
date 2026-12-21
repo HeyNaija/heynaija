@@ -48,7 +48,7 @@ async function Prefilled({ searchParams }: Pick<PageProps<'/join'>, 'searchParam
     <>
       <p className="mb-5 text-sm leading-6 text-muted">
         HeyNaija is open to people aged {joinAge} and over.
-        {needsInvite ? ' During the beta, joining needs an invite code.' : null}
+        {needsInvite ? ' Joining needs an invite code.' : null}
       </p>
       <JoinForm initialCode={typeof code === 'string' ? code.slice(0, 40) : ''} asksBirthDate={asksBirthDate} needsInvite={needsInvite} />
     </>

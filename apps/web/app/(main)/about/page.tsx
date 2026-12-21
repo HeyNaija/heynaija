@@ -167,7 +167,7 @@ export default function AboutPage() {
         <div className="about-copy">
           <p>Read the public feed and explore communities without an account. To post and take part, join HeyNaija.</p>
           <p>
-            The beta currently asks new members to declare that they are 18 or older. This is a
+            HeyNaija currently asks new members to declare that they are 18 or older. This is a
             temporary signup restriction, not a permanent adults-only policy or proof of verified
             adulthood. Sign-in uses an emailed code or, where configured, Google.
           </p>
