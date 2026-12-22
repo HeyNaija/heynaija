@@ -148,6 +148,29 @@ test('search finds a school by place, year and a misspelt name, with the name an
   assert.equal(await refusal(service.search(bayo, { country: 'NG' })), 'search_too_wide')
 })
 
+test('the words that name a school decide a search, not the ones most names share', async () => {
+  const at = (state: string, town: string) => ({ country: 'NG', state, lga: null, town, landmark: null })
+  const add = async (name: string, place: ReturnType<typeof at>, who = ada) =>
+    (await service.create(who, sda({ name, otherNames: [], place, confirmNew: true }))).slug
+  const queens = await add("Queen's College", at('lagos', 'Yaba'))
+  const kings = await add("King's College", at('lagos', 'Lagos Island'))
+  const nsukka = await add('University of Nigeria, Nsukka', at('enugu', 'Nsukka'))
+  const lagos = await add('University of Lagos', at('lagos', 'Akoka'), bayo)
+  await add('Muhyideen College of Education', at('kwara', 'Ilorin'), bayo)
+  const enugu = await add('Federal Government College, Enugu', at('enugu', 'Enugu'), bayo)
+  const find = async (q: string) => (await service.search(chi, { country: 'NG', q })).map((s) => s.slug)
+
+  // "College" is in most names, so it finds nothing by itself; a misspelt name still finds its school.
+  assert.deepEqual(await find('Queens College'), [queens])
+  assert.deepEqual(await find('Quens Colege'), [queens])
+  assert.deepEqual(await find('University of Nsuka'), [nsukka])
+  // A word that is in the school's place and not its name counts: King's College comes before a school with Lagos in its name.
+  assert.deepEqual(await find('Kings College Lagos'), [kings, lagos])
+  assert.equal((await find('FGC Enugu'))[0], enugu)
+  // Only words that names share: whole names are compared, closest first.
+  assert.equal((await find('Federal Government College'))[0], enugu)
+})
+
 test('a school closed before the year asked about is not found for that year', async () => {
   await service.create(ada, sda({ operating: 'closed', closedYear: 2011, entry: { ...sda().entry } }))
   assert.equal((await service.search(bayo, { country: 'NG', state: 'osun', year: 2010, q: 'adventist' })).length, 1)
