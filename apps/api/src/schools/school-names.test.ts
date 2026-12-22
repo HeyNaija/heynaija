@@ -5,6 +5,7 @@ import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf } from './school-n
 test('search names write out short forms and drop accents, apostrophes and punctuation', () => {
   assert.equal(searchNameOf('SDA Sec. Sch.'), 'seventh day adventist secondary school')
   assert.equal(searchNameOf('Seventh-day Adventist Secondary School'), 'seventh day adventist secondary school')
+  assert.equal(searchNameOf('Corona Nurs/Pry Sch'), 'corona nursery primary school')
   assert.equal(searchNameOf('FGGC Owerri'), 'federal government girls college owerri')
   assert.equal(searchNameOf("St. Gregory's College"), 'saint gregorys college')
   assert.equal(searchNameOf('Queen’s College & Annex'), 'queens college and annex')
@@ -15,6 +16,7 @@ test('search names write out short forms and drop accents, apostrophes and punct
 test('telling words leave out what most school names share', () => {
   assert.deepEqual(keyWordsOf(searchNameOf('SDA Sec Sch Eleyi')), ['seventh', 'adventist', 'eleyi'])
   assert.deepEqual(keyWordsOf(searchNameOf('Government Secondary School')), [])
+  assert.deepEqual(keyWordsOf(searchNameOf('LEA Nurs. & Pry. Sch. Gwarinpa')), ['gwarinpa'])
 })
 
 test('names, towns and landmarks are refused when empty, too long, symbolic or an address', () => {
