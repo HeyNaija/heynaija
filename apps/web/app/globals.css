@@ -63,19 +63,20 @@
 }
 
 /* Dark theme. `data-theme` is set on <html> before first paint by the script in
-   app/layout.tsx; "system" is resolved there to light or dark. */
+   app/layout.tsx; "system" is resolved there to light or dark. The page is black and each layer is lighter than the
+   one under it: page, card, inset. The greys carry only a trace of green, as in light, so the accent is the colour. */
 :root[data-theme="dark"] {
-  --bg: #0b1210;
-  --surface: #111a17;
-  --panel: #18231f;
-  --ink: #e6efe9;
-  --muted: #9dafa5;
-  --faint: #6c7f75;
-  --line: #212d28;
-  --line-strong: #2f4038;
+  --bg: #000000;
+  --surface: #171b19;
+  --panel: #212624;
+  --ink: #f1f4f2;
+  --muted: #a3ada8;
+  --faint: #75807a;
+  --line: #262c29;
+  --line-strong: #3b443f;
   --accent: #3fae79;
   --accent-strong: #7dd9aa;
-  --accent-soft: #15281f;
+  --accent-soft: #16291f;
   --accent-ink: #06150d;
   --brand-deep: #d6ecdf;
   --danger: #ff8f85;
@@ -84,10 +85,10 @@
   --selection: #1f4d38;
   --focus-ring: var(--accent-strong);
   --field-ring: rgb(125 217 170 / 20%);
-  --topbar: rgb(11 18 16 / 90%);
+  --topbar: rgb(0 0 0 / 90%);
   --shadow-card: none;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239dafa5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23a3ada8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
 
   --tone-0: #1d3327;
   --tone-1: #263326;
@@ -97,6 +98,16 @@
   --tone-5: #2e2a3b;
   --tone-6: #3a242b;
   --tone-7: #1d3330;
+}
+
+/* What floats over the page steps up once more, since a shadow hardly shows on black: a menu would otherwise melt into
+   the card behind it. Light needs none of this, its shadow does the work. */
+:root[data-theme="dark"] :is(.menu-panel, .mention-list, .emoji-picker, .identity-badge-tip, .share-dialog, .confirm-dialog, .gist-sheet) {
+  --surface: #212624;
+  --panel: #2c322f;
+  --line: #343b37;
+  --line-strong: #48524d;
+  --accent-soft: #1d3428;
 }
 
 @theme inline {
