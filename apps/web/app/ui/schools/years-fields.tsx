@@ -1,4 +1,4 @@
-import { DEFAULT_FINDABLE, FINDABLE_CHOICES, FIRST_SCHOOL_YEAR, type Findable, type SchoolKind } from '@/lib/schools'
+import { DEFAULT_FINDABLE, FINDABLE_CHOICES, FIRST_SCHOOL_YEAR, type Findable, type SchoolKind, yearsHint } from '@/lib/schools'
 
 /**
  * Your years at a school and who can find you there (docs/adr/0050), shared by the Add a
@@ -18,7 +18,6 @@ export function YearsFields({
   thisYear: number
   defaults?: { startYear?: string; endYear?: string; leftEarly?: boolean; setYear?: string; otherSetYear?: string; findable?: Findable }
 }) {
-  const secondary = kind === 'secondary_school'
   return (
     <>
       <fieldset className="flex flex-col gap-2">
@@ -36,9 +35,7 @@ export function YearsFields({
           />
         </div>
         <p id={`${id}-years-hint`} className="field-hint">
-          {secondary
-            ? 'Your set is usually the year you finished: "2009 set". Add a secondary school once you have finished there.'
-            : 'The year you finished, or the year you expect to finish.'}
+          {yearsHint(kind)}
         </p>
         <details className="school-more" open={Boolean(defaults.leftEarly || defaults.setYear || defaults.otherSetYear)}>
           <summary>Left early, repeated a class or in two sets?</summary>

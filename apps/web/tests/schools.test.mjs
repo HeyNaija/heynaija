@@ -23,9 +23,11 @@ import {
   waitingText,
   yourPartText,
   emptyPeopleText,
+  classOrCourseHint,
   classOrCourseLabel,
   entryFromForm,
   whoIsWhoText,
+  yearsHint,
   formValues,
   newSchoolFromForm,
   peopleHref,
@@ -204,7 +206,11 @@ test('who is who goes only from the form that has it, blank to empty it, and rea
   assert.equal(whoIsWhoText({ knownAs: 'Ada Nwosu', classOrCourse: 'SS3B' }), 'Ada Nwosu · SS3B')
   assert.equal(whoIsWhoText({ knownAs: null, classOrCourse: 'SS3B' }), 'SS3B')
   assert.equal(whoIsWhoText({ knownAs: null, classOrCourse: null }), null)
+  assert.equal(classOrCourseLabel('primary_school'), 'Class or house')
   assert.equal(classOrCourseLabel('secondary_school'), 'Class or house')
+  assert.equal(classOrCourseHint('primary_school'), 'For example, Primary 6A or Blue House.')
+  assert.match(yearsHint('primary_school'), /Add a nursery or primary school once you have finished there/)
+  assert.match(yearsHint('university'), /the year you expect to finish/)
   assert.equal(classOrCourseLabel('university'), 'Course or department')
 })
 
