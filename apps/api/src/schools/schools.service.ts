@@ -171,6 +171,19 @@ const NOT_FOUND = () => new SchoolRefusedError('not_found', 'That school is not 
 /** This year in Lagos, which is UTC+1 all year. */
 export const lagosYear = (now = new Date()) => new Date(now.getTime() + 60 * 60 * 1000).getUTCFullYear()
 
+/**
+ * Kinds a member can add only once they have finished there (docs/adr/0050, 0056), as a
+ * refusal names them: the people still there are children. A map of every kind, so a new
+ * one has to say which it is.
+ */
+const FINISHED_ONLY: Readonly<Record<OrgKind, string | null>> = {
+  primary_school: 'a nursery or primary school',
+  secondary_school: 'a secondary school',
+  university: null,
+  polytechnic: null,
+  college_of_education: null,
+}
+
 /** Why a member's years at a school of `kind` cannot be right, or null when they can. */
 export function yearsRefusal(kind: OrgKind, years: { startYear: number; endYear: number; leftEarly: boolean }, now = new Date()): SchoolRefusedError | null {
   const thisYear = lagosYear(now)
@@ -182,8 +195,9 @@ export function yearsRefusal(kind: OrgKind, years: { startYear: number; endYear:
   if (endYear < startYear) return refuse('years', 'The year you finished cannot be before the year you started.')
   if (endYear - startYear > LONGEST_STAY) return refuse('years', `Give at most ${LONGEST_STAY} years at one school.`)
   if (leftEarly && endYear > thisYear) return refuse('years', 'The year you left cannot be after this year.')
-  if (kind === 'secondary_school' && endYear > thisYear) {
-    return refuse('not_finished', 'You can add a secondary school once you have finished there.')
+  const finishedOnly = FINISHED_ONLY[kind]
+  if (finishedOnly && endYear > thisYear) {
+    return refuse('not_finished', `You can add ${finishedOnly} once you have finished there.`)
   }
   if (endYear > thisYear + YEARS_AHEAD) return refuse('years', `The year you finish can be at most ${YEARS_AHEAD} years from now.`)
   return null
@@ -263,7 +277,8 @@ export function setRefusal(
     return refuse(`Pick ${pick} within ${SET_FROM_FINISHING} years of the year you finished.`)
   }
   const thisYear = lagosYear(now)
-  if (kind === 'secondary_school' && setYear > thisYear) return refuse(`You can pick ${pick} at a secondary school once it has finished.`)
+  const finishedOnly = FINISHED_ONLY[kind]
+  if (finishedOnly && setYear > thisYear) return refuse(`You can pick ${pick} at ${finishedOnly} once it has finished.`)
   if (setYear > thisYear + YEARS_AHEAD) return refuse(`${Yours} can finish at most ${YEARS_AHEAD} years from now.`)
   return null
 }

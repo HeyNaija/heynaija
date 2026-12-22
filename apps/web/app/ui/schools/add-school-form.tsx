@@ -8,6 +8,7 @@ import {
   FINDABLE,
   type Findable,
   KIND_LABELS,
+  NAME_EXAMPLES,
   type PlaceLists,
   SCHOOL_KINDS,
   SCHOOL_NAME_MAX,
@@ -92,7 +93,7 @@ export function AddSchoolForm({
           maxLength={SCHOOL_NAME_MAX}
           autoComplete="off"
           defaultValue={values.name}
-          placeholder="Seventh-day Adventist Secondary School"
+          placeholder={NAME_EXAMPLES[kind]}
           className="field field-sm"
           aria-describedby="school-name-hint"
         />

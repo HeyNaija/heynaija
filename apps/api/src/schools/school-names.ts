@@ -30,6 +30,9 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   uni: 'university',
   univ: 'university',
   sec: 'secondary',
+  pry: 'primary',
+  nurs: 'nursery',
+  lea: 'local education authority',
   secd: 'secondary',
   sch: 'school',
   schl: 'school',
@@ -54,6 +57,7 @@ const COMMON_WORDS = new Set([
   'federal', 'state', 'girls', 'boys', 'model', 'comprehensive', 'junior', 'senior', 'day', 'international',
   'academy', 'university', 'polytechnic', 'education', 'technical', 'science', 'saint', 'saints', 'memorial',
   'unity', 'mixed', 'commercial', 'nursery', 'primary',
+  'kindergarten', 'creche', 'basic', 'local', 'authority',
 ])
 
 /**

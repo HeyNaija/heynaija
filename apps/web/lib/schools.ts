@@ -2,7 +2,7 @@
 // The shapes the API answers with, and what the pages and forms make of them.
 // Nothing here talks to the API, so the client forms and the tests can use it.
 
-export const SCHOOL_KINDS = ['secondary_school', 'university', 'polytechnic', 'college_of_education'] as const
+export const SCHOOL_KINDS = ['primary_school', 'secondary_school', 'university', 'polytechnic', 'college_of_education'] as const
 export type SchoolKind = (typeof SCHOOL_KINDS)[number]
 export const FINDABLE = ['only_me', 'years', 'org'] as const
 export type Findable = (typeof FINDABLE)[number]
@@ -295,6 +295,7 @@ export type PlaceLists = {
 export type SchoolSearch = { country: string; state?: string; lga?: string; town?: string; year?: number; q?: string }
 
 export const KIND_LABELS: Record<SchoolKind, string> = {
+  primary_school: 'Nursery and primary school',
   secondary_school: 'Secondary school',
   university: 'University',
   polytechnic: 'Polytechnic',
@@ -486,7 +487,31 @@ export function whoIsWhoText(p: { knownAs: string | null; classOrCourse: string 
 
 /** What the class field is called at this kind of school. */
 export const classOrCourseLabel = (kind: SchoolKind | null): string =>
-  kind === 'secondary_school' ? 'Class or house' : 'Course or department'
+  kind === 'primary_school' || kind === 'secondary_school' ? 'Class or house' : 'Course or department'
+
+/** What to write in the class field, by example. */
+export const classOrCourseHint = (kind: SchoolKind | null): string => {
+  if (kind === 'primary_school') return 'For example, Primary 6A or Blue House.'
+  if (kind === 'secondary_school') return 'For example, SS3B or Blue House.'
+  return 'For example, Mechanical Engineering.'
+}
+
+/** What the years fields say at this kind of school. The first two are for years that have ended (docs/adr/0050). */
+export const yearsHint = (kind: SchoolKind | null): string => {
+  const set = 'Your set is usually the year you finished: "2009 set".'
+  if (kind === 'primary_school') return `${set} Add a nursery or primary school once you have finished there.`
+  if (kind === 'secondary_school') return `${set} Add a secondary school once you have finished there.`
+  return 'The year you finished, or the year you expect to finish.'
+}
+
+/** An example name for this kind of school, in the empty name field. */
+export const NAME_EXAMPLES: Record<SchoolKind, string> = {
+  primary_school: 'Seventh-day Adventist Primary School',
+  secondary_school: 'Seventh-day Adventist Secondary School',
+  university: 'Obafemi Awolowo University',
+  polytechnic: 'Yaba College of Technology',
+  college_of_education: 'Federal College of Education, Zaria',
+}
 
 /** The body for POST /v1/schools from the Add a school form. */
 export function newSchoolFromForm(form: FormData): NewSchoolBody {

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { removeSchool, saveSchoolEntry, type SchoolEntryState } from '@/app/school-actions'
-import { classOrCourseLabel, type Findable, placeText, type SchoolEntry, type SchoolKind, type SchoolPlace, spanText, type TypedYears } from '@/lib/schools'
+import { classOrCourseHint, classOrCourseLabel, type Findable, placeText, type SchoolEntry, type SchoolKind, type SchoolPlace, spanText, type TypedYears } from '@/lib/schools'
 import { SubmitButton } from '@/app/ui/submit-button'
 import { YearsFields } from './years-fields'
 
@@ -133,7 +133,7 @@ export function SchoolEntryForm({
               className="field field-sm"
             />
             <p id="entry-class-hint" className="field-hint">
-              {kind === 'secondary_school' ? 'For example, SS3B or Blue House.' : 'For example, Mechanical Engineering.'}
+              {classOrCourseHint(kind)}
             </p>
           </div>
           </div>
