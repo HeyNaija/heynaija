@@ -18,12 +18,14 @@ colors:
   alarm-red: "#b3261e"
   alarm-wash: "#fbedec"
   ember: "#e8590c"
-  ground-dark: "#0b1210"
-  card-dark: "#111a17"
-  inset-dark: "#18231f"
-  ink-dark: "#e6efe9"
-  muted-dark: "#9dafa5"
-  hairline-dark: "#212d28"
+  ground-dark: "#000000"
+  card-dark: "#171b19"
+  inset-dark: "#212624"
+  floating-dark: "#212624"
+  floating-inset-dark: "#2c322f"
+  ink-dark: "#f1f4f2"
+  muted-dark: "#a3ada8"
+  hairline-dark: "#262c29"
   green-dark: "#3fae79"
   green-bright-dark: "#7dd9aa"
 typography:
@@ -127,7 +129,7 @@ A subsequent UI overhaul on the same date refined the shell proportions, type hi
 - Flat white cards (12px corners, 1px hairline border, no shadow) on a sage-grey ground, with no framing sheet.
 - A single forest-green accent for actions, the current place and links.
 - Plus Jakarta Sans throughout, with weight rather than size doing most of the hierarchy work.
-- Light, dark and system themes; dark keeps the same structure with deeper greens.
+- Light, dark and system themes; dark keeps the same structure on a black page, each layer lighter than the one under it.
 - Small phones get the same cards with 12px gutters and a fixed bottom bar.
 
 ## Colors
@@ -155,6 +157,10 @@ A restrained palette: tinted neutrals from the sage family plus one forest-green
 
 ### Dark theme
 Same roles, set on `:root[data-theme="dark"]`: ground-dark for the ground, card-dark for cards, inset-dark for inset fills, ink-dark and muted-dark for text, hairline-dark for borders, green-dark as the accent, and green-bright-dark for text links and the focus ring.
+
+**The Lighter Layer Rule.** The page is black, and each layer is lighter than the one under it: page, card, inset. Menus and dialogs step up once more (floating-dark, with floating-inset-dark for what is inset in them), because a shadow does not show on black. Nothing is darker than what it sits on. Apple's and Google's own apps and Threads work this way. A card stands further from the page in dark (9 points of lightness) than in light (4), or it looks flat.
+
+**The Quiet Grey Rule.** Dark greys carry only a trace of green, as the light ones do, so forest green stays the only colour.
 
 **The One Green Rule.** Forest green is the only accent. It means "you can act here" or "you are here". No second brand colour, no gradients, and no colours borrowed from AI-tool branding.
 
