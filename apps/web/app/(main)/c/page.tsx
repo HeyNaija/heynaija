@@ -6,7 +6,7 @@ import { Suspense } from 'react'
 import { JoinButton } from '@/app/ui/join-button'
 import { CommunityMark } from '@/app/ui/community-mark'
 import { EmptyState } from '@/app/ui/empty-state'
-import { ArrowUpRightIcon, PeopleIcon } from '@/app/ui/icons'
+import { ArrowUpRightIcon, PeopleIcon, SchoolIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { TopicsLink } from '@/app/ui/topics-link'
 import { getCommunities, getViewer } from '@/lib/api'
@@ -50,6 +50,8 @@ async function CommunityList() {
   }
 
   return (
+    <>
+    {viewer.state === 'member' && viewer.me.features.findYourSet ? <SchoolsRow /> : null}
     <ul className="directory-grid" aria-label="All communities">
       {communities.map((c) => (
         <li key={c.slug} className="community-card">
@@ -74,5 +76,33 @@ async function CommunityList() {
         </li>
       ))}
     </ul>
+    </>
+  )
+}
+
+/** Find your set and Your circles (docs/adr/0050, 0053), where members look for their people (docs/adr/0055). */
+function SchoolsRow() {
+  return (
+    <section className="content-panel school-yours" aria-labelledby="communities-schools">
+      <span className="circle-mark is-small" aria-hidden="true">
+        <SchoolIcon size={18} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 id="communities-schools" className="text-[15px] font-semibold">
+          <Link href="/schools" className="hover:underline">
+            Find your set
+          </Link>
+        </h2>
+        <p className="mt-0.5 text-sm text-muted">The people you went to school with, and a private circle for your set.</p>
+        <p className="mt-1 flex flex-wrap gap-x-5">
+          <Link href="/schools" className="inline-flex min-h-10 items-center text-sm font-semibold text-accent-strong hover:underline">
+            Your schools
+          </Link>
+          <Link href="/circles" className="inline-flex min-h-10 items-center text-sm font-semibold text-accent-strong hover:underline">
+            Your circles
+          </Link>
+        </p>
+      </div>
+    </section>
   )
 }

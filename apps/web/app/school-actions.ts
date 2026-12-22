@@ -1,6 +1,5 @@
 'use server'
 
-import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { api } from '@/lib/api'
 import {
@@ -28,7 +27,7 @@ export type AddSchoolState = {
   values?: Record<string, string>
 }
 
-export type SchoolEntryState = { error?: string; saved?: 'added' | 'changed'; values?: Record<string, string> }
+export type SchoolEntryState = { error?: string; values?: Record<string, string> }
 
 const YEARS_NEEDED = 'Give the year you started and the year you finished, like 2003 and 2009.'
 
@@ -67,7 +66,7 @@ export async function addSchool(_prev: AddSchoolState, formData: FormData): Prom
   redirect(`/schools/${encodeURIComponent(slug)}?added=1`)
 }
 
-/** Adds a school already on the list to yours, or changes your years or who can find you there. */
+/** Adds a school already on the list to yours, or changes your years or who can find you there, then opens its page. */
 export async function saveSchoolEntry(_prev: SchoolEntryState, formData: FormData): Promise<SchoolEntryState> {
   const slug = String(formData.get('slug') ?? '')
   const entry = entryFromForm(formData)
@@ -86,8 +85,7 @@ export async function saveSchoolEntry(_prev: SchoolEntryState, formData: FormDat
     return { error: (await refusalOf(res, 'Could not save it. Check your years.')).message, values }
   }
   const { added } = (await res.json()) as { added: boolean }
-  refresh()
-  return { saved: added ? 'added' : 'changed' }
+  redirect(`/schools/${encodeURIComponent(slug)}?${added ? 'added' : 'saved'}=1`)
 }
 
 /** Takes a school off your list. The school stays for everyone else. */

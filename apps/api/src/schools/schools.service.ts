@@ -349,6 +349,9 @@ const peopleAt = (org: SQL, viewerId: string, extra: SQL = sql`true`) => sql<num
   where mo.org_id = ${org} and m.active and mo.member_id <> ${viewerId} and ${extra}
     and ${countsAsAdult(sql`mo.member_id`)})`
 
+/** The least of a search's telling words a school must hold, so one shared word of three is not an answer. */
+const MIN_TOLD = 0.4
+
 @Injectable()
 export class SchoolsService {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -362,10 +365,17 @@ export class SchoolsService {
    * Schools in a place, in a year, by name: those with a place that matches (or
    * any place, for a search by name alone) and that were there in `year` (or whose
    * years are unknown), best name match first. At most 20.
+   *
+   * Most names share "college" or "university", so the words that tell one school
+   * from another decide (docs/adr/0055): "Queens College" finds Queen's College and
+   * not every college. A name needs one of them, and they count in the school's town
+   * or state too ("Kings College Lagos"). A search with only shared words, such as
+   * "Federal Government College", compares whole names.
    */
   async search(viewerId: string, query: SearchQuery): Promise<SchoolResult[]> {
     await this.mustBeAdult(viewerId)
     const q = query.q ? searchNameOf(query.q) : ''
+    const keys = keyWordsOf(q)
     const year = query.year ?? null
     const { country } = query
     const state = country === 'NG' ? (query.state ?? null) : null
@@ -386,6 +396,17 @@ export class SchoolsService {
       year === null ? sql`true` : covers(sql`o.opened_year`, sql`(case when o.operating = 'closed' then o.closed_year end)`, yearSql(year))
     const people = peopleAt(sql`o.id`, viewerId, year === null ? sql`true` : sql`mo.start_year <= ${year} and mo.end_year >= ${year}`)
     const mine = sql<boolean>`exists (select 1 from member_orgs mine where mine.org_id = o.id and mine.member_id = ${viewerId})`
+    // How much of the search a name and its school's places hold: 1 is every telling word.
+    const told = sql`(select avg(greatest(word_similarity(k.word, n.search_name), (
+      select coalesce(max(word_similarity(k.word, lower(coalesce(s.town, '') || ' ' || coalesce(s.state, '')))), 0)
+      from org_sites s where s.org_id = n.org_id)))
+      from unnest(${sql.param(keys)}::text[]) as k(word))`
+    const byName = keys.length
+      ? sql`select n.org_id, max(${told}) as score, max(word_similarity(${q}::text, n.search_name)) as whole
+          from org_names n where ${sql.join(keys.map((key) => sql`${key}::text <% n.search_name`), sql` or `)}
+          group by n.org_id having max(${told}) >= ${MIN_TOLD}`
+      : sql`select n.org_id, max(word_similarity(${q}::text, n.search_name)) as score, 0::real as whole
+          from org_names n where ${q}::text <% n.search_name group by n.org_id`
 
     return this.db.transaction(async (tx) => {
       // A name spelt a little differently still matches: 0.6 is pg_trgm's default.
@@ -394,9 +415,8 @@ export class SchoolsService {
         with named as (
           ${
             q
-              ? sql`select n.org_id, max(word_similarity(${q}::text, n.search_name)) as score
-                  from org_names n where ${q}::text <% n.search_name group by n.org_id`
-              : sql`select distinct s.org_id, 0::real as score from org_sites s
+              ? byName
+              : sql`select distinct s.org_id, 0::real as score, 0::real as whole from org_sites s
                   where s.country = ${country} ${state ? sql`and s.state = ${state}` : sql``}`
           }
         )
@@ -405,7 +425,7 @@ export class SchoolsService {
           ${people} as people, ${mine} as mine
         from named join orgs o on o.id = named.org_id
         where o.merged_into is null and ${placeMatches} and ${thereThatYear}
-        order by named.score desc, people desc, o.slug
+        order by named.score desc, named.whole desc, people desc, o.slug
         limit 20`)
       return rows.map((row) => ({ ...summaryOf(row), people: peopleOf(row.people), mine: row.mine }))
     })

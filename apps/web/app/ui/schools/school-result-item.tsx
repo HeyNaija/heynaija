@@ -10,14 +10,14 @@ export function resultPeople(school: SchoolResult, year: number | null): string 
   return school.people === 0 ? `No one${school.mine ? ' else' : ''} has added it yet` : `${peopleText(school.people)}${others} added it`
 }
 
-/** A school in search results or in "Is it one of these?": its name and place as they were in `year`. */
-export function SchoolResultItem({ school, year }: { school: SchoolResult; year: number | null }) {
+/** A school in search results or in "Is it one of these?": its name and place as they were in `year`. The whole row opens it, at `href` when given. */
+export function SchoolResultItem({ school, year, href }: { school: SchoolResult; year: number | null; href?: string }) {
   const about = [KIND_LABELS[school.kind], school.place ? placeText(school.place) : null, school.operating === 'closed' ? closedText(school.closedYear) : null]
   return (
-    <li className="school-result">
+    <li className="school-result is-link">
       <div className="min-w-0 flex-1">
         <h3 className="text-[15px] font-semibold [overflow-wrap:anywhere]">
-          <Link href={`/schools/${school.slug}`} className="hover:underline">
+          <Link href={href ?? `/schools/${school.slug}`}>
             {school.name}
           </Link>
         </h3>

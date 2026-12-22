@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 export function NavLink({
   href,
   exact = false,
+  also = [],
   className,
   activeClassName = '',
   children,
@@ -16,6 +17,8 @@ export function NavLink({
   href: string
   /** Match only this exact path (used for Home, which is a prefix of everything). */
   exact?: boolean
+  /** Other parts of the site this link leads to, which light it too. */
+  also?: readonly string[]
   className: string
   /** Extra classes when active. Styling off [aria-current="page"] in CSS also works. */
   activeClassName?: string
@@ -24,7 +27,7 @@ export function NavLink({
 }) {
   const pathname = usePathname()
   const path = href.split(/[?#]/)[0]!
-  const active = exact ? pathname === path : pathname === path || pathname.startsWith(`${path}/`)
+  const active = [path, ...also].some((part) => pathname === part || (!exact && pathname.startsWith(`${part}/`)))
   return (
     <Link
       href={href}

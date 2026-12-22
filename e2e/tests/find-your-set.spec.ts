@@ -33,9 +33,9 @@ test('a school is searched for by place, added once, found by the next member an
   await page.waitForURL((url) => url.pathname === '/schools')
   await expect(page.getByRole('heading', { name: 'Find your school' })).toBeVisible()
   await page.getByRole('combobox', { name: 'State', exact: true }).selectOption({ label: 'Osun' })
-  await page.getByRole('textbox', { name: /^Name/ }).fill(tag)
+  await page.getByRole('searchbox', { name: 'Name of the school' }).fill(tag)
   await page.getByRole('button', { name: 'Search' }).click()
-  await expect(page.getByText('No school matches')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No school matches' })).toBeVisible()
   await page.getByRole('link', { name: 'Add your school' }).click()
 
   await page.waitForURL((url) => url.pathname === '/schools/new')
@@ -45,17 +45,20 @@ test('a school is searched for by place, added once, found by the next member an
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await page.getByRole('combobox', { name: /^LGA/ }).selectOption({ label: 'Ife Central' })
   await page.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
-  await page.getByRole('radio', { name: 'Yes, it is still open' }).check()
   await page.getByRole('spinbutton', { name: 'Started' }).fill('2003')
   await page.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2009')
-  // Private until she chooses otherwise.
-  await expect(page.getByRole('radio', { name: /^Only me/ })).toBeChecked()
+  // Open to her school until she chooses otherwise (docs/adr/0055).
+  await expect(page.getByRole('radio', { name: /^Anyone from this school/ })).toBeChecked()
   await page.getByRole('radio', { name: /^My years/ }).check()
+  await page.locator('summary', { hasText: 'More about the school' }).click()
+  await page.getByRole('radio', { name: 'Yes, it is still open' }).check()
   await page.getByRole('button', { name: 'Add this school' }).click()
 
   await page.waitForURL((url) => url.pathname.startsWith('/schools/') && url.pathname !== '/schools/new')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
-  await expect(page.getByText('Added to your schools.')).toBeVisible()
+  // Her page there opens on what adding it gave her: her set and its circle.
+  await expect(page.getByRole('region', { name: 'Added to your schools' })).toContainText('You’re in the 2009 set')
+  await expect(page.getByRole('region', { name: 'Your years here' })).toContainText('Members from your years can find you.')
   await expect(page.getByText('Eleyi, Ife Central, Osun').first()).toBeVisible()
   await expect(page.getByText('No one else has added it yet.')).toBeVisible()
   const address = new URL(page.url()).pathname
@@ -69,6 +72,7 @@ test('a school is searched for by place, added once, found by the next member an
   await his.getByRole('textbox', { name: 'Town or area', exact: true }).fill('Eleyi')
   await his.getByRole('spinbutton', { name: 'Started' }).fill('2004')
   await his.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2010')
+  await his.getByRole('radio', { name: /^Only me/ }).check()
   await his.getByRole('button', { name: 'Add this school' }).click()
   const offered = his.getByRole('region', { name: 'Is it one of these?' })
   await expect(offered).toBeVisible()
@@ -78,15 +82,24 @@ test('a school is searched for by place, added once, found by the next member an
   // Ada is counted, but never named.
   await expect(offered).toContainText('A few people added it')
 
-  // It is his: he opens it and adds his years there.
+  // It is his: he opens it, and what he typed is there, his choice included.
   await ours.click()
   await his.waitForURL((url) => url.pathname === address)
   await expect(his.getByRole('heading', { name: 'Were you here?' })).toBeVisible()
-  await his.getByRole('spinbutton', { name: 'Started' }).fill('2004')
-  await his.getByRole('spinbutton', { name: 'Finished', exact: true }).fill('2010')
+  await expect(his.getByRole('spinbutton', { name: 'Started' })).toHaveValue('2004')
+  await expect(his.getByRole('spinbutton', { name: 'Finished', exact: true })).toHaveValue('2010')
+  await expect(his.getByRole('radio', { name: /^Only me/ })).toBeChecked()
+  await his.getByRole('radio', { name: /^Anyone from this school/ }).check()
   await his.getByRole('button', { name: 'Add to my schools' }).click()
-  await expect(his.getByText('Added to your schools.')).toBeVisible()
-  await expect(his.getByRole('heading', { name: 'Your years here' })).toBeVisible()
+  // Not left on the form: the top of the school's page, now one of his.
+  await his.waitForURL((url) => url.pathname === address && url.searchParams.get('added') === '1')
+  const welcome = his.getByRole('region', { name: 'Added to your schools' })
+  await expect(welcome).toContainText('You’re in the 2010 set')
+  await expect(welcome).toBeInViewport()
+  await expect(his.getByRole('button', { name: 'Add to my schools' })).toHaveCount(0)
+  const years = his.getByRole('region', { name: 'Your years here' })
+  await expect(years).toContainText('2004–2010 · 2010 set')
+  await expect(years).toContainText('Anyone from this school can find you.')
   await expect(his.getByText('A few people besides you have added it.')).toBeVisible()
 
   // His schools: nobody else finished in 2010, and Ada was there in his years.
@@ -96,17 +109,20 @@ test('a school is searched for by place, added once, found by the next member an
   await expect(yours).toContainText('Your 2010 set:No one yet')
   await expect(yours).toContainText('Around your years:A few people')
 
-  // Settings lists it with who can find him, which he left as "Only me".
+  // Settings lists it with who can find him, as he chose on the school's page.
   await his.goto('/settings')
   // Settings sends the browser on to Kratos and back with ?flow= for its sign-in form; leaving before then lands back here.
   await his.waitForURL((url) => url.searchParams.has('flow'))
   const settings = his.getByRole('region', { name: 'Schools' })
   await expect(settings).toContainText(name)
-  await expect(settings).toContainText('2004–2010 · Who can find you: Only me')
+  await expect(settings).toContainText('2004–2010 · Who can find you: Anyone from this school')
 
   // Removing it takes it off his list only.
   await his.goto(address)
+  await his.getByRole('link', { name: 'Change your years here' }).click()
+  await his.waitForURL((url) => url.pathname === `${address}/years`)
   await his.getByRole('button', { name: 'Remove from my schools' }).click()
+  await confirmWith(his, 'Remove')
   await his.waitForURL((url) => url.pathname === '/schools')
   await expect(his.getByText('Removed from your schools.')).toBeVisible()
   await expect(his.getByRole('region', { name: 'Your schools' })).toHaveCount(0)
@@ -186,10 +202,14 @@ test('your set sees each other and who they were there, a follow says where from
   // Ada says who she was there (docs/adr/0051, who is who): Bayo sees it in his list,
   // and her Settings shows it.
   await page.goto(address)
+  await page.getByRole('link', { name: 'Add the name you went by' }).click()
+  await page.waitForURL((url) => url.pathname === `${address}/years`)
   await page.getByLabel('The name you went by').fill('Ada Nwosu')
   await page.getByLabel('Class or house').fill('SS3B')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.waitForURL((url) => url.pathname === address)
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Your years here' })).toContainText('At school: Ada Nwosu · SS3B')
   await his.goto(address)
   await expect(his.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' })).toContainText(
     'At school: Ada Nwosu · SS3B',
@@ -209,18 +229,23 @@ test('your set sees each other and who they were there, a follow says where from
   await expect(his2).not.toContainText(ada.handle)
   await his2.getByRole('button', { name: 'Let my years find me' }).click()
   await expect(c.getByText('Your years can find you here now')).toBeVisible()
-  // The years form shows the new choice too, so saving it does not put Only me back.
-  await expect(c.getByRole('radio', { name: /^My years/ })).toBeChecked()
+  await expect(c.getByRole('region', { name: 'Your years here' })).toContainText('Members from your years can find you.')
   const around = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Around your years' })
   await expect(around.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
   await expect(around.getByRole('button', { name: `I don’t know this person (@${bayo.handle})` })).toBeVisible()
 
   // Chidi repeated a class: he picks the 2009 set he started with (docs/adr/0051,
   // picking your set), and he and Ada are in each other's set.
+  const more = c.locator('summary', { hasText: 'Left early, repeated a class or in two sets?' })
+  await c.goto(`${address}/years`)
+  // The form shows the new choice too, so saving it does not put Only me back.
+  await expect(c.getByRole('radio', { name: /^My years/ })).toBeChecked()
+  await more.click()
   await c.getByLabel('Your set, if it isn’t the year you finished').fill('2009')
   await c.getByRole('button', { name: 'Save', exact: true }).click()
+  await c.waitForURL((url) => url.pathname === address)
   await expect(c.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
-  await expect(c.getByLabel('Your set, if it isn’t the year you finished')).toHaveValue('2009')
+  await expect(c.getByRole('region', { name: 'Your years here' })).toContainText('2005–2010 · 2009 set')
   const hisSet2 = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 set' })
   await expect(hisSet2.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
   await expect(hisSet2.getByRole('button', { name: `I don’t know this person (@${bayo.handle})` })).toBeVisible()
@@ -230,21 +255,23 @@ test('your set sees each other and who they were there, a follow says where from
   ).toBeVisible()
   // He finished with the 2010 class, so he is in that set too. Two sets more than 2
   // years apart are refused in words.
-  await c.locator('summary', { hasText: 'Were you in two sets?' }).click()
+  await c.goto(`${address}/years`)
+  // Open already: he picked a set there.
   await c.getByLabel('Your other set').fill('2012')
   await c.getByRole('button', { name: 'Save', exact: true }).click()
   // (The field's hint says the same, so look for the refusal itself.)
   await expect(c.getByRole('alert').filter({ hasText: 'Your two sets can be at most 2 years apart.' })).toBeVisible()
-  // The form is drawn again with what he sent: start again from the saved page.
-  await c.goto(address)
-  await c.locator('summary', { hasText: 'Were you in two sets?' }).click()
+  // The form is drawn again with what he sent, so he only puts the year right.
+  await expect(c.getByLabel('Your other set')).toHaveValue('2012')
   await c.getByLabel('Your other set').fill('2010')
   await c.getByRole('button', { name: 'Save', exact: true }).click()
+  await c.waitForURL((url) => url.pathname === address)
   await expect(c.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
-  await expect(c.getByLabel('Your other set')).toHaveValue('2010')
+  await expect(c.getByRole('region', { name: 'Your years here' })).toContainText('2005–2010 · 2009 and 2010 sets')
   const both = c.getByRole('region', { name: 'Who’s here' }).getByRole('list', { name: 'Your 2009 and 2010 sets' })
   await expect(both.getByRole('button', { name: `I don’t know this person (@${ada.handle})` })).toBeVisible()
   // A set that does not fit his years is refused in words.
+  await c.goto(`${address}/years`)
   await c.getByLabel('Your set, if it isn’t the year you finished').fill('2016')
   await c.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(c.getByText('Pick a set within 2 years of the year you finished.')).toBeVisible()

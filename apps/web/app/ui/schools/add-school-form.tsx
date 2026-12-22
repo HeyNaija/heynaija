@@ -3,8 +3,19 @@
 import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { addSchool, type AddSchoolState } from '@/app/school-actions'
-import { KIND_LABELS, type PlaceLists, SCHOOL_KINDS, SCHOOL_NAME_MAX, type SchoolKind, type SchoolResult } from '@/lib/schools'
-import { PlaceFields } from './place-fields'
+import {
+  DEFAULT_FINDABLE,
+  FINDABLE,
+  type Findable,
+  KIND_LABELS,
+  type PlaceLists,
+  SCHOOL_KINDS,
+  SCHOOL_NAME_MAX,
+  type SchoolKind,
+  type SchoolResult,
+  typedHref,
+} from '@/lib/schools'
+import { LandmarkField, PlaceFields } from './place-fields'
 import { SchoolResultItem } from './school-result-item'
 import { YearsFields } from './years-fields'
 
@@ -90,77 +101,14 @@ export function AddSchoolForm({
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="school-other-names" className="field-label">
-          Other names <span className="font-normal text-muted">(optional)</span>
-        </label>
-        <input
-          id="school-other-names"
-          name="otherNames"
-          maxLength={400}
-          autoComplete="off"
-          defaultValue={values.otherNames}
-          placeholder="SDA Eleyi, Adventist High School"
-          className="field field-sm"
-          aria-describedby="school-other-names-hint"
-        />
-        <p id="school-other-names-hint" className="field-hint">
-          What people also call it, or its old names, separated by commas. Up to 3.
-        </p>
-      </div>
-
       <fieldset className="flex flex-col gap-3">
         <legend className="field-label">Where it is</legend>
-        <p className="field-hint -mt-1">Where it was in your years. If it moved, give the place you went to.</p>
+        <p className="field-hint">Where it was in your years. If it moved, give the place you went to.</p>
         <PlaceFields
           places={places}
           id="school"
-          required
-          landmark
-          defaults={{ country: values.country, state: values.state, lga: values.lga, town: values.town, landmark: values.landmark }}
+          defaults={{ country: values.country, state: values.state, lga: values.lga, town: values.town }}
         />
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-2">
-        <legend className="field-label">Is it still open?</legend>
-        <div className="flex flex-col gap-1">
-          {(
-            [
-              ['open', 'Yes, it is still open'],
-              ['closed', 'No, it has closed'],
-              ['unknown', 'I am not sure'],
-            ] as const
-          ).map(([value, label]) => (
-            <label key={value} className="school-choice">
-              <input
-                type="radio"
-                name="operating"
-                value={value}
-                checked={operating === value}
-                onChange={() => setOperating(value)}
-                className="size-4 accent-[var(--accent)]"
-              />
-              <span className="text-[15px]">{label}</span>
-            </label>
-          ))}
-        </div>
-        {operating === 'closed' ? (
-          <div className="flex max-w-48 flex-col gap-1.5">
-            <label htmlFor="school-closed-year" className="text-sm text-muted">
-              Year it closed <span>(optional)</span>
-            </label>
-            <input
-              id="school-closed-year"
-              name="closedYear"
-              type="number"
-              inputMode="numeric"
-              min={1900}
-              max={thisYear}
-              defaultValue={values.closedYear}
-              className="field field-sm"
-            />
-          </div>
-        ) : null}
       </fieldset>
 
       <YearsFields
@@ -173,9 +121,76 @@ export function AddSchoolForm({
           leftEarly: values.leftEarly === 'on',
           setYear: values.setYear,
           otherSetYear: values.otherSetYear,
-          findable: values.findable === 'years' || values.findable === 'org' ? values.findable : 'only_me',
+          findable: asFindable(values.findable),
         }}
       />
+
+      {/* Helpful to others, needed by nobody: folded away, so the form is only what adding takes (docs/adr/0055). */}
+      <details className="school-more" open={Boolean(values.otherNames || values.landmark || (values.operating && values.operating !== 'unknown'))}>
+        <summary>More about the school (optional)</summary>
+        <div className="school-more-body">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="school-other-names" className="field-label">
+              Other names
+            </label>
+            <input
+              id="school-other-names"
+              name="otherNames"
+              maxLength={400}
+              autoComplete="off"
+              defaultValue={values.otherNames}
+              placeholder="SDA Eleyi, Adventist High School"
+              className="field field-sm"
+              aria-describedby="school-other-names-hint"
+            />
+            <p id="school-other-names-hint" className="field-hint">
+              What people also call it, or its old names, separated by commas. Up to 3.
+            </p>
+          </div>
+          <LandmarkField id="school" defaultValue={values.landmark} />
+          <fieldset className="flex flex-col gap-2">
+            <legend className="field-label">Is it still open?</legend>
+            <div className="flex flex-col gap-1">
+              {(
+                [
+                  ['open', 'Yes, it is still open'],
+                  ['closed', 'No, it has closed'],
+                  ['unknown', 'I am not sure'],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="school-choice">
+                  <input
+                    type="radio"
+                    name="operating"
+                    value={value}
+                    checked={operating === value}
+                    onChange={() => setOperating(value)}
+                    className="size-4 accent-[var(--accent)]"
+                  />
+                  <span className="text-[15px]">{label}</span>
+                </label>
+              ))}
+            </div>
+            {operating === 'closed' ? (
+              <div className="flex max-w-48 flex-col gap-1.5">
+                <label htmlFor="school-closed-year" className="text-sm text-muted">
+                  Year it closed <span>(optional)</span>
+                </label>
+                <input
+                  id="school-closed-year"
+                  name="closedYear"
+                  type="number"
+                  inputMode="numeric"
+                  min={1900}
+                  max={thisYear}
+                  defaultValue={values.closedYear}
+                  className="field field-sm"
+                />
+              </div>
+            ) : null}
+          </fieldset>
+        </div>
+      </details>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="btn btn-primary">
@@ -191,6 +206,9 @@ export function AddSchoolForm({
     </form>
   )
 }
+
+const asFindable = (value: string | undefined): Findable =>
+  (FINDABLE as readonly string[]).includes(value ?? '') ? (value as Findable) : DEFAULT_FINDABLE
 
 const asKind = (value: string | undefined): SchoolKind =>
   (SCHOOL_KINDS as readonly string[]).includes(value ?? '') ? (value as SchoolKind) : 'secondary_school'
@@ -219,12 +237,12 @@ function PossibleMatches({
         </h2>
         <p className="field-hint mt-1">
           {matches.length === 1 ? 'This school is already here' : 'These schools are already here'}, with a name and place
-          like yours. If one of them is yours, open it and add your years there, so your set finds you in one place.
+          like yours. If one of them is yours, open it and add it there, so your set finds you in one place. Your years are filled in for you.
         </p>
       </div>
       <ul className="school-results" aria-label="Schools that may be yours">
         {matches.map((school) => (
-          <SchoolResultItem key={school.slug} school={school} year={null} />
+          <SchoolResultItem key={school.slug} school={school} year={null} href={typedHref(school.slug, values)} />
         ))}
       </ul>
       <form action={action} className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">

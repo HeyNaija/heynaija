@@ -1,22 +1,25 @@
 import type { Metadata } from 'next'
+import Form from 'next/form'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { EmptyState } from '@/app/ui/empty-state'
-import { LockIcon, SchoolIcon, SearchIcon } from '@/app/ui/icons'
+import { LockIcon, SearchIcon } from '@/app/ui/icons'
 import { PostsSkeleton } from '@/app/ui/post-item'
 import { FocusedStatus } from '@/app/ui/schools/change-actions'
 import { ChangeCard } from '@/app/ui/schools/change-card'
-import { PlaceFields } from '@/app/ui/schools/place-fields'
+import { SchoolSearchFields } from '@/app/ui/schools/place-fields'
+import { AnswerHeading, SearchButton } from '@/app/ui/schools/search-answer'
 import { closedText, SchoolResultItem } from '@/app/ui/schools/school-result-item'
 import {
   type ChangeView,
   doneText,
+  foundText,
   KIND_LABELS,
   type MySchool,
   peopleText,
   placeText,
-  SCHOOL_NAME_MAX,
   type SchoolSearch,
+  SEARCH_LIMIT,
   searchFromParams,
   searchQueryString,
   listSets,
@@ -39,8 +42,7 @@ export default function SchoolsPage({ searchParams }: PageProps<'/schools'>) {
         <p className="page-eyebrow">Schools</p>
         <h1 className="page-title">Find your set</h1>
         <p className="page-description">
-          Add the schools you went to and your years there. Find a school by where it is, a year you were there and its
-          name, even one that has closed.
+          Add a school you went to and your years there, and see who from your set is here.
         </p>
       </header>
       <Suspense fallback={<PostsSkeleton />}>
@@ -78,75 +80,25 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
       {mine.length ? <YourSchools schools={mine} circles={circles} /> : null}
 
       <section className="content-panel flex flex-col gap-4" aria-labelledby="school-search-heading">
-        <div>
-          <h2 id="school-search-heading" className="section-title">
-            {mine.length ? 'Find another school' : 'Find your school'}
-          </h2>
-          <p className="field-hint mt-1">Choose where it is, then narrow it down with a year or its name.</p>
-        </div>
-        <form action="/schools" className="flex flex-col gap-4" role="search" aria-label="Schools">
-          <PlaceFields
-            places={places}
-            id="find"
-            defaults={{ country: search?.country, state: search?.state, lga: search?.lga, town: search?.town }}
-          />
-          <div className="school-place-fields">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="find-year" className="field-label">
-                A year you were there <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <input
-                id="find-year"
-                name="year"
-                type="number"
-                inputMode="numeric"
-                min={1900}
-                max={lagosYear() + 7}
-                defaultValue={search?.year}
-                placeholder="2009"
-                className="field field-sm"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="find-name" className="field-label">
-                Name <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <input
-                id="find-name"
-                name="q"
-                maxLength={SCHOOL_NAME_MAX}
-                autoComplete="off"
-                defaultValue={search?.q}
-                placeholder="Adventist"
-                className="field field-sm"
-              />
-            </div>
+        <h2 id="school-search-heading" className="section-title">
+          {mine.length ? 'Find another school' : 'Find your school'}
+        </h2>
+        {/* Sent without leaving the page, so the answer appears under it; a plain search without scripts. */}
+        <Form action="/schools" scroll={false} className="flex flex-col gap-4" role="search" aria-label="Schools">
+          {/* Drawn again for each search, so the fields always say what was searched for. */}
+          <SchoolSearchFields key={search ? searchQueryString(search) : ''} places={places} search={search} maxYear={lagosYear() + 7} />
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <SearchButton />
+            {search ? null : (
+              <Link href="/schools/new" className="inline-flex min-h-10 items-center text-sm font-semibold text-accent-strong hover:underline">
+                Add a school yourself
+              </Link>
+            )}
           </div>
-          <div>
-            <button type="submit" className="btn btn-primary">
-              <SearchIcon size={18} /> Search
-            </button>
-          </div>
-        </form>
+        </Form>
       </section>
 
       {search && found ? <Results search={search} found={found} /> : null}
-
-      {!mine.length && !search ? (
-        <div className="content-panel">
-          <EmptyState
-            icon={<SchoolIcon size={24} />}
-            title="No schools yet"
-            action={
-              <Link href="/schools/new" className="btn btn-secondary btn-sm">
-                Add a school
-              </Link>
-            }
-          >
-            Find a school you went to above, or add it if it is not here, with your years there.
-          </EmptyState>
-        </div>
-      ) : null}
     </>
   )
 }
@@ -253,6 +205,8 @@ function YourSchools({ schools, circles }: { schools: MySchool[]; circles: Circl
 function Results({ search, found }: { search: SchoolSearch; found: SearchAnswer }) {
   const year = search.year ?? null
   const add = `/schools/new?${addQuery(search)}`
+  // Each search's answer is brought into view and read out, wherever the form was left.
+  const asked = searchQueryString(search)
   if ('refused' in found) {
     return (
       <p role="alert" className="content-panel text-sm text-danger">
@@ -262,10 +216,10 @@ function Results({ search, found }: { search: SchoolSearch; found: SearchAnswer 
   }
   if (!found.schools.length) {
     return (
-      <section className="content-panel" aria-labelledby="school-results-heading">
-        <h2 id="school-results-heading" className="sr-only">
-          Schools found
-        </h2>
+      <section className="content-panel school-answer" aria-labelledby="school-results-heading">
+        <AnswerHeading key={asked} id="school-results-heading" className="sr-only">
+          No school matches
+        </AnswerHeading>
         <EmptyState
           icon={<SearchIcon size={24} />}
           title="No school matches"
@@ -275,16 +229,19 @@ function Results({ search, found }: { search: SchoolSearch; found: SearchAnswer 
             </Link>
           }
         >
-          Try fewer words, another spelling or no LGA. If your school is not here yet, add it.
+          Try fewer words, another spelling or any state. If your school is not here yet, add it.
         </EmptyState>
       </section>
     )
   }
   return (
-    <section className="content-panel flex flex-col gap-4" aria-labelledby="school-results-heading">
-      <h2 id="school-results-heading" className="section-title">
-        {found.schools.length === 1 ? '1 school found' : `${found.schools.length} schools found`}
-      </h2>
+    <section className="content-panel school-answer flex flex-col gap-4" aria-labelledby="school-results-heading">
+      <AnswerHeading key={asked} id="school-results-heading" className="section-title">
+        {foundText(found.schools.length)}
+      </AnswerHeading>
+      {found.schools.length >= SEARCH_LIMIT ? (
+        <p className="text-sm text-muted">There may be more. Add part of the name, or a town, to narrow it down.</p>
+      ) : null}
       <ul className="school-results">
         {found.schools.map((school) => (
           <SchoolResultItem key={school.slug} school={school} year={year} />

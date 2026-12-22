@@ -42,11 +42,15 @@ import { TopicList } from './topic-list'
 import { TreasuryPreview } from './treasury-preview'
 import { UnreadBadge } from './unread-badge'
 
+/** Find your set and Your circles are reached from Communities (docs/adr/0055), so its link stays lit there. */
+const FROM_COMMUNITIES = ['/schools', '/circles'] as const
+
 type SidebarLink = {
   href: string
   label: string
   icon: ComponentType<{ size?: number }>
   exact?: boolean
+  also?: readonly string[]
   /** Which goes into More first when the window is short: 1 stays out longest. */
   keep: number
   unread?: number
@@ -121,7 +125,7 @@ export function Sidebar() {
 function sidebarLinks(me: Looking): SidebarLink[] {
   return [
     { href: '/', label: 'Home', icon: HomeIcon, exact: true, keep: 1 },
-    { href: '/c', label: 'Communities', icon: PeopleIcon, keep: 2 },
+    { href: '/c', label: 'Communities', icon: PeopleIcon, keep: 2, also: FROM_COMMUNITIES },
     // Members only, with the unread count.
     ...(me !== null
       ? [{ href: '/notifications', label: 'Notifications', icon: BellIcon, keep: 3, unread: me?.unreadNotifications, placeholder: me === undefined }]
@@ -146,7 +150,7 @@ async function SidebarNav() {
 
 /** A link in the list or in More. Before it is known who is looking (and which page this is), plain links. */
 function SidebarLinkItem({ link, known, className, size }: { link: SidebarLink; known: boolean; className: string; size: number }) {
-  const { href, label, icon: Icon, exact, unread, placeholder } = link
+  const { href, label, icon: Icon, exact, also, unread, placeholder } = link
   const content = (
     <>
       <Icon size={size} />
@@ -156,7 +160,7 @@ function SidebarLinkItem({ link, known, className, size }: { link: SidebarLink; 
   )
   if (placeholder) return <span className={`${className} invisible`} aria-hidden="true">{content}</span>
   return known ? (
-    <NavLink href={href} exact={exact} className={className}>{content}</NavLink>
+    <NavLink href={href} exact={exact} also={also} className={className}>{content}</NavLink>
   ) : (
     <Link href={href} className={className}>{content}</Link>
   )
@@ -511,7 +515,7 @@ export function BottomNav() {
           <HomeIcon size={22} />
           Home
         </NavLink>
-        <NavLink href="/c" className="bottom-tab">
+        <NavLink href="/c" also={FROM_COMMUNITIES} className="bottom-tab">
           <PeopleIcon size={22} />
           Explore
         </NavLink>
