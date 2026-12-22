@@ -14,7 +14,7 @@ import {
   type SchoolPlace,
   spanText,
 } from '@/lib/schools'
-import { PlaceFields } from './place-fields'
+import { LandmarkField, PlaceFields } from './place-fields'
 
 // Find your set, step 3 (docs/adr/0052): Suggest a change. Each form sends one
 // change and lands on the History page; a refusal shows the API's words under the
@@ -239,10 +239,9 @@ function SiteFields({ id, places, thisYear, values }: { id: string; places: Plac
       <PlaceFields
         places={places}
         id={id}
-        required
-        landmark
-        defaults={{ country: values.country, state: values.state, lga: values.lga, town: values.town, landmark: values.landmark }}
+        defaults={{ country: values.country, state: values.state, lga: values.lga, town: values.town }}
       />
+      <LandmarkField id={id} defaultValue={values.landmark} />
       <SpanFields id={id} thisYear={thisYear} values={values} hint="The years the school was here. Leave them empty if you are not sure." />
     </>
   )

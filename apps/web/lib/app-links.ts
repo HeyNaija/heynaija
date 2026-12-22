@@ -115,6 +115,7 @@ export const PAGES = {
   '/schools/[slug]/history': 'app',
   '/schools/[slug]/people/[list]': 'app',
   '/schools/[slug]/same': 'app',
+  '/schools/[slug]/years': 'app',
   '/schools/new': 'app',
   '/search': 'app',
   '/settings': 'app',

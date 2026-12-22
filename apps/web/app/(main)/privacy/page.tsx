@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       eyebrow="Your data"
       title="Privacy policy"
       summary="What HeyNaija collects, what is public and what is not, who helps us run the service, how long we keep things, and how you get your data or have it deleted. No ads, no selling data, no trackers."
-      updated="21 December 2026"
+      updated="22 December 2026"
       draft={false}
       sections={[
         {
@@ -88,7 +88,8 @@ export default function PrivacyPage() {
                 let find you there, and, if you give them, the name you went by there and your class or course. Only
                 the people who can find you at a school see those two, in its lists. Schools you add to the list (their names and places) stay on it for others if you
                 delete your account, with nothing to say you added them. Only members aged 18 and over can add or find
-                schools. While you choose Only me for a school, others see only a count of the people who added it, never
+                schools. When you add a school, the form starts on Anyone from this school, and you can pick another choice
+                before you add it or later. While you choose Only me for a school, others see only a count of the people who added it, never
                 you. If you let your years (or the whole school) find you, those people see your profile and your years
                 there, as you see theirs. When you tap I don’t know this person, we keep that you said it, so the person
                 stays out of your lists there. If several people say it about the same person at one school, site

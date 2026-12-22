@@ -18,7 +18,15 @@ import {
   reportSchoolHref,
   sameSchoolHref,
   type SchoolPage,
+  findableText,
+  type SchoolEntry,
+  setsText,
   spanText,
+  typedFromParams,
+  welcomeText,
+  whoIsWhoText,
+  yearsHref,
+  yearsText,
 } from '@/lib/schools'
 import { getMySchools, getSchool, getSchoolPeople } from '@/lib/schools-server'
 import { type Circle, circleHref, circleMembersText, circleShortName, circlesAt } from '@/lib/circles'
@@ -38,9 +46,10 @@ export async function generateMetadata({ params }: PageProps<'/schools/[slug]'>)
 }
 
 /**
- * A school's page (docs/adr/0050): its names and places over the years, how many
- * have added it, and your years there. If it is yours, who from your years you
- * can see first (docs/adr/0051). Members correct it from here (docs/adr/0052).
+ * A school's page (docs/adr/0050). Not yours yet: how many have added it, and your
+ * years, to add it. Yours: your years in a line, your circles and who from your years is
+ * here (docs/adr/0051, 0053, 0055), so what adding it gave you comes first. Then its
+ * names and places over the years, which members correct from here (docs/adr/0052).
  */
 export default function SchoolPagePage({ params, searchParams }: PageProps<'/schools/[slug]'>) {
   return (
@@ -61,7 +70,6 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
   // Merged into another school (docs/adr/0052): its address leads to the one it joined.
   if (school.mergedInto) redirect(`/schools/${encodeURIComponent(school.mergedInto)}`)
   const query = await searchParams
-  const year = typeof query.year === 'string' && /^\d{4}$/.test(query.year) ? Number(query.year) : null
   const mine = school.mine
   // Your lists, a few people each, while you let anyone see you here; your counts otherwise.
   const [lists, counts, circles] = mine
@@ -95,11 +103,8 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
         </p>
       </header>
 
-      {query.added === '1' && school.mine ? (
-        <p role="status" className="content-panel text-sm">
-          Added to your schools. Others from your years will find it here under this name and place.
-        </p>
-      ) : null}
+      {query.added === '1' && mine ? <Welcome entry={mine} circles={circles} /> : null}
+      {query.saved === '1' && mine ? <FocusedStatus className="content-panel text-sm">Saved.</FocusedStatus> : null}
       {query.reported === '1' ? (
         <FocusedStatus className="content-panel text-sm">
           Your report went to site moderators. Nobody at the school is told who sent it.
@@ -127,6 +132,8 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
         </section>
       ) : null}
 
+      {mine ? <YourYears slug={school.slug} entry={mine} /> : null}
+
       {mine ? <CirclesHere circles={circles} onlyMe={mine.findable === 'only_me'} /> : null}
 
       {mine ? (
@@ -142,30 +149,73 @@ async function School({ params, searchParams }: Pick<PageProps<'/schools/[slug]'
         />
       ) : null}
 
-      <section className="content-panel settings-section" aria-labelledby="school-yours-heading">
-        <div>
-          <h2 id="school-yours-heading" className="section-title">
-            {school.mine ? 'Your years here' : 'Were you here?'}
-          </h2>
-          <p className="field-hint mt-1">
-            {school.mine
-              ? 'Change your years or who can find you here. Your years can change 3 times a month at each school.'
-              : 'Add it to your schools with your years, so people from your set can find you.'}
-          </p>
-        </div>
-        <SchoolEntryForm
-          slug={school.slug}
-          kind={school.kind}
-          places={school.places}
-          thisYear={lagosYear()}
-          mine={school.mine}
-          year={year}
-        />
-      </section>
+      {mine ? null : (
+        <section className="content-panel settings-section" aria-labelledby="school-yours-heading">
+          <div>
+            <h2 id="school-yours-heading" className="section-title">
+              Were you here?
+            </h2>
+            <p className="field-hint mt-1">
+              {school.people === 0
+                ? 'Nobody has added it yet. Add your years, and others from your set will find you here.'
+                : `${peopleText(school.people)} added it. Add your years to see who from your set is here.`}
+            </p>
+          </div>
+          <SchoolEntryForm slug={school.slug} kind={school.kind} places={school.places} thisYear={lagosYear()} mine={null} typed={typedFromParams(query)} />
+        </section>
+      )}
 
       <MembersHere school={school} />
       <NamesAndPlaces school={school} />
     </>
+  )
+}
+
+/** Just added: your set, how many are in its circle, and the way in (docs/adr/0055). Focused, so it is read out. */
+function Welcome({ entry, circles }: { entry: SchoolEntry; circles: Circle[] }) {
+  // Your set's circle first (circlesAt), the one for all years when you have no set.
+  const circle = circles.find((c) => c.joined) ?? null
+  const { title, detail } = welcomeText(entry, circle ? { kind: circle.kind, others: circle.members - 1 } : null)
+  return (
+    <section className="content-panel school-welcome" aria-label="Added to your schools">
+      <FocusedStatus>
+        <span className="section-title block">{title}</span>
+        <span className="mt-1 block text-[15px] text-muted">{detail}</span>
+      </FocusedStatus>
+      {circle ? (
+        <Link href={circleHref(circle.id)} prefetch={false} className="btn btn-primary">
+          <LockIcon size={16} /> Open {circle.kind === 'set' ? 'your set’s circle' : 'the circle'}
+        </Link>
+      ) : null}
+    </section>
+  )
+}
+
+/** Your years at the school in a line, who can find you, and Change, which opens their own page. */
+function YourYears({ slug, entry }: { slug: string; entry: SchoolEntry }) {
+  const known = whoIsWhoText(entry)
+  return (
+    <section className="content-panel school-yours" aria-labelledby="school-yours-heading">
+      <div className="min-w-0 flex-1">
+        <h2 id="school-yours-heading" className="text-sm text-muted">
+          Your years here
+        </h2>
+        <p className="font-semibold">{[yearsText(entry), setsText(entry)].filter(Boolean).join(' · ')}</p>
+        <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">
+          {findableText(entry.findable)}
+        </p>
+        {known ? <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">At school: {known}</p> : null}
+        {/* What people recognise you by, asked once they can see you. */}
+        {!known && entry.findable !== 'only_me' ? (
+          <Link href={`${yearsHref(slug)}#known`} prefetch={false} className={LINK}>
+            Add the name you went by
+          </Link>
+        ) : null}
+      </div>
+      <Link href={yearsHref(slug)} prefetch={false} className="btn btn-secondary btn-sm shrink-0">
+        Change<span className="sr-only"> your years here</span>
+      </Link>
+    </section>
   )
 }
 
