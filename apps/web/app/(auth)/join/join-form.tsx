@@ -70,7 +70,7 @@ export function JoinForm({ initialCode, asksBirthDate, needsInvite }: { initialC
             <p id="join-age-error" role="alert" className="text-sm leading-relaxed text-danger">{state.confirmError}</p>
           ) : (
             <p id="join-age-hint" className="field-hint">
-              During the beta, accounts are 18+. We don’t ask for your date of birth or any ID.
+              HeyNaija is for people aged 18 or older. We don’t ask for your date of birth or any ID.
             </p>
           )}
         </div>

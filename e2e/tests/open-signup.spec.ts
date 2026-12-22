@@ -75,7 +75,7 @@ test('with invite-only off, an invite link still works and asks for no code; bac
   await context.clearCookies()
   await page.goto('/join')
   await expect(page.getByLabel('Invite code')).toBeVisible()
-  await expect(page.getByText('During the beta, joining needs an invite code.')).toBeVisible()
+  await expect(page.getByText('Joining needs an invite code.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Check invite code' })).toBeVisible()
   await context.close()
   await admin.context.close()
