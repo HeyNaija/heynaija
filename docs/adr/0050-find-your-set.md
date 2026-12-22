@@ -51,8 +51,10 @@ must hold without trusting invites.
   were true (`from_year`, `to_year`, unknown allowed), and the school has
   `opened_year`, `operating` (open, closed, unknown) and `closed_year`. Step 1 asks
   only for the name and place of the member's years; editing that history is step 3.
-- **Private by default.** Each of your schools has **Who can find you here**: Only
-  me (the default), My years, or Anyone from this school. Nobody can see anyone yet:
+- **You choose who can find you.** Each of your schools has **Who can find you here**:
+  Anyone from this school, My years, or Only me. The forms started on Only me until
+  [ADR 0055](0055-find-your-set-flow.md); a request that names no choice is still kept
+  to Only me. Nobody can see anyone yet:
   the lists of people are step 2, and they will show a member only to those who
   can be shown back (you see people from your years only while they can see you).
   Step 2 is [ADR 0051](0051-find-your-set-people.md).

@@ -45,6 +45,15 @@ import {
   searchQueryString,
   spanText,
   yearsText,
+  DEFAULT_FINDABLE,
+  FINDABLE_CHOICES,
+  findableText,
+  setsText,
+  foundText,
+  typedFromParams,
+  typedHref,
+  welcomeText,
+  yearsHref,
 } from '../lib/schools.ts'
 
 const form = (entries) => {
@@ -83,6 +92,8 @@ test('years, spans and places read the way members write them', () => {
   assert.equal(placeText(place()), 'Eleyi, Ife Central, Osun')
   // A town named like its LGA is said once; abroad, the country's name.
   assert.equal(placeText(place({ town: 'Ikeja', lga: 'ikeja', lgaName: 'Ikeja', stateName: 'Lagos' })), 'Ikeja, Lagos')
+  // The public lists write some towns with their state.
+  assert.equal(placeText(place({ town: 'Yaba, Lagos', lga: null, lgaName: null, stateName: 'Lagos' })), 'Yaba, Lagos')
   assert.equal(placeText(place({ country: 'GH', state: null, lga: null, stateName: null, lgaName: null, town: 'Accra' })), 'Accra, Ghana')
 })
 
@@ -437,4 +448,62 @@ test('the addresses of a school’s pages, and where a form about a change may g
   assert.equal(changeBackPath('/schools/another/history', 'sda-eleyi'), '/schools/sda-eleyi/history')
   assert.equal(changeBackPath('https://example.com/schools', 'sda-eleyi'), '/schools/sda-eleyi/history')
   assert.equal(changeBackPath(null, 'sda-eleyi'), '/schools/sda-eleyi/history')
+})
+
+test('the forms start on Anyone from this school, but a request that names no choice stays Only me', () => {
+  assert.equal(DEFAULT_FINDABLE, 'org')
+  assert.equal(FINDABLE_CHOICES[0].value, DEFAULT_FINDABLE)
+  assert.deepEqual(FINDABLE_CHOICES.map((c) => c.value).toSorted(), ['only_me', 'org', 'years'])
+  // Never wider than what was asked for: a form sent without the choice is private.
+  assert.equal(entryFromForm(form([['startYear', '2003'], ['endYear', '2009']])).findable, 'only_me')
+})
+
+test('what was typed on Add a school goes with you to a school already here', () => {
+  const params = (href) => Object.fromEntries(new URL(href, 'https://heynaija.ng').searchParams)
+  const values = { name: 'SDA Eleyi', startYear: '2004', endYear: '2010', setYear: '', otherSetYear: '', findable: 'only_me' }
+  assert.equal(typedHref('sda-eleyi', values), '/schools/sda-eleyi?startYear=2004&endYear=2010&findable=only_me')
+  // Only me stays Only me: the form there never starts wider than what was chosen.
+  assert.deepEqual(typedFromParams(params(typedHref('sda-eleyi', values))), { startYear: '2004', endYear: '2010', findable: 'only_me' })
+  assert.deepEqual(typedFromParams(params(typedHref('s', { ...values, leftEarly: 'on', setYear: '2011', otherSetYear: '2012' }))), {
+    startYear: '2004',
+    endYear: '2010',
+    setYear: '2011',
+    otherSetYear: '2012',
+    leftEarly: true,
+    findable: 'only_me',
+  })
+  assert.equal(typedHref('s', {}), '/schools/s')
+  // A year searched for, and nothing from a malformed address.
+  assert.deepEqual(typedFromParams({ year: '2009' }), { endYear: '2009' })
+  assert.deepEqual(typedFromParams({ startYear: '20', endYear: ['x'], findable: 'everyone', leftEarly: '1' }), {})
+})
+
+test('your years at a school in a line, and the welcome after adding it', () => {
+  const entry = { startYear: 2003, endYear: 2009, leftEarly: false, setYear: null, otherSetYear: null, findable: 'org' }
+  assert.equal(yearsHref('sda-eleyi'), '/schools/sda-eleyi/years')
+  assert.equal(setsText(entry), '2009 set')
+  assert.equal(setsText({ ...entry, otherSetYear: 2010 }), '2009 and 2010 sets')
+  assert.equal(setsText({ ...entry, leftEarly: true }), null)
+  assert.equal(findableText('org'), 'Anyone from this school can find you.')
+  assert.equal(findableText('only_me'), 'Only you can see that you were here.')
+
+  assert.deepEqual(welcomeText(entry, { kind: 'set', others: 4 }), {
+    title: 'You’re in the 2009 set',
+    detail: '4 people are already in your set’s circle. Say hello.',
+  })
+  assert.equal(welcomeText(entry, { kind: 'set', others: 1 }).detail, '1 person is already in your set’s circle. Say hello.')
+  assert.equal(welcomeText(entry, { kind: 'set', others: 0 }).detail, 'You’re the first one in your set’s circle. Others join it as they add the school.')
+  // In no set (left early, none picked): the circle for all years.
+  assert.deepEqual(welcomeText({ ...entry, leftEarly: true }, { kind: 'all_years', others: 7 }), {
+    title: 'Added to your schools',
+    detail: '7 people are already in the circle for all years. Say hello.',
+  })
+  // Only me: never says they are in a set others see.
+  assert.equal(welcomeText({ ...entry, findable: 'only_me' }, null).title, 'Added to your schools')
+})
+
+test('a full list of schools says it is the first of them, not all of them', () => {
+  assert.equal(foundText(1), '1 school found')
+  assert.equal(foundText(4), '4 schools found')
+  assert.equal(foundText(20), 'The first 20 schools')
 })

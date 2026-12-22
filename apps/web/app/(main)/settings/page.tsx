@@ -13,7 +13,7 @@ import { SensitiveSettingsForm } from '@/app/ui/sensitive-settings-form'
 import { ThemeSwitch } from '@/app/ui/theme-switch'
 import { type GovernanceStatus, getGovernanceStatus, getNotificationPreferences, getPushKey, getViewer } from '@/lib/api'
 import { currentDataMode } from '@/lib/low-data-server'
-import { FINDABLE_LABELS, whoIsWhoText, yearsText } from '@/lib/schools'
+import { FINDABLE_LABELS, whoIsWhoText, yearsHref, yearsText } from '@/lib/schools'
 import { getMySchools, SchoolsClosedError } from '@/lib/schools-server'
 import { canMarkSensitive } from '@/lib/sensitive'
 import { AuthForm } from '@/lib/auth/server'
@@ -366,7 +366,7 @@ async function Schools() {
                 ) : null}
               </div>
               <Link
-                href={`/schools/${school.slug}`}
+                href={yearsHref(school.slug)}
                 aria-label={`Change ${school.name}`}
                 className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-accent-strong hover:underline"
               >

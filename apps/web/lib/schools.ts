@@ -193,6 +193,83 @@ export function emptyPeopleText(list: PeopleList, sets: number[]): string {
   }
 }
 
+/** Your years and who can find you, as typed: what a form for a school that is not yours yet starts from. */
+export type TypedYears = {
+  startYear?: string
+  endYear?: string
+  leftEarly?: boolean
+  setYear?: string
+  otherSetYear?: string
+  findable?: Findable
+}
+
+const TYPED_YEARS = ['startYear', 'endYear', 'setYear', 'otherSetYear'] as const
+
+/**
+ * A school's page from "Is it one of these?", with what was typed on Add a school (its
+ * form's `values`), so nothing is typed twice and Only me stays Only me (docs/adr/0055).
+ */
+export function typedHref(slug: string, values: Record<string, string>): string {
+  const query = new URLSearchParams()
+  for (const key of TYPED_YEARS) if (yearOf(values[key]) !== undefined) query.set(key, values[key].trim())
+  if (values.leftEarly === 'on') query.set('leftEarly', 'on')
+  if ((FINDABLE as readonly string[]).includes(values.findable)) query.set('findable', values.findable)
+  const typed = query.toString()
+  return `/schools/${encodeURIComponent(slug)}${typed ? `?${typed}` : ''}`
+}
+
+/** What typedHref carried, from a school's address. A year searched for (?year=) is one to finish in. Anything malformed is left out. */
+export function typedFromParams(params: Record<string, string | string[] | undefined>): TypedYears {
+  const typed: TypedYears = {}
+  for (const key of TYPED_YEARS) {
+    const year = yearOf(first(params[key]))
+    if (year !== undefined) typed[key] = String(year)
+  }
+  const searched = yearOf(first(params.year))
+  if (typed.endYear === undefined && searched !== undefined) typed.endYear = String(searched)
+  if (first(params.leftEarly) === 'on') typed.leftEarly = true
+  const findable = first(params.findable) ?? ''
+  if ((FINDABLE as readonly string[]).includes(findable)) typed.findable = findable as Findable
+  return typed
+}
+
+/** Your years at a school, and who can find you there: the form's own page once the school is yours. */
+export const yearsHref = (slug: string) => `/schools/${encodeURIComponent(slug)}/years`
+
+/** Your set or sets at a school, or null when you are in none: "2009 set", "2009 and 2010 sets". */
+export function setsText(entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear' | 'otherSetYear'>): string | null {
+  const sets = setsOf(entry)
+  return sets.length ? setsName(sets) : null
+}
+
+/** Who can find you at a school, in a sentence on its page. */
+export const findableText = (findable: Findable): string =>
+  findable === 'org' ? 'Anyone from this school can find you.' : findable === 'years' ? 'Members from your years can find you.' : 'Only you can see that you were here.'
+
+/**
+ * The welcome on a school's page just after you add it (docs/adr/0055): your set, and how many are
+ * in its circle already. `others` leaves you out; null when you are in no circle there.
+ */
+export function welcomeText(
+  entry: Pick<SchoolEntry, 'endYear' | 'leftEarly' | 'setYear' | 'otherSetYear' | 'findable'>,
+  circle: { kind: 'set' | 'all_years'; others: number } | null,
+): { title: string; detail: string } {
+  if (entry.findable === 'only_me') {
+    return { title: 'Added to your schools', detail: 'Only you can see that you were here. You can let people find you whenever you like.' }
+  }
+  const sets = setsText(entry)
+  const title = sets ? `You’re in the ${sets}` : 'Added to your schools'
+  if (!circle) return { title, detail: 'People from here show below as they add the school.' }
+  const where = circle.kind === 'set' ? 'your set’s circle' : 'the circle for all years'
+  return {
+    title,
+    detail:
+      circle.others <= 0
+        ? `You’re the first one in ${where}. Others join it as they add the school.`
+        : `${circle.others === 1 ? '1 person is' : `${circle.others.toLocaleString('en-NG')} people are`} already in ${where}. Say hello.`,
+  }
+}
+
 /** A list's own page, at `cursor` when given. */
 export const peopleHref = (slug: string, list: PeopleList, cursor?: string) =>
   `/schools/${encodeURIComponent(slug)}/people/${list}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
@@ -224,19 +301,29 @@ export const KIND_LABELS: Record<SchoolKind, string> = {
   college_of_education: 'College of education',
 }
 
+/**
+ * Who can find you at a school, the widest first. Each hint says which circles the choice puts you in
+ * (docs/adr/0053).
+ */
 export const FINDABLE_CHOICES: { value: Findable; label: string; hint: string }[] = [
-  { value: 'only_me', label: 'Only me', hint: 'Nobody can see that you were here, and you’re in none of its circles.' },
-  {
-    value: 'years',
-    label: 'My years',
-    hint: 'Members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.',
-  },
   {
     value: 'org',
     label: 'Anyone from this school',
-    hint: 'Any member who adds this school, whatever their years. You also join its circle for all years.',
+    hint: 'Any member who adds this school, whatever their years. You join your set’s circle, if you have a set, and its circle for all years.',
   },
+  {
+    value: 'years',
+    label: 'My years',
+    hint: 'Only members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.',
+  },
+  { value: 'only_me', label: 'Only me', hint: 'Nobody can see that you were here, and you’re in none of its circles.' },
 ]
+
+/**
+ * What the forms start on for a school you have not added yet (docs/adr/0055). Only a starting
+ * choice: a request that names none is kept to Only me, here and in the API.
+ */
+export const DEFAULT_FINDABLE: Findable = 'org'
 
 export const FINDABLE_LABELS = Object.fromEntries(FINDABLE_CHOICES.map((c) => [c.value, c.label])) as Record<Findable, string>
 
@@ -280,8 +367,12 @@ export function countryName(code: string): string {
 /** "Eleyi, Ife Central, Osun" in Nigeria; "Accra, Ghana" abroad. */
 export function placeText(place: Pick<SchoolPlace, 'country' | 'town' | 'lgaName' | 'stateName'>): string {
   const parts = place.country === 'NG' ? [place.town, place.lgaName, place.stateName] : [place.town, countryName(place.country)]
-  // A town named like its LGA ("Ikeja, Ikeja, Lagos") says it once.
-  return parts.filter((part, i): part is string => !!part && parts.indexOf(part) === i).join(', ')
+  // A town named like its LGA ("Ikeja, Ikeja, Lagos"), or written with its state ("Yaba, Lagos"), says it once.
+  return parts
+    .filter((part): part is string => !!part)
+    .flatMap((part) => part.split(',').map((p) => p.trim()))
+    .filter((part, i, all) => part && all.indexOf(part) === i)
+    .join(', ')
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -840,3 +931,10 @@ export const SCHOOL_REPORT_REASONS = [
 
 /** The report page for a school. */
 export const reportSchoolHref = (slug: string) => `/report?school=${encodeURIComponent(slug)}`
+
+/** The most schools a search brings back (the API's limit). */
+export const SEARCH_LIMIT = 20
+
+/** The heading over a search's schools: a full list is the first of them, not all of them. */
+export const foundText = (count: number): string =>
+  count === 1 ? '1 school found' : count >= SEARCH_LIMIT ? `The first ${count} schools` : `${count} schools found`

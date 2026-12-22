@@ -63,19 +63,20 @@
 }
 
 /* Dark theme. `data-theme` is set on <html> before first paint by the script in
-   app/layout.tsx; "system" is resolved there to light or dark. */
+   app/layout.tsx; "system" is resolved there to light or dark. The page is black and each layer is lighter than the
+   one under it: page, card, inset. The greys carry only a trace of green, as in light, so the accent is the colour. */
 :root[data-theme="dark"] {
-  --bg: #0b1210;
-  --surface: #111a17;
-  --panel: #18231f;
-  --ink: #e6efe9;
-  --muted: #9dafa5;
-  --faint: #6c7f75;
-  --line: #212d28;
-  --line-strong: #2f4038;
+  --bg: #000000;
+  --surface: #171b19;
+  --panel: #212624;
+  --ink: #f1f4f2;
+  --muted: #a3ada8;
+  --faint: #75807a;
+  --line: #262c29;
+  --line-strong: #3b443f;
   --accent: #3fae79;
   --accent-strong: #7dd9aa;
-  --accent-soft: #15281f;
+  --accent-soft: #16291f;
   --accent-ink: #06150d;
   --brand-deep: #d6ecdf;
   --danger: #ff8f85;
@@ -84,10 +85,10 @@
   --selection: #1f4d38;
   --focus-ring: var(--accent-strong);
   --field-ring: rgb(125 217 170 / 20%);
-  --topbar: rgb(11 18 16 / 90%);
+  --topbar: rgb(0 0 0 / 90%);
   --shadow-card: none;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239dafa5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23a3ada8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
 
   --tone-0: #1d3327;
   --tone-1: #263326;
@@ -97,6 +98,16 @@
   --tone-5: #2e2a3b;
   --tone-6: #3a242b;
   --tone-7: #1d3330;
+}
+
+/* What floats over the page steps up once more, since a shadow hardly shows on black: a menu would otherwise melt into
+   the card behind it. Light needs none of this, its shadow does the work. */
+:root[data-theme="dark"] :is(.menu-panel, .mention-list, .emoji-picker, .identity-badge-tip, .share-dialog, .confirm-dialog, .gist-sheet) {
+  --surface: #212624;
+  --panel: #2c322f;
+  --line: #343b37;
+  --line-strong: #48524d;
+  --accent-soft: #1d3428;
 }
 
 @theme inline {
@@ -2725,7 +2736,9 @@ a.result-row:hover { color: var(--accent-strong); }
   .composer-photo-label { display: none; }
   .composer-toolbar { gap: 6px; }
   .composer-toolbar .icon-btn { padding-inline: 4px; }
-  .composer-audience select { max-width: 104px; font-size: 11px; }
+  .composer-audience select { max-width: 104px; font-size: 11px; text-overflow: ellipsis; }
+  /* Who can reply has room for its words, unless a choice of community shares its row. */
+  .composer-toolbar:not(:has(select[name="community"])) .composer-audience select { max-width: 128px; }
   .composer-audience svg { display: none; }
   .composer-count { font-size: 10px; }
   .composer-submit { min-width: 54px; padding-inline: 12px; font-size: 12px; }
@@ -3042,7 +3055,6 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 
 /* Find your set (docs/adr/0050): the place and year pickers, search results and your schools. */
 .school-place-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.school-place-wide { grid-column: 1 / -1; }
 .school-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 22rem; }
 /* Your set (docs/adr/0051): as wide as one of the years above it. */
 .school-set-year { max-width: calc(11rem - 6px); }
@@ -3051,6 +3063,10 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 .school-results { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .school-result { display: flex; align-items: flex-start; gap: 12px; border-top: 1px solid var(--line); padding-block: 14px; }
 .school-result:first-child { border-top: 0; padding-top: 0; }
+/* A school found: the whole row opens it, a big target for a thumb (docs/adr/0055). */
+.school-result.is-link { position: relative; }
+.school-result.is-link a::after { position: absolute; inset: 0; border-radius: var(--r-control); content: ''; }
+@media (hover: hover) { .school-result.is-link:hover a { text-decoration: underline; } }
 .school-result:last-child { padding-bottom: 0; }
 .school-counts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 14px; }
 .school-counts dt { color: var(--muted); }
@@ -3059,6 +3075,18 @@ button.trivia-choice:hover:not(:disabled) { border-color: var(--accent); }
 /* Find your set, step 2 (docs/adr/0051): "I don't know this person" under each person in a list. */
 .school-person-hide { display: inline-flex; min-height: 32px; align-items: center; color: var(--muted); font-size: 13px; }
 .school-person-hide:hover { color: var(--ink); text-decoration: underline; }
+/* A search's answer, and a part of a form a link opens, stop under the bar at the top when they are brought into view. */
+.school-answer { scroll-margin-top: 84px; }
+/* What fewer people need in these forms, folded under a line that says what it is (docs/adr/0055). */
+.school-more > summary { display: inline-flex; min-height: 40px; align-items: center; gap: 6px; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
+.school-more > summary::-webkit-details-marker { display: none; }
+.school-more > summary::before { width: 7px; height: 7px; flex-shrink: 0; margin-right: 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; content: ''; transform: rotate(-45deg); }
+.school-more[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.school-more > summary:hover { text-decoration: underline; }
+.school-more-body { display: flex; flex-direction: column; gap: 16px; padding-top: 10px; }
+/* A school of yours: the welcome just after adding it, and your years in a line. */
+.school-welcome { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.school-yours { display: flex; align-items: flex-start; gap: 12px; }
 /* Circles (docs/adr/0053): the lock that marks a circle, its list and its privacy line. */
 .circle-mark { display: inline-flex; width: 52px; height: 52px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); border-radius: var(--r-panel); background: var(--accent-soft); color: var(--accent-strong); }
 .circle-mark.is-small { width: 38px; height: 38px; border-radius: var(--r-control); }
