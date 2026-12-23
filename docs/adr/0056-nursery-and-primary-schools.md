@@ -32,7 +32,7 @@ from primary school, and that is the point of Find your set.
 ## Consequences
 
 - No list of primary schools is imported (ADR 0054), so members add their own at first.
-  Since ADR 0057 one can be, from a file kept outside this repository.
+  Since ADR 0057 there is a list.
 - Migration 0079 adds the kind to the check on `orgs`. The release before this one keeps
   working on it, but shows a primary school with no kind on the website.
 - The apps have it from 1.3.1. Version 1.3.0, already released, shows such a school as

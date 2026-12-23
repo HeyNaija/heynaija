@@ -95,9 +95,9 @@ Site moderators choose up to five featured communities on the Moderation page, u
 
 ## The list of schools
 
-Find your set starts with the public lists of universities, polytechnics, colleges of
-education and unity schools (ADR 0054). They are files in `apps/api/src/schools/seed/`,
-added by a command. Run it on a new server, and again after a deploy that changes a
+Find your set starts with public lists of universities, polytechnics, colleges of
+education and unity schools (ADR 0054), and of primary and secondary schools (ADR 0057).
+They are files in this repository, added by a command. Run it on a new server, and again after a deploy that changes a
 list, before `findYourSet` is switched on:
 
 ```bash
@@ -126,19 +126,10 @@ To add a list: put a file in the same form in `apps/api/src/schools/seed/`, with
 `list` name of its own and a `key` for each school that never changes, add it to
 `seed/index.ts`, and deploy. The API tests check every list.
 
-A list that may not be published stays out of this repository, which is public. The
-nursery and primary schools are one (ADR 0057). Give the command the file instead, as
-JSON or JSON in gzip; it adds that list alone. On a server, send it to the command, so no
-copy stays there:
-
-```bash
-pnpm schools:seed --file <path>                                                          # on your computer
-docker compose exec -T api node dist/cli/school-seed.js --file - < primary-schools.json.gz          # says what it would add
-docker compose exec -T api node dist/cli/school-seed.js --file - --apply < primary-schools.json.gz  # adds it
-```
-
-The 132,516 primary schools take about 20 seconds and 120 MB of database. Do it at a quiet
-time. If it stops half way, run it again: it goes on from where it was.
+The two long lists, `primary-schools` and `secondary-schools`, are made from GRID3's data
+and are in `apps/api/lists/` (ADR 0057). The first time, they take about 20 seconds and 95 MB
+of database, so run the command at a quiet time. If it stops half way, run it again: it
+goes on from where it was.
 
 ## The moderation queue around elections
 

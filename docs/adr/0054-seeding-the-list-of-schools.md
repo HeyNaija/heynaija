@@ -62,8 +62,7 @@ that more lists, and other kinds of organisation, be easy to add later.
   added to `seed/index.ts`; then the command runs again. Another kind of
   organisation (ADR 0050 names NYSC batches, workplaces and clubs) needs its kind
   added to `ORG_KINDS` first.
-- **A list that may not be published** is read from a file outside this repository
-  (ADR 0057).
+- **Long lists**, of over 100,000 primary and secondary schools, came later (ADR 0057).
 - **When.** On production before `findYourSet` is on for anyone, so the first
   members find the lists there.
 - **Addresses.** A school's address leaves its town out when its name already ends
