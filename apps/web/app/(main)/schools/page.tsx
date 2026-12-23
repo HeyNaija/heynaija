@@ -99,6 +99,10 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
       </section>
 
       {search && found ? <Results search={search} found={found} /> : null}
+
+      <p className="field-hint px-1">
+        Many schools here come from a list by GRID3. <Link href="/licence#schools" prefetch={false} className="underline">About the list</Link>
+      </p>
     </>
   )
 }

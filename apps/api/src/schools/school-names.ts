@@ -33,6 +33,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   pry: 'primary',
   nurs: 'nursery',
   lea: 'local education authority',
+  lgea: 'local government education authority',
   secd: 'secondary',
   sch: 'school',
   schl: 'school',
@@ -57,13 +58,14 @@ const COMMON_WORDS = new Set([
   'federal', 'state', 'girls', 'boys', 'model', 'comprehensive', 'junior', 'senior', 'day', 'international',
   'academy', 'university', 'polytechnic', 'education', 'technical', 'science', 'saint', 'saints', 'memorial',
   'unity', 'mixed', 'commercial', 'nursery', 'primary',
-  'kindergarten', 'creche', 'basic', 'local', 'authority',
+  'kindergarten', 'creche', 'basic', 'local', 'authority', 'ube', 'islamiyya', 'islamiya',
 ])
 
 /**
  * A name as search compares it: no accents, lower case, "&" as "and", apostrophes
- * dropped ("Girls'" is "girls"), anything else that is not a letter or digit a
- * space, and short forms written out.
+ * dropped ("Girls'" is "girls"), initials joined ("S.D.A." is "sda"), anything else
+ * that is not a letter or digit a space, and short forms written out. "Nur" is
+ * nursery only right before primary ("Nur/Pry"): it is also a name.
  */
 export function searchNameOf(name: string): string {
   const plain = name
@@ -72,6 +74,7 @@ export function searchNameOf(name: string): string {
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/['’`]/g, '')
+    .replace(/(?<![\p{L}\p{N}])(?:\p{L}\.){2,}\p{L}(?![\p{L}\p{N}])/gu, (initials) => initials.replaceAll('.', ''))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
   if (!plain) return ''
@@ -79,6 +82,7 @@ export function searchNameOf(name: string): string {
     .split(' ')
     .map((word) => SHORT_FORMS[word] ?? word)
     .join(' ')
+    .replace(/(?<=^| )nur(?=(?: and)? primary(?: |$))/g, 'nursery')
 }
 
 /** The words of a search name that tell one school from another ("seventh", "adventist"), for spotting the same school twice. */

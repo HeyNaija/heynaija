@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { type Db, ORG_KINDS, orgNames, orgSites, orgs } from '@heynaija/db'
-import { sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { NIGERIAN_STATES } from './nigeria-places.js'
 import { searchNameOf, slugBaseOf } from './school-names.js'
-import { checkedText, FIRST_YEAR, freeSlugIn, isUniqueViolation, lagosYear, type OrgKind, type Place } from './schools.service.js'
+import { checkedText, FIRST_YEAR, isUniqueViolation, lagosYear, type OrgKind, type Place, SHARED_NAMES } from './schools.service.js'
 
 // Seeding the list of schools (docs/adr/0054): public lists of schools (NUC's
 // universities, NBTE's polytechnics, NCCE's colleges of education, the unity
@@ -10,8 +11,9 @@ import { checkedText, FIRST_YEAR, freeSlugIn, isUniqueViolation, lagosYear, type
 // A seeded school is like any other: no one added it, and members correct it with
 // the rules of docs/adr/0052. Each entry keeps its key in `orgs.seed_key`, so the
 // import can run again, after a new list is added, without adding anything twice.
+// The long lists of primary and secondary schools (docs/adr/0057) are kept in gzip.
 
-/** One school in a list file (apps/api/src/schools/seed/*.json). */
+/** One school in a list (apps/api/src/schools/seed/*.json and apps/api/lists/*.json.gz). */
 export type SeedEntry = {
   /** Never changes once imported, even when the name is corrected: the import knows the school by it. */
   key: string
@@ -63,6 +65,9 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
   const listNames = new Set<string>()
   // The same name in the same state twice, across every list, now or before (a college
   // of education that became a university, in both lists): one of them is a mistake.
+  // Schools below that share names all over a state ("Central Primary School"), so for
+  // one with its LGA it is the same name in the same town, among schools of its kind,
+  // or the name of one in the state that gives no LGA (the unity schools).
   const named = new Map<string, string>()
 
   for (const list of lists) {
@@ -102,6 +107,7 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
       if (!state) wrong(`"${entry.state}" is not a state's name as nigeria-places.ts writes it`)
       const lga = entry.lga ? state?.lgas.find((l) => l.name === entry.lga) : undefined
       if (entry.lga && state && !lga) wrong(`"${entry.lga}" is not an LGA of ${state.name}`)
+      if (list.kind === 'primary_school' && !entry.lga) wrong('a primary school needs its LGA, because many share a name')
       const openedYear = year(entry.opened, 'the year it opened')
       const operating = entry.operating ?? 'open'
       if (operating !== 'open' && operating !== 'unknown') wrong(`"${operating}" is not open or unknown`)
@@ -130,10 +136,14 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
         wrong('the name needs letters')
         continue
       }
+      const inTown = SHARED_NAMES.includes(list.kind) && lga !== undefined
+      const inState = SHARED_NAMES.includes(list.kind) ? `${list.kind} ${state.slug}` : state.slug
+      const area = inTown ? `${list.kind} ${state.slug} ${lga.slug} ${searchNameOf(town)}` : inState
       for (const fullName of new Set([searchName, ...formerNames.map((former) => searchNameOf(former.name!))])) {
-        const other = named.get(`${state.slug} ${fullName}`)
-        if (other) wrong(`${other} has the name "${fullName}" in the same state, now or before`)
-        named.set(`${state.slug} ${fullName}`, at)
+        const nearby = named.get(`${area} ${fullName}`)
+        const other = nearby ?? named.get(`${inState} ${fullName}`)
+        if (other) wrong(`${other} has the name "${fullName}" in the same ${nearby && inTown ? 'town' : 'state'}, now or before`)
+        named.set(`${area} ${fullName}`, at)
       }
 
       schools.push({
@@ -162,74 +172,139 @@ export type SeedReport = {
   added: { seedKey: string; label: string; slug: string | null }[]
   /** Imported before, whatever members have done to it since. */
   already: { seedKey: string; slug: string }[]
-  /** A school members added under the same name in the same state: given this entry's key instead of a second school. */
+  /** A school members added under the same name in the same place: given this entry's key instead of a second school. */
   marked: { seedKey: string; label: string; slug: string }[]
   /** A school members added whose name is close: the entry is added all the same, and members can say they are the same school. */
   close: { seedKey: string; label: string; slug: string; name: string }[]
 }
 
-/** Adds the schools not imported before (only with `apply`; without it, says what it would do). */
+/** How many schools the import reads and adds at a time, each batch in one transaction. */
+const BATCH = 1000
+
+/**
+ * Adds the schools not imported before (only with `apply`; without it, says what it
+ * would do). A run that stops half way can run again: it goes on from where it was.
+ */
 export async function seedSchools(db: Db, schools: readonly SeedSchool[], { apply }: { apply: boolean }): Promise<SeedReport> {
   const report: SeedReport = { added: [], already: [], marked: [], close: [] }
-  for (const school of schools) {
-    const [before] = (await db.execute<{ slug: string }>(sql`select slug from orgs where seed_key = ${school.seedKey}`)).rows
-    if (before) {
-      report.already.push({ seedKey: school.seedKey, slug: before.slug })
-      continue
+  // Every address in use, read once something is to be added.
+  let taken: Set<string> | null = null
+  // Schools members added that an entry of this run already stands for.
+  const matched = new Set<string>()
+
+  for (let start = 0; start < schools.length; start += BATCH) {
+    const batch = schools.slice(start, start + BATCH)
+    const before = await db
+      .select({ seedKey: orgs.seedKey, slug: orgs.slug })
+      .from(orgs)
+      .where(inArray(orgs.seedKey, batch.map((school) => school.seedKey)))
+    const slugByKey = new Map(before.map((row) => [row.seedKey, row.slug]))
+    const fresh = batch.filter((school) => {
+      const slug = slugByKey.get(school.seedKey)
+      if (slug !== undefined) report.already.push({ seedKey: school.seedKey, slug })
+      return slug === undefined
+    })
+    if (fresh.length === 0) continue
+
+    const alike = await membersSchoolsLike(db, fresh)
+    const toAdd: SeedSchool[] = []
+    for (const school of fresh) {
+      const rows = (alike.get(school.seedKey) ?? []).filter((row) => !matched.has(row.id))
+      const same = rows.find((row) => row.same)
+      if (same) {
+        matched.add(same.id)
+        if (apply) await db.update(orgs).set({ seedKey: school.seedKey }).where(and(eq(orgs.id, same.id), isNull(orgs.seedKey)))
+        report.marked.push({ seedKey: school.seedKey, label: school.label, slug: same.slug })
+        continue
+      }
+      const reported = new Set<string>()
+      for (const row of rows) {
+        if (!row.here || reported.has(row.id)) continue
+        reported.add(row.id)
+        report.close.push({ seedKey: school.seedKey, label: school.label, slug: row.slug, name: row.name })
+      }
+      toAdd.push(school)
     }
 
-    const fullNames = school.names.filter((n) => !n.shortForm).map((n) => n.searchName)
-    const inState = sql`exists (select 1 from org_sites s where s.org_id = o.id and s.country = 'NG' and s.state = ${school.place.state})`
-    // Search names hold only letters, digits and spaces, so "|" can join them.
-    const names = sql`string_to_array(${fullNames.join('|')}::text, '|')`
-    const [same] = (
-      await db.execute<{ id: string; slug: string }>(sql`
-        select o.id, o.slug from orgs o
-        where o.seed_key is null and ${inState}
-          and exists (select 1 from org_names n where n.org_id = o.id and n.search_name = any(${names}))
-        order by (o.merged_into is null) desc, o.created_at
-        limit 1`)
-    ).rows
-    if (same) {
-      if (apply) await db.update(orgs).set({ seedKey: school.seedKey }).where(sql`${orgs.id} = ${same.id} and ${orgs.seedKey} is null`)
-      report.marked.push({ seedKey: school.seedKey, label: school.label, slug: same.slug })
+    if (!apply) {
+      for (const school of toAdd) report.added.push({ seedKey: school.seedKey, label: school.label, slug: null })
       continue
     }
-
-    // As close as a member's new school would have to be to be offered first (SchoolsService.possibleDuplicates).
-    const close = (
-      await db.execute<{ slug: string; name: string }>(sql`
-        select distinct on (o.id) o.slug, n.name from org_names n join orgs o on o.id = n.org_id, unnest(${names}) as q
-        where o.seed_key is null and o.merged_into is null and ${inState}
-          and (word_similarity(q, n.search_name) >= 0.55 or word_similarity(n.search_name, q) >= 0.55 or similarity(q, n.search_name) >= 0.4)
-        order by o.id, n.short_form, n.name`)
-    ).rows
-    for (const row of close) report.close.push({ seedKey: school.seedKey, label: school.label, slug: row.slug, name: row.name })
-
-    report.added.push({ seedKey: school.seedKey, label: school.label, slug: apply ? await add(db, school) : null })
+    for (let attempt = 0; toAdd.length > 0; attempt++) {
+      taken ??= new Set((await db.select({ slug: orgs.slug }).from(orgs)).map((row) => row.slug))
+      try {
+        const slugs = await addAll(db, toAdd, taken)
+        toAdd.forEach((school, i) => report.added.push({ seedKey: school.seedKey, label: school.label, slug: slugs[i]! }))
+        break
+      } catch (err) {
+        // A member took one of the addresses a moment before: read them again.
+        taken = null
+        if (attempt < 3 && isUniqueViolation(err, 'orgs_slug_unique')) continue
+        throw err
+      }
+    }
   }
+
+  // Search waits on this after a long list: without it Postgres keeps the new names in
+  // an unsorted part of the index, and plans for the few schools there were before.
+  if (apply && report.added.length > 0) await db.execute(sql`vacuum (analyze) orgs, org_names, org_sites`)
   return report
 }
 
-async function add(db: Db, school: SeedSchool): Promise<string> {
-  const base = slugBaseOf(school.name, school.place.town)
-  for (let attempt = 0; ; attempt++) {
-    const slug = await freeSlugIn(db, base)
-    try {
-      await db.transaction(async (tx) => {
-        const [org] = await tx
-          .insert(orgs)
-          .values({ slug, kind: school.kind, operating: school.operating, openedYear: school.openedYear, seedKey: school.seedKey })
-          .returning({ id: orgs.id })
-        const orgId = org!.id
-        await tx.insert(orgNames).values(school.names.map((n) => ({ orgId, ...n })))
-        await tx.insert(orgSites).values({ orgId, ...school.place })
-      })
-      return slug
-    } catch (err) {
-      // Someone took the same address a moment before: try the next one.
-      if (attempt < 3 && isUniqueViolation(err, 'orgs_slug_unique')) continue
-      throw err
-    }
-  }
+type Alike = { seed_key: string; id: string; slug: string; name: string; same: boolean; here: boolean }
+
+/**
+ * Schools members added that each entry may be, by its seed key, best first: `same`
+ * has the entry's name in the same state (for one of a long list, in the same town), and
+ * the rest have a close name. `here` is false for one merged into another school.
+ * An entry of a long list is compared with schools of its kind only, in the same LGA.
+ */
+async function membersSchoolsLike(db: Db, schools: readonly SeedSchool[]): Promise<Map<string, Alike[]>> {
+  // One row for each name an entry has or had.
+  const rows = schools.flatMap((school) => school.names.filter((n) => !n.shortForm).map((n) => ({ school, name: n.searchName })))
+  const texts = (value: (row: (typeof rows)[number]) => string | null) => sql`${sql.param(rows.map(value))}::text[]`
+  const found = await db.execute<Alike>(sql`
+    with wanted(seed_key, kind, state, lga, town, q) as (
+      select * from unnest(${texts((r) => r.school.seedKey)}, ${texts((r) => r.school.kind)}, ${texts((r) => r.school.place.state)},
+        ${texts((r) => (SHARED_NAMES.includes(r.school.kind) ? r.school.place.lga : null))}, ${texts((r) => r.school.place.town)}, ${texts((r) => r.name)})
+    ), pairs as (
+      select w.seed_key, o.id, o.slug, o.created_at, o.merged_into is null as here, n.name, n.short_form,
+        n.search_name = w.q and (w.lga is null or lower(s.town) = lower(w.town)) as same,
+        -- As close as a member's new school would have to be to be offered first (SchoolsService.possibleDuplicates).
+        -- In a long list so many names share their words that only one alike as a whole is worth a look.
+        case when w.lga is not null then similarity(w.q, n.search_name) >= 0.6
+          else word_similarity(w.q, n.search_name) >= 0.55 or word_similarity(n.search_name, w.q) >= 0.55 or similarity(w.q, n.search_name) >= 0.4
+        end as close
+      from orgs o
+      join org_sites s on s.org_id = o.id and s.country = 'NG'
+      join org_names n on n.org_id = o.id
+      join wanted w on w.state = s.state
+        and case when w.lga is null then o.kind <> 'primary_school' else o.kind = w.kind and (s.lga is null or s.lga = w.lga) end
+      where o.seed_key is null
+    )
+    select seed_key, id, slug, name, same, here from pairs
+    where same or close
+    order by here desc, created_at, id, short_form, name`)
+  const byKey = new Map<string, Alike[]>()
+  for (const row of found.rows) byKey.set(row.seed_key, [...(byKey.get(row.seed_key) ?? []), row])
+  return byKey
+}
+
+/** Adds `schools` in one transaction, each at the first free address, which it adds to `taken`. */
+async function addAll(db: Db, schools: readonly SeedSchool[], taken: Set<string>): Promise<string[]> {
+  const rows = schools.map((school) => {
+    const base = slugBaseOf(school.name, school.place.town)
+    let slug = base
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+    taken.add(slug)
+    return { school, id: randomUUID(), slug }
+  })
+  await db.transaction(async (tx) => {
+    await tx.insert(orgs).values(
+      rows.map(({ school, id, slug }) => ({ id, slug, kind: school.kind, operating: school.operating, openedYear: school.openedYear, seedKey: school.seedKey })),
+    )
+    await tx.insert(orgNames).values(rows.flatMap(({ school, id }) => school.names.map((n) => ({ orgId: id, ...n }))))
+    await tx.insert(orgSites).values(rows.map(({ school, id }) => ({ orgId: id, ...school.place })))
+  })
+  return rows.map((row) => row.slug)
 }

@@ -10,7 +10,7 @@ export default function LicencePage() {
       eyebrow="Open source"
       title="Licence"
       summary="HeyNaija’s code is free software under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). This page explains what that means, and what it does not cover."
-      updated="3 November 2026"
+      updated="23 December 2026"
       sections={[
         {
           id: 'code',
@@ -59,6 +59,25 @@ export default function LicencePage() {
                   <a href="https://github.com/niklasf/chessops">github.com/niklasf/chessops</a>.
                 </li>
               </ul>
+            </>
+          ),
+        },
+        {
+          id: 'schools',
+          title: 'The list of schools',
+          body: (
+            <>
+              <p>
+                Most of the nursery, primary and secondary schools in Find your set come from{' '}
+                <a href="https://data.humdata.org/dataset/nigeria-education-facilities">Nigeria – Schools</a> by GRID3
+                (eHealth Africa and Proxy Logics, 2020), under the{' '}
+                <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0 licence</a>. Anyone
+                may use that list, if they say where it came from.
+              </p>
+              <p>
+                We changed it. We put some names and places right, and left out schools that were listed twice or had no name
+                of their own. Members add to the list and correct it. GRID3 has not checked our changes.
+              </p>
             </>
           ),
         },

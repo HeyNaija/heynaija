@@ -95,9 +95,9 @@ Site moderators choose up to five featured communities on the Moderation page, u
 
 ## The list of schools
 
-Find your set starts with the public lists of universities, polytechnics, colleges of
-education and unity schools (ADR 0054). They are files in `apps/api/src/schools/seed/`,
-added by a command. Run it on a new server, and again after a deploy that changes a
+Find your set starts with public lists of universities, polytechnics, colleges of
+education and unity schools (ADR 0054), and of primary and secondary schools (ADR 0057).
+They are files in this repository, added by a command. Run it on a new server, and again after a deploy that changes a
 list, before `findYourSet` is switched on:
 
 ```bash
@@ -125,6 +125,11 @@ command says what is wrong with each entry and writes nothing.
 To add a list: put a file in the same form in `apps/api/src/schools/seed/`, with a
 `list` name of its own and a `key` for each school that never changes, add it to
 `seed/index.ts`, and deploy. The API tests check every list.
+
+The two long lists, `primary-schools` and `secondary-schools`, are made from GRID3's data
+and are in `apps/api/lists/` (ADR 0057). The first time, they take about 20 seconds and 95 MB
+of database, so run the command at a quiet time. If it stops half way, run it again: it
+goes on from where it was.
 
 ## The moderation queue around elections
 
