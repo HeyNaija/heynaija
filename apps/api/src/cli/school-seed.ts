@@ -3,23 +3,18 @@
 //   pnpm schools:seed                        says what it would add, and writes nothing
 //   pnpm schools:seed --apply                adds them
 //   pnpm schools:seed --list universities    one list only (--list can be given more than once)
-//   pnpm schools:seed --file <path>          a list kept outside this repository (docs/adr/0057), alone;
-//                                            JSON, or JSON in gzip, and "-" reads it from standard input
 // In a deployment: docker compose exec api node dist/cli/school-seed.js [--apply]
-import { readFile } from 'node:fs/promises'
-import { buffer } from 'node:stream/consumers'
 import { parseArgs } from 'node:util'
 import { createDb } from '@heynaija/db'
-import { checkSeedLists, type SeedList, seedListFrom, seedSchools } from '../schools/school-seed.js'
-import { SEED_LISTS } from '../schools/seed/index.js'
+import { checkSeedLists, seedSchools } from '../schools/school-seed.js'
+import { readLongLists, SEED_LISTS } from '../schools/seed/index.js'
 
 const { values } = parseArgs({
-  options: { apply: { type: 'boolean', default: false }, list: { type: 'string', multiple: true }, file: { type: 'string' } },
+  options: { apply: { type: 'boolean', default: false }, list: { type: 'string', multiple: true } },
 })
-const lists = [...SEED_LISTS]
-if (values.file) lists.push(await listIn(values.file))
+const lists = [...SEED_LISTS, ...readLongLists()]
 const names = lists.map((list) => list.list)
-const chosen = values.list?.length ? values.list : values.file ? names.slice(-1) : names
+const chosen = values.list?.length ? values.list : names
 const unknown = chosen.filter((name) => !names.includes(name))
 if (unknown.length > 0) {
   console.error(`No list called ${unknown.join(', ')}. The lists are: ${names.join(', ')}.`)
@@ -64,9 +59,4 @@ try {
   process.exitCode = 1
 } finally {
   await pool.end()
-}
-
-/** The list in a file, or from standard input for "-". */
-async function listIn(path: string): Promise<SeedList> {
-  return seedListFrom(path === '-' ? await buffer(process.stdin) : await readFile(path))
 }

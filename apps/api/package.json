@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "lists"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

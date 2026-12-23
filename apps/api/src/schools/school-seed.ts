@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { gunzipSync } from 'node:zlib'
 import { type Db, ORG_KINDS, orgNames, orgSites, orgs } from '@heynaija/db'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { NIGERIAN_STATES } from './nigeria-places.js'
 import { searchNameOf, slugBaseOf } from './school-names.js'
-import { checkedText, FIRST_YEAR, isUniqueViolation, lagosYear, type OrgKind, type Place } from './schools.service.js'
+import { checkedText, FIRST_YEAR, isUniqueViolation, lagosYear, type OrgKind, type Place, SHARED_NAMES } from './schools.service.js'
 
 // Seeding the list of schools (docs/adr/0054): public lists of schools (NUC's
 // universities, NBTE's polytechnics, NCCE's colleges of education, the unity
@@ -12,9 +11,9 @@ import { checkedText, FIRST_YEAR, isUniqueViolation, lagosYear, type OrgKind, ty
 // A seeded school is like any other: no one added it, and members correct it with
 // the rules of docs/adr/0052. Each entry keeps its key in `orgs.seed_key`, so the
 // import can run again, after a new list is added, without adding anything twice.
-// A list can also be a file outside this repository (docs/adr/0057), of any length.
+// The long lists of primary and secondary schools (docs/adr/0057) are kept in gzip.
 
-/** One school in a list (apps/api/src/schools/seed/*.json, or a file given to the command). */
+/** One school in a list (apps/api/src/schools/seed/*.json and apps/api/lists/*.json.gz). */
 export type SeedEntry = {
   /** Never changes once imported, even when the name is corrected: the import knows the school by it. */
   key: string
@@ -39,16 +38,6 @@ export type SeedList = {
   kind: OrgKind
   sources: { url: string; what: string; checked: string }[]
   schools: SeedEntry[]
-}
-
-/** The list in a file kept outside this repository: JSON, or JSON in gzip. Its entries are checked by checkSeedLists. */
-export function seedListFrom(bytes: Buffer): SeedList {
-  const gzip = bytes[0] === 0x1f && bytes[1] === 0x8b
-  const list = JSON.parse((gzip ? gunzipSync(bytes) : bytes).toString('utf8')) as Partial<SeedList> | null
-  if (typeof list?.list !== 'string' || !Array.isArray(list.sources) || !Array.isArray(list.schools)) {
-    throw new Error('That file is not a list of schools: it needs list, kind, sources and schools.')
-  }
-  return list as SeedList
 }
 
 /** An entry as it will be kept. */
@@ -76,8 +65,9 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
   const listNames = new Set<string>()
   // The same name in the same state twice, across every list, now or before (a college
   // of education that became a university, in both lists): one of them is a mistake.
-  // Primary schools share names all over a state ("Central Primary School"), so there
-  // it is the same name in the same town, among primary schools only.
+  // Schools below that share names all over a state ("Central Primary School"), so for
+  // one with its LGA it is the same name in the same town, among schools of its kind,
+  // or the name of one in the state that gives no LGA (the unity schools).
   const named = new Map<string, string>()
 
   for (const list of lists) {
@@ -117,8 +107,7 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
       if (!state) wrong(`"${entry.state}" is not a state's name as nigeria-places.ts writes it`)
       const lga = entry.lga ? state?.lgas.find((l) => l.name === entry.lga) : undefined
       if (entry.lga && state && !lga) wrong(`"${entry.lga}" is not an LGA of ${state.name}`)
-      const primary = list.kind === 'primary_school'
-      if (primary && !entry.lga) wrong('a primary school needs its LGA, because many share a name')
+      if (list.kind === 'primary_school' && !entry.lga) wrong('a primary school needs its LGA, because many share a name')
       const openedYear = year(entry.opened, 'the year it opened')
       const operating = entry.operating ?? 'open'
       if (operating !== 'open' && operating !== 'unknown') wrong(`"${operating}" is not open or unknown`)
@@ -147,10 +136,13 @@ export function checkSeedLists(lists: readonly SeedList[], now = new Date()): { 
         wrong('the name needs letters')
         continue
       }
-      const area = primary ? `primary ${state.slug} ${lga?.slug} ${searchNameOf(town)}` : state.slug
+      const inTown = SHARED_NAMES.includes(list.kind) && lga !== undefined
+      const inState = SHARED_NAMES.includes(list.kind) ? `${list.kind} ${state.slug}` : state.slug
+      const area = inTown ? `${list.kind} ${state.slug} ${lga.slug} ${searchNameOf(town)}` : inState
       for (const fullName of new Set([searchName, ...formerNames.map((former) => searchNameOf(former.name!))])) {
-        const other = named.get(`${area} ${fullName}`)
-        if (other) wrong(`${other} has the name "${fullName}" in the same ${primary ? 'town' : 'state'}, now or before`)
+        const nearby = named.get(`${area} ${fullName}`)
+        const other = nearby ?? named.get(`${inState} ${fullName}`)
+        if (other) wrong(`${other} has the name "${fullName}" in the same ${nearby && inTown ? 'town' : 'state'}, now or before`)
         named.set(`${area} ${fullName}`, at)
       }
 
@@ -263,9 +255,9 @@ type Alike = { seed_key: string; id: string; slug: string; name: string; same: b
 
 /**
  * Schools members added that each entry may be, by its seed key, best first: `same`
- * has the entry's name in the same state (for a primary school, in the same town), and
+ * has the entry's name in the same state (for one of a long list, in the same town), and
  * the rest have a close name. `here` is false for one merged into another school.
- * Primary schools are compared with primary schools only, in the same LGA.
+ * An entry of a long list is compared with schools of its kind only, in the same LGA.
  */
 async function membersSchoolsLike(db: Db, schools: readonly SeedSchool[]): Promise<Map<string, Alike[]>> {
   // One row for each name an entry has or had.
@@ -274,20 +266,20 @@ async function membersSchoolsLike(db: Db, schools: readonly SeedSchool[]): Promi
   const found = await db.execute<Alike>(sql`
     with wanted(seed_key, kind, state, lga, town, q) as (
       select * from unnest(${texts((r) => r.school.seedKey)}, ${texts((r) => r.school.kind)}, ${texts((r) => r.school.place.state)},
-        ${texts((r) => r.school.place.lga)}, ${texts((r) => r.school.place.town)}, ${texts((r) => r.name)})
+        ${texts((r) => (SHARED_NAMES.includes(r.school.kind) ? r.school.place.lga : null))}, ${texts((r) => r.school.place.town)}, ${texts((r) => r.name)})
     ), pairs as (
       select w.seed_key, o.id, o.slug, o.created_at, o.merged_into is null as here, n.name, n.short_form,
-        n.search_name = w.q and (w.kind <> 'primary_school' or lower(s.town) = lower(w.town)) as same,
+        n.search_name = w.q and (w.lga is null or lower(s.town) = lower(w.town)) as same,
         -- As close as a member's new school would have to be to be offered first (SchoolsService.possibleDuplicates).
-        -- Primary schools share so many words that only a name alike as a whole is worth a look.
-        case when w.kind = 'primary_school' then similarity(w.q, n.search_name) >= 0.6
+        -- In a long list so many names share their words that only one alike as a whole is worth a look.
+        case when w.lga is not null then similarity(w.q, n.search_name) >= 0.6
           else word_similarity(w.q, n.search_name) >= 0.55 or word_similarity(n.search_name, w.q) >= 0.55 or similarity(w.q, n.search_name) >= 0.4
         end as close
       from orgs o
       join org_sites s on s.org_id = o.id and s.country = 'NG'
       join org_names n on n.org_id = o.id
-      join wanted w on w.state = s.state and (w.kind = 'primary_school') = (o.kind = 'primary_school')
-        and (w.kind <> 'primary_school' or s.lga is null or s.lga = w.lga)
+      join wanted w on w.state = s.state
+        and case when w.lga is null then o.kind <> 'primary_school' else o.kind = w.kind and (s.lga is null or s.lga = w.lga) end
       where o.seed_key is null
     )
     select seed_key, id, slug, name, same, here from pairs
