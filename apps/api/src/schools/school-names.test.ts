@@ -13,6 +13,16 @@ test('search names write out short forms and drop accents, apostrophes and punct
   assert.equal(searchNameOf('  --  '), '')
 })
 
+test('initials are read as one word, and "Nur" is nursery only before primary', () => {
+  assert.equal(searchNameOf('S.D.A. Pry School'), 'seventh day adventist primary school')
+  assert.equal(searchNameOf('L.G.E.A Primary School, Ankpa'), 'local government education authority primary school ankpa')
+  assert.equal(searchNameOf('Grace Nur/Pry School'), 'grace nursery primary school')
+  assert.equal(searchNameOf('Grace Nur. & Primary School'), 'grace nursery and primary school')
+  assert.equal(searchNameOf('An-Nur Academy'), 'an nur academy')
+  // Two letters are more often a person's: "A.D. Rufa'i" stays as it was kept.
+  assert.equal(searchNameOf("A.D. Rufa'i College"), 'a d rufai college')
+})
+
 test('telling words leave out what most school names share', () => {
   assert.deepEqual(keyWordsOf(searchNameOf('SDA Sec Sch Eleyi')), ['seventh', 'adventist', 'eleyi'])
   assert.deepEqual(keyWordsOf(searchNameOf('Government Secondary School')), [])

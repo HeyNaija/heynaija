@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { members, orgNames, orgSites, orgs } from '@heynaija/db'
 import { eq } from 'drizzle-orm'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
-import { checkSeedLists, type SeedEntry, type SeedList, seedSchools } from './school-seed.js'
+import { checkSeedLists, type SeedEntry, type SeedList, seedListFrom, seedSchools } from './school-seed.js'
 import { SEED_LISTS } from './seed/index.js'
-import { type NewSchool, SchoolsService } from './schools.service.js'
+import { type NewSchool, PossibleDuplicatesError, SchoolRefusedError, SchoolsService } from './schools.service.js'
 
 // Seeding the list of schools (docs/adr/0054): public lists imported once, then
 // corrected by members like any school they added.
@@ -172,4 +173,90 @@ test('a school members added under the same name in the same state becomes the e
 
   const again = await seedSchools(db, schools, { apply: true })
   assert.deepEqual([again.added, again.marked, again.close], [[], [], []])
+})
+
+// A long list of primary schools, from a file outside the repository (docs/adr/0057).
+const primaries = (...schools: SeedEntry[]): SeedList => ({
+  list: 'primary-schools',
+  kind: 'primary_school',
+  sources: [{ url: 'https://example.org/', what: 'A list of primary schools', checked: '2026-12-22' }],
+  schools,
+})
+const central: SeedEntry = { key: '1', name: 'Central Primary School', state: 'Osun', lga: 'Ife Central', town: 'Eleyi' }
+const memberPrimary = (over: Partial<NewSchool> = {}): NewSchool =>
+  memberSchool({ kind: 'primary_school', name: 'Central Primary School', place: { country: 'NG', state: 'osun', lga: 'ife-central', town: 'eleyi', landmark: null }, ...over })
+
+test('a list is read from a file, plain or in gzip, and anything else is refused', () => {
+  const list = primaries(central)
+  const json = Buffer.from(JSON.stringify(list))
+  assert.deepEqual(seedListFrom(json), list)
+  assert.deepEqual(seedListFrom(gzipSync(json)), list)
+  assert.throws(() => seedListFrom(Buffer.from('[]')), /not a list of schools/)
+  assert.throws(() => seedListFrom(Buffer.from('{"list":"primary-schools"}')), /not a list of schools/)
+})
+
+test('primary schools may share a name in a state, not in a town, and each needs its LGA', () => {
+  const { schools, problems } = checkSeedLists([
+    // A college of the same name in the same state is not the same school.
+    universities({ key: 'central', name: 'Central Primary School', state: 'Osun', town: 'Eleyi' }),
+    primaries(central, { ...central, key: '2', town: 'Moore' }, { ...central, key: '3', lga: 'Ede North' }, { ...central, key: '4', name: 'Central Pry. Sch' }, { ...central, key: '5', town: 'Ilare', lga: null }),
+  ])
+  assert.deepEqual(problems, [
+    'primary-schools:4: primary-schools:1 has the name "central primary school" in the same town, now or before',
+    'primary-schools:5: a primary school needs its LGA, because many share a name',
+  ])
+  assert.ok(schools.some((school) => school.seedKey === 'primary-schools:3'))
+})
+
+test('a primary school members added becomes the entry in its own town only', async () => {
+  await service.create(ada, memberPrimary())
+  const { schools } = checkSeedLists([primaries({ ...central, key: '2', town: 'Moore' }, central)])
+  const report = await seedSchools(db, schools, { apply: true })
+  assert.deepEqual(report.marked.map((row) => row.seedKey), ['primary-schools:1'])
+  assert.deepEqual(report.added.map((row) => row.slug), ['central-primary-school-moore'])
+  assert.deepEqual(report.close.map((row) => row.seedKey), ['primary-schools:2'])
+})
+
+test('a list longer than a batch is added whole, and search and "Is it one of these?" still tell schools apart', async () => {
+  // 2,100 schools of one name: two in each town, in two LGAs, so half need an address of their own.
+  const many = Array.from({ length: 2100 }, (_, i): SeedEntry => {
+    const town = `Town ${'ABCDEFGHIJ'[Math.floor(i / 2) % 10]}${Math.floor(i / 20)}`
+    return { key: `c${i}`, name: 'Community Primary School', state: 'Rivers', lga: i % 2 ? 'Emohua' : 'Etche', town }
+  })
+  const queens: SeedEntry = { key: 'q', name: 'Queens College Kano', state: 'Kano', lga: 'Fagge', town: 'Fagge' }
+  const queensLagos: SeedList = { ...universities({ key: 'queens', name: "Queen's College", state: 'Lagos', town: 'Yaba' }), list: 'unity-schools', kind: 'secondary_school' }
+  const { schools, problems } = checkSeedLists([primaries(central, queens, ...many), queensLagos])
+  assert.deepEqual(problems, [])
+  const report = await seedSchools(db, schools, { apply: true })
+  assert.equal(report.added.length, 2103)
+  assert.equal(new Set(report.added.map((row) => row.slug)).size, 2103)
+  assert.ok(report.added.some((row) => row.slug === 'community-primary-school-town-a0-2'))
+  // Again, as after a run that stopped: nothing twice.
+  assert.equal((await seedSchools(db, schools, { apply: true })).already.length, 2103)
+
+  // Only words most names share: too many across the country, so it asks for the state.
+  const search = (q: string, place: { state?: string; town?: string } = {}) => service.search(ada, { country: 'NG', q, ...place })
+  await assert.rejects(search('Community Primary School'), (err) => err instanceof SchoolRefusedError && err.code === 'search_too_wide' && /Choose the state/.test(err.message))
+  assert.equal((await search('Community Pry School', { state: 'rivers' })).length, 20)
+  assert.deepEqual((await search('Primary School', { state: 'osun' })).map((s) => s.slug), ['central-primary-school-eleyi'])
+  assert.equal((await search('Community Primary School', { town: 'Town B104' })).length, 2)
+  // The LGA tells a school too, and a name that is the whole search comes first.
+  assert.equal((await search('Central Primary School Ife')).at(0)?.slug, 'central-primary-school-eleyi')
+  assert.deepEqual((await search('Queens College')).map((s) => s.name), ["Queen's College", 'Queens College Kano'])
+
+  const offered = async (school: NewSchool): Promise<string[]> => {
+    try {
+      await service.create(ada, { ...school, confirmNew: false })
+      return []
+    } catch (err) {
+      if (err instanceof PossibleDuplicatesError) return err.matches.map((match) => match.slug)
+      throw err
+    }
+  }
+  const inTown = (town: string) => ({ country: 'NG', state: 'rivers', lga: 'etche', town, landmark: null })
+  // The same name in the same town is offered first; a name of its own is not asked about.
+  assert.equal((await offered(memberPrimary({ name: 'Community Primary School', place: inTown('Town C5') })))[0], 'community-primary-school-town-c5')
+  assert.deepEqual(await offered(memberPrimary({ name: 'Zion Gate Nursery and Primary School', place: inTown('Town C5') })), [])
+  // An imported primary school is not what someone adding a secondary school means.
+  assert.deepEqual(await offered(memberSchool({ kind: 'secondary_school', name: 'Community Secondary School', place: inTown('Town C5') })), [])
 })
