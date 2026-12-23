@@ -126,6 +126,20 @@ To add a list: put a file in the same form in `apps/api/src/schools/seed/`, with
 `list` name of its own and a `key` for each school that never changes, add it to
 `seed/index.ts`, and deploy. The API tests check every list.
 
+A list that may not be published stays out of this repository, which is public. The
+nursery and primary schools are one (ADR 0057). Give the command the file instead, as
+JSON or JSON in gzip; it adds that list alone. On a server, send it to the command, so no
+copy stays there:
+
+```bash
+pnpm schools:seed --file <path>                                                          # on your computer
+docker compose exec -T api node dist/cli/school-seed.js --file - < primary-schools.json.gz          # says what it would add
+docker compose exec -T api node dist/cli/school-seed.js --file - --apply < primary-schools.json.gz  # adds it
+```
+
+The 132,516 primary schools take about 20 seconds and 120 MB of database. Do it at a quiet
+time. If it stops half way, run it again: it goes on from where it was.
+
 ## The moderation queue around elections
 
 Reports of child sexual abuse or exploitation and of illegal content always come
