@@ -5,6 +5,7 @@ import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf } from './school-n
 test('search names write out short forms and drop accents, apostrophes and punctuation', () => {
   assert.equal(searchNameOf('SDA Sec. Sch.'), 'seventh day adventist secondary school')
   assert.equal(searchNameOf('Seventh-day Adventist Secondary School'), 'seventh day adventist secondary school')
+  assert.equal(searchNameOf('Corona Nurs/Pry Sch'), 'corona nursery primary school')
   assert.equal(searchNameOf('FGGC Owerri'), 'federal government girls college owerri')
   assert.equal(searchNameOf("St. Gregory's College"), 'saint gregorys college')
   assert.equal(searchNameOf('Queen’s College & Annex'), 'queens college and annex')
@@ -12,9 +13,20 @@ test('search names write out short forms and drop accents, apostrophes and punct
   assert.equal(searchNameOf('  --  '), '')
 })
 
+test('initials are read as one word, and "Nur" is nursery only before primary', () => {
+  assert.equal(searchNameOf('S.D.A. Pry School'), 'seventh day adventist primary school')
+  assert.equal(searchNameOf('L.G.E.A Primary School, Ankpa'), 'local government education authority primary school ankpa')
+  assert.equal(searchNameOf('Grace Nur/Pry School'), 'grace nursery primary school')
+  assert.equal(searchNameOf('Grace Nur. & Primary School'), 'grace nursery and primary school')
+  assert.equal(searchNameOf('An-Nur Academy'), 'an nur academy')
+  // Two letters are more often a person's: "A.D. Rufa'i" stays as it was kept.
+  assert.equal(searchNameOf("A.D. Rufa'i College"), 'a d rufai college')
+})
+
 test('telling words leave out what most school names share', () => {
   assert.deepEqual(keyWordsOf(searchNameOf('SDA Sec Sch Eleyi')), ['seventh', 'adventist', 'eleyi'])
   assert.deepEqual(keyWordsOf(searchNameOf('Government Secondary School')), [])
+  assert.deepEqual(keyWordsOf(searchNameOf('LEA Nurs. & Pry. Sch. Gwarinpa')), ['gwarinpa'])
 })
 
 test('names, towns and landmarks are refused when empty, too long, symbolic or an address', () => {

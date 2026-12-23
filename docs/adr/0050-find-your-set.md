@@ -69,7 +69,8 @@ must hold without trusting invites.
   a declared adult age, and the SQL `countsAsAdult`). `/v1/me` turns the feature off
   for them, so they never see the link.
 - **Secondary school means finished.** A secondary school can be added only for
-  years that have ended. A university, polytechnic or college of education can be
+  years that have ended, and so can a nursery or primary school (added on 22 December
+  2026: [ADR 0056](0056-nursery-and-primary-schools.md)). A university, polytechnic or college of education can be
   added with a year you expect to finish, up to 7 years ahead.
 - **Limits against scanning a school.** At most 6 schools each; at most 3 new
   schools in 30 days; your years at one school can change at most 3 times in 30

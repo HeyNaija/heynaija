@@ -14,6 +14,7 @@ import {
   PossibleDuplicatesError,
   SchoolRefusedError,
   SchoolsService,
+  setRefusal,
 } from './schools.service.js'
 
 // Find your set, step 1 (docs/adr/0050): the list of schools members add
@@ -365,6 +366,8 @@ test('a secondary school can be added only once finished; a university can be a 
     await refusal(service.create(ada, sda({ entry: { ...sda().entry, startYear: next - 5, endYear: next } }))),
     'not_finished',
   )
+  const primary = sda({ kind: 'primary_school', name: 'SDA Nursery and Primary School', entry: { ...sda().entry, startYear: next - 8, endYear: next } })
+  assert.equal(await refusal(service.create(ada, primary)), 'not_finished')
   const uni = sda({
     kind: 'university',
     name: 'Obafemi Awolowo University',
@@ -374,6 +377,23 @@ test('a secondary school can be added only once finished; a university can be a 
   assert.ok((await service.create(ada, uni)).slug)
   assert.equal(await refusal(service.create(bayo, sda({ entry: { ...sda().entry, startYear: 2010, endYear: 2003 } }))), 'years')
   assert.equal(await refusal(service.create(bayo, sda({ entry: { ...sda().entry, startYear: 1980, endYear: 2009 } }))), 'years')
+})
+
+test('a nursery and primary school is added, found by its short name, and offered beside the secondary school', async () => {
+  const { slug } = await service.create(ada, sda())
+  const primary = sda({ kind: 'primary_school', name: 'SDA Nursery and Primary School', entry: { ...sda().entry, startYear: 1994, endYear: 2003 } })
+  // The same name in the same town, so it asks first: someone may have added it as the wrong kind.
+  assert.equal(await refusal(service.create(ada, primary)), 'possible_duplicates')
+  const added = await service.create(ada, { ...primary, confirmNew: true })
+  assert.notEqual(added.slug, slug)
+  assert.equal((await service.school(ada, added.slug)).kind, 'primary_school')
+  const found = await service.search(ada, { country: 'NG', state: 'osun', q: 'SDA Pry Sch' })
+  assert.equal(found[0]!.slug, added.slug)
+  assert.equal(found[0]!.kind, 'primary_school')
+  assert.equal(
+    setRefusal('primary_school', { startYear: 2015, endYear: lagosYear(), leftEarly: false, setYear: lagosYear() + 1 })?.message,
+    'You can pick a set at a nursery or primary school once it has finished.',
+  )
 })
 
 test('names, towns and places are checked', async () => {

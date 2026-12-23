@@ -1093,7 +1093,8 @@ export const inviteRedemptions = pgTable('invite_redemptions', {
 // of its names and each of its places carries the years it was true, so a school
 // that was renamed, moved or closed is still one school.
 // ---------------------------------------------------------------------------
-export const ORG_KINDS = ['secondary_school', 'university', 'polytechnic', 'college_of_education'] as const
+// primary_school is "Nursery and primary school": one kind, since many are both (docs/adr/0056).
+export const ORG_KINDS = ['primary_school', 'secondary_school', 'university', 'polytechnic', 'college_of_education'] as const
 // Whether the school still runs: open, closed (closed_year says when, if known),
 // or unknown because whoever added it did not know.
 export const ORG_OPERATING = ['open', 'closed', 'unknown'] as const

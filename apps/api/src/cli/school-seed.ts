@@ -7,12 +7,13 @@
 import { parseArgs } from 'node:util'
 import { createDb } from '@heynaija/db'
 import { checkSeedLists, seedSchools } from '../schools/school-seed.js'
-import { SEED_LISTS } from '../schools/seed/index.js'
+import { readLongLists, SEED_LISTS } from '../schools/seed/index.js'
 
 const { values } = parseArgs({
   options: { apply: { type: 'boolean', default: false }, list: { type: 'string', multiple: true } },
 })
-const names = SEED_LISTS.map((list) => list.list)
+const lists = [...SEED_LISTS, ...readLongLists()]
+const names = lists.map((list) => list.list)
 const chosen = values.list?.length ? values.list : names
 const unknown = chosen.filter((name) => !names.includes(name))
 if (unknown.length > 0) {
@@ -21,7 +22,7 @@ if (unknown.length > 0) {
 }
 
 // Every list is checked, even when one is chosen: two lists can hold the same school.
-const { schools, problems } = checkSeedLists(SEED_LISTS)
+const { schools, problems } = checkSeedLists(lists)
 if (problems.length > 0) {
   console.error(`The lists need fixing first (${problems.length}):`)
   for (const problem of problems) console.error(`  ${problem}`)

@@ -6,7 +6,7 @@ import { isAdultFor } from '../governance/age.js'
 import { ageStatusOf } from '../governance/governance.service.js'
 import { DB } from '../tokens.js'
 import { COUNTRY_CODES } from './countries.js'
-import { lgaBySlug, NIGERIAN_STATES, stateBySlug } from './nigeria-places.js'
+import { lgaBySlug, NIGERIAN_STATES, stateBySlug, slugify } from './nigeria-places.js'
 import { hasBlockedWord } from './blocked-words.js'
 import { checkPlaceText, keyWordsOf, searchNameOf, slugBaseOf, TEXT_LIMITS } from './school-names.js'
 import { sameSet, setOf, setYearOf } from './sets.js'
@@ -171,6 +171,19 @@ const NOT_FOUND = () => new SchoolRefusedError('not_found', 'That school is not 
 /** This year in Lagos, which is UTC+1 all year. */
 export const lagosYear = (now = new Date()) => new Date(now.getTime() + 60 * 60 * 1000).getUTCFullYear()
 
+/**
+ * Kinds a member can add only once they have finished there (docs/adr/0050, 0056), as a
+ * refusal names them: the people still there are children. A map of every kind, so a new
+ * one has to say which it is.
+ */
+const FINISHED_ONLY: Readonly<Record<OrgKind, string | null>> = {
+  primary_school: 'a nursery or primary school',
+  secondary_school: 'a secondary school',
+  university: null,
+  polytechnic: null,
+  college_of_education: null,
+}
+
 /** Why a member's years at a school of `kind` cannot be right, or null when they can. */
 export function yearsRefusal(kind: OrgKind, years: { startYear: number; endYear: number; leftEarly: boolean }, now = new Date()): SchoolRefusedError | null {
   const thisYear = lagosYear(now)
@@ -182,8 +195,9 @@ export function yearsRefusal(kind: OrgKind, years: { startYear: number; endYear:
   if (endYear < startYear) return refuse('years', 'The year you finished cannot be before the year you started.')
   if (endYear - startYear > LONGEST_STAY) return refuse('years', `Give at most ${LONGEST_STAY} years at one school.`)
   if (leftEarly && endYear > thisYear) return refuse('years', 'The year you left cannot be after this year.')
-  if (kind === 'secondary_school' && endYear > thisYear) {
-    return refuse('not_finished', 'You can add a secondary school once you have finished there.')
+  const finishedOnly = FINISHED_ONLY[kind]
+  if (finishedOnly && endYear > thisYear) {
+    return refuse('not_finished', `You can add ${finishedOnly} once you have finished there.`)
   }
   if (endYear > thisYear + YEARS_AHEAD) return refuse('years', `The year you finish can be at most ${YEARS_AHEAD} years from now.`)
   return null
@@ -263,7 +277,8 @@ export function setRefusal(
     return refuse(`Pick ${pick} within ${SET_FROM_FINISHING} years of the year you finished.`)
   }
   const thisYear = lagosYear(now)
-  if (kind === 'secondary_school' && setYear > thisYear) return refuse(`You can pick ${pick} at a secondary school once it has finished.`)
+  const finishedOnly = FINISHED_ONLY[kind]
+  if (finishedOnly && setYear > thisYear) return refuse(`You can pick ${pick} at ${finishedOnly} once it has finished.`)
   if (setYear > thisYear + YEARS_AHEAD) return refuse(`${Yours} can finish at most ${YEARS_AHEAD} years from now.`)
   return null
 }
@@ -349,8 +364,23 @@ const peopleAt = (org: SQL, viewerId: string, extra: SQL = sql`true`) => sql<num
   where mo.org_id = ${org} and m.active and mo.member_id <> ${viewerId} and ${extra}
     and ${countsAsAdult(sql`mo.member_id`)})`
 
+/** Kinds with so many schools that names repeat all over a state, and a town tells them apart (docs/adr/0057). */
+export const SHARED_NAMES: readonly OrgKind[] = ['primary_school', 'secondary_school']
+
 /** The least of a search's telling words a school must hold, so one shared word of three is not an answer. */
 const MIN_TOLD = 0.4
+/** The same for "Is it one of these?" about a primary or secondary school: both words of two, or two of three. */
+const MIN_SAME_TOLD = 0.6
+/** How close a name must be to a search that has only words most names share, such as "Federal Government College". */
+const MIN_WHOLE = 0.7
+/** The most schools a search with only such words is compared with across the country: more than this, and it needs a state. */
+const MOST_ALIKE = 2000
+
+/** How much of `keys` the name `n` and its school's places hold: 1 is every word. */
+const toldOf = (keys: readonly string[]) => sql`(select avg(greatest(word_similarity(k.word, n.search_name), (
+  select coalesce(max(word_similarity(k.word, lower(concat_ws(' ', s.town, s.lga, s.state)))), 0)
+  from org_sites s where s.org_id = n.org_id)))
+  from unnest(${sql.param(keys)}::text[]) as k(word))`
 
 @Injectable()
 export class SchoolsService {
@@ -364,13 +394,17 @@ export class SchoolsService {
   /**
    * Schools in a place, in a year, by name: those with a place that matches (or
    * any place, for a search by name alone) and that were there in `year` (or whose
-   * years are unknown), best name match first. At most 20.
+   * years are unknown), best name match first, then the ones most people have added.
+   * A search by place alone has secondary, then primary schools last: there are so
+   * many. At most 20.
    *
    * Most names share "college" or "university", so the words that tell one school
    * from another decide (docs/adr/0055): "Queens College" finds Queen's College and
-   * not every college. A name needs one of them, and they count in the school's town
-   * or state too ("Kings College Lagos"). A search with only shared words, such as
-   * "Federal Government College", compares whole names.
+   * not every college. A name needs one of them, and they count in the school's town,
+   * LGA or state too ("Kings College Lagos"). A search with only shared words, such as
+   * "Federal Government College", compares whole names: those in the place given, or
+   * across the country unless too many are alike ("Community Primary School"), when it
+   * asks for the state (docs/adr/0057).
    */
   async search(viewerId: string, query: SearchQuery): Promise<SchoolResult[]> {
     await this.mustBeAdult(viewerId)
@@ -380,52 +414,78 @@ export class SchoolsService {
     const { country } = query
     const state = country === 'NG' ? (query.state ?? null) : null
     const lga = state ? (query.lga ?? null) : null
-    const town = query.town?.trim() ? `%${query.town.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
+    const town = query.town?.trim() || null
     if (!q && !state && !town && country === 'NG') {
       throw new SchoolRefusedError('search_too_wide', 'Give a name, or choose a state or a town.')
     }
+
+    // Many schools have their ward as their town (docs/adr/0057), so a town is also looked
+    // for among the whole words of the LGA and the name: Ikorodu, "Community School Omor".
+    const townName = town ? searchNameOf(town) : ''
+    const inTown = town
+      ? sql`and (s.town ilike ${`%${town.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
+          ${slugify(town) ? sql`or '-' || s.lga || '-' like ${`%-${slugify(town)}-%`}` : sql``}
+          ${townName ? sql`or s.org_id in (select tn.org_id from org_names tn where tn.search_name like ${`%${townName}%`} and ' ' || tn.search_name || ' ' like ${`% ${townName} %`})` : sql``})`
+      : sql``
 
     const placeMatches = sql`exists (
       select 1 from org_sites s
       where s.org_id = o.id and s.country = ${country}
         ${state ? sql`and s.state = ${state}` : sql``}
         ${lga ? sql`and (s.lga = ${lga} or s.lga is null)` : sql``}
-        ${town ? sql`and s.town ilike ${town}` : sql``}
+        ${inTown}
         ${year === null ? sql`` : sql`and ${covers(sql`s.from_year`, sql`s.to_year`, yearSql(year))}`})`
     const thereThatYear =
       year === null ? sql`true` : covers(sql`o.opened_year`, sql`(case when o.operating = 'closed' then o.closed_year end)`, yearSql(year))
     const people = peopleAt(sql`o.id`, viewerId, year === null ? sql`true` : sql`mo.start_year <= ${year} and mo.end_year >= ${year}`)
     const mine = sql<boolean>`exists (select 1 from member_orgs mine where mine.org_id = o.id and mine.member_id = ${viewerId})`
-    // How much of the search a name and its school's places hold: 1 is every telling word.
-    const told = sql`(select avg(greatest(word_similarity(k.word, n.search_name), (
-      select coalesce(max(word_similarity(k.word, lower(coalesce(s.town, '') || ' ' || coalesce(s.state, '')))), 0)
-      from org_sites s where s.org_id = n.org_id)))
-      from unnest(${sql.param(keys)}::text[]) as k(word))`
-    const byName = keys.length
-      ? sql`select n.org_id, max(${told}) as score, max(word_similarity(${q}::text, n.search_name)) as whole
-          from org_names n where ${sql.join(keys.map((key) => sql`${key}::text <% n.search_name`), sql` or `)}
-          group by n.org_id having max(${told}) >= ${MIN_TOLD}`
-      : sql`select n.org_id, max(word_similarity(${q}::text, n.search_name)) as score, 0::real as whole
-          from org_names n where ${q}::text <% n.search_name group by n.org_id`
+    const inPlace = state !== null || town !== null || country !== 'NG'
+    const whole = sql`word_similarity(${q}::text, n.search_name)`
+    const alike = sql`max(similarity(${q}::text, n.search_name))`
+    const named = !q
+      ? sql`named as (
+          select distinct s.org_id, 0::real as score, 0::real as whole, 0::real as alike from org_sites s
+          where s.country = ${country} ${state ? sql`and s.state = ${state}` : sql``} ${inTown})`
+      : keys.length
+        ? sql`named as (
+            select n.org_id, max(${toldOf(keys)}) as score, max(${whole}) as whole, ${alike} as alike
+            from org_names n where ${sql.join(keys.map((key) => sql`${key}::text <% n.search_name`), sql` or `)}
+            group by n.org_id having max(${toldOf(keys)}) >= ${MIN_TOLD})`
+        : inPlace
+          ? // The place first: the index would bring every "nursery and primary school" in the country.
+            sql`placed as materialized (
+              select distinct s.org_id from org_sites s
+              where s.country = ${country} ${state ? sql`and s.state = ${state}` : sql``} ${inTown}
+            ), named as (
+              select n.org_id, max(${whole}) as score, 0::real as whole, ${alike} as alike
+              from placed join org_names n on n.org_id = placed.org_id
+              group by n.org_id having max(${whole}) >= ${MIN_WHOLE})`
+          : sql`candidates as materialized (
+              select n.org_id, n.search_name from org_names n where ${q}::text <% n.search_name limit ${MOST_ALIKE + 1}
+            ), named as (
+              select n.org_id, max(${whole}) as score, 0::real as whole, ${alike} as alike
+              from candidates n group by n.org_id)`
 
     return this.db.transaction(async (tx) => {
       // A name spelt a little differently still matches: 0.6 is pg_trgm's default.
-      await tx.execute(sql`set local pg_trgm.word_similarity_threshold = 0.45`)
+      await tx.execute(sql`set local pg_trgm.word_similarity_threshold = ${sql.raw(String(keys.length ? 0.45 : MIN_WHOLE))}`)
+      if (q && !keys.length && !inPlace) {
+        // Through the index, which finds the first few alike without reading every name.
+        await tx.execute(sql`set local enable_seqscan = off`)
+        const { rows: many } = await tx.execute(sql`select 1 from org_names n where ${q}::text <% n.search_name limit ${MOST_ALIKE + 1}`)
+        if (many.length > MOST_ALIKE) {
+          throw new SchoolRefusedError('search_too_wide', 'Many schools share that name. Choose the state too, or add the word that names yours.')
+        }
+      }
       const { rows } = await tx.execute<Row & { people: number; mine: boolean }>(sql`
-        with named as (
-          ${
-            q
-              ? byName
-              : sql`select distinct s.org_id, 0::real as score, 0::real as whole from org_sites s
-                  where s.country = ${country} ${state ? sql`and s.state = ${state}` : sql``}`
-          }
-        )
+        with ${named}
         select o.id, o.slug, o.kind, o.operating, o.closed_year,
           ${nameIn(sql`o.id`, year)} as name, ${siteIn(sql`o.id`, year)} as site,
           ${people} as people, ${mine} as mine
         from named join orgs o on o.id = named.org_id
         where o.merged_into is null and ${placeMatches} and ${thereThatYear}
-        order by named.score desc, named.whole desc, people desc, o.slug
+        order by named.score desc, named.whole desc, named.alike = 1 desc, people desc, named.alike desc,
+          ${q ? sql`` : sql`array_position(array['secondary_school', 'primary_school'], o.kind) nulls first,`} o.slug
         limit 20`)
       return rows.map((row) => ({ ...summaryOf(row), people: peopleOf(row.people), mine: row.mine }))
     })
@@ -472,7 +532,7 @@ export class SchoolsService {
     }
 
     if (!input.confirmNew) {
-      const matches = await this.possibleDuplicates(memberId, searchNames, place, input.entry.endYear)
+      const matches = await this.possibleDuplicates(memberId, input.kind, searchNames, place, input.entry.endYear)
       if (matches.length > 0) throw new PossibleDuplicatesError(matches)
     }
 
@@ -502,8 +562,15 @@ export class SchoolsService {
     }
   }
 
-  /** Close names in the same state (or country), and schools in the same LGA that share a telling word. At most 5. */
-  private async possibleDuplicates(viewerId: string, searchNames: string[], place: Place, year: number): Promise<SchoolResult[]> {
+  /**
+   * Close names in the same state (or country), and schools in the same LGA that share a
+   * telling word. At most 5. So many primary and secondary schools are alike that a new
+   * one must also share the words that tell it apart, and an imported one, whose kind is
+   * right, is offered only to someone adding a school of that kind (docs/adr/0057).
+   */
+  private async possibleDuplicates(viewerId: string, kind: OrgKind, searchNames: string[], place: Place, year: number): Promise<SchoolResult[]> {
+    const shared = SHARED_NAMES.includes(kind)
+    const told = shared ? sql.join(searchNames.map((name) => toldOf(tellingWordsOf(name, place))), sql`, `) : null
     const keyWords = [...new Set(searchNames.flatMap(keyWordsOf))]
     const sameArea = sql`exists (select 1 from org_sites s where s.org_id = o.id and s.country = ${place.country}
       ${place.state ? sql`and s.state = ${place.state}` : sql``})`
@@ -516,9 +583,12 @@ export class SchoolsService {
     const names = sql`string_to_array(${searchNames.join('|')}::text, '|')`
     const { rows } = await this.db.execute<Row & { people: number; mine: boolean }>(sql`
       with close as (
-        select n.org_id, max(greatest(word_similarity(q, n.search_name), word_similarity(n.search_name, q), similarity(q, n.search_name))) as score
+        select n.org_id, max(greatest(word_similarity(q, n.search_name), word_similarity(n.search_name, q), similarity(q, n.search_name))) as score,
+          max(${told ? sql`greatest(${told})` : sql`0`}) as told
         from org_names n join orgs o on o.id = n.org_id, unnest(${names}) as q
         where o.merged_into is null and ${sameArea}
+          and (o.seed_key is null or o.kind = ${kind} or o.kind not in ${sql`(${sql.join(SHARED_NAMES.map((one) => sql`${one}`), sql`, `)})`})
+          ${told ? sql`and greatest(${told}) >= ${MIN_SAME_TOLD}` : sql``}
           and (word_similarity(q, n.search_name) >= 0.55 or word_similarity(n.search_name, q) >= 0.55
             or similarity(q, n.search_name) >= 0.4 or ${sameLgaSharedWord})
         group by n.org_id
@@ -528,7 +598,8 @@ export class SchoolsService {
         ${peopleAt(sql`o.id`, viewerId)} as people,
         exists (select 1 from member_orgs mine where mine.org_id = o.id and mine.member_id = ${viewerId}) as mine
       from close join orgs o on o.id = close.org_id
-      order by close.score desc, o.slug
+      order by close.told desc, ${shared && place.lga ? sql`exists (select 1 from org_sites s where s.org_id = o.id and s.lga = ${place.lga}) desc,` : sql``}
+        close.score desc, o.slug
       limit 5`)
     return rows.map((row) => ({ ...summaryOf(row), people: peopleOf(row.people), mine: row.mine }))
   }
@@ -796,6 +867,24 @@ const siteRow = (site: typeof orgSites.$inferSelect): NonNullable<Row['site']> =
   from_year: site.fromYear,
   to_year: site.toYear,
 })
+
+/**
+ * The words that tell a primary or secondary school called `name` from the others
+ * around it: not its town, LGA or state, which hundreds of names there have ("LGEA
+ * Primary School, Ankpa"), unless its name has nothing else. Then its town tells it too
+ * ("Community Primary School" in Omor). A name with no telling word at all is told by
+ * all its words.
+ */
+function tellingWordsOf(name: string, place: Place): string[] {
+  const wordsOf = (text: string | null | undefined) => (text ? searchNameOf(text).split(' ') : [])
+  const state = new Set(wordsOf(place.state ? stateBySlug(place.state)?.name : null))
+  const around = new Set([...state, ...wordsOf(place.town), ...wordsOf(place.state && place.lga ? lgaBySlug(place.state, place.lga)?.name : null)])
+  const words = keyWordsOf(name)
+  const own = words.filter((word) => !around.has(word))
+  if (own.length > 0) return own
+  const local = [...new Set([...words, ...keyWordsOf(searchNameOf(place.town))])].filter((word) => !state.has(word))
+  return local.length > 0 ? local : name.split(' ')
+}
 
 /** The same choice as nameIn/siteIn, for rows already read. */
 function pickByYear<T extends { fromYear: number | null; toYear: number | null }>(rows: T[], year: number | null): T | undefined {
