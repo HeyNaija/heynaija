@@ -132,3 +132,30 @@ test('a set posts in its circle; the set sees it in Following, and nobody else s
   await chidi.context.close()
   await femi.context.close()
 })
+
+test('from Your circles, Add another school opens the search, under the schools you have @mobile', async ({ browser }, { project }) => {
+  const tag = `Zd${Date.now().toString(36)}`
+  const { page } = await newMember(browser, 'cir5', project.use)
+  const bayo = await newMember(browser, 'cir6')
+  // Four schools, so the search starts off the screen. One member can add only a few new ones a day.
+  for (const n of ['North', 'South']) await addSchool(page, `Dala ${n} ${tag} College`)
+  for (const n of ['East', 'West']) {
+    const slug = await addSchool(bayo.page, `Dala ${n} ${tag} College`)
+    const joined = await page.request.put(`/api/v1/me/schools/${slug}`, { data: { startYear: 2003, endYear: 2009, findable: 'years' } })
+    expect(joined.status()).toBe(200)
+  }
+
+  await page.goto('/circles')
+  await expect(page.getByRole('heading', { name: 'Circles you’re in' })).toBeVisible()
+  await page.getByRole('link', { name: 'Add another school' }).click()
+  await page.waitForURL((url) => url.pathname === '/schools')
+  await expect(page.getByRole('heading', { name: 'Your schools', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Find another school' })).toBeInViewport()
+  await expect(page.getByLabel('Name of the school')).toBeInViewport()
+
+  // See who's here, on one of them, opens that school's page at its people.
+  await page.getByRole('link', { name: `See who’s here at Dala North ${tag} College` }).click()
+  await page.waitForURL((url) => url.pathname.startsWith('/schools/'))
+  await expect(page.getByRole('heading', { name: 'Who’s here' })).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+})
