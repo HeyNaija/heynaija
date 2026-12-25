@@ -276,6 +276,55 @@ summary.menu::-webkit-details-marker {
     background: var(--danger-soft);
   }
 
+  /* Links to the apps' stores (app/ui/get-the-apps.tsx). The Google Play badge is 148 by 44 with
+     its own see-through edge, which the margin takes out of the layout; the iPhone button matches it. */
+  .store-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-block: 4px 12px;
+  }
+  .store-badge,
+  .store-link {
+    display: flex;
+    width: 148px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 5px;
+  }
+  .store-badge > img {
+    width: 169px;
+    max-width: none;
+    height: 65.5px;
+    margin: -10.75px;
+  }
+  .store-link {
+    align-items: center;
+    gap: 9px;
+    border: 1px solid #a6a6a6; /* the badge's own edge */
+    padding-inline: 11px;
+    background: #000000;
+    color: #ffffff;
+  }
+  .store-link > svg {
+    flex-shrink: 0;
+  }
+  .store-link small,
+  .store-link b {
+    display: block;
+    white-space: nowrap;
+  }
+  .store-link small {
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .store-link b {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 18px;
+  }
+
   /* Round icon-only control (post actions, menu triggers). */
   .icon-btn {
     display: inline-flex;
