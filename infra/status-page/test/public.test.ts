@@ -39,6 +39,7 @@ function markedReport(server: string): Record<string, unknown> {
       services: file.services.map((service: Record<string, unknown>) => ({ ...service, cpu: c, memMiB: d, exitCode: e, extra: `${MARK}-service` })),
       queues: [{ name: `${MARK}-queue`, paused: false, waitedS: f }],
       openProblems: [{ key: `${MARK}-problem-key`, since: g, text: `${MARK}-problem-text` }],
+      signups: { total: j, today: k, last7Days: l, lastAt: a },
       continuousBackup: { ...file.continuousBackup, status: `${MARK}-backup-status`, backups: h, storedBytes: i, lastFullAt: `${MARK}-full`, lastDiffAt: `${MARK}-diff` },
     },
   }
@@ -116,7 +117,7 @@ describe('the public view', () => {
       expect(page).toContain('How HeyNaija runs')
       expect(page).not.toContain(MARK)
       for (const n of NUMBERS) expect(page).not.toContain(String(n))
-      for (const word of ['expiresAt', 'rateRemaining', 'refused', 'keySet', '"report"', 'github-test-token', 'owner only', 'Numbers to watch', 'requests/s', ' cores', 'memory ']) {
+      for (const word of ['expiresAt', 'rateRemaining', 'refused', 'keySet', '"report"', 'github-test-token', 'owner only', 'Sign-ups', 'Numbers to watch', 'requests/s', ' cores', 'memory ']) {
         expect(page).not.toContain(word)
       }
     }

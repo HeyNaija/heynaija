@@ -5,7 +5,7 @@
 
 import type { OwnerData, PublicData } from '../views'
 import { BOX_W, PART_ORDER, REQUEST_EDGES, STAGE_H, STAGE_W, USE_EDGES, edgePath, type Edge, type EdgeKind, type PartId } from './layout'
-import { APPS, STEPS, seconds, since, stepIndex, wat, type AppName, type AppView, type Box, type State } from './model'
+import { APPS, STEPS, seconds, since, stepIndex, wat, type AppName, type AppView, type Box, type Signups, type State } from './model'
 import { PARTS } from './parts'
 
 const REPO = 'https://github.com/HeyNaija/heynaija'
@@ -114,6 +114,16 @@ function troubleLines(v: AppView): string {
   return lines.join('')
 }
 
+const count = (n: number) => n.toLocaleString('en-GB')
+
+function signupLines(s: Signups | null, now: number): string {
+  if (!s) return '<div class="big"><span>Not known yet</span></div><p>The last report had no count.</p>'
+  return `<div class="big"><span>${count(s.today)} today</span></div>
+    <p><b>${count(s.last7Days)}</b> in the last 7 days</p>
+    <p><b>${count(s.total)}</b> member${s.total === 1 ? '' : 's'} in all</p>
+    <p>${s.lastAt === null ? 'Nobody has joined yet' : `Last sign-up ${esc(since(s.lastAt, now))}`}</p>`
+}
+
 const HEALTH_WORDS: Record<State, string> = { ...STATE_WORDS, bad: 'Something is down', warn: 'Needs a look', ok: 'Healthy' }
 
 export function renderStatus(v: AppView): string {
@@ -162,6 +172,7 @@ export function renderStatus(v: AppView): string {
       ${d.standinMs !== null ? `<p>The stand-in answered for ${esc(seconds(d.standinMs))}</p>` : ''}</div>`)
   }
   if (v.owner) {
+    panels.push(`<div><h2>Sign-ups · owner only</h2>${signupLines(v.owner.signups, v.at)}</div>`)
     panels.push(`<div><h2>Server · owner only</h2><p>${esc(v.owner.server ?? 'No report yet')}</p></div>`)
   }
   return panels.join('')
