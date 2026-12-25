@@ -110,13 +110,15 @@ test('visitors can find About and Progress from existing public surfaces @mobile
 test('the website says where to get the Android and iPhone apps @mobile', async ({ page, browser }) => {
   const android = 'https://play.google.com/store/apps/details?id=ng.heynaija.app'
   const iphone = 'https://testflight.apple.com/join/87d7pAm6'
-  const links = async (where: Locator, names = ['Android app on Google Play', 'iPhone app on TestFlight']) => {
+  const links = async (where: Locator, names = ['Get it on Google Play', 'iPhone app on TestFlight']) => {
     await expect(where.getByRole('link', { name: names[0], exact: true })).toHaveAttribute('href', android)
     await expect(where.getByRole('link', { name: names[1], exact: true })).toHaveAttribute('href', iphone)
   }
 
   await page.goto('/')
   await links(page.locator('.welcome-intro'))
+  const badge = page.locator('.welcome-intro').getByRole('img', { name: 'Get it on Google Play' })
+  await expect.poll(() => badge.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(646)
   await page.goto('/join')
   await links(page.getByRole('navigation', { name: 'About HeyNaija' }), ['Android app', 'iPhone app (TestFlight)'])
 
@@ -125,7 +127,7 @@ test('the website says where to get the Android and iPhone apps @mobile', async 
     // Home offers them to visitors only.
     await member.page.goto('/')
     await expect(member.page.getByRole('heading', { level: 1, name: /Your town square/ })).toBeVisible()
-    await expect(member.page.locator('.store-link')).toHaveCount(0)
+    await expect(member.page.locator('.store-links')).toHaveCount(0)
     await member.page.goto('/settings')
     await links(member.page.getByRole('region', { name: 'HeyNaija on your phone' }))
     // The website can still be installed from the browser's menu; the site itself only offers the apps.

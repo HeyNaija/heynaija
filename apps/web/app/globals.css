@@ -276,33 +276,35 @@ summary.menu::-webkit-details-marker {
     background: var(--danger-soft);
   }
 
-  /* Links to the apps' stores: black in both themes, like the stores' own badges. */
+  /* Links to the apps' stores (app/ui/get-the-apps.tsx). The Google Play badge is 148 by 44 with
+     its own see-through edge, which the margin takes out of the layout; the iPhone button matches it. */
   .store-links {
-    display: grid;
-    max-width: 336px;
-    grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
-    gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-block: 4px 12px;
   }
+  .store-badge,
   .store-link {
     display: flex;
-    min-height: 50px;
+    width: 148px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 5px;
+  }
+  .store-badge > img {
+    width: 169px;
+    max-width: none;
+    height: 65.5px;
+    margin: -10.75px;
+  }
+  .store-link {
     align-items: center;
-    gap: 8px;
-    border: 1px solid #000000;
-    border-radius: var(--r-control);
-    padding: 6px 10px;
+    gap: 9px;
+    border: 1px solid #a6a6a6; /* the badge's own edge */
+    padding-inline: 11px;
     background: #000000;
     color: #ffffff;
-    transition: background-color 0.15s, transform 0.1s;
-  }
-  :root[data-theme="dark"] .store-link {
-    border-color: var(--line-strong);
-  }
-  .store-link:hover {
-    background: #262c29;
-  }
-  .store-link:active {
-    transform: scale(0.97);
   }
   .store-link > svg {
     flex-shrink: 0;
@@ -313,14 +315,14 @@ summary.menu::-webkit-details-marker {
     white-space: nowrap;
   }
   .store-link small {
-    font-size: 11px;
-    line-height: 14px;
+    font-size: 10px;
+    line-height: 12px;
   }
   .store-link b {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
     letter-spacing: -0.01em;
-    line-height: 19px;
+    line-height: 18px;
   }
 
   /* Round icon-only control (post actions, menu triggers). */

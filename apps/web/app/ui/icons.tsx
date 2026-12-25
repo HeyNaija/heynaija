@@ -62,6 +62,7 @@ import {
   Settings,
   Share,
   Share2,
+  Smartphone,
   Smile,
   Shield,
   ShieldCheck,
@@ -167,6 +168,7 @@ export const LockIcon = icon(Lock)
 export const SensitiveIcon = icon(EyeOff)
 export const LeaveIcon = icon(LogOut)
 export const SignalIcon = icon(Signal)
+export const PhoneIcon = icon(Smartphone)
 export const HeadphonesIcon = icon(Headphones)
 export const HandIcon = icon(Hand)
 
@@ -198,15 +200,6 @@ export function XBrandIcon({ size = 20 }: Props) {
 
 export function TelegramIcon({ size = 20 }: Props) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M21.94 2.09 1.07 10.14c-1.42.57-1.41 1.36-.26 1.71l5.35 1.67 2.05 6.29c.25.69.13.97.86.97.56 0 .8-.25 1.11-.55l2.67-2.6 5.55 4.1c1.02.56 1.76.27 2.01-.95l3.64-17.15c.37-1.49-.57-2.17-1.55-1.54ZM7 13.14 19.07 5.5c.6-.36 1.15-.17.7.23L9.81 14.72l-.39 4.14L7 13.14Z" /></svg>
-}
-
-/** In Google Play's own colours, as its logo is always drawn. */
-export function GooglePlayIcon({ size = 20 }: Props) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24"><path fill="#4285F4" d="M1.34.92a1.49 1.49 0 0 0-.11.57v21.02c0 .21.04.42.12.6L12.5 12.02 1.34.92Z" /><path fill="#34A853" d="M13.54 10.99 16.8 7.75 3.45.2a1.47 1.47 0 0 0-.95-.18l11.04 10.97Z" /><path fill="#EA4335" d="m13.54 13.06-11 10.93c.3.04.62-.02.91-.18l13.32-7.54-3.23-3.21Z" /><path fill="#FBBC04" d="m22.02 13.3-3.92 2.22-3.52-3.5 3.55-3.52 3.89 2.2a1.49 1.49 0 0 1 0 2.6Z" /></svg>
-}
-
-export function AppleIcon({ size = 20 }: Props) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M12.15 6.9c-.95 0-2.41-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.93-.99 1.84 0 2.36.99 3.97.95 1.63-.03 2.67-1.48 3.67-2.95 1.16-1.69 1.64-3.32 1.66-3.41-.04-.01-3.18-1.22-3.22-4.86-.02-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.37-2-.16-3.68 1.09-4.61 1.09Zm3.38-3.07c.84-1.01 1.4-2.43 1.24-3.83-1.2.05-2.66.8-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.71-.69 3.56-1.7Z" /></svg>
 }
 
 export function FacebookIcon({ size = 20 }: Props) {
