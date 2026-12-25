@@ -10,6 +10,7 @@ import { ChangeCard } from '@/app/ui/schools/change-card'
 import { SchoolSearchFields } from '@/app/ui/schools/place-fields'
 import { AnswerHeading, SearchButton } from '@/app/ui/schools/search-answer'
 import { closedText, SchoolResultItem } from '@/app/ui/schools/school-result-item'
+import { ScrollToSection } from '@/app/ui/scroll-to-section'
 import {
   type ChangeView,
   doneText,
@@ -79,7 +80,8 @@ async function FindYourSet({ searchParams }: Pick<PageProps<'/schools'>, 'search
       {questions.length ? <Questions changes={questions} /> : null}
       {mine.length ? <YourSchools schools={mine} circles={circles} /> : null}
 
-      <section className="content-panel flex flex-col gap-4" aria-labelledby="school-search-heading">
+      <section id="find" className="content-panel flex scroll-mt-24 flex-col gap-4" aria-labelledby="school-search-heading">
+        <ScrollToSection id="find" />
         <h2 id="school-search-heading" className="section-title">
           {mine.length ? 'Find another school' : 'Find your school'}
         </h2>

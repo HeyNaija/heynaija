@@ -64,6 +64,11 @@ would stop half way:
   College", still compares whole names. "Is it one of these?" (ADR 0050) is unchanged.
 - **A way in from Communities.** Find your set and Your circles have a card at the top
   of Communities, for members the flag is on for, and its link in the menu stays lit there.
+- **Your circles leads to another school** (added 24 Dec 2026). Every circle comes from a
+  school, but Your circles only pointed to Find your set for someone with no circle at
+  all. **Add another school**, beside "Circles you're in", opens Find your set at its
+  search, on the website and in the apps: someone with a primary, a secondary and a
+  university already has the search off the first screen.
 - **In the apps**, a circle's choices (Show in my Following feed, Leave this circle) are in
   a menu, so its posts start on the first screen. The post button stands higher when
   Notifications or Profile is the open tab, where the tab bar's curve cut into it. A form

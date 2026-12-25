@@ -21,6 +21,7 @@ import { FollowButton } from '../follow-button'
 import { FounderBadge } from '../founder-badge'
 import { IdentityBadge } from '../identity-badge'
 import { OfficialBadge } from '../official-badge'
+import { ScrollToSection } from '../scroll-to-section'
 
 // Find your set, step 2 (docs/adr/0051): the people at one of your schools, each
 // with Follow and "I don't know this person". Plain forms, so all of it works
@@ -170,7 +171,8 @@ export function PeopleHere({
   const sets = listSets(entry)
   const anyone = counts.years !== 0 || (counts.set !== null && counts.set !== 0)
   return (
-    <section id="people" className="content-panel flex flex-col gap-4" aria-labelledby="school-people-heading">
+    <section id="people" className="content-panel flex scroll-mt-24 flex-col gap-4" aria-labelledby="school-people-heading">
+      <ScrollToSection id="people" />
       <div>
         <h2 id="school-people-heading" className="section-title">
           Who’s here
