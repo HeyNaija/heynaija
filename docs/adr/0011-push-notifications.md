@@ -58,9 +58,14 @@ permission prompt comes only from a tap on **Turn on notifications**, never on
 arrival: a prompt nobody asked for is one people block for good. On an iPhone or
 iPad in Safari the step shows instead how to add HeyNaija to the Home Screen, and
 HeyNaija opened from there offers push on its home page until the member turns it
-on or says **Not now** (remembered on that device). Chrome, Edge and Samsung
-Internet also get an **Install HeyNaija** button, there and in Settings; their
-own install bar is held back for it (`apps/web/lib/install.ts`).
+on or says **Not now** (remembered on that device).
+
+*Changed 25 December 2026.* The **Install HeyNaija** button that Chrome, Edge and
+Samsung Internet got there and in Settings is gone: now that there is an Android
+app, it was easy to take one for the other. Both places link to the Android and
+iPhone apps instead. The website can still be installed from the browser's own menu, and its
+push is unchanged. Chrome's own install bar stays held back
+(`apps/web/lib/install.ts`).
 
 ## How
 
