@@ -46,6 +46,12 @@ Taken by the owner on 8 December 2026, from the plan's recommendations.
 - **It also shows** the builds and deploys in GitHub Actions, what is on staging and
   not yet on production, the backups, and the scaling plan's "Numbers to watch".
 
+- **Sign-ups, for the owner only** (added 25 December 2026): how many members joined
+  today and in the last 7 days, how many there are, and when the last one joined. The
+  plan had left members' numbers to the moderation page, which has none. They come from
+  the join dates HeyNaija already keeps, so nothing new is recorded about anyone, and
+  only the totals leave the server. The public view does not have them.
+
 ### Two views
 
 - **Public, at `status.heynaija.ng`,** for everyone. It shows the tree, health,

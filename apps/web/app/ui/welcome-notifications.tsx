@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { GetTheApps } from './get-the-apps'
 import { AppleShareIcon } from './icons'
-import { InstallApp } from './install-app'
 import { type PushState, readPushState, turnOnPush } from './push-device'
 
 /**
@@ -95,9 +95,11 @@ export function WelcomeNotifications({ publicKey, next }: { publicKey: string; n
       {state === 'unsupported' ? (
         <p className="notice">This browser cannot show notifications. Everything still shows under Notifications in HeyNaija.</p>
       ) : null}
-      {state !== 'install' ? (
-        <InstallApp />
-      ) : null}
+      <div role="group" aria-labelledby="welcome-apps-label" className="flex flex-col gap-2">
+        <p id="welcome-apps-label" className="field-label">HeyNaija on your phone</p>
+        <p className="field-hint">Get the app and sign in with the same account.</p>
+        <GetTheApps />
+      </div>
       <p role="alert" className="text-sm text-danger empty:hidden">
         {error}
       </p>

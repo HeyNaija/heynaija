@@ -177,9 +177,20 @@ export interface Box {
   owner: string | null
 }
 
+/** Members who joined, as health-check.sh counts them each minute: totals, never who. */
+export interface Signups {
+  total: number
+  /** Since midnight, Nigerian time. */
+  today: number
+  last7Days: number
+  /** When the last one joined (ms). */
+  lastAt: number | null
+}
+
 export interface OwnerExtras {
   /** The whole server: load, CPU, memory. */
   server: string | null
+  signups: Signups | null
   /** health-check.sh's checks, worst first. */
   checks: { level: Level; text: string }[]
   problems: string[]
@@ -274,6 +285,16 @@ function gib(mib: number | null): string {
   return mib === null ? '—' : `${(mib / 1024).toFixed(1)} GB`
 }
 
+function signupsOf(file: Json | null): Signups | null {
+  const s = asObj(file?.signups)
+  const total = asNum(s?.total)
+  const today = asNum(s?.today)
+  const last7Days = asNum(s?.last7Days)
+  if (total === null || today === null || last7Days === null) return null
+  const lastAt = asNum(s?.lastAt)
+  return { total, today, last7Days, lastAt: lastAt === null ? null : lastAt * 1000 }
+}
+
 function ownerExtras(server: OwnerServer | null, data: OwnerData): OwnerExtras {
   const report = asObj(server?.report)
   const host = asObj(report?.host)
@@ -308,7 +329,7 @@ function ownerExtras(server: OwnerServer | null, data: OwnerData): OwnerExtras {
     : token.warn
       ? `The GitHub token ends ${token.expiresAt?.slice(0, 10) ?? 'soon'}: make a new one.`
       : null
-  return { server: serverLine, checks, problems, refused, github }
+  return { server: serverLine, signups: signupsOf(file), checks, problems, refused, github }
 }
 
 /** The owner's numbers for each box, from the last report. */

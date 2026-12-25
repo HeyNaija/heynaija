@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpRightIcon, BubbleIcon, PeopleIcon, ShieldIcon } from '@/app/ui/icons'
 import { Logo } from '@/app/ui/logo'
+import { ANDROID_APP_URL, IPHONE_APP_URL } from '@/lib/app-links'
 
 const highlights = [
   {
@@ -60,6 +61,8 @@ export default function AuthLayout({ children }: LayoutProps<'/'>) {
           <Link href="/about" className="font-medium hover:text-accent-strong hover:underline">About HeyNaija</Link>
           <Link href="/progress" className="font-medium hover:text-accent-strong hover:underline">Progress</Link>
           <Link href="/governance" className="font-medium hover:text-accent-strong hover:underline">Our direction &amp; governance</Link>
+          <a href={ANDROID_APP_URL} className="font-medium hover:text-accent-strong hover:underline">Android app</a>
+          <a href={IPHONE_APP_URL} className="font-medium hover:text-accent-strong hover:underline">iPhone app (TestFlight)</a>
         </nav>
       </footer>
     </div>

@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { type ComponentType, Suspense } from 'react'
 import { getCommunities, getTrending, getTrendingTopics, getViewer, type Viewer } from '@/lib/api'
+import { ANDROID_APP_URL, IPHONE_APP_URL } from '@/lib/app-links'
 import { getLogoutUrl } from '@/lib/auth/server'
 import { railCommunities } from '@/lib/featured-communities'
 import { Avatar } from './avatar'
@@ -409,7 +410,7 @@ export function RightRail() {
         <Trending />
       </Suspense>
       <TreasuryPreview />
-      <p className="rail-footer">A space for us. A future we build together.<br /><Link href="/about">About HeyNaija</Link><span aria-hidden="true"> · </span><Link href="/c">Our communities</Link><br /><Link href="/terms">Terms</Link><span aria-hidden="true"> · </span><Link href="/rules">Rules</Link><span aria-hidden="true"> · </span><Link href="/privacy">Privacy</Link><span aria-hidden="true"> · </span><Link href="/charter">Charter</Link><span aria-hidden="true"> · </span><Link href="/licence">Licence</Link></p>
+      <p className="rail-footer">A space for us. A future we build together.<br /><a href={ANDROID_APP_URL}>Android app</a><span aria-hidden="true"> · </span><a href={IPHONE_APP_URL}>iPhone app (TestFlight)</a><br /><Link href="/about">About HeyNaija</Link><span aria-hidden="true"> · </span><Link href="/c">Our communities</Link><br /><Link href="/terms">Terms</Link><span aria-hidden="true"> · </span><Link href="/rules">Rules</Link><span aria-hidden="true"> · </span><Link href="/privacy">Privacy</Link><span aria-hidden="true"> · </span><Link href="/charter">Charter</Link><span aria-hidden="true"> · </span><Link href="/licence">Licence</Link></p>
     </aside>
   )
 }

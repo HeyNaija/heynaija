@@ -62,6 +62,7 @@ import {
   Settings,
   Share,
   Share2,
+  Smartphone,
   Smile,
   Shield,
   ShieldCheck,
@@ -167,6 +168,7 @@ export const LockIcon = icon(Lock)
 export const SensitiveIcon = icon(EyeOff)
 export const LeaveIcon = icon(LogOut)
 export const SignalIcon = icon(Signal)
+export const PhoneIcon = icon(Smartphone)
 export const HeadphonesIcon = icon(Headphones)
 export const HandIcon = icon(Hand)
 

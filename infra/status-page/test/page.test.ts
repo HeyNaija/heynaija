@@ -109,6 +109,29 @@ describe("the owner's page", () => {
     expect(html).toContain('12 of 100 database connections are in use.')
     expect(html).toContain('11.8 requests/s')
   })
+
+  it('counts the sign-ups, and says so when the report has no count', async () => {
+    const headers = { 'Cf-Access-Jwt-Assertion': await accessToken() }
+    const report = sampleReport('staging')
+    await send('staging', report)
+    const { html } = await page(`${OPS}/?app=staging`, { headers })
+    expect(html).toContain('<span>12 today</span>')
+    expect(html).toContain('<b>80</b> in the last 7 days')
+    expect(html).toContain('<b>1,234</b> members in all')
+    expect(html).toContain('Last sign-up 5 min ago')
+    // A server whose health-check.sh does not count them yet, or whose Postgres did not answer.
+    for (const signups of [undefined, null, { total: 'many', today: 1, last7Days: 1 }]) {
+      await send('staging', { ...report, statusFile: { ...(report.statusFile as object), signups } })
+      const without = await page(`${OPS}/?app=staging`, { headers })
+      expect(without.html).toContain('The last report had no count.')
+      expect(without.html).not.toContain('Last sign-up')
+    }
+    // Before anyone has joined.
+    await send('staging', { ...report, statusFile: { ...(report.statusFile as object), signups: { total: 0, today: 0, last7Days: 0, lastAt: null } } })
+    const empty = await page(`${OPS}/?app=staging`, { headers })
+    expect(empty.html).toContain('<span>0 today</span>')
+    expect(empty.html).toContain('Nobody has joined yet')
+  })
 })
 
 describe('a deploy, step by step', () => {
