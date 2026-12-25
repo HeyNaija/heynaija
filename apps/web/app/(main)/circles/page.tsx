@@ -49,9 +49,15 @@ async function YourCircles({ searchParams }: Pick<PageProps<'/circles'>, 'search
       ) : null}
       {joined.length ? (
         <section className="content-panel flex flex-col gap-2" aria-labelledby="circles-in-heading">
-          <h2 id="circles-in-heading" className="sr-only">
-            Circles you’re in
-          </h2>
+          {/* Every circle comes from a school, so another school is how you get more (docs/adr/0055). */}
+          <div className="section-heading">
+            <h2 id="circles-in-heading" className="section-title">
+              Circles you’re in
+            </h2>
+            <Link href="/schools#find" prefetch={false} className="inline-flex min-h-10 items-center text-sm font-semibold text-accent-strong hover:underline">
+              Add another school
+            </Link>
+          </div>
           <ul className="circle-list">
             {joined.map((circle) => (
               <CircleRow key={circle.id} circle={circle} now={now} />
