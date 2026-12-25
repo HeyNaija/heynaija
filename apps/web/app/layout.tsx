@@ -56,7 +56,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
-        {/* Catches the browser's offer to install HeyNaija, which can come before React does. */}
+        {/* Holds back the browser's own install bar, which can come before React does. */}
         <script
           type={typeof window === 'undefined' ? 'text/javascript' : 'text/plain'}
           suppressHydrationWarning

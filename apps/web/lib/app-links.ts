@@ -169,6 +169,10 @@ export const IOS_APP_ID = 'P6YA592CLG.ng.heynaija.app'
 /** The Android app's package name. */
 export const ANDROID_PACKAGE = 'ng.heynaija.app'
 
+/** Where to get each app (app/ui/get-the-apps.tsx). The iPhone app's address changes here once it is on the App Store. */
+export const ANDROID_APP_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`
+export const IPHONE_APP_URL = 'https://testflight.apple.com/join/87d7pAm6'
+
 /**
  * Google Play's app signing key for the Android app (Play Console → Test and
  * release → App integrity), which signs every copy Play delivers, testing tracks

@@ -276,6 +276,53 @@ summary.menu::-webkit-details-marker {
     background: var(--danger-soft);
   }
 
+  /* Links to the apps' stores: black in both themes, like the stores' own badges. */
+  .store-links {
+    display: grid;
+    max-width: 336px;
+    grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+    gap: 10px;
+  }
+  .store-link {
+    display: flex;
+    min-height: 50px;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #000000;
+    border-radius: var(--r-control);
+    padding: 6px 10px;
+    background: #000000;
+    color: #ffffff;
+    transition: background-color 0.15s, transform 0.1s;
+  }
+  :root[data-theme="dark"] .store-link {
+    border-color: var(--line-strong);
+  }
+  .store-link:hover {
+    background: #262c29;
+  }
+  .store-link:active {
+    transform: scale(0.97);
+  }
+  .store-link > svg {
+    flex-shrink: 0;
+  }
+  .store-link small,
+  .store-link b {
+    display: block;
+    white-space: nowrap;
+  }
+  .store-link small {
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .store-link b {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 19px;
+  }
+
   /* Round icon-only control (post actions, menu triggers). */
   .icon-btn {
     display: inline-flex;

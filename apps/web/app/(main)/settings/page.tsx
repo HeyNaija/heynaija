@@ -4,8 +4,8 @@ import { Suspense } from 'react'
 import { setDataMode } from '@/app/actions'
 import { AvatarUploader } from '@/app/ui/avatar-uploader'
 import { GamesOnProfileForm } from '@/app/ui/games-on-profile'
+import { GetTheApps } from '@/app/ui/get-the-apps'
 import { IdentityBadge } from '@/app/ui/identity-badge'
-import { InstallApp } from '@/app/ui/install-app'
 import { NotificationPreferencesForm } from '@/app/ui/notification-preferences-form'
 import { ProfileForm } from '@/app/ui/profile-form'
 import { PushSwitch } from '@/app/ui/push-switch'
@@ -74,6 +74,13 @@ export default function SettingsPage({ searchParams }: PageProps<'/settings'>) {
         <Suspense fallback={<div aria-busy="true" className="skeleton h-[46rem]" />}>
           <NotificationSettings />
         </Suspense>
+      </section>
+      <section className="content-panel settings-section" aria-labelledby="apps-heading">
+        <div>
+          <h2 id="apps-heading" className="section-title">HeyNaija on your phone</h2>
+          <p className="field-hint mt-1">Get the app and sign in with the same account.</p>
+        </div>
+        <GetTheApps />
       </section>
       <div className="content-panel settings-section">
         <p className="page-eyebrow">Account access</p>
@@ -162,8 +169,6 @@ async function NotificationSettings() {
     <>
       {/* Only where the server can push (it has VAPID keys). */}
       {pushKey ? <PushSwitch publicKey={pushKey} /> : null}
-      {/* Only where the browser offers it (Chrome, Edge, Samsung Internet); on an iPhone, PushSwitch explains. */}
-      <InstallApp />
       <NotificationPreferencesForm preferences={preferences} features={viewer.me.features} />
     </>
   )

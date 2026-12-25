@@ -11,6 +11,7 @@ import { CancelDeletionForm } from '@/app/ui/cancel-deletion-form'
 import { Composer } from '@/app/ui/composer'
 import { DiscoverMoment } from '@/app/ui/discover-moment'
 import { FeedTab } from '@/app/ui/feed-tab'
+import { GetTheApps } from '@/app/ui/get-the-apps'
 import { ArrowUpRightIcon, PeopleIcon } from '@/app/ui/icons'
 import { LocalTime } from '@/app/ui/local-time'
 import { card, PostList, PostsSkeleton } from '@/app/ui/post-item'
@@ -193,6 +194,9 @@ async function HomeHeader({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <Link href="/join" className="btn btn-primary">Join the conversation <ArrowUpRightIcon size={17} /></Link>
           <Link href="/login" className="btn btn-secondary">Sign in</Link>
+        </div>
+        <div className="mt-4">
+          <GetTheApps />
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
           Growing together.{' '}

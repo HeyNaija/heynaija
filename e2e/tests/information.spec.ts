@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 import { accountMenu, newMember } from '../lib/members.ts'
 
 const registry = JSON.parse(await readFile(new URL('../../docs/feature-roadmap.json', import.meta.url), 'utf8')) as {
@@ -105,4 +105,41 @@ test('visitors can find About and Progress from existing public surfaces @mobile
   await expect(page.locator('.governance-status')).toContainText('no binding community vote or treasury is live')
   await page.getByRole('link', { name: 'Product roadmap and progress' }).click()
   await expect(page).toHaveURL(/\/progress$/)
+})
+
+test('the website says where to get the Android and iPhone apps @mobile', async ({ page, browser }) => {
+  const android = 'https://play.google.com/store/apps/details?id=ng.heynaija.app'
+  const iphone = 'https://testflight.apple.com/join/87d7pAm6'
+  const links = async (where: Locator, names = ['Android app on Google Play', 'iPhone app on TestFlight']) => {
+    await expect(where.getByRole('link', { name: names[0], exact: true })).toHaveAttribute('href', android)
+    await expect(where.getByRole('link', { name: names[1], exact: true })).toHaveAttribute('href', iphone)
+  }
+
+  await page.goto('/')
+  await links(page.locator('.welcome-intro'))
+  await page.goto('/join')
+  await links(page.getByRole('navigation', { name: 'About HeyNaija' }), ['Android app', 'iPhone app (TestFlight)'])
+
+  const member = await newMember(browser, 'apps')
+  try {
+    // Home offers them to visitors only.
+    await member.page.goto('/')
+    await expect(member.page.getByRole('heading', { level: 1, name: /Your town square/ })).toBeVisible()
+    await expect(member.page.locator('.store-link')).toHaveCount(0)
+    await member.page.goto('/settings')
+    await links(member.page.getByRole('region', { name: 'HeyNaija on your phone' }))
+    // The website can still be installed from the browser's menu; the site itself only offers the apps.
+    await expect(member.page.locator('link[rel="manifest"]')).toHaveCount(1)
+    const heldBack = await member.page.evaluate(() => {
+      const offer = new Event('beforeinstallprompt', { cancelable: true })
+      dispatchEvent(offer)
+      return offer.defaultPrevented
+    })
+    expect(heldBack).toBe(true)
+    await expect(member.page.getByRole('button', { name: 'Install HeyNaija' })).toHaveCount(0)
+    await member.page.goto('/welcome?step=notifications')
+    await links(member.page.getByRole('group', { name: 'HeyNaija on your phone' }))
+  } finally {
+    await member.context.close()
+  }
 })
