@@ -118,6 +118,9 @@ them reaches the public view (`test/public.test.ts`).
 
 - each server's last report, whole: load, CPU, memory, traffic, queues, database
   connections, disks, the checks' sentences, the open problems;
+- **Sign-ups**: how many members joined today and in the last 7 days, how many there
+  are, and when the last one joined. Each server counts its own every minute, so a new
+  member shows within about a minute and a half. Totals only, never who;
 - the refused reports;
 - how fast each site answered the outside check;
 - GitHub's error, if any, how many requests the token has left, and when it ends.

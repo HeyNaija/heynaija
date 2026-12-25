@@ -25,7 +25,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # --- Stand-ins ---------------------------------------------------------------------
 
 # Docker answers from files in the test folder: ps (compose ps lines), pg (the psql
-# row), queues (one line per queue, as health-check.sh's Lua script returns them),
+# row), signups (the psql row of the members count), queues (one line per queue, as health-check.sh's Lua script returns them),
 # stats (docker stats lines).
 # With READS_INPUT set, `compose exec` first reads its input to the end, as the real
 # one passes on what is typed.
@@ -39,6 +39,7 @@ case "$*" in
   'info --format {{.DockerRootDir}}') [[ -z ${DOCKER_DOWN:-} ]] && echo /var/lib/docker ;;
   'compose config --services') printf '%s\n' ${SERVICES:-web api kratos postgres redis migrate kratos-migrate} ;;
   'compose ps --all --format '*) cat "$TEST_DIR/ps" ;;
+  'compose exec -T postgres psql '*'from members'*) [[ -z ${PG_FAILS:-}${SIGNUPS_FAIL:-} ]] && cat "$TEST_DIR/signups" ;;
   'compose exec -T postgres psql '*) [[ -z ${PG_FAILS:-} ]] && cat "$TEST_DIR/pg" ;;
   'compose exec -T redis sh -c '*--scan*) awk '{ print "bull:" $1 ":meta" }' "$TEST_DIR/queues" ;;
   'compose exec -T redis sh -c '*EVAL*) cat "$TEST_DIR/queues" ;;
@@ -163,9 +164,10 @@ server() {
   } > "$deploy/.env"
   printf '%s\n' "$healthy_ps" > "$test_dir/ps"
   echo "12 100 $t0 0" > "$test_dir/pg"
+  echo "1234 12 80 $((t0 - 300))" > "$test_dir/signups"
   : > "$test_dir/queues"
   echo '/dev/sda1 100 50 50 50% /' > "$test_dir/df"
-  unset DOCKER_DOWN PG_FAILS SERVICES
+  unset DOCKER_DOWN PG_FAILS SIGNUPS_FAIL SERVICES
 }
 # check <minutes after t0> [arguments]: one run of health-check.sh.
 check() { FAKE_NOW=$((t0 + $1 * 60)) bash "$deploy/health-check.sh" "${@:2}"; }
@@ -596,6 +598,7 @@ status_has '.services[] | select(.service == "kratos-migrate") | .image == "krat
 status_has "[.releases[].commit] == [\"${c}2\", \"${c}3\", \"${c}5\", \"${c}6\"] and .releases[-1].at == \"2026-12-06T10:00:00Z\""
 status_has ".openProblems == [{\"key\": \"service:web\", \"since\": $((t0 + 300)), \"text\": \"The web service is stopped (exited, exit code 137).\"}]"
 status_has '.continuousBackup[0].backup[0].type == "full"'
+status_has ".signups == {\"total\": 1234, \"today\": 12, \"last7Days\": 80, \"lastAt\": $((t0 - 300))}"
 # docker stats was asked about this project's running containers only.
 grep '^docker stats ' "$EVENTS" | grep 'heynaija-test-api-1' | grep -v 'migrate\|heynaija-test-web-1' > /dev/null \
   || fail "docker stats was not asked about the running containers alone: $(grep '^docker stats' "$EVENTS")"
@@ -617,6 +620,27 @@ check 15 > /dev/null
 expect_mails 2
 expect_in 2 'Subject: HeyNaija test: 1 cleared, nothing else open'
 echo "PASS: --status without a summary or ALERT_EMAIL; an alert from before still clears"
+
+# Sign-ups: only the status file counts them, and a count that fails or makes no sense is
+# null, with every check still there.
+server
+ps6 > "$test_dir/ps"
+: > "$test_dir/stats"
+check 0 > /dev/null
+check 0 --show > /dev/null
+grep -q 'from members' "$EVENTS" && fail "a check counted the sign-ups"
+echo '0 0 0 0' > "$test_dir/signups"
+check 1 --status > /dev/null
+status_has '.signups == {"total": 0, "today": 0, "last7Days": 0, "lastAt": null}'
+export SIGNUPS_FAIL=1
+check 2 --status > /dev/null || fail "--status failed because the sign-ups could not be counted"
+unset SIGNUPS_FAIL
+status_has '.signups == null and (.checks[] | select(.key == "db-connections") | .level == "ok")'
+echo 'ERROR: relation' > "$test_dir/signups"
+check 3 --status > /dev/null
+status_has '.signups == null'
+expect_mails 0
+echo "PASS: --status counts the sign-ups, and does without when it cannot"
 
 # One status file at a time, apart from the checks: a check running does not stop it.
 server
@@ -652,7 +676,7 @@ server
 export DOCKER_DOWN=1
 check 0 --status > /dev/null
 unset DOCKER_DOWN
-status_has '.docker == false and .services == [] and .queues == []'
+status_has '.docker == false and .services == [] and .queues == [] and .signups == null'
 status_has '.checks[] | select(.key == "docker") | .level == "bad"'
 server DEPLOY_ROLE=video-worker COMPOSE_FILE=compose.worker.yml
 export SERVICES=video-worker

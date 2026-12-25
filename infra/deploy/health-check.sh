@@ -8,10 +8,10 @@
 #   ./health-check.sh --show        print what it finds now; emails nothing and remembers nothing
 #   ./health-check.sh --test-email  send a test email to ALERT_EMAIL
 #   ./health-check.sh --status      write what it finds now to .health-state/status.json, with
-#                                   each service's CPU and memory, the last releases and the
-#                                   continuous backup's summary, for the status page
-#                                   (docs/adr/0042). Emails nothing and remembers nothing. From
-#                                   cron every minute:
+#                                   each service's CPU and memory, the last releases, the
+#                                   continuous backup's summary and how many members joined,
+#                                   for the status page (docs/adr/0042). Emails nothing and
+#                                   remembers nothing. From cron every minute:
 #   * * * * *  /srv/heynaija/infra/deploy/health-check.sh --status >> /home/heynaija/health.log 2>&1
 #
 # What it checks. The limits are the scaling plan's "Numbers to watch": a problem starts
@@ -160,7 +160,7 @@ report() { level[$1]=$2; needs[$1]=$3; text[$1]=$4; }
 # `docker compose ps` gave; and each queue's wait in seconds, or `paused`.
 number() { value[$1]=$2; }
 epoch_or_null() { if [[ $1 =~ ^[1-9][0-9]*$ ]]; then echo "$1"; else echo null; fi; }
-ps_lines='' queue_rows=()
+ps_lines='' queue_rows=() signups=null
 
 # --- Docker and the services -----------------------------------------------------------
 
@@ -260,6 +260,28 @@ check_postgres() {
     number wal "{\"lastSentAt\":$(epoch_or_null "$archived"),\"lastFailedAt\":$(epoch_or_null "$failed")}"
   fi
   done_family[wal]=1
+}
+
+# --- Sign-ups, for the status file --------------------------------------------------------
+
+# How many members there are, how many joined today (Nigerian time) and in the last 7
+# days, and when the last one joined: totals only, never who. The owner's page shows them
+# (docs/adr/0042). Automated accounts (Keke, The Arbiter, Promise Book) and erased ones
+# are left out. A query of its own, and only for the status file: if it ever fails, the
+# page says it does not know, and the checks that send alerts are not touched.
+count_signups() {
+  local out total today week last
+  out=$(timeout -k 5 30 docker compose exec -T postgres psql -U heynaija -d heynaija -v ON_ERROR_STOP=1 -qtAX -F ' ' -c \
+    "select count(*),
+            count(*) filter (where m.created_at >= date_trunc('day', now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos'),
+            count(*) filter (where m.created_at > now() - interval '7 days'),
+            coalesce(extract(epoch from max(m.created_at))::bigint, 0)
+     from members m
+     where m.deleted_at is null
+       and not exists (select 1 from profile_badges b where b.member_id = m.id and b.kind = 'automated')" 2> /dev/null) || return 0
+  read -r total today week last <<< "$out"
+  [[ $total =~ ^[0-9]+$ && $today =~ ^[0-9]+$ && $week =~ ^[0-9]+$ && $last =~ ^[0-9]+$ ]] || return 0
+  signups="{\"total\":$total,\"today\":$today,\"last7Days\":$week,\"lastAt\":$(epoch_or_null "$last")}"
 }
 
 # --- Queues: the oldest waiting job ------------------------------------------------------
@@ -420,6 +442,7 @@ if ! $worker_only; then
   if $docker_up; then
     check_postgres
     check_queues
+    if [[ $mode == status ]]; then count_signups; fi
   fi
   check_backups
   if [[ -n ${SITE_ADDRESS:-} ]]; then check_nginx; fi
@@ -431,8 +454,8 @@ mapfile -t keys < <(printf '%s\n' "${!level[@]}" | sort)
 
 # For the status page (docs/adr/0042): what --show prints, with the numbers behind it, as
 # JSON. The status container sends it on (docs/deployment/staging.md, "The status file").
-# It holds no value from .env: only what Docker, the disks, Postgres and Redis say, and
-# the files deploy.sh and the backups write.
+# It holds no value from .env and nothing about any one member: only what Docker, the
+# disks, Postgres and Redis say, and the files deploy.sh and the backups write.
 
 # A JSON string. Sentences, names and paths are escaped; other control characters dropped.
 json_str() {
@@ -545,7 +568,7 @@ write_status() {
       sep=','
     done
 
-    printf '],\n"continuousBackup":%s,\n"tookS":%s}\n' "$info" "$SECONDS"
+    printf '],\n"signups":%s,\n"continuousBackup":%s,\n"tookS":%s}\n' "$signups" "$info" "$SECONDS"
   } > "$tmp"
   mv "$tmp" "$state_dir/status.json"
 }

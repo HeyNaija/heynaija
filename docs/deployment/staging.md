@@ -1059,9 +1059,12 @@ prints, with the number behind each line, and also:
 - the last five releases from `releases.log`;
 - the problems emailed and not over yet, with when each was emailed;
 - the continuous backup's summary, which `continuous-backup.sh` keeps after each
-  nightly run (`.health-state/continuous-backup.json`).
+  nightly run (`.health-state/continuous-backup.json`);
+- how many members joined today (Nigerian time) and in the last 7 days, how many there
+  are, and when the last one joined. Automated accounts and erased ones are left out.
+  If Postgres does not answer, this is `null`.
 
-It holds no value from `.env`. Like `--show`, it emails nothing and changes nothing
+It holds no value from `.env`, and nothing about any one member: only those totals. Like `--show`, it emails nothing and changes nothing
 the checks remember. For the nginx site, it repeats what the hourly check last found.
 A run takes a few seconds, most of it `docker stats`.
 

@@ -112,6 +112,7 @@ export function sampleReport(server = 'staging', changes: Record<string, unknown
         { at: '2026-12-08T23:17:20Z', commit },
       ],
       openProblems: [],
+      signups: { total: 1234, today: 12, last7Days: 80, lastAt: Math.floor(now / 1000) - 300 },
       continuousBackup: { status: 'ok', backups: 9, earliestRestoreAt: Math.floor(now / 1000) - 7 * 86400, lastFullAt: Math.floor(now / 1000) - 86400, lastDiffAt: Math.floor(now / 1000) - 18000, storedBytes: 123456789 },
       tookS: 3,
     },
