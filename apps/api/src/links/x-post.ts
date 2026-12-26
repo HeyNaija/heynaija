@@ -66,6 +66,9 @@ function postedAt(id: string, day: string | undefined): Date | null {
 const WORDS_MAX = 1000
 const PICTURE_LINK = /^pic\.(?:twitter|x)\.com\/\w+$/i
 
+/** The text of a piece of HTML, still escaped. It takes what is between tags, not the tags away, so an unfinished tag cannot be left in it. */
+const betweenTags = (html: string): string => [...html.matchAll(/(?:^|>)([^<]*)/g)].map((found) => found[1]).join('')
+
 /** Reads the service's answer about post `id`. Null when it is not one we understand. */
 export function readXEmbed(json: string, id: string): XPost | null {
   let answer: Record<string, unknown>
@@ -90,8 +93,7 @@ export function readXEmbed(json: string, id: string): XPost | null {
       hasMedia = true
       return ''
     })
-    .replace(/<[^>]*>/g, '')
-  const words = cleanLines(decodeEntities(text)).slice(0, WORDS_MAX)
+  const words = cleanLines(decodeEntities(betweenTags(text))).slice(0, WORDS_MAX)
   const name = typeof answer.author_name === 'string' ? cleanLine(decodeEntities(answer.author_name)).slice(0, 100) : ''
   const day = />([A-Z][a-z]+ \d{1,2}, \d{4})<\/a>\s*<\/blockquote>/.exec(answer.html)?.[1]
   return { name: name || `@${handle}`, handle: `@${handle}`, words: words || null, hasMedia, postedAt: postedAt(id, day) }

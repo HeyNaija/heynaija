@@ -86,6 +86,14 @@ test('markup in a post is only ever text, hidden characters go, and an author wi
   assert.equal(post.name, '@ada_obi')
 })
 
+test('a broken tag leaves nothing of itself in the words', () => {
+  const id = '1845442658397049011'
+  const words = (said: string) => readXEmbed(answer(id, said), id)!.words
+  assert.equal(words('Good morning <script src=x'), 'Good morning')
+  assert.equal(words('Good <scr<script>ipt>morning'), 'Good ipt>morning')
+  assert.equal(words('5 > 3 <b>always</b>'), '5 > 3 always')
+})
+
 test('an answer about another post, a profile or nothing we understand is no post', () => {
   const good = answer('1845442658397049011', 'hello')
   assert.ok(readXEmbed(good, '1845442658397049011'))
