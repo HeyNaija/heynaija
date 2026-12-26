@@ -356,6 +356,18 @@ Off in production, on in staging and development, until the apps have its screen
   members hid already stay in the database, in exports, and are erased with accounts as
   before.
 
+## `xPostCards`
+
+Off in production, on in staging and development. Cards for links to posts on X
+([ADR 0058](adr/0058-posts-on-x-as-cards.md)): our server asks X's embed service for the
+author, words and time, and again every day. Needs `linkPreviews` too. Read for everyone, not
+per member: a list of members counts as on.
+
+- **Turning it on** also gives cards to X links posted while it was off, within a day or so.
+- **Turning it off** stops asking X and, within the hour, takes X's words out of every card.
+  The posts and their links stay. This is the one flag that removes something already shown:
+  the words are X's, not a member's, and it is how to stop at once if X asks.
+
 ## Known limits
 
 - The kill switches (`reposts`, `quotePosts`, `linkPreviews`) are on in production, so a

@@ -1,6 +1,7 @@
 # ADR 0008 — The server reads linked pages, only from the public web, and keeps the picture
 
-**Date:** 18 October 2026 · **Status:** Accepted
+**Date:** 18 October 2026 · **Status:** Accepted · **See also:**
+[ADR 0058](0058-posts-on-x-as-cards.md) (posts on X, whose words are checked daily)
 
 ## Decision
 

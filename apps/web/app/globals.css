@@ -1446,6 +1446,15 @@ summary.menu::-webkit-details-marker {
 .link-card.is-image { width: fit-content; max-width: 100%; }
 .link-card.is-image .link-card-image { align-self: center; width: auto; max-width: 100%; height: auto; max-height: min(480px, 70vh); object-fit: contain; }
 .link-card.is-image .link-card-body { width: 0; min-width: 100%; }
+/* A post on X (ADR 0058): who, when, and its words at reading size, whole unless they run very long. */
+.link-card-by { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.link-card-by svg { flex-shrink: 0; }
+.link-card.is-post .link-card-body { gap: 0; padding: 14px 16px; }
+.link-card.is-post .link-card-title { font-size: 14px; font-weight: 700; -webkit-line-clamp: 1; }
+.link-card-handle { overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.link-card-handle > span + time::before { content: "·"; margin: 0 6px; }
+.link-card-words { display: -webkit-box; margin-top: 8px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 14; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.link-card-see { margin-top: 10px; color: var(--accent-strong); font-size: 13px; font-weight: 600; }
 .link-card-body { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 10px 12px; }
 .link-card-host { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-title, .link-card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
