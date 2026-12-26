@@ -6,6 +6,13 @@ import net from 'node:net'
 /** The address is not one we will fetch, or the page misbehaved. Nothing here is the member's fault. */
 export class FetchRefused extends Error {}
 
+/** The site answered, but not with a page: `status` says what (404 for one that is not there). */
+export class SiteAnswered extends FetchRefused {
+  constructor(readonly status: number) {
+    super(`the site answered ${status}`)
+  }
+}
+
 /**
  * The answer was not a kind asked for: `contentType` says what it was, so a caller can
  * ask again for that, and `size` how big the site said it was (null if it did not say).
@@ -154,7 +161,7 @@ export class SafeFetcher implements PageFetcher {
       }
       if (status < 200 || status >= 300) {
         response.destroy()
-        throw new FetchRefused(`the site answered ${status}`)
+        throw new SiteAnswered(status)
       }
       const contentType = String(response.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase()
       if (!accept.some((type) => contentType.startsWith(type))) {

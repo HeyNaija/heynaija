@@ -78,8 +78,8 @@ async function SaverGif({ gif }: { gif: NonNullable<Post['gif']> }) {
 async function SaverQuote({ quote, now }: { quote: NonNullable<Post['quote']>; now: number }) {
   return <QuotedPostCard quote={quote} now={now} saver={await currentDataSaver()} />
 }
-async function SaverLinkCard({ preview }: { preview: NonNullable<Post['linkPreview']> }) {
-  return <LinkCard preview={preview} saver={await currentDataSaver()} />
+async function SaverLinkCard({ preview, now }: { preview: NonNullable<Post['linkPreview']>; now: number }) {
+  return <LinkCard preview={preview} now={now} saver={await currentDataSaver()} />
 }
 
 /**
@@ -481,7 +481,7 @@ export function PostItem({
       {post.linkPreview && !post.images.length && !post.video && !post.gif && !post.quote ? (
         <div className="mt-3">
           <MediaCover covered={post.coverMedia && post.linkPreview.image !== null}>
-            <SaverLinkCard preview={post.linkPreview} />
+            <SaverLinkCard preview={post.linkPreview} now={now} />
           </MediaCover>
         </div>
       ) : null}

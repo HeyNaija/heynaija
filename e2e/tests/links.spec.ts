@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { seedLinkPreview } from '../lib/db.ts'
+import { seedLinkPreview, seedXPostPreview } from '../lib/db.ts'
 import { expectNoHorizontalScroll } from '../lib/layout.ts'
 import { newMember, post } from '../lib/members.ts'
 
@@ -59,6 +59,27 @@ test('a post whose page has been read shows a card for it, which opens the page 
   await article.getByText('Good news').click()
   await expect(page).toHaveURL(/\/p\//)
   await expect(page.getByRole('link', { name: /Lagos clears its drains/ })).toBeVisible()
+  await context.close()
+})
+
+test('a post on X is read here: its author, day and all its words, and the card opens it on X @mobile', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'xcard')
+  const address = `https://x.com/e2e/status/${Date.now()}?s=46`
+  await seedXPostPreview(address, { name: 'Lagos Trains', handle: '@lagostrains', words: 'The Red Line runs late tonight.\n\nLast train: 11 pm.', hasMedia: true })
+
+  const article = await post(page, `Good news ${address} from ${handle}`, undefined, 'Good news')
+  const card = article.getByRole('link', { name: /Lagos Trains/ })
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('href', address)
+  await expect(card).toHaveAttribute('target', '_blank')
+  await expect(card).toHaveAttribute('rel', /noreferrer/)
+  await expect(card).toContainText('@lagostrains')
+  await expect(card.locator('time')).toHaveText('13 Oct 2024')
+  // Its line breaks are kept.
+  expect(await card.locator('.link-card-words').innerText()).toBe('The Red Line runs late tonight.\n\nLast train: 11 pm.')
+  await expect(card).toContainText('See the picture or video on X')
+  await expect(card).toContainText('opens in a new tab')
+  await expectNoHorizontalScroll(card)
   await context.close()
 })
 

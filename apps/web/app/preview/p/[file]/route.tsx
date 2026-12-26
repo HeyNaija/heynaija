@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { connection } from 'next/server'
 import type { Post, Thread } from '@/lib/api'
 import { gifMedia, gifShow } from '@/lib/gif/providers'
-import { excerpt, mayShowMedia, memberName, previewText } from '@/lib/previews'
+import { excerpt, linkTitle, mayShowMedia, memberName, previewText } from '@/lib/previews'
 import { backdrop, contain, cover, ownPicture, wordmark } from '@/lib/preview-cards/assets'
 import { asVisitor } from '@/lib/visitor-api'
 import { LinkBox, MediaPostCard, PollBox, type PollView, QuoteBox, TextPostCard, type Tile } from '@/lib/preview-cards/cards'
@@ -89,7 +89,7 @@ async function postCard(post: Post, replyingTo: string | null): Promise<ReactEle
     const big = !text
     const bytes = card.image && media ? await ownPicture(`${card.image.src}/640.webp`) : null
     const picture = bytes ? await cover(bytes, big ? 1084 : 440, big ? 250 : 300) : null
-    extra = <LinkBox site={card.siteName ?? new URL(card.url).hostname} title={card.title} picture={picture} big={big} />
+    extra = <LinkBox site={(card.kind === 'post' ? null : card.siteName) ?? new URL(card.url).hostname} title={linkTitle(card)} picture={picture} big={big} />
     extraSize = big ? 'large' : 'small'
   }
 

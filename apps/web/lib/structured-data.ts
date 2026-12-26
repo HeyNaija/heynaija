@@ -9,7 +9,7 @@
 // link preview (mayShowMedia, ADR 0020 and 0025), whose signed addresses must
 // never be stored.
 
-import { mayShowMedia, memberName, previewText, type PreviewedPost } from './previews.ts'
+import { linkTitle, mayShowMedia, memberName, previewText, type PreviewedPost } from './previews.ts'
 
 type Origin = URL | string
 
@@ -121,7 +121,7 @@ function sharedContent(post: StructuredPost, origin: Origin) {
   const q = post.quote
   if (q && !q.unavailable) return { sharedContent: { '@type': 'SocialMediaPosting', url: at(`/p/${q.id}`, origin), author: person(q.authorHandle, q.authorName, origin) } }
   const card = post.linkPreview
-  if (card) return { sharedContent: { '@type': 'WebPage', url: card.url, headline: card.title } }
+  if (card) return { sharedContent: { '@type': 'WebPage', url: card.url, headline: linkTitle(card) } }
   return null
 }
 

@@ -256,7 +256,7 @@ export const videoRenditions = pgTable(
 /** A link behind words in a post's text (posts.text_links). */
 export type TextLink = { start: number; length: number; url: string }
 
-export const LINK_PREVIEW_KINDS = ['article', 'video', 'image', 'document', 'music', 'podcast', 'product', 'event', 'book', 'profile', 'place'] as const
+export const LINK_PREVIEW_KINDS = ['article', 'video', 'image', 'document', 'music', 'podcast', 'product', 'event', 'book', 'profile', 'place', 'post'] as const
 export type LinkPreviewKind = (typeof LINK_PREVIEW_KINDS)[number]
 
 export const linkPreviews = pgTable(
@@ -273,7 +273,9 @@ export const linkPreviews = pgTable(
     // frame above the title), an image (a link straight to a picture, shown whole) or a
     // document (a link straight to a file such as a PDF: its name, kind and size), or
     // what the page says it is: music, a podcast, a product, an event, a book, a
-    // profile or a place, each with its own card.
+    // profile or a place, each with its own card. A `post` is one on X (docs/adr/0058):
+    // its author is the title, their @handle the highlight, its words the description.
+    // One that is 'failed' is a post X says is not there, which is not asked for again.
     kind: text('kind', { enum: LINK_PREVIEW_KINDS }).notNull().default('article'),
     // The one fact the card puts forward, as text: a price ("₦330,000"), a date ("Fri 18
     // Dec 2026, 9:00"), an @handle, a running time. Null when there is none.
@@ -283,6 +285,10 @@ export const linkPreviews = pgTable(
     imageId: uuid('image_id'),
     imageWidth: integer('image_width'),
     imageHeight: integer('image_height'),
+    // Of a `post` only: when it was posted, and whether it has pictures or a video, which
+    // its card says but does not show.
+    postedAt: ts('posted_at'),
+    hasMedia: boolean('has_media').notNull().default(false),
     requestedAt: ts('requested_at').notNull().defaultNow(),
     fetchedAt: ts('fetched_at'),
   },
