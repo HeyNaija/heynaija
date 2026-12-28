@@ -1620,6 +1620,8 @@ ol.post-list .post-card { padding-inline: 18px; }
 .thread-author-label { color: var(--accent-strong); font-size: var(--post-meta-size); font-weight: 600; line-height: 18px; }
 /* On the focused post's details line the handle gives way first, so the label never breaks. */
 .post-meta > .thread-author-label { flex: none; }
+/* The post in focus gives its time in full; with Edited and Author after it, that is wider than a small phone. */
+.post-card.is-focused .post-meta { flex-wrap: wrap; }
 .thread-view { gap: 14px; }
 /* The earlier conversation, open above the post in focus: each post is a reply card, and a
    short line in the gap joins the bottom edge of one card to the top edge of the next, on

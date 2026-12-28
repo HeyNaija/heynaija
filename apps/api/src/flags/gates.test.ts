@@ -10,6 +10,7 @@ import { GistsGate } from '../gists/gists-enabled.guard.js'
 import { InvitesService } from '../invites/invites.service.js'
 import { OnboardingController } from '../onboarding/onboarding.controller.js'
 import { PostsController } from '../posts/posts.controller.js'
+import { PostEditsService } from '../posts/post-edits.service.js'
 import { PostsService } from '../posts/posts.service.js'
 import { MemoryRateLimiter } from '../rate-limit.js'
 import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
@@ -50,6 +51,7 @@ const posts = (flags: FeatureFlags, requested: string[] = []) =>
     { request: async (url: string) => void requested.push(url) } as never,
     new MemoryRateLimiter(),
     flags,
+    new PostEditsService(db, new PostsService(db)),
   )
 
 const status = async (run: () => Promise<unknown>) => {

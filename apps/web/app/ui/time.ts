@@ -3,8 +3,8 @@
 // are, and the browser retells them (`LocalTime`).
 export const HOME_ZONE = 'Africa/Lagos'
 
-/** How a moment is shown: how long ago, when a post was posted, or its day or month. */
-export type TimeFormat = 'ago' | 'posted' | 'date' | 'dayMonth' | 'month' | 'starts'
+/** How a moment is shown: how long ago, when a post was posted, the time of day, or its day or month. */
+export type TimeFormat = 'ago' | 'posted' | 'clock' | 'date' | 'dayMonth' | 'month' | 'starts'
 
 const OPTIONS = {
   clock: { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },

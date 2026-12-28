@@ -368,6 +368,16 @@ per member: a list of members counts as on.
   The posts and their links stay. This is the one flag that removes something already shown:
   the words are X's, not a member's, and it is how to stop at once if X asks.
 
+## `postEdits`
+
+Off in production, on in staging and development. Editing the words of your own post for
+60 minutes ([ADR 0059](adr/0059-editing-posts.md)).
+
+- **Turning it on** offers **Edit post** in the menu of a member's own posts, on the web and
+  in app versions that have it. Turn it on once those app versions are out: older ones show
+  the new words without the **Edited** mark.
+- **Turning it off** stops new edits. Posts already edited keep their mark and history.
+
 ## Known limits
 
 - The kill switches (`reposts`, `quotePosts`, `linkPreviews`) are on in production, so a

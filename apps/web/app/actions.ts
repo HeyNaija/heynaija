@@ -137,6 +137,39 @@ export async function createQuote(prev: ComposeState, formData: FormData): Promi
   return state
 }
 
+/** Why an edit was refused (docs/adr/0059), by the API's code. */
+const EDIT_REFUSALS: Record<string, string> = {
+  edit_time_over: 'You can edit a post for 60 minutes after posting it. That time is over, so this change was not saved.',
+  edits_used: 'You have used all your edits on this post, so this change was not saved.',
+  not_editable: 'This post can’t be edited.',
+  post_empty: 'A post needs some words. To remove it, delete it.',
+  not_in_circle: 'You are no longer in this circle, so you can’t edit your post there.',
+  text_links_invalid: TEXT_LINKS_REFUSED,
+}
+
+/** Saves an edit to the member's own post (docs/adr/0059), then opens it. */
+export async function editPost(_prev: ComposeState, formData: FormData): Promise<ComposeState> {
+  const id = String(formData.get('editId') ?? '')
+  const res = await api(`/v1/posts/${encodeURIComponent(id)}/text`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: postTextOf(formData), textLinks: textLinksOf(formData) }),
+  }).catch(() => null)
+  if (!res) return { error: 'Could not save your change. Check your connection and try again.' }
+  if (res.status === 401) redirect('/login')
+  if (res.status === 429) return { error: 'You are posting very fast. Wait a minute and try again.' }
+  if (res.status === 404) return { error: 'This post can’t be edited any more.' }
+  if (res.status === 400 || res.status === 403) {
+    const body = (await res.json().catch(() => ({}))) as { code?: string }
+    return { error: EDIT_REFUSALS[body.code ?? ''] ?? `That post is too long. The limit is ${POST_MAX.toLocaleString('en-NG')} characters.` }
+  }
+  if (!res.ok) return { error: 'Could not save your change. Try again in a moment.' }
+  await flash('post_edited')
+  // Every list the member goes back to shows the new words, not a kept copy of the old ones.
+  refresh()
+  redirect(`/p/${encodeURIComponent(id)}`)
+}
+
 /** `upTo` is the newest notification the member has seen. */
 export async function markNotificationsRead(upTo: string): Promise<void> {
   await api('/v1/notifications/read', {

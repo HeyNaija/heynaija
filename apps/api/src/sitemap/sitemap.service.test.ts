@@ -135,6 +135,13 @@ test('a post is given its time, a profile the time of its newest post a visitor 
     { id: newer.id, at: '2026-11-02T09:30:15Z' },
   ])
   assert.deepEqual(await sitemap.profiles(1), [{ handle: 'ada', at: '2026-11-02T09:30:15Z' }])
+
+  // An edited post says when it changed, and keeps its place in the list (docs/adr/0059).
+  await db.update(posts).set({ editedAt: new Date('2026-11-03T10:00:00Z') }).where(eq(posts.id, older.id))
+  assert.deepEqual(await sitemap.posts(1), [
+    { id: older.id, at: '2026-11-03T10:00:00Z' },
+    { id: newer.id, at: '2026-11-02T09:30:15Z' },
+  ])
 })
 
 test('pages hold at most the page size, by key, oldest first, each post once', async () => {

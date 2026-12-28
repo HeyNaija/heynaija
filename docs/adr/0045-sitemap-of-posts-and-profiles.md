@@ -35,7 +35,7 @@ it must not let anyone make the database work hard by asking for it often.
    - It is not a minor's.
    - Replies are left out. Search engines find them on their post's page.
 
-   Its date is when it was posted. Posts are not edited.
+   Its date is when it was posted, or last edited (ADR 0059).
 3. **Which profiles.** A member a visitor finds in search (`MembersService.search`
    with no viewer): active and not a minor. They must also have at least one post a
    visitor sees, because the profile page marks any other profile `noindex`. Its date

@@ -27,7 +27,7 @@ export const SITEMAP_PAGE = Symbol('SITEMAP_PAGE')
 export const SITEMAP_KINDS = ['posts', 'profiles'] as const
 export type SitemapKind = (typeof SITEMAP_KINDS)[number]
 
-/** A post at /p/<id>, and when it was posted (posts are not edited). */
+/** A post at /p/<id>, and when it was posted, or last edited (docs/adr/0059). */
 export type SitemapPost = { id: string; at: string }
 /** A profile at /u/<handle>, and when the newest post a visitor sees there was posted. */
 export type SitemapProfile = { handle: string; at: string }
@@ -158,7 +158,7 @@ export class SitemapService {
     const key = sql`(${list.at}, ${list.id})`
     const from = after ? sql`and ${key} > (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql``
     const to = until ? sql`and ${key} <= (${until[0]}::timestamptz, ${until[1]}::uuid)` : sql``
-    const fields = kind === 'posts' ? sql`${posts.id} as id, ${toSecond(sql`${posts.createdAt}`)} as at` : sql`${members.handle} as handle, ${toSecond(sql`newest.at`)} as at`
+    const fields = kind === 'posts' ? sql`${posts.id} as id, ${toSecond(sql`coalesce(${posts.editedAt}, ${posts.createdAt})`)} as at` : sql`${members.handle} as handle, ${toSecond(sql`newest.at`)} as at`
     const { rows } = await this.db.execute<SitemapPost | SitemapProfile>(sql`
       select ${fields}
       from ${list.from}

@@ -94,6 +94,8 @@ export const PAGES = {
   '/mod': 'browser',
   '/notifications': 'app',
   '/p/[id]': 'app',
+  '/p/[id]/edit': 'app',
+  '/p/[id]/history': 'app',
   '/p/[id]/quote': 'app',
   '/p/[id]/votes': 'browser',
   // The pictures link previews show (lib/preview-cards/): files, not pages.
