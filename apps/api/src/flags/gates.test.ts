@@ -162,6 +162,7 @@ test('routes: each gated route carries its flag and the guard', () => {
   const gated: [object, string, FlagKey][] = [
     [PostsController.prototype, 'votePoll', 'polls'],
     [PostsController.prototype, 'setReplyAudience', 'replyControls'],
+    [PostsController.prototype, 'edit', 'postEdits'],
     [PostsController.prototype, 'repost', 'reposts'],
     [PostsController.prototype, 'pin', 'profilePins'],
     [PostsController.prototype, 'pinInCommunity', 'communityPins'],
