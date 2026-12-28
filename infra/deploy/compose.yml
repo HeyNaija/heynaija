@@ -327,7 +327,12 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     cpus: 0.25
-    mem_limit: 64m
+    # The agent itself needs about 35 MB. The rest is for the node program (126 MB), which
+    # counts towards this container when it is the first to read it, as after a restart of
+    # the server. At 64 MB it did not fit: with the 8 MB read-ahead of our servers' disks,
+    # the agent read it again without end, 400 MB a second, and sent its reports late or
+    # not at all (28 December 2026).
+    mem_limit: 192m
     pids_limit: 32
     # agent.mjs touches the file every second while it runs.
     healthcheck:

@@ -104,7 +104,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     cpus: 0.25
-    mem_limit: 64m
+    mem_limit: 192m # room for the node program after a restart of the server: see compose.yml
     pids_limit: 32
     healthcheck:
       test: ["CMD-SHELL", "find /tmp/heartbeat -mmin -1 | grep -q ."]
