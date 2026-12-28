@@ -41,8 +41,29 @@ test('posts an image with a description and opens it full screen @mobile', async
   await context.close()
 })
 
+test('two tall images sit side by side, whole @mobile', async ({ browser }) => {
+  const { page, handle, context } = await newMember(browser, 'pair')
+  await page.goto('/')
+  const text = `Before and after, from ${handle}`
+  await page.getByRole('textbox', { name: 'New post' }).fill(text)
+  await page.locator('#compose input[type="file"]:not([accept*="video"])').setInputFiles([0, 1].map((i) => ({
+    name: `tall-${i}.png`, mimeType: 'image/png', buffer: png(800, 1000),
+  })))
+  const submit = page.getByRole('button', { name: 'Post', exact: true })
+  await expect(submit).toBeEnabled({ timeout: 45_000 })
+  await submit.click()
+  const grid = page.locator('article', { hasText: text }).first().locator('.post-images')
+  await expect(grid.locator('.post-image')).toHaveCount(2)
+  await expect(grid.locator('.post-images-track')).toHaveCount(0)
+  for (const tile of await grid.locator('.post-image').all()) {
+    const box = (await tile.boundingBox())!
+    expect(Math.abs(box.width / box.height - 0.8)).toBeLessThan(0.03)
+  }
+  await context.close()
+})
+
 for (const count of [2, 3, 4]) {
-  test(`${count} mixed-shape images tile correctly and the viewer stays usable @mobile`, async ({ browser }) => {
+  test(`${count} mixed-shape images lie in a row and the viewer stays usable @mobile`, async ({ browser }) => {
     const { page, handle, context } = await newMember(browser, `pics${count}`)
     try {
       await page.goto('/')
@@ -64,18 +85,44 @@ for (const count of [2, 3, 4]) {
       const id = (await article.getAttribute('id'))!.replace('post-', '')
       const grid = article.locator('.post-images')
       await grid.scrollIntoViewIfNeeded()
-      await expect(grid.locator('.post-image')).toHaveCount(count)
+      const tiles = grid.locator('.post-image')
+      await expect(tiles).toHaveCount(count)
       const bounds = (await grid.boundingBox())!
-      expect(Math.abs(bounds.width / bounds.height - 16 / 9)).toBeLessThan(0.05)
-      for (const tile of await grid.locator('.post-image').all()) {
-        const box = (await tile.boundingBox())!
+      const boxes = await tiles.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect))
+      // Every picture is as tall as the row, 4px apart, starting in line with the text.
+      expect(Math.abs(boxes[0]!.x - bounds.x)).toBeLessThanOrEqual(1)
+      boxes.forEach((box, i) => {
         expect(box.width).toBeGreaterThan(20)
-        expect(box.height).toBeGreaterThan(20)
-        expect(box.x).toBeGreaterThanOrEqual(bounds.x)
-        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
-        expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height + 1)
-      }
+        expect(Math.abs(box.height - bounds.height)).toBeLessThanOrEqual(1)
+        if (i > 0) expect(Math.abs(box.x - boxes[i - 1]!.right - 4)).toBeLessThanOrEqual(1)
+      })
+      // A tall and a wide picture do not fit side by side, nor do three or four: the row slides, and the page does not.
+      const track = grid.locator('.post-images-track')
+      const slid = () => track.evaluate((node) => Math.round(node.scrollLeft))
+      expect(await track.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(20)
       await expectNoHorizontalScroll(grid)
+      const last = grid.getByRole('link').last()
+      await last.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(last).toBeFocused()
+      await expect.poll(() => last.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        return box.left >= -1 && box.right <= document.documentElement.clientWidth + 1
+      })).toBe(true)
+      expect(await slid()).toBeGreaterThan(20)
+      await track.evaluate((node) => node.scrollTo({ left: 0, behavior: 'instant' }))
+      if (test.info().project.name === 'desktop') {
+        // With a mouse there is a button at the end there is more at, and it does not open the post.
+        await grid.hover()
+        await expect(grid.locator('.is-prev')).toBeHidden()
+        await grid.locator('.is-next').click()
+        await expect.poll(slid).toBeGreaterThan(20)
+        await expect(grid.locator('.is-prev')).toBeVisible()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        expect(new URL(page.url()).pathname).toBe('/')
+        await track.evaluate((node) => node.scrollTo({ left: 0, behavior: 'instant' }))
+      }
 
       // The feed used to override these buttons' positions and scroll the dialog.
       await grid.getByRole('link').first().click()
