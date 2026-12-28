@@ -162,7 +162,7 @@ export type Poll = {
   options: { id: string; text: string; position: number; voteCount: number; viewerVoted: boolean }[]
 }
 
-export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place'
+export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place' | 'post'
 
 /** What the first web address in a post leads to, read by the server. */
 export type LinkPreview = {
@@ -173,13 +173,17 @@ export type LinkPreview = {
   /**
    * How the card is drawn: what the link leads to by the page's own account (an article,
    * a video, music, a podcast, a product, an event, a book, a profile or a place), a
-   * picture shown whole, or a file (a PDF) by name.
+   * picture shown whole, a file (a PDF) by name, or a `post` on X (ADR 0058): its author
+   * in `title`, their @handle in `highlight` and its words, line breaks kept, in `description`.
    */
   kind: LinkKind
   /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
   highlight: string | null
   /** A copy kept on our servers: append `/640.webp`. */
   image: { src: string; width: number; height: number } | null
+  /** Of a `post` only: when it was posted, and whether it has pictures or a video to see on X. */
+  postedAt?: string | null
+  hasMedia?: boolean
 }
 
 /** The card a post being written will show (GET /v1/link-preview). `pending` while the page is read. */

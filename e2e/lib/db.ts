@@ -91,7 +91,7 @@ export async function cleanTestData(log = (_: string) => {}) {
            or post_id in (select id from e2e_p) or resolved_by in (select id from e2e_m) or gist_id in (select id from e2e_g)`],
         ['notification settings', `delete from notification_opt_outs where member_id in (select id from e2e_m)`],
         ['push subscriptions', `delete from push_subscriptions where member_id in (select id from e2e_m)`],
-        ['link previews', `delete from link_previews where url like 'https://links.e2e.test/%'`],
+        ['link previews', `delete from link_previews where url like 'https://links.e2e.test/%' or url like 'https://x.com/e2e/%'`],
         ['mentions', `delete from post_mentions where member_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
         ['hashtags', `delete from post_hashtags where post_id in (select id from e2e_p)`],
         ['poll votes', `delete from poll_votes where member_id in (select id from e2e_m) or post_id in (select id from e2e_p)`],
@@ -435,6 +435,24 @@ export async function ageSignIn(handle: string, minutes: number) {
     if (!rowCount) throw new Error(`no active Kratos session for @${handle}`)
   } finally {
     await kratos.end()
+  }
+}
+
+/**
+ * The card of a post on X (docs/adr/0058), as if X's embed service had answered:
+ * the tests never ask X itself. Use an address under https://x.com/e2e/, which cleaning removes.
+ */
+export async function seedXPostPreview(url: string, { name, handle, words, hasMedia = false }: { name: string; handle: string; words: string | null; hasMedia?: boolean }) {
+  if (!url.startsWith('https://x.com/e2e/')) throw new Error('seed posts on X only for https://x.com/e2e/')
+  const db = pool()
+  try {
+    await db.query(
+      `insert into link_previews (url, status, kind, title, highlight, description, site_name, posted_at, has_media, fetched_at)
+       values ($1, 'ready', 'post', $2, $3, $4, 'X', '2024-10-13T12:33:11Z', $5, now())`,
+      [url, name, handle, words, hasMedia],
+    )
+  } finally {
+    await db.end()
   }
 }
 

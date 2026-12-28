@@ -106,7 +106,7 @@ export type PreviewedPost = {
   video: { posterUrl: string; durationMs: number; width: number; height: number; description?: string } | null
   gif: { provider: string; id: string; alt?: string | null } | null
   links?: { start: number; length: number; url: string; words?: true }[]
-  linkPreview?: { url: string; title: string; description: string | null; siteName: string | null; image: { src: string; width: number; height: number } | null } | null
+  linkPreview?: { url: string; title: string; description: string | null; siteName: string | null; kind?: string; highlight?: string | null; image: { src: string; width: number; height: number } | null } | null
   poll?: { closed: boolean; totalVotes: number; options: { text: string; voteCount: number }[] } | null
   quote?: { unavailable?: false; id: string; authorHandle: string; authorName: string | null; text: string } | { unavailable: true } | null
   story?: { id: string; number: number; updates: number } | null
@@ -144,6 +144,10 @@ const duration = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** What a link card's page is called: a post on X by who wrote it, "SpaceX (@SpaceX) on X", never by its words. */
+export const linkTitle = (card: { title: string; kind?: string; highlight?: string | null }) =>
+  card.kind !== 'post' ? card.title : card.highlight && card.highlight !== card.title ? `${card.title} (${card.highlight}) on X` : `${card.title} on X`
+
 /** What the post carries besides its words, in a few words: "3 photos", "Video (0:42)", "Poll · 12 votes". */
 function carries(post: PreviewedPost): string | null {
   if (!mayShowMedia(post)) return null
@@ -151,6 +155,7 @@ function carries(post: PreviewedPost): string | null {
   if (post.video) return `Video (${duration(post.video.durationMs)})`
   if (post.gif) return 'GIF'
   if (post.poll) return `Poll · ${plural(post.poll.totalVotes, 'vote')}${post.poll.closed ? ' · Final results' : ''}`
+  if (post.linkPreview?.kind === 'post') return `Post by ${linkTitle(post.linkPreview)}`
   if (post.linkPreview) return post.linkPreview.siteName ? `Link to ${post.linkPreview.siteName}` : 'Link'
   return null
 }
