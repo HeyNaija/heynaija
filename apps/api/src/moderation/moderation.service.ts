@@ -103,6 +103,11 @@ export type QueueItem = {
   post: {
     id: string
     text: string
+    /**
+     * What it said when it was reported, if its author has edited it since
+     * (docs/adr/0059); null when it still says what was reported.
+     */
+    textWhenReported: string | null
     images: PostImage[]
     /** Has a video, shown or held: the queue shows a label, not the video (phase 3). */
     hasVideo: boolean
@@ -434,6 +439,7 @@ export class ModerationService {
       report_count: number
       post_id: string | null
       post_text: string | null
+      post_text_reported: string | null
       post_images: ImageRow[]
       post_has_video: boolean | null
       post_gif: PostGif | null
@@ -470,7 +476,9 @@ export class ModerationService {
             or (r.org_id is not null and o.org_id = r.org_id)
             or (r.post_id is null and r.gist_id is null and r.community_id is null and o.post_id is null and o.gist_id is null
               and o.community_id is null and o.member_id = r.member_id))) as report_count,
-        p.id as post_id, p.text as post_text, ${imagesOf(sql`p.id`)} as post_images,
+        p.id as post_id, p.text as post_text,
+        (select v.text from post_versions v where v.post_id = p.id and v.replaced_at > r.created_at order by v.number limit 1) as post_text_reported,
+        ${imagesOf(sql`p.id`)} as post_images,
         exists(select 1 from media vm where vm.post_id = p.id and vm.kind = 'post_video' and vm.status in ('ready', 'quarantined')) as post_has_video, ${gifOf('p')} as post_gif, pa.handle as post_author,
         case when p.id is null then null else ${countsAsAdult(sql`p.author_id`)} end as post_author_adult, p.moderator_label as post_label, c.name as community_name,
         tm.handle as member_handle, tm.active as member_active, tm.display_name as member_name,
@@ -512,7 +520,7 @@ export class ModerationService {
       concern: !r.post_id && !r.member_handle && !r.gist_id && !r.community_slug && !r.school_slug,
       reportCount: r.report_count,
       post: r.post_id
-        ? { id: r.post_id, text: r.post_text!, images: toPostImages(r.post_images, this.urls), hasVideo: r.post_has_video === true, gif: r.post_gif, authorHandle: r.post_author!, communityName: r.community_name, markable: r.post_author_adult === true, moderatorLabel: moderatorLabel(r.post_label) }
+        ? { id: r.post_id, text: r.post_text!, textWhenReported: r.post_text_reported, images: toPostImages(r.post_images, this.urls), hasVideo: r.post_has_video === true, gif: r.post_gif, authorHandle: r.post_author!, communityName: r.community_name, markable: r.post_author_adult === true, moderatorLabel: moderatorLabel(r.post_label) }
         : null,
       member: r.member_handle
         ? {

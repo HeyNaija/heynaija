@@ -105,6 +105,14 @@ type Props = {
    * story as a reply is under its post: the same small box, opened by `#add-update`.
    */
   story?: { id: string }
+  /**
+   * Edits that post instead of writing a new one (docs/adr/0059): the box opens with
+   * its words and its links behind words, with only what can change offered.
+   * `attached` is what stays as it was posted (pictures, a video, a GIF, a quoted
+   * post), shown under the box; `media` says some of that is a picture, video or
+   * GIF, so the post may be left with no words.
+   */
+  edit?: { id: string; text: string; links: WordsLink[]; attached?: ReactNode; media: boolean }
   submitAction?: (previous: ComposeState, data: FormData) => Promise<ComposeState>
   /** Where "View reply" goes for the reply just posted; a Gist's replies are not served on /p/. */
   postedHref?: (id: string) => string
@@ -148,20 +156,20 @@ const REPLY_AUDIENCE_CHOICE = {
 
 const NO_GIF_SEARCHES: readonly string[] = []
 
-export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, circle, announcements = null, choices, quote, story, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
+export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, replyDepth, answeringReply, placeholder, community, circle, announcements = null, choices, quote, story, edit, submitAction, postedHref = postedReplyHref.bind(null, null), onPosted, onPendingChange, portalTarget, focusRequest = 0, polls = true, gifs = NO_GIF_SEARCHES, replyControls = true, replyAudiences = REPLY_AUDIENCES, media = true, videoLimits = null, sensitiveLabels = false }: Props) {
   const inputId = useId()
   const privacyId = `${inputId}-privacy`
   const recipientId = `${inputId}-recipient`
   const [state, action, pending] = useActionState<ComposeState, FormData>(submitAction ?? createPost, {})
-  const [text, setText] = useState('')
+  const [text, setText] = useState(edit?.text ?? '')
   // Links drawn short in the box once their card shows, each by its place in the text;
   // `posted` is the text with them put back in full.
   const [shorts, setShorts] = useState<ShortLink[]>([])
   const posted = expand(text, shorts)
   // Links behind words (the Link button), placed in the box's text and kept there as it is
   // edited: every change to the text, however it is made, moves them with it (moveLinks).
-  const [wordLinks, setWordLinks] = useState<WordsLink[]>([])
-  const lastText = useRef('')
+  const [wordLinks, setWordLinks] = useState<WordsLink[]>(edit?.links ?? [])
+  const lastText = useRef(text)
   useLayoutEffect(() => {
     const before = lastText.current
     lastText.current = text
@@ -226,7 +234,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const inline = !!replyTo || !!story
   const formId = story ? 'add-update' : 'compose'
   // A quote keeps the box open: the post being quoted is shown under it.
-  const active = expanded || text.length > 0 || images.drafts.length > 0 || !!video.draft || !!gif || !!quote || pollOpen
+  const active = expanded || text.length > 0 || images.drafts.length > 0 || !!video.draft || !!gif || !!quote || !!edit || pollOpen
   const rows = active ? (inline ? 2 : 3) : 1
   // Where the caret goes after text put in by a pick: writing the new value moves it to the end.
   // Put back before useAutoGrow's effect, which scrolls to the end when the caret is there.
@@ -422,7 +430,12 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
 
   // Arriving through a "Reply", "New post" or "Add update" link (…#compose, …#add-update) puts the cursor in the box.
   useEffect(() => {
-    if (window.location.hash === `#${formId}` || focusRequest > 0) input.current?.focus({ preventScroll: true })
+    if (window.location.hash !== `#${formId}` && focusRequest <= 0) return
+    const box = input.current
+    // An edit opens with the caret after the words, where a new post's would be.
+    if (edit) box?.setSelectionRange(box.value.length, box.value.length)
+    box?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `edit` is the post the box opened with
   }, [portalTarget, focusRequest, formId])
 
   useEffect(() => { onPendingChange?.(pending) }, [pending, onPendingChange])
@@ -526,7 +539,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const firstWritten = addressAt(sent.text)
   const firstWords = sent.links[0]
   const previewFrom = firstWords && (firstWritten < 0 || firstWords.start < firstWritten) ? firstWords.url : posted
-  const link = useLinkPreview(previewFrom, images.drafts.length === 0 && !video.draft && !gif && !quote)
+  const link = useLinkPreview(previewFrom, images.drafts.length === 0 && !video.draft && !gif && !quote && !edit?.attached)
   const linkPreview = link?.preview ?? null
   // Once the card shows, its address is drawn short in the box, as it will be in the post.
   useEffect(() => {
@@ -548,7 +561,10 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
   const markable = sensitiveLabels && (images.drafts.length > 0 || video.draft !== null || gif !== null || !!linkPreview?.image)
   const [saver, setSaver] = useState(false)
   useEffect(() => setSaver(browserDataSaver()), [])
-  const { empty, textRequired } = composerContent({ text: posted, images: images.drafts.length, video: video.draft !== null, gif: gif !== null, pollOpen })
+  const { empty, textRequired } = composerContent({ text: posted, images: images.drafts.length + (edit?.media ? 1 : 0), video: video.draft !== null, gif: gif !== null, pollOpen })
+  // An edit is saved once something changed. Its links are sent by the page's scripts, so a post that has some waits for them.
+  const unchanged = !!edit && sent.text === edit.text && JSON.stringify(sent.links) === JSON.stringify(edit.links)
+  const editWaits = !!edit && (live ? unchanged : edit.links.length > 0)
   const pollReady = !pollOpen || (text.trim().length > 0 && pollOptions.length >= 2 && pollOptions.every((option) => option.trim().length > 0))
 
   const content = (
@@ -581,6 +597,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
       {live ? <input type="hidden" name="postText" value={sent.text} /> : null}
       {live ? <input type="hidden" name="textLinks" value={JSON.stringify(sent.links)} /> : null}
       {quote ? <input type="hidden" name="quote" value={quote.id} /> : null}
+      {edit ? <input type="hidden" name="editId" value={edit.id} /> : null}
       {story ? <input type="hidden" name="storyOf" value={story.id} /> : null}
       {!replyTo && replyControls ? <input type="hidden" name="replyAudience" value={replyAudience} /> : null}
       {pollOpen ? <input type="hidden" name="poll" value="1" /> : null}
@@ -603,7 +620,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
         )}
         <div className="min-w-0 flex-1">
           <label htmlFor={inputId} className="sr-only">
-            {replyTo ? 'Your reply' : story ? 'Your update' : 'New post'}
+            {replyTo ? 'Your reply' : story ? 'Your update' : edit ? 'Your post' : 'New post'}
           </label>
           <div ref={writingRow} className="composer-writing-row">
             <div className="composer-input-wrap">
@@ -747,6 +764,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
             </button>
           ) : null}
           {quote ? <div className="composer-quote">{quote.preview}</div> : null}
+          {edit?.attached ? <div className="composer-quote">{edit.attached}</div> : null}
           {linkPreview ? (
             <div className="composer-link" aria-label="Link preview">
               <LinkCard preview={linkPreview} saver={saver} />
@@ -1039,7 +1057,7 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
           <span className="composer-photo-label">Emoji</span>
         </button>
         {emojiOpen ? <PickerBoundary onError={emojiFailed}><EmojiPicker place={pickerPlace} panel={emojiPanel} focusSearch={emojiByKeyboard} onPick={pickEmoji} onExit={leaveEmoji} onScrolled={closeEmoji} /></PickerBoundary> : null}
-        {choices?.length ? (
+        {edit ? null : choices?.length ? (
           <label className="composer-audience">
             <PeopleIcon size={18} />
             <span className="sr-only">Post to</span>
@@ -1091,15 +1109,17 @@ export function Composer({ handle, avatar, replyTo, replyHandle, replyLabel, rep
         ) : null}
         <button
           type="submit"
-          disabled={pending || left < 0 || (live && empty) || waiting || !pollReady}
+          disabled={pending || left < 0 || (live && empty) || waiting || !pollReady || editWaits}
           className="btn btn-primary btn-sm composer-submit"
         >
-          {pending ? 'Posting…' : replyTo ? 'Reply' : announcing ? 'Post and notify' : 'Post'}
+          {edit ? (pending ? 'Saving…' : 'Save') : pending ? 'Posting…' : replyTo ? 'Reply' : announcing ? 'Post and notify' : 'Post'}
         </button>
       </div>
 
       <p id={privacyId} className="composer-privacy">
-        {circle
+        {edit
+          ? `${circle ? `Everyone in ${circle.name}` : 'Everyone'} will see that this post was edited, and can read what it said before.`
+          : circle
           ? circleComposerText(circle.name, replyTo ? 'reply' : story ? 'update' : 'post')
           : `${replyTo ? 'Replies' : story ? 'Updates' : 'Posts'} are public. Anyone can see and copy them.`}
         {!replyTo && replyAudience !== 'everyone' ? ' This post limits who may join its replies.' : ''}

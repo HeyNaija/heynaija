@@ -169,6 +169,12 @@ export const FLAGS = {
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  postEdits: {
+    description:
+      'Editing a post (docs/adr/0059): its author can change its words for 60 minutes after posting it, up to 5 times. Read per member. Off: nobody can edit; posts already edited keep their “Edited” mark, and what they said before can still be read.',
+    owner: 'posts',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   electionGuide: {
     description:
       'The 2027 election guide: the public page /election (dates, PVCs, voting, how results reach INEC’s portal), Keke answering from it, and one line linking to it in the 08:00 headlines until a week after the governorship vote. Read for everyone, not per member. Off: the page is not found, Keke does not read it and the line is left out. Keke takes up to an hour to follow a change.',

@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 68 | 21 | 12 | 11 | 112 |
+| 69 | 21 | 12 | 11 | 113 |
 
 ## Priority order
 
@@ -396,6 +396,15 @@ This tracks product development, not formal governance decisions. Priority means
 - **Audit notes:** The iOS app only. Kratos takes the ID token from Apple's own sheet through its native flow (ADR 0022) and checks it against Apple's keys, with the app's bundle ID as the audience. The web hides Apple's buttons and only lets a member disconnect Apple in Settings. It follows the same account policy as Google (infra/kratos/policy). Apple must have verified the address, and it must be the account's. An address that already has an account confirms an emailed code first. Joining with Apple still takes the age question, and an invite while invite-only is on. After sign-in the app sends Apple's one-time code to POST /v1/apple/token. The API keeps a refresh token (apple_tokens) and revokes it with Apple when the account is erased, as Apple requires. One Apple key serves push and Sign in with Apple. Members who hide their email get sign-in codes only once Apple's relay accepts HeyNaija's sending domain (sign-in-with-apple.md, section 4); until then they sign in only with Apple. Apple on the web is not built.
 
 ### Conversations and feeds
+
+#### Edit a post
+
+- **ID:** `edit-posts`
+- **Priority:** P1 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Change the words of your own post for 60 minutes after posting it, up to five times. It then says Edited, and anyone can read what it said before.
+- **Dependencies:** `text-posts`
+- **Inspected evidence:** `apps/api/src/posts/post-edits.service.ts`, `apps/api/src/posts/post-edits.ts`, `packages/db/drizzle/0081_post_edits.sql`, `apps/web/app/(main)/p/[id]/edit/page.tsx`, `apps/web/app/(main)/p/[id]/history/page.tsx`, `apps/api/src/posts/post-edits.test.ts`, `e2e/tests/post-edits.spec.ts`, `docs/adr/0059-editing-posts.md`
+- **Audit notes:** Off in production behind the postEdits flag until the app versions that can edit are out. Posts, quotes and story updates only: replies, Gist comments, polls and ideas cannot be edited. Pictures, video and GIFs stay as posted, unlike on X.
 
 #### Links and preview cards in posts
 

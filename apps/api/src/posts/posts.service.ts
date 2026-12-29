@@ -74,6 +74,7 @@ import {
 } from './discover-ranking.js'
 import { findHashtags, hashtagsOf, type PostHashtag, recordHashtags } from './hashtags.js'
 import { findMentions, MENTIONS_NOTIFIED_MAX, mentionsOf, type PostMention, recordMentions } from './mentions.js'
+import { toViewerEdit, type ViewerEdit, viewerEditOf, type ViewerEditRow } from './post-edits.js'
 import { decodeReplyCursor, encodeReplyCursor, type ReplyOrder } from './reply-cursor.js'
 
 // Lists show only the start of a post past 400 characters (apps/web/lib/post-length.ts).
@@ -179,6 +180,20 @@ export type PostLink = FoundLink & { words?: true }
 export const linksOf = (text: string, textLinks: readonly TextLink[] | null): PostLink[] =>
   [...findLinks(text), ...(textLinks ?? []).map((link) => ({ ...link, words: true as const }))].sort((a, b) => a.start - b.start)
 
+/**
+ * A post's links behind words, checked against its text (TextLinksError), and the
+ * address that gets a preview card: the first one in it.
+ */
+export function linkedText(text: string, asked: TextLink[]): { textLinks: TextLink[]; linkUrl: string | null } {
+  const textLinks = checkTextLinks(text, asked)
+  // A mention or a hashtag is a link of its own, drawn and told as one, so it cannot also be the words of a link.
+  const tagged = [...findMentions(text), ...findHashtags(text)]
+  if (textLinks.some((link) => tagged.some((tag) => tag.start < link.start + link.length && link.start < tag.start + tag.length))) {
+    throw new TextLinksError('the words of a link cannot include a mention or a hashtag')
+  }
+  return { textLinks, linkUrl: previewUrlOf(text, textLinks) }
+}
+
 /** A post's GIF: the provider's name, its id for the GIF, and the author's description. */
 export type PostGif = { provider: string; id: string; alt: string }
 
@@ -233,6 +248,8 @@ export type QuotedPost =
       /** A moderator's label (see `PostView.moderatorLabel`): the quote card shows its title. */
       moderatorLabel: ModeratorLabel | null
       createdAt: Date
+      /** When its author last changed its words (docs/adr/0059), or null. */
+      editedAt: Date | null
       replyParentId: string | null
     }
   // Deleted, taken down, by an inactive member, by someone the reader blocked,
@@ -327,6 +344,10 @@ export type PostView = {
    */
   gif: PostGif | null
   createdAt: Date
+  /** When its author last changed its words (docs/adr/0059), or null. What it said before is at /posts/:id/versions. */
+  editedAt: Date | null
+  /** On the viewer's own post, while they can still edit it: until when, and how many edits are left. Null otherwise. */
+  viewerEdit: ViewerEdit | null
   replyParentId: string | null
   /** The root post's effective conversation boundary. */
   replyAudience: ReplyAudience
@@ -615,9 +636,10 @@ export const toPostImages = (rows: ImageRow[], urls: MediaUrls): PostImage[] =>
   rows.map(({ id, alt, width, height, animated, servedPrivately }) => ({ src: urls.postImage(id, servedPrivately), alt, width, height, animated }))
 
 type QuoteRow =
-  | (Omit<Extract<QuotedPost, { id: string }>, 'images' | 'createdAt' | 'authorAvatar' | 'moderatorLabel'> & {
+  | (Omit<Extract<QuotedPost, { id: string }>, 'images' | 'createdAt' | 'editedAt' | 'authorAvatar' | 'moderatorLabel'> & {
       images: ImageRow[]
       createdAt: string
+      editedAt: string | null
       authorAvatarId: string | null
       moderatorLabel: string | null
     })
@@ -632,7 +654,7 @@ const quoteOf = (viewerId: string | null, quotePostId: SQL) => sql<QuoteRow | nu
     'authorAvatarId', qa.avatar_media_id, 'authorFounder', ${isFounder(sql`q.author_id`)}, 'text', q.text, 'images', ${imagesOf(sql`q.id`)},
     'gif', ${gifOf('q')}, 'hasVideo', exists(select 1 from media qv where qv.post_id = q.id and qv.kind = 'post_video' and qv.status = 'ready'),
     'coverMedia', ${coverMediaFor(viewerId, sql`q.adult_label`, sql`q.author_id`)}, 'moderatorLabel', q.moderator_label,
-    'createdAt', q.created_at, 'replyParentId', q.reply_parent_id)
+    'createdAt', q.created_at, 'editedAt', q.edited_at, 'replyParentId', q.reply_parent_id)
   from posts q join members qa on qa.id = q.author_id
   where q.id = ${quotePostId} and q.deleted_at is null and q.removed_at is null and q.gist_id is null
     and ${visibleAuthor(viewerId, sql`q.author_id`, sql`qa.active`)}
@@ -643,12 +665,13 @@ const quoteOf = (viewerId: string | null, quotePostId: SQL) => sql<QuoteRow | nu
 const toQuote = (row: QuoteRow | null, urls: MediaUrls): QuotedPost | null => {
   if (!row) return null
   if ('unavailable' in row) return { unavailable: true }
-  const { images, createdAt, authorAvatarId, moderatorLabel: label, ...quote } = row
+  const { images, createdAt, editedAt, authorAvatarId, moderatorLabel: label, ...quote } = row
   return {
     ...quote,
     images: toPostImages(images, urls),
     moderatorLabel: moderatorLabel(label),
     createdAt: new Date(createdAt),
+    editedAt: editedAt ? new Date(editedAt) : null,
     authorAvatar: avatarPath(authorAvatarId),
   }
 }
@@ -922,6 +945,8 @@ export class PostsService implements OnModuleDestroy {
         linkPreview: sql<LinkPreviewRow | null>`case when ${shownTo} then ${linkPreviewOf(sql`"posts"."link_url"`)} end`,
         gif: sql<PostView['gif']>`case when ${shownTo} then ${gifOf('"posts"')} end`,
         createdAt: posts.createdAt,
+        editedAt: sql<Date | null>`case when ${shownTo} then ${posts.editedAt} end`.mapWith(posts.editedAt),
+        viewerEdit: sql<ViewerEditRow | null>`case when ${shownTo} then ${viewerEditOf(viewerId)} end`,
         replyParentId: posts.replyParentId,
         replyAudience: replyAudienceOf(outerId, sql`"posts"."root_id"`),
         viewerCanReply: canReplyTo(viewerId, outerId, sql`"posts"."root_id"`, sql`"posts"."gist_id"`),
@@ -977,8 +1002,9 @@ export class PostsService implements OnModuleDestroy {
       .orderBy(...(opts.order ?? []))
       .limit(opts.limit ?? 1000)
 
-    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, textLinks, labelKind, ...row }) => ({
+    return rows.map(({ communitySlug, communityName, authorAvatarId, images, video, quote, linkPreview, poll, replyContext, story, textLinks, labelKind, viewerEdit, ...row }) => ({
       ...row,
+      viewerEdit: toViewerEdit(viewerEdit),
       moderatorLabel: moderatorLabel(labelKind),
       replyTo: toReplyContext(replyContext),
       images: toPostImages(images, this.urls),
@@ -1925,6 +1951,8 @@ export class PostsService implements OnModuleDestroy {
           'linkPreview', ${linkPreviewOf(sql`p.link_url`)},
           'gif', ${gifOf('p')},
           'createdAt', p.created_at, 'replyParentId', p.reply_parent_id, 'replyTo', null,
+          -- Only top-level posts can be edited (docs/adr/0059).
+          'editedAt', null, 'viewerEdit', null,
           'replyAudience', ${replyAudienceOf(sql`p.id`, sql`p.root_id`)},
           'viewerCanReply', ${canReplyTo(viewerId, sql`p.id`, sql`p.root_id`, sql`p.gist_id`)},
           'poll', ${pollOf(viewerId, sql`p.id`)},
@@ -2151,15 +2179,8 @@ export class PostsService implements OnModuleDestroy {
 
     // An update to a story takes the story's reply setting unless it asks for its own.
     const audience = replyAudience ?? story?.replyAudience ?? 'everyone'
-    // The first web address gets a preview card; asking for it is up to the caller,
-    // once the post exists (see `LinksService.request`).
-    const textLinks = checkTextLinks(text, askedLinks)
-    // A mention or a hashtag is a link of its own, drawn and told as one, so it cannot also be the words of a link.
-    const tagged = [...findMentions(text), ...findHashtags(text)]
-    if (textLinks.some((link) => tagged.some((tag) => tag.start < link.start + link.length && link.start < tag.start + tag.length))) {
-      throw new TextLinksError('the words of a link cannot include a mention or a hashtag')
-    }
-    const linkUrl = previewUrlOf(text, textLinks)
+    // Asking for the preview card is up to the caller, once the post exists (see `LinksService.request`).
+    const { textLinks, linkUrl } = linkedText(text, askedLinks)
     let gistHost: string | null = null
     let askKeke = false
     const created = await this.db.transaction(async (tx) => {

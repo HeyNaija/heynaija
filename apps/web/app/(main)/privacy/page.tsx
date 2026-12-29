@@ -80,7 +80,8 @@ export default function PrivacyPage() {
               <dt>What you post</dt>
               <dd>
                 Posts, replies and images. Images are re-encoded when you upload them, which removes
-                location and camera data stored inside the file.
+                location and camera data stored inside the file. If you edit a post, it says Edited, and anyone who can read
+                it can also read what it said before.
               </dd>
               <dt>Your schools</dt>
               <dd>
@@ -230,7 +231,8 @@ export default function PrivacyPage() {
                 <li>Your account, profile and age (with your date of birth, if you gave one): for as long as you have an account.</li>
                 <li>
                   Posts you delete leave every page at once, but the record is kept for 90 days so moderation decisions
-                  can be checked (longer while a report about the post is still open). Then its text is deleted.
+                  can be checked (longer while a report about the post is still open). Then its text is deleted, with what it
+                  said before any edits.
                 </li>
                 <li>Images that were never posted: removed within a few hours.</li>
                 <li>

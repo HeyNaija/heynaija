@@ -103,6 +103,18 @@ async function SensitiveMenuItem({ post }: { post: Post }) {
   )
 }
 
+/** Edit, for the author, while the post can still be edited (docs/adr/0059). */
+async function EditMenuItem({ post }: { post: Post }) {
+  if (!post.viewerEdit) return null
+  const viewer = await getViewer()
+  if (viewer.state !== 'member' || !viewer.me.features?.postEdits) return null
+  return (
+    <Link prefetch={false} href={`/p/${post.id}/edit#compose`} className="menu-item">
+      Edit post
+    </Link>
+  )
+}
+
 /** The author's choices of who may reply, as far as the API lets them go: a minor's never include everyone (ADR 0020). */
 async function ReplyAudienceMenuItems({ post }: { post: Post }) {
   const viewer = await getViewer()
@@ -302,6 +314,15 @@ export function PostItem({
                 <Link prefetch={false} href={href} className="shrink-0 hover:underline">
                   {focused ? <LocalTime at={post.createdAt} as="posted" title /> : <LocalTime at={post.createdAt} now={now} title />}
                 </Link>
+                {/* Everyone can see that its words changed, and read what they were (docs/adr/0059). */}
+                {post.editedAt ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <Link prefetch={false} href={`/p/${post.id}/history`} className="shrink-0 hover:underline">
+                      Edited<span className="sr-only">. See what it said before.</span>
+                    </Link>
+                  </>
+                ) : null}
                 {focused && inThread ? <ThreadAuthorLabel authorId={post.authorId} separator /> : null}
                 {/* A story's first post in focus has the story bar under it instead. */}
                 {post.story && (post.story.number > 0 || !focused) ? (
@@ -347,6 +368,7 @@ export function PostItem({
                 ) : null}
                 {post.authorId === viewerId ? (
                   <>
+                    <EditMenuItem post={post} />
                     {post.replyParentId || gist ? null : (
                       <>
                         {/* Any of your top-level posts becomes a story with its first update (docs/adr/0024),

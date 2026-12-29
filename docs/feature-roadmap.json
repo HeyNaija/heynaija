@@ -260,6 +260,29 @@
       ]
     },
     {
+      "id": "edit-posts",
+      "name": "Edit a post",
+      "description": "Change the words of your own post for 60 minutes after posting it, up to five times. It then says Edited, and anyone can read what it said before.",
+      "category": "conversations",
+      "priority": "P1",
+      "status": "implemented",
+      "availability": "not_live",
+      "dependency": [
+        "text-posts"
+      ],
+      "evidence": [
+        "apps/api/src/posts/post-edits.service.ts",
+        "apps/api/src/posts/post-edits.ts",
+        "packages/db/drizzle/0081_post_edits.sql",
+        "apps/web/app/(main)/p/[id]/edit/page.tsx",
+        "apps/web/app/(main)/p/[id]/history/page.tsx",
+        "apps/api/src/posts/post-edits.test.ts",
+        "e2e/tests/post-edits.spec.ts",
+        "docs/adr/0059-editing-posts.md"
+      ],
+      "notes": "Off in production behind the postEdits flag until the app versions that can edit are out. Posts, quotes and story updates only: replies, Gist comments, polls and ideas cannot be edited. Pictures, video and GIFs stay as posted, unlike on X."
+    },
+    {
       "id": "share-links",
       "name": "Sharing and copy link",
       "description": "Share a post from an in-app popup to WhatsApp, X, Telegram or Facebook, or copy its link.",

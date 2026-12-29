@@ -344,10 +344,12 @@ export class AccountDeletionService {
       // reports, likes and notifications point at. The author is inactive, so
       // setting deleted_at changes no reply count.
       await run(sql`update posts set deleted_at = coalesce(deleted_at, ${now}::timestamptz) where author_id = ${memberId} and id in ${evidence}`)
-      await run(sql`update posts set deleted_at = coalesce(deleted_at, ${now}::timestamptz), text = '', link_url = null, quote_post_id = null, gif_provider = null, gif_id = null, gif_alt = null
+      await run(sql`update posts set deleted_at = coalesce(deleted_at, ${now}::timestamptz), text = '', text_links = null, edited_at = null, link_url = null, quote_post_id = null, gif_provider = null, gif_id = null, gif_alt = null
         where author_id = ${memberId} and id not in ${evidence}`)
       await run(sql`delete from post_mentions where member_id = ${memberId} or post_id in ${ordinary}`)
       await run(sql`delete from post_hashtags where post_id in ${ordinary}`)
+      // What their posts said before they edited them (docs/adr/0059).
+      await run(sql`delete from post_versions where post_id in ${ordinary}`)
       await run(sql`update ideas set title = '' where post_id in ${ordinary}`)
       await run(sql`delete from problem_details where post_id in ${own}`)
       // A poll on an ordinary post goes with it (options and votes cascade); one on an

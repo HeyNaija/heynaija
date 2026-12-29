@@ -85,6 +85,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       publishedTime: post.createdAt,
+      ...(post.editedAt ? { modifiedTime: post.editedAt } : {}),
       authors: [`/u/${post.authorHandle}`],
       images: [image],
     },

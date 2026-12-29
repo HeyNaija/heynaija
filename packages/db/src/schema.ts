@@ -388,6 +388,9 @@ export const posts = pgTable(
     // be quoted, reposted or pinned. Null for every other post.
     circleId: uuid('circle_id').references((): AnyPgColumn => circles.id),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // When its author last changed its words (docs/adr/0059), or null. What it said
+    // before is in post_versions.
+    editedAt: ts('edited_at'),
     // Marked sensitive (ADR 0020, the 18+ label), with everything attached to it:
     // never shown to anyone who does not count as an adult, and its images and
     // video covered until an adult chooses to see them. Null when unmarked.
@@ -452,6 +455,25 @@ export const posts = pgTable(
     // Full-text search. 'simple' (no stemming) suits mixed English, Pidgin and names.
     index('posts_text_search_idx').using('gin', sql`to_tsvector('simple', ${t.text})`),
   ],
+)
+
+// What a post said before its author edited it (docs/adr/0059): one row for each time
+// its words were replaced, readable by anyone who can read the post. `number` is 1 for
+// the post as first published; the words it has now are on the post itself. Pictures,
+// video and a GIF stay as they were posted, so they are not here.
+export const postVersions = pgTable(
+  'post_versions',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    text: text('text').notNull(),
+    textLinks: jsonb('text_links').$type<TextLink[]>(),
+    publishedAt: ts('published_at').notNull(),
+    replacedAt: ts('replaced_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.number] })],
 )
 
 // An informal social poll attached to one post. This is deliberately separate
