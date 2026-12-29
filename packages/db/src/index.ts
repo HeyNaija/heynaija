@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
+import { surviveLostConnections } from './lost-connections.js'
 import { nameStatements } from './named-statements.js'
 import * as schema from './schema.js'
 
@@ -45,6 +46,7 @@ export function createDb(
     maxLifetimeSeconds: 1_800,
     allowExitOnIdle: true,
   })
+  surviveLostConnections(pool)
   if (namedStatements) nameStatements(pool)
   return { db: drizzle(pool, { schema }), pool }
 }

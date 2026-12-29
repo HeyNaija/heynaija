@@ -1099,7 +1099,7 @@ It only sends: nothing listens on it, and it has no published port. A report hol
 
 It holds no value from `.env`. It is given no password and no Docker socket. It reads
 `.health-state`, the proxy's volume and `/proc`, all read only, and runs with a
-read-only root, no capabilities, a quarter of a core and 64 MB.
+read-only root, no capabilities, a quarter of a core and 192 MB.
 
 **Where the numbers come from:**
 
