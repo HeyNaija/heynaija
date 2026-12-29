@@ -99,7 +99,7 @@ This tracks product development, not formal governance decisions. Priority means
 - **Priority:** P0 · **Status:** Implemented · **Availability:** Availability not verified
 - **Description:** Attach up to four processed images to a post, with descriptions for screen readers.
 - **Inspected evidence:** `apps/api/src/media/media.service.ts`, `apps/web/app/ui/composer.tsx`, `apps/api/src/media/media.service.test.ts`, `e2e/tests/images.spec.ts`
-- **Audit notes:** Image processing works; abuse-material screening is tracked separately (upload-scanning). Since 23 Nov 2026 (#187) a single picture keeps its shape up to 320 px tall on phones and 420 px on wider screens, and two to four pictures share a 16:9 frame; the apps follow the same rule (heynaija-mobile #40).
+- **Audit notes:** Image processing works; abuse-material screening is tracked separately (upload-scanning). Since 23 Nov 2026 (#187) a single picture keeps its shape up to 320 px tall on phones and 420 px on wider screens, and the apps follow the same rule (heynaija-mobile #40). Since 28 Dec 2026 two to four pictures lie in a row the reader slides, all as tall as each other, with the next one showing at the edge, as on X; two that fit side by side share the width (apps/web/lib/media-row.ts and the apps' MediaRow.kt). A quoted post still shows its pictures small, in a grid.
 
 #### Navigable conversation threads
 
