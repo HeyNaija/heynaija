@@ -1,7 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 import { newMember } from '../lib/members.ts'
 import { png } from '../lib/png.ts'
 import { expectNoHorizontalScroll, expectOnScreen, expectQuoteFrame } from '../lib/layout.ts'
+
+/** The button that slides a row of pictures is over its own side of the row, halfway down. */
+async function expectAtSide(row: Locator, side: 'prev' | 'next') {
+  const frame = (await row.boundingBox())!
+  const button = (await row.locator(`.is-${side}`).boundingBox())!
+  const gap = side === 'prev' ? button.x - frame.x : frame.x + frame.width - (button.x + button.width)
+  expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1)
+  expect(Math.abs(button.y + button.height / 2 - (frame.y + frame.height / 2))).toBeLessThanOrEqual(1)
+}
 
 test('posts an image with a description and opens it full screen @mobile', async ({ browser }) => {
   const { page, handle, context } = await newMember(browser, 'snapper')
@@ -116,9 +125,11 @@ for (const count of [2, 3, 4]) {
         // With a mouse there is a button at the end there is more at, and it does not open the post.
         await grid.hover()
         await expect(grid.locator('.is-prev')).toBeHidden()
+        await expectAtSide(grid, 'next')
         await grid.locator('.is-next').click()
         await expect.poll(slid).toBeGreaterThan(20)
         await expect(grid.locator('.is-prev')).toBeVisible()
+        await expectAtSide(grid, 'prev')
         await expect(page.getByRole('dialog')).toHaveCount(0)
         expect(new URL(page.url()).pathname).toBe('/')
         await track.evaluate((node) => node.scrollTo({ left: 0, behavior: 'instant' }))
