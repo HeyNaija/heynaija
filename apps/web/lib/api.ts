@@ -131,6 +131,8 @@ export type QuotedPost =
       /** A moderator's label: the quote card shows its title. Missing from an API older than ADR 0049. */
       moderatorLabel?: ModeratorLabel | null
       createdAt: string
+      /** When its author last changed its words, or null. Missing from an API older than ADR 0059. */
+      editedAt?: string | null
       replyParentId: string | null
     }
   | { unavailable: true }
@@ -162,7 +164,7 @@ export type Poll = {
   options: { id: string; text: string; position: number; voteCount: number; viewerVoted: boolean }[]
 }
 
-export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place'
+export type LinkKind = 'article' | 'video' | 'image' | 'document' | 'music' | 'podcast' | 'product' | 'event' | 'book' | 'profile' | 'place' | 'post'
 
 /** What the first web address in a post leads to, read by the server. */
 export type LinkPreview = {
@@ -173,13 +175,17 @@ export type LinkPreview = {
   /**
    * How the card is drawn: what the link leads to by the page's own account (an article,
    * a video, music, a podcast, a product, an event, a book, a profile or a place), a
-   * picture shown whole, or a file (a PDF) by name.
+   * picture shown whole, a file (a PDF) by name, or a `post` on X (ADR 0058): its author
+   * in `title`, their @handle in `highlight` and its words, line breaks kept, in `description`.
    */
   kind: LinkKind
   /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
   highlight: string | null
   /** A copy kept on our servers: append `/640.webp`. */
   image: { src: string; width: number; height: number } | null
+  /** Of a `post` only: when it was posted, and whether it has pictures or a video to see on X. */
+  postedAt?: string | null
+  hasMedia?: boolean
 }
 
 /** The card a post being written will show (GET /v1/link-preview). `pending` while the page is read. */
@@ -225,6 +231,10 @@ export type Post = {
   /** The card for the first address, once the server has read the page. */
   linkPreview: LinkPreview | null
   createdAt: string
+  /** When its author last changed its words (docs/adr/0059), or null. Missing from an API older than that. */
+  editedAt?: string | null
+  /** On the viewer's own post, while they can still edit it: until when, and how many edits are left. */
+  viewerEdit?: { until: string; left: number } | null
   replyParentId: string | null
   replyAudience: ReplyAudience
   viewerCanReply: boolean
@@ -1282,6 +1292,13 @@ export const getThread = (id: string, order: ReplyOrder = 'newest') =>
 /** Hydrate one confirmed post without fetching its ancestors or replies. */
 export const getPost = (id: string) => getOrNull<Post>(`/v1/posts/${encodeURIComponent(id)}/post`)
 
+/** What a post said at one time (docs/adr/0059). Its @handles are plain text. */
+export type PostVersion = { text: string; links: PostLink[]; hashtags: PostHashtag[]; publishedAt: string }
+
+/** What a post says now and what it said before, newest first; null for a post the visitor cannot see. */
+export const getPostVersions = async (id: string): Promise<PostVersion[] | null> =>
+  (await getOrNull<{ versions: PostVersion[] }>(`/v1/posts/${encodeURIComponent(id)}/versions`))?.versions ?? null
+
 export type PollVoterPage = {
   voters: {
     member: { id: string; handle: string; displayName: string | null; avatar: string | null }
@@ -1417,7 +1434,8 @@ export type QueueItem = {
   concern: boolean
   reportCount: number
   /** `markable`: its author counts as an adult; a minor's post that needs a mark is removed instead. */
-  post: { id: string; text: string; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean; moderatorLabel?: ModeratorLabel | null } | null
+  /** `textWhenReported`: what it said then, when its author has edited it since (docs/adr/0059). */
+  post: { id: string; text: string; textWhenReported?: string | null; images: PostImage[]; hasVideo: boolean; gif: GifTag | null; authorHandle: string; communityName: string | null; markable: boolean; moderatorLabel?: ModeratorLabel | null } | null
   member: { handle: string; active: boolean; displayName: string | null; bio: string; avatar: string | null } | null
   /** A reported community photo; `photo` is null if the community no longer has one. */
   communityPhoto: { slug: string; name: string; photo: string | null } | null

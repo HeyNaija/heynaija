@@ -10,7 +10,8 @@ import { PostsService } from '../posts/posts.service.js'
 import { TextLinksError } from './link-text.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { documentKind, documentKindOfAddress, fileNameOf, fileSize, guessFromAddress, type LinkJobs, LinksService } from './links.service.js'
-import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, WrongKind } from './safe-fetch.js'
+import { FetchRefused, type Fetched, type GetOptions, type PageFetcher, SiteAnswered, WrongKind } from './safe-fetch.js'
+import { xEmbedAddress } from './x-post.js'
 import { isYouTubeVideo, youTubeMusicCover } from './youtube.js'
 
 class MemoryStore implements ObjectStore {
@@ -79,6 +80,7 @@ let jobs: RecordingJobs
 let web: FakeWeb
 let scanner: ContentScanner
 let service: LinksService
+let xPostCards: boolean
 let posts: PostsService
 
 before(migrate)
@@ -92,7 +94,8 @@ beforeEach(async () => {
   jobs = new RecordingJobs()
   web = new FakeWeb()
   scanner = { scan: async () => 'clear' }
-  service = new LinksService(db, store, jobs, web, { scan: (b) => scanner.scan(b) })
+  xPostCards = true
+  service = new LinksService(db, store, jobs, web, { scan: (b) => scanner.scan(b) }, { onForAnyone: async () => xPostCards })
   posts = new PostsService(db)
 })
 after(() => pool.end())
@@ -568,4 +571,173 @@ test('a post without an address has none, and an @handle inside one is not a men
   const found = await db.select().from(postMentions).where(eq(postMentions.postId, id))
   assert.equal(found.length, 1, 'only the @bayo outside the address')
   assert.equal(found[0]!.start, 'profile https://example.com/people?u=@bayo and '.length)
+})
+
+const TWEET = 'https://x.com/SpaceX/status/1845442658397049011?s=46'
+const ASKED = xEmbedAddress('1845442658397049011')
+const says = (words: string) =>
+  web.pages.set(ASKED, {
+    type: 'application/json',
+    body: JSON.stringify({
+      url: 'https://x.com/SpaceX/status/1845442658397049011',
+      author_name: 'SpaceX',
+      author_url: 'https://x.com/SpaceX',
+      html: `<blockquote class="twitter-tweet"><p lang="en" dir="ltr">${words}</p>&mdash; SpaceX (@SpaceX) <a href="https://x.com/SpaceX/status/1845442658397049011">October 13, 2024</a></blockquote>`,
+    }),
+  })
+/** A member's post linking to TWEET, its card made. */
+const shareTweet = async (words = 'Caught it!<br>First try. <a href="https://t.co/6R5">pic.twitter.com/6R5</a>') => {
+  says(words)
+  const { id } = await posts.create(ada, `see ${TWEET}`)
+  await service.request(TWEET)
+  await service.buildPreview(TWEET)
+  jobs.queued.length = 0
+  return id
+}
+/** The hourly check, once the card is `days` old, and the jobs it queues. */
+const checkAfter = async (days: number) => {
+  await age(TWEET, 'fetched_at', `${days} days`)
+  await age(TWEET, 'requested_at', `${days} days`)
+  jobs.queued.length = 0
+  await service.checkXPosts()
+  for (const url of jobs.queued) await service.buildPreview(url)
+  return jobs.queued.length
+}
+const wordsLeft = async () => {
+  const row = (await rowOf(TWEET))!
+  return [row.title, row.description, row.highlight, row.siteName, row.postedAt].filter((v) => v !== null).length
+}
+
+test('a post on X is a card of its author, words and time, and never of its page', async () => {
+  const id = await shareTweet()
+  assert.deepEqual(web.asked, [ASKED], 'the page itself is not read')
+  const card = {
+    url: TWEET,
+    title: 'SpaceX',
+    description: 'Caught it!\nFirst try.',
+    siteName: 'X',
+    kind: 'post',
+    highlight: '@SpaceX',
+    image: null,
+    postedAt: '2024-10-13T12:33:11.085Z',
+    hasMedia: true,
+  }
+  assert.deepEqual((await service.draft(TWEET)).preview, card, 'in the post box')
+  assert.deepEqual((await posts.post(null, id))!.linkPreview, card, 'on the post')
+})
+
+test("a card for anything else says nothing about a post's time or pictures", async () => {
+  web.html(STORY, story())
+  await service.request(STORY)
+  await service.buildPreview(STORY)
+  assert.deepEqual(Object.keys((await service.draft(STORY)).preview!).sort(), ['description', 'highlight', 'image', 'kind', 'siteName', 'title', 'url'])
+})
+
+test('a post on X is checked once a day while a post links to it, and follows what it says', async () => {
+  await shareTweet()
+  await service.checkXPosts()
+  assert.deepEqual(jobs.queued, [], 'checked within the day')
+  says('Caught it, edited')
+  assert.equal(await checkAfter(2), 1)
+  assert.equal((await rowOf(TWEET))!.description, 'Caught it, edited')
+
+  // Queued once, not again by the next hour's run while the job waits.
+  await age(TWEET, 'fetched_at', '2 days')
+  await age(TWEET, 'requested_at', '2 days')
+  jobs.queued.length = 0
+  await service.checkXPosts()
+  await service.checkXPosts()
+  assert.deepEqual(jobs.queued, [TWEET])
+
+  await db.execute(sql`update posts set link_url = null`)
+  assert.equal(await checkAfter(2), 0, 'nobody links to it')
+})
+
+test('a post deleted on X loses its card and its words, and is not asked for again', async () => {
+  for (const status of [404, 410]) {
+    await db.delete(linkPreviews)
+    const id = await shareTweet()
+    web.pages.set(ASKED, new SiteAnswered(status))
+    await checkAfter(2)
+    assert.equal((await rowOf(TWEET))!.status, 'failed')
+    assert.equal(await wordsLeft(), 0)
+    const post = (await posts.post(null, id))!
+    assert.equal(post.linkPreview, null)
+    assert.equal(post.links[0]!.url, TWEET, 'the link itself stays')
+    assert.equal(await checkAfter(2), 0)
+  }
+  // Someone links to it again, and it is there after all.
+  says('back')
+  await service.request(TWEET)
+  await service.buildPreview(TWEET)
+  assert.equal((await rowOf(TWEET))!.description, 'back')
+})
+
+test('a post made private, or X turning us away, loses its card at once but is asked for again', async () => {
+  for (const status of [401, 403]) {
+    await db.delete(linkPreviews)
+    await shareTweet()
+    web.pages.set(ASKED, new SiteAnswered(status))
+    await checkAfter(2)
+    assert.equal(await wordsLeft(), 0)
+    says('public again')
+    assert.equal(await checkAfter(2), 1)
+    assert.equal((await rowOf(TWEET))!.description, 'public again')
+  }
+})
+
+test('while X does not answer the card stays, up to a week', async () => {
+  await shareTweet('hello')
+  for (const trouble of [new FetchRefused('timed out'), new SiteAnswered(503), new SiteAnswered(429)]) {
+    web.pages.set(ASKED, trouble)
+    assert.equal(await checkAfter(2), 1)
+    assert.equal((await rowOf(TWEET))!.description, 'hello')
+  }
+  // It is tried again a few hours later, not every hour.
+  jobs.queued.length = 0
+  await service.checkXPosts()
+  assert.deepEqual(jobs.queued, [])
+  await age(TWEET, 'requested_at', '4 hours')
+  await service.checkXPosts()
+  assert.deepEqual(jobs.queued, [TWEET])
+
+  await checkAfter(8)
+  assert.equal(await wordsLeft(), 0)
+  assert.equal((await rowOf(TWEET))!.status, 'failed')
+  says('hello again')
+  assert.equal(await checkAfter(2), 1, 'and it comes back when X answers')
+  assert.equal((await rowOf(TWEET))!.status, 'ready')
+})
+
+test('with xPostCards off X is not asked, its words go from every card, and switching it on brings them back', async () => {
+  const id = await shareTweet('hello')
+  xPostCards = false
+  await service.checkXPosts()
+  assert.equal(await wordsLeft(), 0)
+  assert.equal((await posts.post(null, id))!.linkPreview, null)
+
+  // A link shared meanwhile: X's page says only "X", which is no card.
+  const other = 'https://x.com/ada/status/1845442658397049012'
+  web.html(other, '<html><head><title>X</title></head></html>')
+  await posts.create(bayo, other)
+  web.asked.length = 0
+  await service.request(other)
+  await service.buildPreview(other)
+  assert.deepEqual(web.asked, [other])
+  assert.equal((await rowOf(other))!.status, 'failed')
+
+  xPostCards = true
+  await age(other, 'fetched_at', '2 days')
+  await age(other, 'requested_at', '2 days')
+  assert.equal(await checkAfter(2), 2, 'both are asked for')
+  assert.equal((await rowOf(TWEET))!.description, 'hello')
+})
+
+test('an empty "X" card made before X posts had cards becomes a real one', async () => {
+  says('hello')
+  await posts.create(ada, TWEET)
+  await db.insert(linkPreviews).values({ url: TWEET, status: 'ready', title: 'X', siteName: 'x.com', fetchedAt: new Date() })
+  assert.equal(await checkAfter(1.1), 1)
+  const row = (await rowOf(TWEET))!
+  assert.deepEqual([row.kind, row.title, row.description], ['post', 'SpaceX', 'hello'])
 })

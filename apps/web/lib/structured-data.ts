@@ -9,7 +9,7 @@
 // link preview (mayShowMedia, ADR 0020 and 0025), whose signed addresses must
 // never be stored.
 
-import { mayShowMedia, memberName, previewText, type PreviewedPost } from './previews.ts'
+import { linkTitle, mayShowMedia, memberName, previewText, type PreviewedPost } from './previews.ts'
 
 type Origin = URL | string
 
@@ -43,6 +43,8 @@ function person(handle: string, name: string | null | undefined, origin: Origin)
 /** What structured data reads of a post: the preview's subset, and its counts. */
 export type StructuredPost = PreviewedPost & {
   createdAt: string
+  /** When its author last changed its words (docs/adr/0059). */
+  editedAt?: string | null
   likeCount: number
   replyCount: number
   repostCount: number
@@ -77,6 +79,7 @@ export function postStructuredData(post: StructuredPost, origin: Origin, more: {
     url,
     mainEntityOfPage: url,
     datePublished: post.createdAt,
+    ...(post.editedAt ? { dateModified: post.editedAt } : {}),
     author: person(post.authorHandle, post.authorName, origin),
     ...(words ? { text: words } : {}),
     ...(images.length > 0 ? { image: images } : {}),
@@ -121,7 +124,7 @@ function sharedContent(post: StructuredPost, origin: Origin) {
   const q = post.quote
   if (q && !q.unavailable) return { sharedContent: { '@type': 'SocialMediaPosting', url: at(`/p/${q.id}`, origin), author: person(q.authorHandle, q.authorName, origin) } }
   const card = post.linkPreview
-  if (card) return { sharedContent: { '@type': 'WebPage', url: card.url, headline: card.title } }
+  if (card) return { sharedContent: { '@type': 'WebPage', url: card.url, headline: linkTitle(card) } }
   return null
 }
 

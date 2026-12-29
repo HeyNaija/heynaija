@@ -567,7 +567,7 @@ export class TriviaService {
 
   /**
    * Changes a round until its first question opens. Once it is on the schedule its
-   * thread stays in its community (posts are never edited or moved), open pages
+   * thread stays in its community (its posts are never edited or moved), open pages
    * see the change at once, and The Arbiter says what changed: a new start time as
    * an update to its thread's story (docs/adr/0024), which brings the round back
    * into feeds and tells the story's followers; anything else as a reply.
@@ -588,7 +588,7 @@ export class TriviaService {
       if (scheduled && communityId !== round.communityId) {
         throw new TriviaError('not_editable', 'The Arbiter has already posted this round in its community, so it stays there. To move it, call it off and make it again.')
       }
-      // The poster is on The Arbiter's thread once it is on the schedule, and posts are
+      // The poster is on The Arbiter's thread once it is on the schedule, and its posts are
       // never edited. A form that sends none (or one no longer shown) changes nothing.
       if (scheduled && input.poster && (input.poster.id !== round.posterImageId || input.poster.alt !== round.posterAlt)) {
         throw new TriviaError('not_editable', 'The Arbiter has already posted this round with its poster, so the poster stays as it is.')

@@ -74,6 +74,12 @@ export const FLAGS = {
     owner: 'links',
     defaults: onEverywhere, // code in main: see LIVE_IN_MAIN in feature-flags.test.ts
   },
+  xPostCards: {
+    description:
+      'Cards for links to posts on X (docs/adr/0058): the author, words and day, asked of X’s embed service by our server, and checked every day so that a post deleted there goes from here. Needs `linkPreviews` too. Read for everyone, not per member. Off: within the hour X’s words are taken out of every card and the links stay; on again, the cards come back within a day or so.',
+    owner: 'links',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   games: {
     description: 'The Games section (docs/adr/0028): /games, its link in the sidebar and every /v1/games route. While Games is being built, an allow-list keeps it to named members.',
     owner: 'games',
@@ -161,6 +167,12 @@ export const FLAGS = {
     description:
       'Keke’s daily news without a check (ADR 0030): at 08:00 a draft no site moderator has approved or skipped is posted as Keke wrote it, with a line saying an AI wrote it and AI can make mistakes. A moderator can still edit, approve or skip it on /mod until then. Off: a draft nobody approves by 08:00 is missed and nothing is posted. Read for everyone, not per member. Needs kekeNews on.',
     owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  postEdits: {
+    description:
+      'Editing a post (docs/adr/0059): its author can change its words for 60 minutes after posting it, up to 5 times. Read per member. Off: nobody can edit; posts already edited keep their “Edited” mark, and what they said before can still be read.',
+    owner: 'posts',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
   electionGuide: {

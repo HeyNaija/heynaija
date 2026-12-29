@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { type Db, type LinkPreviewKind, linkPreviews } from '@heynaija/db'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { eq, type SQL, sql } from 'drizzle-orm'
+import { and, eq, type SQL, sql } from 'drizzle-orm'
 import sharp from 'sharp'
+import { FeatureFlags } from '../flags/feature-flags.js'
 import { CONTENT_SCANNER, type ContentScanner, NoScanner, OBJECT_STORE } from '../media/media.service.js'
 import type { ObjectStore } from '../media/object-store.js'
 import { DB } from '../tokens.js'
 import { cleanLine } from '../text.js'
 import { decodePage, type PageMeta, readPageMeta, TITLE_MAX } from './page-meta.js'
-import { type PageFetcher, SafeFetcher, WrongKind } from './safe-fetch.js'
+import { type PageFetcher, SafeFetcher, SiteAnswered, WrongKind } from './safe-fetch.js'
+import { fetchXPost, isOnX, X_POST_PATTERN, xPostId } from './x-post.js'
 import { isYouTubeVideo, youTubeMusicCover } from './youtube.js'
 
 export const LINK_JOBS = Symbol('LINK_JOBS')
@@ -31,6 +33,15 @@ const FRESH_FOR = "interval '7 days'"
 const RETRY_FAILED_AFTER = "interval '1 hour'"
 const LOST_AFTER = "interval '10 minutes'"
 
+// A post on X is asked for again every day, since X wants one that was deleted or made
+// private taken off other sites. When X does not say, it is asked again after a few
+// hours, and a card it has not confirmed for a week is taken down.
+const X_CHECK_AFTER = "interval '24 hours'"
+const X_RETRY_AFTER = "interval '3 hours'"
+const X_UNCONFIRMED_MAX_MS = 7 * 24 * 60 * 60 * 1000
+// The most asked about in an hour, the longest-unchecked first: 4,800 cards a day.
+const X_CHECKS_AN_HOUR = 200
+
 // Some pages put their tags far down: YouTube's watch pages have over 800 KB of
 // script before their title.
 export const PAGE_MAX_BYTES = 2 * 1024 * 1024
@@ -39,6 +50,20 @@ const THUMBNAIL_EDGE = 640
 // Smaller than this is a logo or an icon, not a picture worth a card of its own.
 const THUMBNAIL_MIN = { width: 200, height: 100 }
 const THUMBNAIL_FORMATS = ['jpeg', 'png', 'webp', 'gif', 'avif']
+
+/** A link with no card, and nothing left of the one it had. */
+const NO_CARD = {
+  status: 'failed',
+  title: null,
+  description: null,
+  siteName: null,
+  highlight: null,
+  imageId: null,
+  imageWidth: null,
+  imageHeight: null,
+  postedAt: null,
+  hasMedia: false,
+} as const
 
 /**
  * The card a kind of page is drawn as. A song is drawn as an article is, its cover
@@ -64,6 +89,7 @@ export class LinksService {
     @Inject(LINK_JOBS) private readonly jobs: LinkJobs,
     @Optional() @Inject(PAGE_FETCHER) private readonly fetcher: PageFetcher = new SafeFetcher(),
     @Optional() @Inject(CONTENT_SCANNER) private readonly scanner: ContentScanner = new NoScanner(),
+    @Optional() @Inject(FeatureFlags) private readonly flags: Pick<FeatureFlags, 'onForAnyone'> = { onForAnyone: async () => true },
   ) {}
 
   /**
@@ -108,6 +134,9 @@ export class LinksService {
     const [row] = await this.db.select().from(linkPreviews).where(eq(linkPreviews.url, url))
     if (!row) return
 
+    const xPost = xPostId(url)
+    if (xPost && (await this.flags.onForAnyone('xPostCards'))) return this.buildXPost(row, xPost)
+
     let page
     try {
       page = await this.fetcher.get(url, {
@@ -144,6 +173,9 @@ export class LinksService {
     // away ("Your browser is deprecated. Please upgrade."): no card rather than that one.
     if (isYouTubeVideo(url) && meta.kind !== 'video' && meta.kind !== 'music') return this.giveUp(url, 'YouTube did not describe the video')
 
+    // X sends our reader a page titled "X" and nothing else, whatever the address.
+    if (isOnX(url) && meta.title === 'X' && !meta.description) return this.giveUp(url, 'X did not describe the page')
+
     // A picture that cannot be used leaves a card without one rather than no card.
     // A song on YouTube Music tries its video's frame, the plain cover, first (youtube.ts).
     let image: { id: string; width: number; height: number } | null = null
@@ -166,6 +198,77 @@ export class LinksService {
       })
       .where(eq(linkPreviews.url, url))
     if (row.imageId) await this.store.remove('media', imageKey(row.imageId))
+  }
+
+  /**
+   * A post on X: its author, words and day, from X's embed service (x-post.ts). One X
+   * says is not there loses its words here too, where any other page's card would stay.
+   */
+  private async buildXPost(row: typeof linkPreviews.$inferSelect, id: string): Promise<void> {
+    let post
+    try {
+      post = await fetchXPost(this.fetcher, id)
+    } catch (error) {
+      const status = error instanceof SiteAnswered ? error.status : null
+      if (status === 404 || status === 410) return this.dropXPost(row, 'gone')
+      // 401 and 403 are a private post, or X turning us away: no card either way, but asked again.
+      const refused = status === 401 || status === 403
+      const confirmed = row.fetchedAt && Date.now() - row.fetchedAt.getTime() < X_UNCONFIRMED_MAX_MS
+      if (!refused && confirmed && row.status === 'ready' && row.kind === 'post') return
+      this.log.debug(`no answer about ${row.url}: ${error instanceof Error ? error.message : error}`)
+    }
+    if (!post) return this.dropXPost(row, 'unread')
+    await this.db
+      .update(linkPreviews)
+      .set({
+        status: 'ready',
+        kind: 'post',
+        title: post.name,
+        highlight: post.handle,
+        description: post.words,
+        siteName: 'X',
+        postedAt: post.postedAt,
+        hasMedia: post.hasMedia,
+        imageId: null,
+        imageWidth: null,
+        imageHeight: null,
+        fetchedAt: new Date(),
+      })
+      .where(eq(linkPreviews.url, row.url))
+    if (row.imageId) await this.store.remove('media', imageKey(row.imageId))
+  }
+
+  /** Leaves the link without a card and keeps nothing of the post. One that is `gone` is not asked for again unless someone links to it. */
+  private async dropXPost(row: typeof linkPreviews.$inferSelect, why: 'gone' | 'unread'): Promise<void> {
+    await this.db
+      .update(linkPreviews)
+      .set({ ...NO_CARD, kind: why === 'gone' ? 'post' : 'article', fetchedAt: new Date() })
+      .where(eq(linkPreviews.url, row.url))
+    if (row.imageId) await this.store.remove('media', imageKey(row.imageId))
+  }
+
+  /**
+   * Keeps the cards of X posts true. Runs hourly: queues the ones not checked for a day,
+   * and any X link still without a card (one X did not answer about, or one posted while
+   * `xPostCards` was off). With the flag off, X's words are taken out of every card, so
+   * that switching it off is enough if X asks us to stop; switching it on brings them back.
+   */
+  async checkXPosts(): Promise<void> {
+    if (!(await this.flags.onForAnyone('xPostCards'))) {
+      await this.db.update(linkPreviews).set({ ...NO_CARD, kind: 'article' }).where(and(eq(linkPreviews.kind, 'post'), eq(linkPreviews.status, 'ready')))
+      return
+    }
+    const { rows } = await this.db.execute<{ url: string }>(sql`
+      update link_previews set requested_at = now() where url in (
+        select lp.url from link_previews lp
+        where lp.url ~ ${X_POST_PATTERN}
+          and (lp.status = 'ready' or (lp.status = 'failed' and lp.kind <> 'post'))
+          and lp.fetched_at < now() - ${sql.raw(X_CHECK_AFTER)}
+          and lp.requested_at < now() - ${sql.raw(X_RETRY_AFTER)}
+          and exists(select 1 from posts p where p.link_url = lp.url)
+        order by lp.fetched_at limit ${X_CHECKS_AN_HOUR})
+      returning url`)
+    for (const { url } of rows) await this.jobs.buildPreview(url)
   }
 
   /**
@@ -412,6 +515,9 @@ export type LinkPreview = {
   /** The one fact the card puts forward: a price, a date, an @handle, a running time. */
   highlight: string | null
   image: { src: string; width: number; height: number } | null
+  /** Of a `post` (one on X) only: when it was posted, and whether it has pictures or a video to see there. */
+  postedAt?: string | null
+  hasMedia?: boolean
 }
 
 export type LinkPreviewRow = {
@@ -424,6 +530,9 @@ export type LinkPreviewRow = {
   imageId: string | null
   imageWidth: number | null
   imageHeight: number | null
+  /** A Date from the table, or as Postgres writes one in JSON. */
+  postedAt: Date | string | null
+  hasMedia: boolean
 }
 
 export const toLinkPreview = (row: LinkPreviewRow | null): LinkPreview | null =>
@@ -439,6 +548,7 @@ export const toLinkPreview = (row: LinkPreviewRow | null): LinkPreview | null =>
           row.imageId && row.imageWidth && row.imageHeight
             ? { src: linkImagePath(row.imageId), width: row.imageWidth, height: row.imageHeight }
             : null,
+        ...(row.kind === 'post' ? { postedAt: row.postedAt ? new Date(row.postedAt).toISOString() : null, hasMedia: row.hasMedia } : {}),
       }
     : null
 
@@ -449,5 +559,5 @@ export const toLinkPreview = (row: LinkPreviewRow | null): LinkPreview | null =>
 export const linkPreviewOf = (linkUrl: SQL) =>
   sql<LinkPreviewRow | null>`case when ${linkUrl} is null then null else (
     select json_build_object('url', lp.url, 'title', lp.title, 'description', lp.description, 'siteName', lp.site_name, 'kind', lp.kind, 'highlight', lp.highlight,
-      'imageId', lp.image_id, 'imageWidth', lp.image_width, 'imageHeight', lp.image_height)
+      'imageId', lp.image_id, 'imageWidth', lp.image_width, 'imageHeight', lp.image_height, 'postedAt', lp.posted_at, 'hasMedia', lp.has_media)
     from link_previews lp where lp.url = ${linkUrl} and lp.status = 'ready') end`

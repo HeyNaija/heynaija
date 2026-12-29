@@ -414,7 +414,7 @@ const POSTER_WORDS: PictureWords = {
 
 /**
  * The picture on The Arbiter's post about the round, or none. Once the round is on
- * the schedule the post is up, and posts are never edited, so it stays as it is.
+ * the schedule the post is up, and The Arbiter never edits one, so it stays as it is.
  */
 function PosterField({
   poster,

@@ -118,6 +118,7 @@ or still has to look at. Their other posts are **ordinary posts**.
 | Data | At request | At erase | Class |
 | --- | --- | --- | --- |
 | Ordinary posts (`posts`) | hidden | `deleted_at` set if not already; `text` `''`, `link_url`, `quote_post_id`, `gif_provider`, `gif_id` and `gif_alt` (a GIF picked from a provider such as GIPHY, with its description) null | blank; the row stays as the parent of others' replies and the target of their likes, reports and notifications |
+| What ordinary posts said before an edit (`post_versions`, ADR 0059) | hidden | deleted; `edited_at` and `text_links` null on the post. Evidence posts keep theirs until the retention sweep | delete |
 | Mentions and hashtags in ordinary posts (`post_mentions`, `post_hashtags` by `post_id`) | hidden | deleted | delete |
 | Evidence posts | hidden | `deleted_at` set; text, link, GIF, mentions and hashtags kept until the retention sweep | keep until sweep |
 | Mentions of them in other people's posts (`post_mentions.member_id`) | — | deleted, so the `@handle` stays plain text | delete |

@@ -11,6 +11,7 @@ import {
   communityTitle,
   defaultPreviewImage,
   excerpt,
+  linkTitle,
   mayShowMedia,
   pageCardImage,
   postDescription,
@@ -66,6 +67,16 @@ test('a post with no words is named by what it carries', () => {
   assert.equal(postTitle({ ...none, poll: poll(false, [1]) }), 'Ada Obi on HeyNaija: Poll · 1 vote')
   assert.equal(postTitle({ ...none, linkPreview: card }), 'Ada Obi on HeyNaija: Link to Punch')
   assert.equal(postTitle(none), 'Ada Obi on HeyNaija')
+})
+
+test('a post on X is named by who wrote it, never by its words', () => {
+  const onX = { url: 'https://x.com/SpaceX/status/20', title: 'SpaceX', description: 'Caught it', siteName: 'X', kind: 'post', highlight: '@SpaceX', image: null }
+  assert.equal(linkTitle(onX), 'SpaceX (@SpaceX) on X')
+  assert.equal(linkTitle({ ...onX, title: '@SpaceX' }), '@SpaceX on X')
+  assert.equal(linkTitle(card), card.title)
+  const only = { ...post, text: onX.url, links: [{ start: 0, length: onX.url.length, url: onX.url }], linkPreview: onX }
+  assert.equal(postTitle(only), 'Ada Obi on HeyNaija: Post by SpaceX (@SpaceX) on X')
+  assert.equal(postDescription(only), 'Post by SpaceX (@SpaceX) on X')
 })
 
 test("a link card's own address is left out of the words, as X leaves out its t.co link", () => {

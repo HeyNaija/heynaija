@@ -13,6 +13,7 @@ export const FLASH_MAX_AGE = 30
 
 export const FLASH_MESSAGES = {
   post_deleted: { kind: 'success', message: 'Post deleted' },
+  post_edited: { kind: 'success', message: 'Your post has been edited' },
   blocked: { kind: 'success', message: 'Blocked. You will no longer see each other’s posts.' },
   pinned_to_profile: { kind: 'success', message: 'Pinned to your profile' },
   unpinned_from_profile: { kind: 'success', message: 'Unpinned from your profile' },

@@ -1389,10 +1389,12 @@ summary.menu::-webkit-details-marker {
 .community-discovery > span > span { font-size: 11px; }
 .community-discovery .community-mark { background: var(--surface); }
 .post-list { display: flex; flex-direction: column; gap: 14px; }
+/* --card-pad: the space at a post's sides, which a row of pictures slides through to the card's edges. */
 .post-card {
+  --card-pad: 20px;
   position: relative;
   scroll-margin-top: 150px;
-  padding: 20px 20px 10px;
+  padding: 20px var(--card-pad) 10px;
   transition: border-color 0.15s;
 }
 .post-card.is-clickable:hover { border-color: var(--line-strong); }
@@ -1446,6 +1448,15 @@ summary.menu::-webkit-details-marker {
 .link-card.is-image { width: fit-content; max-width: 100%; }
 .link-card.is-image .link-card-image { align-self: center; width: auto; max-width: 100%; height: auto; max-height: min(480px, 70vh); object-fit: contain; }
 .link-card.is-image .link-card-body { width: 0; min-width: 100%; }
+/* A post on X (ADR 0058): who, when, and its words at reading size, whole unless they run very long. */
+.link-card-by { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.link-card-by svg { flex-shrink: 0; }
+.link-card.is-post .link-card-body { gap: 0; padding: 14px 16px; }
+.link-card.is-post .link-card-title { font-size: 14px; font-weight: 700; -webkit-line-clamp: 1; }
+.link-card-handle { overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.link-card-handle > span + time::before { content: "·"; margin: 0 6px; }
+.link-card-words { display: -webkit-box; margin-top: 8px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 14; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.link-card-see { margin-top: 10px; color: var(--accent-strong); font-size: 13px; font-weight: 600; }
 .link-card-body { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 10px 12px; }
 .link-card-host { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-title, .link-card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -1597,9 +1608,9 @@ a.quoted-post:hover { border-color: var(--accent-strong); }
 .composer-quote, .composer-link { margin-top: 12px; }
 .post-body { font-size: var(--post-text-size); line-height: var(--post-text-leading); }
 ol.post-list { margin-inline: 0; }
-ol.post-list .post-card { padding-inline: 18px; }
-.post-card.is-focused { padding: 24px 24px 12px; }
-.post-card.is-reply { padding: var(--reply-padding); }
+ol.post-list .post-card { --card-pad: 18px; padding-inline: var(--card-pad); }
+.post-card.is-focused { --card-pad: 24px; padding: 24px var(--card-pad) 12px; }
+.post-card.is-reply { --card-pad: 14px; padding: var(--reply-padding); }
 .post-card.is-reply .post-header { gap: 10px; align-items: flex-start; }
 .post-card.is-reply .post-identity { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 8px; min-height: 32px; }
 .post-card.is-reply .post-author { min-width: 0; max-width: 100%; }
@@ -1611,6 +1622,8 @@ ol.post-list .post-card { padding-inline: 18px; }
 .thread-author-label { color: var(--accent-strong); font-size: var(--post-meta-size); font-weight: 600; line-height: 18px; }
 /* On the focused post's details line the handle gives way first, so the label never breaks. */
 .post-meta > .thread-author-label { flex: none; }
+/* The post in focus gives its time in full; with Edited and Author after it, that is wider than a small phone. */
+.post-card.is-focused .post-meta { flex-wrap: wrap; }
 .thread-view { gap: 14px; }
 /* The earlier conversation, open above the post in focus: each post is a reply card, and a
    short line in the gap joins the bottom edge of one card to the top edge of the next, on
@@ -1864,56 +1877,94 @@ a.notification-row:hover {
   background: var(--accent);
 }
 
-/* Images on a post: one keeps its shape, two to four tile a 16:9 frame. The
-   frame is sized before the images load, so nothing jumps. As on Threads and X,
-   media never takes more than --media-max-h of the screen's height: a tall
-   picture or video is narrower instead of taller, and the viewer shows it large. */
+/* Images on a post: one keeps its shape; two to four sit in a row that slides, or side
+   by side when two fit (lib/media-row.ts). The space is set before the images load, so
+   nothing jumps. As on Threads and X, media never takes more than --media-max-h of the
+   screen's height: a tall picture or video is narrower instead of taller, and the
+   viewer shows it large. */
 :root { --media-max-h: 320px; }
 /* A computer's screen has room for more: still under half its height. */
 @media (min-width: 720px) and (min-height: 760px) { :root { --media-max-h: 420px; } }
 .post-images {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  overflow: hidden;
-  gap: 2px;
+  position: relative;
+  display: flex;
+  gap: 4px; /* MEDIA_GAP in lib/media-row.ts */
   width: 100%;
-  max-width: calc(var(--media-max-h) * 16 / 9);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--line);
 }
 .post-images[data-count="1"] {
   width: min(100%, calc(var(--media-max-h) * var(--ratio)));
-  max-width: none;
 }
 .post-images.is-compact {
   --media-max-h: 200px;
 }
-.post-card .post-images {
-  border-radius: var(--r-control);
+/* Two side by side: they fill the width, each as wide as its shape needs at the height they share. */
+.post-images.is-pair {
+  max-width: calc(var(--media-max-h) * var(--ratio));
 }
-.post-images[data-count="2"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.post-images.is-slide {
+  max-height: var(--media-max-h);
 }
-.post-images[data-count="3"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+/* The row slides through the card's own side space to its edges, so a picture cut off
+   there says there is more. Its first picture still lines up with the text. */
+.post-images-track {
+  --bleed: var(--card-pad, 0px);
+  position: absolute;
+  inset: 0 calc(-1 * var(--bleed));
+  display: flex;
+  gap: 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding-inline: var(--bleed);
+  scroll-padding-inline: var(--bleed);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
 }
-.post-images[data-count="3"] > .post-image:first-child {
-  grid-row: span 2;
+.post-images-track::-webkit-scrollbar { display: none; }
+/* Under the cover of a sensitive post, which cuts at its own edges. */
+.media-cover .post-images-track { --bleed: 0px; }
+.is-slide .post-image {
+  flex: none;
+  height: 100%;
+  max-width: 80%;
+  aspect-ratio: var(--shape);
+  scroll-snap-align: center;
 }
-.post-images[data-count="4"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+.is-pair .post-image {
+  flex: var(--shape) 1 0;
+}
+/* The way along with a mouse: shown while it is over the pictures. */
+.post-images > .post-images-btn.post-images-btn {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  display: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  translate: 0 -50%;
+}
+.post-images-btn.is-prev { left: 8px; }
+.post-images-btn.is-next { right: 8px; }
+.post-images > .post-images-btn.post-images-btn:hover { background: var(--panel); }
+@media (hover: hover) and (pointer: fine) {
+  .post-images:hover > .post-images-btn.post-images-btn:not([hidden]) { display: inline-flex; }
 }
 .post-image {
   position: relative;
   display: block;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
   background: var(--panel);
 }
+.post-images[data-count="1"] > .post-image { flex: 1; }
 .post-image img {
   position: absolute;
   inset: 0;
@@ -2751,8 +2802,8 @@ a.result-row:hover { color: var(--accent-strong); }
   .feed-tabs { top: 64px; }
   .page-title { font-size: 26px; }
   .square-composer { padding: 16px; }
-  .post-card, .post-list .post-card { padding: 18px 16px 8px; }
-  .post-card.is-focused { padding: 20px 18px 10px; }
+  .post-card, .post-list .post-card { --card-pad: 16px; padding: 18px var(--card-pad) 8px; }
+  .post-card.is-focused { --card-pad: 18px; padding: 20px var(--card-pad) 10px; }
   /* Narrow indents, 12px a level, so the fifth level still keeps most of the width. The line
      stays clear of the card's rounded corner, so it starts a gap below it. */
   .thread-children { --thread-gutter: 10px; margin-top: var(--reply-gap); margin-left: 2px; padding: 0 0 0 var(--thread-gutter); }
@@ -2791,7 +2842,7 @@ a.result-row:hover { color: var(--accent-strong); }
   .composer-audience svg { display: none; }
   .composer-count { font-size: 10px; }
   .composer-submit { min-width: 54px; padding-inline: 12px; font-size: 12px; }
-  .post-card, .post-list .post-card { padding: 16px 14px 6px; }
+  .post-card, .post-list .post-card { --card-pad: 14px; padding: 16px var(--card-pad) 6px; }
   .post-card > .flex { gap: 10px; }
   .story-entry { --story-axis: 36px; }
   .page-header, .content-panel, .community-card, .governance-section { padding: 18px; }

@@ -1,5 +1,6 @@
 import type { LinkKind, LinkPreview } from '@/lib/api'
-import { DocumentIcon, MapPinIcon } from './icons'
+import { DocumentIcon, MapPinIcon, XBrandIcon } from './icons'
+import { LocalTime } from './local-time'
 
 /** The short name of a file's kind for its badge: "PDF" from "PDF · 1.9 MB", "DOC" from "Word document". */
 function fileBadge(description: string | null): string {
@@ -12,7 +13,7 @@ function fileBadge(description: string | null): string {
  * poster), on the right (an article's, a product's), small on the left (cover art,
  * a book's cover, a profile's avatar) or whole (a picture linked straight to).
  */
-const LAYOUT: Record<LinkKind, 'top' | 'right' | 'left' | 'whole'> = {
+const LAYOUT: Record<Exclude<LinkKind, 'post'>, 'top' | 'right' | 'left' | 'whole'> = {
   video: 'top',
   event: 'top',
   image: 'whole',
@@ -36,7 +37,8 @@ const LAYOUT: Record<LinkKind, 'top' | 'right' | 'left' | 'whole'> = {
  * it (an artist, a venue, an author, a bio), and the one fact it puts forward in
  * the accent colour (a price, a date, an @handle, a running time).
  */
-export function LinkCard({ preview, saver = false }: { preview: LinkPreview; saver?: boolean }) {
+export function LinkCard({ preview, saver = false, now = 0 }: { preview: LinkPreview; saver?: boolean; /** When the server drew the page; a card first drawn in the browser needs none. */ now?: number }) {
+  if (preview.kind === 'post') return <XPostCard preview={preview} now={now} />
   // Saving data: the text stays, the picture is left out.
   const image = saver ? null : preview.image
   let host = ''
@@ -99,6 +101,36 @@ export function LinkCard({ preview, saver = false }: { preview: LinkPreview; sav
           <span className="sr-only"> (opens in a new tab)</span>
         </span>
       )}
+    </a>
+  )
+}
+
+/**
+ * A post on X (ADR 0058): who wrote it, when, and all of its words, to be read here.
+ * Its pictures or video are on X, and the last line says so. One link, like every
+ * card, to the address the member shared.
+ */
+function XPostCard({ preview, now }: { preview: LinkPreview; now: number }) {
+  const { title: name, highlight: handle } = preview
+  return (
+    <a href={preview.url} target="_blank" rel="nofollow noopener noreferrer ugc" className="link-card is-post">
+      <span className="link-card-body">
+        <span className="link-card-by">
+          <span className="link-card-title">{name}</span>
+          <XBrandIcon size={16} />
+        </span>
+        <span className="link-card-handle">
+          {handle && handle !== name ? <span>{handle}</span> : null}
+          {preview.postedAt ? <LocalTime at={preview.postedAt} now={now} /> : null}
+        </span>
+        {preview.description ? (
+          <span className="link-card-words" dir="auto">
+            {preview.description}
+          </span>
+        ) : null}
+        <span className="link-card-see">{preview.hasMedia ? 'See the picture or video on X' : 'View on X'}</span>
+        <span className="sr-only"> (opens in a new tab)</span>
+      </span>
     </a>
   )
 }

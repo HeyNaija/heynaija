@@ -84,7 +84,10 @@ export class LinkWorker implements JobRunner {
       QUEUE,
       processorFor(this.log, {
         preview: (data: { url: string }) => withDeadline(this.links.buildPreview(data.url), JOB_TIMEOUT_MS),
-        sweep: () => this.links.sweep(),
+        sweep: async () => {
+          await this.links.sweep()
+          await this.links.checkXPosts()
+        },
       }),
       { connection: connection(this.env), concurrency: CONCURRENCY },
     )

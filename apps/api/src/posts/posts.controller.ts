@@ -61,6 +61,7 @@ import { ReplyAudienceNotAllowedError } from '../governance/minors.js'
 import { DISCOVER_RULES, discoverPageQuery } from './discover.js'
 import { parseHashtag } from './hashtags.js'
 import { GIF_PROVIDERS, isGifProviderName } from '../gifs/registry.js'
+import { editPostInput, PostEditError, PostEditsService } from './post-edits.service.js'
 import { replyOrderQuery, replyPageQuery } from './reply-cursor.js'
 
 const createPostBody = newPost(slugParam)
@@ -94,6 +95,7 @@ export class PostsController {
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
     @Inject(FeatureFlags) private readonly flags: FeatureFlags,
+    @Inject(PostEditsService) private readonly edits: PostEditsService,
     // Video (ADR 0019). Without the gate video is closed: a post cannot be made with one.
     @Optional() @Inject(VideoGate) private readonly videoGate?: VideoGate,
     @Optional() @Inject(VideoService) private readonly videos?: VideoService,
@@ -192,6 +194,15 @@ export class PostsController {
     return post
   }
 
+  /** What a post says now and what it said before its author edited it, newest first (docs/adr/0059). */
+  @Get('posts/:id/versions')
+  @UseGuards(OptionalSessionGuard)
+  async versions(@Req() req: MaybeAuthedRequest, @Param('id') id: string) {
+    const versions = await this.edits.versions(req.member?.id ?? null, postId(id))
+    if (!versions) throw new NotFoundException()
+    return { versions }
+  }
+
   @Post('posts')
   @UseGuards(SessionGuard)
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
@@ -288,6 +299,32 @@ export class PostsController {
     const url = previewUrlOf(written)
     if (!url) return { url: null, preview: null, pending: false }
     return { url, ...(await this.links.draft(url)) }
+  }
+
+  /**
+   * Changes the words of the member's own post, for 60 minutes after posting it
+   * (docs/adr/0059). Answers with the post as it now is, or 404 for one that is not
+   * theirs. Counted with new posts: it writes, tells members and reads links as one does.
+   */
+  @Put('posts/:id/text')
+  @UseGuards(SessionGuard, FeatureGuard)
+  @Feature('postEdits')
+  async edit(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(editPostInput, body)
+    await this.limits.hit('post', req.member.id)
+    try {
+      const edited = await this.edits.edit(req.member.id, postId(id), input)
+      if (!edited) throw new NotFoundException()
+      if (edited.newLink && (await this.flags.isEnabled('linkPreviews', req.member.id))) await this.links.request(edited.newLink)
+    } catch (err) {
+      if (err instanceof PostEditError) throw new BadRequestException({ code: err.code, message: err.message })
+      if (err instanceof TextLinksError) throw new BadRequestException({ code: 'text_links_invalid', message: err.message })
+      if (err instanceof CircleRefusedError) throw circleHttpError(err)
+      throw err
+    }
+    const post = await this.posts.post(req.member.id, id)
+    if (!post) throw new NotFoundException()
+    return post
   }
 
   @Put('posts/:id/reply-audience')

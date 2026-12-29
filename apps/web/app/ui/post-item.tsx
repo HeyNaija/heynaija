@@ -78,8 +78,8 @@ async function SaverGif({ gif }: { gif: NonNullable<Post['gif']> }) {
 async function SaverQuote({ quote, now }: { quote: NonNullable<Post['quote']>; now: number }) {
   return <QuotedPostCard quote={quote} now={now} saver={await currentDataSaver()} />
 }
-async function SaverLinkCard({ preview }: { preview: NonNullable<Post['linkPreview']> }) {
-  return <LinkCard preview={preview} saver={await currentDataSaver()} />
+async function SaverLinkCard({ preview, now }: { preview: NonNullable<Post['linkPreview']>; now: number }) {
+  return <LinkCard preview={preview} now={now} saver={await currentDataSaver()} />
 }
 
 /**
@@ -100,6 +100,18 @@ async function SensitiveMenuItem({ post }: { post: Post }) {
       <input type="hidden" name="on" value={marked ? '0' : '1'} />
       <SubmitButton className="menu-item">{marked ? 'Remove sensitive mark' : 'Mark as sensitive'}</SubmitButton>
     </form>
+  )
+}
+
+/** Edit, for the author, while the post can still be edited (docs/adr/0059). */
+async function EditMenuItem({ post }: { post: Post }) {
+  if (!post.viewerEdit) return null
+  const viewer = await getViewer()
+  if (viewer.state !== 'member' || !viewer.me.features?.postEdits) return null
+  return (
+    <Link prefetch={false} href={`/p/${post.id}/edit#compose`} className="menu-item">
+      Edit post
+    </Link>
   )
 }
 
@@ -302,6 +314,15 @@ export function PostItem({
                 <Link prefetch={false} href={href} className="shrink-0 hover:underline">
                   {focused ? <LocalTime at={post.createdAt} as="posted" title /> : <LocalTime at={post.createdAt} now={now} title />}
                 </Link>
+                {/* Everyone can see that its words changed, and read what they were (docs/adr/0059). */}
+                {post.editedAt ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <Link prefetch={false} href={`/p/${post.id}/history`} className="shrink-0 hover:underline">
+                      Edited<span className="sr-only">. See what it said before.</span>
+                    </Link>
+                  </>
+                ) : null}
                 {focused && inThread ? <ThreadAuthorLabel authorId={post.authorId} separator /> : null}
                 {/* A story's first post in focus has the story bar under it instead. */}
                 {post.story && (post.story.number > 0 || !focused) ? (
@@ -347,6 +368,7 @@ export function PostItem({
                 ) : null}
                 {post.authorId === viewerId ? (
                   <>
+                    <EditMenuItem post={post} />
                     {post.replyParentId || gist ? null : (
                       <>
                         {/* Any of your top-level posts becomes a story with its first update (docs/adr/0024),
@@ -481,7 +503,7 @@ export function PostItem({
       {post.linkPreview && !post.images.length && !post.video && !post.gif && !post.quote ? (
         <div className="mt-3">
           <MediaCover covered={post.coverMedia && post.linkPreview.image !== null}>
-            <SaverLinkCard preview={post.linkPreview} />
+            <SaverLinkCard preview={post.linkPreview} now={now} />
           </MediaCover>
         </div>
       ) : null}

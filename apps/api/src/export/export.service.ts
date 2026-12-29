@@ -27,6 +27,7 @@ import {
   pollOptions,
   pollVotes,
   postMentions,
+  postVersions,
   postPolls,
   posts,
   problemDetails,
@@ -63,7 +64,7 @@ import { describeTime } from '../games/chess/time-controls.js'
 import { DB } from '../tokens.js'
 
 /** Bumped whenever the shape below changes, so people and tools can tell exports apart. */
-export const EXPORT_FORMAT = 'heynaija-export/35'
+export const EXPORT_FORMAT = 'heynaija-export/36'
 
 /**
  * Everything HeyNaija holds about one member, for them to download (PLAN.md §1:
@@ -94,6 +95,7 @@ export class ExportService {
       images,
       videos,
       mentioned,
+      earlierWords,
       createdPollOptions,
       pollVotesCast,
       liked,
@@ -124,6 +126,7 @@ export class ExportService {
           id: posts.id,
           text: posts.text,
           createdAt: posts.createdAt,
+          editedAt: posts.editedAt,
           replyTo: posts.replyParentId,
           quoteOf: posts.quotePostId,
           storyOf: posts.storyId,
@@ -166,6 +169,18 @@ export class ExportService {
         .innerJoin(other, eq(other.id, postMentions.memberId))
         .where(eq(posts.authorId, memberId))
         .orderBy(asc(postMentions.start)),
+      db
+        .select({
+          postId: postVersions.postId,
+          text: postVersions.text,
+          linksBehindWords: postVersions.textLinks,
+          publishedAt: postVersions.publishedAt,
+          replacedAt: postVersions.replacedAt,
+        })
+        .from(postVersions)
+        .innerJoin(posts, eq(posts.id, postVersions.postId))
+        .where(eq(posts.authorId, memberId))
+        .orderBy(asc(postVersions.number)),
       db
         .select({
           postId: postPolls.postId,
@@ -364,6 +379,9 @@ export class ExportService {
       if (!list.includes(handle)) list.push(handle)
       mentionsByPost.set(postId, list)
     }
+    // What each post said before it was edited (docs/adr/0059), oldest first.
+    const earlierByPost = new Map<string, Omit<(typeof earlierWords)[number], 'postId'>[]>()
+    for (const { postId, ...version } of earlierWords) earlierByPost.set(postId, [...(earlierByPost.get(postId) ?? []), version])
     const pollsByPost = new Map<string, {
       multiple: boolean
       expiresAt: Date | null
@@ -412,6 +430,7 @@ export class ExportService {
         images: imagesByPost.get(p.id) ?? [],
         videos: videosByPost.get(p.id) ?? [],
         mentions: mentionsByPost.get(p.id) ?? [],
+        earlierVersions: earlierByPost.get(p.id) ?? [],
         poll: pollsByPost.get(p.id) ?? null,
       })),
       pollVotes: pollVotesCast,

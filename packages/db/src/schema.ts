@@ -256,7 +256,7 @@ export const videoRenditions = pgTable(
 /** A link behind words in a post's text (posts.text_links). */
 export type TextLink = { start: number; length: number; url: string }
 
-export const LINK_PREVIEW_KINDS = ['article', 'video', 'image', 'document', 'music', 'podcast', 'product', 'event', 'book', 'profile', 'place'] as const
+export const LINK_PREVIEW_KINDS = ['article', 'video', 'image', 'document', 'music', 'podcast', 'product', 'event', 'book', 'profile', 'place', 'post'] as const
 export type LinkPreviewKind = (typeof LINK_PREVIEW_KINDS)[number]
 
 export const linkPreviews = pgTable(
@@ -273,7 +273,9 @@ export const linkPreviews = pgTable(
     // frame above the title), an image (a link straight to a picture, shown whole) or a
     // document (a link straight to a file such as a PDF: its name, kind and size), or
     // what the page says it is: music, a podcast, a product, an event, a book, a
-    // profile or a place, each with its own card.
+    // profile or a place, each with its own card. A `post` is one on X (docs/adr/0058):
+    // its author is the title, their @handle the highlight, its words the description.
+    // One that is 'failed' is a post X says is not there, which is not asked for again.
     kind: text('kind', { enum: LINK_PREVIEW_KINDS }).notNull().default('article'),
     // The one fact the card puts forward, as text: a price ("₦330,000"), a date ("Fri 18
     // Dec 2026, 9:00"), an @handle, a running time. Null when there is none.
@@ -283,6 +285,10 @@ export const linkPreviews = pgTable(
     imageId: uuid('image_id'),
     imageWidth: integer('image_width'),
     imageHeight: integer('image_height'),
+    // Of a `post` only: when it was posted, and whether it has pictures or a video, which
+    // its card says but does not show.
+    postedAt: ts('posted_at'),
+    hasMedia: boolean('has_media').notNull().default(false),
     requestedAt: ts('requested_at').notNull().defaultNow(),
     fetchedAt: ts('fetched_at'),
   },
@@ -382,6 +388,9 @@ export const posts = pgTable(
     // be quoted, reposted or pinned. Null for every other post.
     circleId: uuid('circle_id').references((): AnyPgColumn => circles.id),
     createdAt: ts('created_at').notNull().defaultNow(),
+    // When its author last changed its words (docs/adr/0059), or null. What it said
+    // before is in post_versions.
+    editedAt: ts('edited_at'),
     // Marked sensitive (ADR 0020, the 18+ label), with everything attached to it:
     // never shown to anyone who does not count as an adult, and its images and
     // video covered until an adult chooses to see them. Null when unmarked.
@@ -446,6 +455,25 @@ export const posts = pgTable(
     // Full-text search. 'simple' (no stemming) suits mixed English, Pidgin and names.
     index('posts_text_search_idx').using('gin', sql`to_tsvector('simple', ${t.text})`),
   ],
+)
+
+// What a post said before its author edited it (docs/adr/0059): one row for each time
+// its words were replaced, readable by anyone who can read the post. `number` is 1 for
+// the post as first published; the words it has now are on the post itself. Pictures,
+// video and a GIF stay as they were posted, so they are not here.
+export const postVersions = pgTable(
+  'post_versions',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    text: text('text').notNull(),
+    textLinks: jsonb('text_links').$type<TextLink[]>(),
+    publishedAt: ts('published_at').notNull(),
+    replacedAt: ts('replaced_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.number] })],
 )
 
 // An informal social poll attached to one post. This is deliberately separate

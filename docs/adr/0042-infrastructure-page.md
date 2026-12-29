@@ -180,7 +180,8 @@ their own.
 ## Consequences
 
 - **One more cron line and, from PR 2, a container on each server:** the status file
-  every minute, and the `status` container, held to 64 MB and a quarter of a core.
+  every minute, and the `status` container, held to 192 MB and a quarter of a core
+  (64 MB until 28 December 2026, too little after a restart of the server).
   `docker stats` in the status file takes about 2 seconds a minute.
 - **The proxy runs a little JavaScript on every request** (the count), and loads njs
   for it. Measured on 8 December 2026 with `ab`, through a proxy held to one core:

@@ -205,6 +205,7 @@ const controller = (appEnv: 'production' | 'staging', featureFlags = flags(appEn
     { request: async () => {} } as never,
     { hit: async () => {} } as never,
     featureFlags,
+    {} as never,
   )
 const req = { member: { id: ada, handle: 'ada' } } as never
 

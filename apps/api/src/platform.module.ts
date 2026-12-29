@@ -15,6 +15,7 @@ import { BullKekeJobs, KEKE_JOBS } from './keke/keke-jobs.js'
 import { BullMediaJobs } from './media/media-queue.js'
 import { MEDIA_URLS, MediaUrls } from './media/media-urls.js'
 import { MEDIA_JOBS } from './media/media.service.js'
+import { PostEditsService } from './posts/post-edits.service.js'
 import { PostsService } from './posts/posts.service.js'
 import { RateLimiter, RedisRateLimiter } from './rate-limit.js'
 import { RedisSharedWork, SHARED_WORK } from './shared-work.js'
@@ -57,6 +58,7 @@ const providers = [
   // Work every API process would otherwise do itself, such as Discover's minute (docs/adr/0039).
   { provide: SHARED_WORK, useFactory: (env: Env) => new RedisSharedWork(env.REDIS_URL), inject: [ENV] },
   PostsService,
+  PostEditsService,
 ]
 
 /**

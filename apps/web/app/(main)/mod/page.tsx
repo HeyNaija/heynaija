@@ -286,6 +286,13 @@ function Report({ item, now, siteWide }: { item: QueueItem; now: number; siteWid
             @{item.post.authorHandle}
           </Link>
           {item.post.communityName ? <span className="text-muted"> in {item.post.communityName}</span> : null}
+          {item.post.textWhenReported != null ? (
+            <>
+              <p className="mt-1 font-medium">When it was reported</p>
+              <p className="whitespace-pre-wrap break-words">{item.post.textWhenReported || 'No words'}</p>
+              <p className="mt-2 font-medium">Now, after an edit</p>
+            </>
+          ) : null}
           {item.post.text ? <p className="mt-1 whitespace-pre-wrap break-words">{item.post.text}</p> : null}
           {item.post.images.length ? (
             <div className="mt-2">

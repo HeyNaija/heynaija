@@ -23,7 +23,7 @@ This tracks product development, not formal governance decisions. Priority means
 
 | Implemented | Partial | Planned | Blocked | Total |
 | --- | --- | --- | --- | --- |
-| 68 | 21 | 12 | 11 | 112 |
+| 69 | 21 | 12 | 11 | 113 |
 
 ## Priority order
 
@@ -99,7 +99,7 @@ This tracks product development, not formal governance decisions. Priority means
 - **Priority:** P0 · **Status:** Implemented · **Availability:** Availability not verified
 - **Description:** Attach up to four processed images to a post, with descriptions for screen readers.
 - **Inspected evidence:** `apps/api/src/media/media.service.ts`, `apps/web/app/ui/composer.tsx`, `apps/api/src/media/media.service.test.ts`, `e2e/tests/images.spec.ts`
-- **Audit notes:** Image processing works; abuse-material screening is tracked separately (upload-scanning). Since 23 Nov 2026 (#187) a single picture keeps its shape up to 320 px tall on phones and 420 px on wider screens, and two to four pictures share a 16:9 frame; the apps follow the same rule (heynaija-mobile #40).
+- **Audit notes:** Image processing works; abuse-material screening is tracked separately (upload-scanning). Since 23 Nov 2026 (#187) a single picture keeps its shape up to 320 px tall on phones and 420 px on wider screens, and the apps follow the same rule (heynaija-mobile #40). Since 28 Dec 2026 two to four pictures lie in a row the reader slides, all as tall as each other, with the next one showing at the edge, as on X; two that fit side by side share the width (apps/web/lib/media-row.ts and the apps' MediaRow.kt). A quoted post still shows its pictures small, in a grid.
 
 #### Navigable conversation threads
 
@@ -397,13 +397,22 @@ This tracks product development, not formal governance decisions. Priority means
 
 ### Conversations and feeds
 
+#### Edit a post
+
+- **ID:** `edit-posts`
+- **Priority:** P1 · **Status:** Implemented · **Availability:** Not live
+- **Description:** Change the words of your own post for 60 minutes after posting it, up to five times. It then says Edited, and anyone can read what it said before.
+- **Dependencies:** `text-posts`
+- **Inspected evidence:** `apps/api/src/posts/post-edits.service.ts`, `apps/api/src/posts/post-edits.ts`, `packages/db/drizzle/0081_post_edits.sql`, `apps/web/app/(main)/p/[id]/edit/page.tsx`, `apps/web/app/(main)/p/[id]/history/page.tsx`, `apps/api/src/posts/post-edits.test.ts`, `e2e/tests/post-edits.spec.ts`, `docs/adr/0059-editing-posts.md`
+- **Audit notes:** Off in production behind the postEdits flag until the app versions that can edit are out. Posts, quotes and story updates only: replies, Gist comments, polls and ideas cannot be edited. Pictures, video and GIFs stay as posted, unlike on X.
+
 #### Links and preview cards in posts
 
 - **ID:** `post-links`
 - **Priority:** P1 · **Status:** Implemented · **Availability:** Availability not verified
 - **Description:** Web addresses in a post are links, words can carry a link, and the first address gets a card with the page's title, text and a picture, drawn for its kind of page.
-- **Inspected evidence:** `apps/api/src/links/link-text.ts`, `apps/api/src/links/links.service.ts`, `apps/api/src/links/page-meta.ts`, `apps/api/src/links/youtube.ts`, `apps/api/src/links/safe-fetch.ts`, `packages/db/drizzle/0059_link_preview_kind.sql`, `packages/db/drizzle/0060_post_text_links.sql`, `apps/web/app/ui/post-text.tsx`, `apps/web/app/ui/link-card.tsx`, `apps/web/app/ui/use-link-preview.ts`, `apps/web/lib/short-link.ts`, `apps/api/src/links/links.service.test.ts`, `apps/api/src/links/page-meta.test.ts`, `apps/api/src/links/safe-fetch.test.ts`, `apps/web/tests/short-link.test.mjs`, `apps/web/tests/text-links.test.mjs`, `e2e/tests/links.spec.ts`
-- **Audit notes:** Pages are read by the server, which refuses private and local addresses (ADR 0008); readers' browsers never contact the linked site. Only addresses starting http(s):// or www. are linked, and words that look like an address cannot carry a link. Since #208 (3 Dec 2026, migrations 0059 to 0061) each card is drawn for its kind of page: article, video, image, document, product, podcast, event, book, profile or place, with one key fact such as a price or a date. The composer shows the card while writing, draws a long address short, and has a Link button that puts a link behind the member's own words. Songs are stored as article cards, with the cover large on the right (#218); a YouTube Music song uses its video's frame. The reader names itself "like Twitterbot" so YouTube Music answers it (#216). Link thumbnails pass the same scanner binding as other uploads. The apps draw the same cards (heynaija-mobile #51 and #52).
+- **Inspected evidence:** `apps/api/src/links/link-text.ts`, `apps/api/src/links/links.service.ts`, `apps/api/src/links/page-meta.ts`, `apps/api/src/links/youtube.ts`, `apps/api/src/links/x-post.ts`, `apps/api/src/links/safe-fetch.ts`, `packages/db/drizzle/0059_link_preview_kind.sql`, `packages/db/drizzle/0060_post_text_links.sql`, `packages/db/drizzle/0080_x_post_cards.sql`, `apps/web/app/ui/post-text.tsx`, `apps/web/app/ui/link-card.tsx`, `apps/web/app/ui/use-link-preview.ts`, `apps/web/lib/short-link.ts`, `apps/api/src/links/links.service.test.ts`, `apps/api/src/links/page-meta.test.ts`, `apps/api/src/links/x-post.test.ts`, `apps/api/src/links/safe-fetch.test.ts`, `apps/web/tests/short-link.test.mjs`, `apps/web/tests/text-links.test.mjs`, `e2e/tests/links.spec.ts`, `docs/adr/0058-posts-on-x-as-cards.md`
+- **Audit notes:** Pages are read by the server, which refuses private and local addresses (ADR 0008); readers' browsers never contact the linked site. Only addresses starting http(s):// or www. are linked, and words that look like an address cannot carry a link. Since #208 (3 Dec 2026, migrations 0059 to 0061) each card is drawn for its kind of page: article, video, image, document, product, podcast, event, book, profile or place, with one key fact such as a price or a date. The composer shows the card while writing, draws a long address short, and has a Link button that puts a link behind the member's own words. Songs are stored as article cards, with the cover large on the right (#218); a YouTube Music song uses its video's frame. The reader names itself "like Twitterbot" so YouTube Music answers it (#216). Link thumbnails pass the same scanner binding as other uploads. The apps draw the same cards (heynaija-mobile #51 and #52). A link to a post on X shows its author, time and words from X's embed service (ADR 0058, 26 Dec 2026, migration 0080), checked daily so that a post deleted on X goes here too; its pictures and video are only on X. The flag xPostCards is off in production until the owner turns it on.
 
 #### GIFs in posts
 

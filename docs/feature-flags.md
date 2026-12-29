@@ -356,6 +356,28 @@ Off in production, on in staging and development, until the apps have its screen
   members hid already stay in the database, in exports, and are erased with accounts as
   before.
 
+## `xPostCards`
+
+Off in production, on in staging and development. Cards for links to posts on X
+([ADR 0058](adr/0058-posts-on-x-as-cards.md)): our server asks X's embed service for the
+author, words and time, and again every day. Needs `linkPreviews` too. Read for everyone, not
+per member: a list of members counts as on.
+
+- **Turning it on** also gives cards to X links posted while it was off, within a day or so.
+- **Turning it off** stops asking X and, within the hour, takes X's words out of every card.
+  The posts and their links stay. This is the one flag that removes something already shown:
+  the words are X's, not a member's, and it is how to stop at once if X asks.
+
+## `postEdits`
+
+Off in production, on in staging and development. Editing the words of your own post for
+60 minutes ([ADR 0059](adr/0059-editing-posts.md)).
+
+- **Turning it on** offers **Edit post** in the menu of a member's own posts, on the web and
+  in app versions that have it. Turn it on once those app versions are out: older ones show
+  the new words without the **Edited** mark.
+- **Turning it off** stops new edits. Posts already edited keep their mark and history.
+
 ## Known limits
 
 - The kill switches (`reposts`, `quotePosts`, `linkPreviews`) are on in production, so a

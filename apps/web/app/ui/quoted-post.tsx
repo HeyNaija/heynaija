@@ -29,7 +29,10 @@ export function QuotedPostCard({ quote, now, saver = false, label = 'Quoted post
           </span>
           {quote.authorName ? <span className="truncate">@{quote.authorHandle}</span> : null}
         </span>
-        <LocalTime at={quote.createdAt} now={now} className="shrink-0" />
+        <span className="shrink-0">
+          <LocalTime at={quote.createdAt} now={now} />
+          {quote.editedAt ? ' · Edited' : null}
+        </span>
       </span>
       {quote.replyParentId ? <span className="quoted-post-note">Replying to a post</span> : null}
       {quote.text ? <span className="quoted-post-text">{quote.text}</span> : null}

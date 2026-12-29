@@ -658,7 +658,7 @@ before, with no picture.
   the post; from then on it is that post's, reported, removed and erased with it
   like any post's image. In feeds and on the thread it is drawn like any post
   picture, within the post-media height (320 on phones, 420 on wide screens).
-- Posts are never edited, so once the round is on the schedule its poster stays
+- The Arbiter's posts are never edited, so once the round is on the schedule its poster stays
   as it is: the API refuses another one (`not_editable`), and the form shows it
   without the means to change it. A round put on the schedule without a poster
   stays without one.
