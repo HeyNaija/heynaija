@@ -7,7 +7,7 @@ import { getSourceUnit } from '@/lib/api'
 import { excerpt } from '@/lib/previews'
 import { sitePicturePreview } from '@/lib/previews-server'
 import { calendarDay, noteText, textLines, unitHeading, unitHref, unitKind, type UnitLink } from '@/lib/sources'
-import { AboutCopy, LawNotice, SourcesFooter, SourceTrail } from '../../_parts'
+import { AboutCopy, LeftOut, SourceNotice, SourcesFooter, SourceTrail } from '../../_parts'
 
 type Props = PageProps<'/sources/[source]/[unit]'>
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * One unit of a source, a section or a part of a schedule: where it sits, its
- * exact words, the edition's notes of what changed it, and where the copy came
+ * exact words, notes of what changed it or on the copy, and where the copy came
  * from. Keke links here when it quotes it. Not found for an unknown source or
  * unit, or while the flag is off.
  */
@@ -42,6 +42,7 @@ async function UnitView({ params }: Props) {
   if (!page) notFound()
   const { source, unit, prev, next } = page
   const kind = unitKind(unit)
+  const history = source.kind === 'history'
   const lines = textLines(unit.text, unit.paragraphTitles)
 
   return (
@@ -51,7 +52,7 @@ async function UnitView({ params }: Props) {
         <h1 className="page-title source-unit-title">{unitHeading(unit)}</h1>
       </header>
 
-      <LawNotice source={source} />
+      <SourceNotice source={source} mistakes={Boolean(unit.avoid?.some((a) => a.right))} />
 
       {unit.replacedBy ? (
         <p className="notice" role="note">
@@ -76,13 +77,15 @@ async function UnitView({ params }: Props) {
         </div>
       </section>
 
+      {unit.avoid?.length ? <LeftOut avoid={unit.avoid} /> : null}
+
       {unit.notes.length > 0 ? (
         <section id="changed-by" className="policy-section" aria-labelledby="changed-by-heading">
           <h2 id="changed-by-heading" className="section-title">
-            Changed by
+            {history ? 'Notes on this copy' : 'Changed by'}
           </h2>
           <div className="policy-body">
-            <p>The edition prints these notes of the Acts that changed this {kind}.</p>
+            {history ? null : <p>The edition prints these notes of the Acts that changed this {kind}.</p>}
             <ul>
               {unit.notes.map((note, at) => (
                 <li key={at}>{noteText(note)}</li>
@@ -115,7 +118,7 @@ async function UnitView({ params }: Props) {
   )
 }
 
-/** A paragraph of the law, set in by its label; a schedule's paragraph title, if any, sits above it, apart from the words. */
+/** A paragraph, set in by its label if it has one; a schedule's paragraph title, if any, sits above it, apart from the words. */
 function TextLine({ line }: { line: ReturnType<typeof textLines>[number] }) {
   const paragraph = <p className={line.level === 2 ? 'is-sub-sub' : line.level === 1 ? 'is-sub' : undefined}>{line.text}</p>
   if (!line.title) return paragraph

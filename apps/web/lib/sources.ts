@@ -5,10 +5,14 @@
 /** A source as the list and every page of it describe it. */
 export type SourceSummary = {
   id: string
+  /** A law's text, or somebody's account of the past. An API from before histories does not say: a law. */
+  kind?: 'law' | 'history'
+  /** A history: whose account it is, such as "a 1991 study by the US Library of Congress". */
+  speaker?: string
   title: string
   /** One or two sentences naming the edition this copy was made from. */
   edition: string
-  /** The address of the edition's PDF. */
+  /** The address of the edition: a PDF for a law, a web page for a history. */
   from: string
   /** The day the edition's file was taken, as YYYY-MM-DD. */
   retrieved: string
@@ -26,12 +30,16 @@ export type UnitLink = { slug: string; ref: string; cite: string; title: string;
 export type Unit = UnitLink & {
   /** The document's own words, one paragraph a line. */
   text: string
-  /** The edition's notes of which Act changed what, each in square brackets. */
+  /** A law: the edition's notes of which Act changed what, each in square brackets. A history: our notes on the copy. */
   notes: string[]
   /** Schedules: the title the edition prints for a numbered paragraph, by its number. */
   paragraphTitles?: Record<string, string>
   /** How many slips in the edition were corrected in this unit. */
   corrected: number
+  /** A history: words Keke never repeats, being wrong or unfair. With what is right and where we read it, if we can show it. */
+  avoid?: { words: string; right?: string; from?: string }[]
+  /** Points people still dispute, which Keke does not answer: "who was right or to blame, …". */
+  contested?: string
   /** An Act passed after the edition replaced the whole unit. `assented` is YYYY-MM-DD. */
   replacedBy?: { act: string; assented: string }
 }
@@ -61,6 +69,8 @@ export function isSourceSummary(v: unknown): v is SourceSummary {
   return (
     [v.id, v.title, v.edition, v.from, v.retrieved].every(isString) &&
     isSourceParam(v.id as string) &&
+    (v.kind === undefined || v.kind === 'law' || v.kind === 'history') &&
+    (v.speaker === undefined || isString(v.speaker)) &&
     (checked === null || (isObject(checked) && isString(checked.by) && isString(checked.on))) &&
     isStrings(v.omitted) &&
     typeof v.units === 'number'
@@ -71,6 +81,9 @@ export function isUnitLink(v: unknown): v is UnitLink {
   return isObject(v) && [v.slug, v.ref, v.cite, v.title].every(isString) && isSourceParam(v.slug as string) && isStrings(v.group)
 }
 
+const isAvoided = (v: unknown) =>
+  isObject(v) && isString(v.words) && (v.right === undefined || isString(v.right)) && (v.from === undefined || (isString(v.from) && URL.canParse(v.from)))
+
 export function isUnit(v: unknown): v is Unit {
   if (!isUnitLink(v)) return false
   const u = v as Record<string, unknown>
@@ -80,6 +93,8 @@ export function isUnit(v: unknown): v is Unit {
     isString(u.text) &&
     isStrings(u.notes) &&
     typeof u.corrected === 'number' &&
+    (u.contested === undefined || isString(u.contested)) &&
+    (u.avoid === undefined || (Array.isArray(u.avoid) && u.avoid.every(isAvoided))) &&
     (titles === undefined || (isObject(titles) && Object.values(titles).every(isString))) &&
     (replaced === undefined || (isObject(replaced) && isString(replaced.act) && isString(replaced.assented)))
   )
@@ -94,6 +109,9 @@ export function isUnitPage(v: unknown): v is UnitPage {
   return isSourceSummary(v.source) && isUnit(v.unit) && neighbour(v.prev) && neighbour(v.next)
 }
 
+/** A history's section is cited by its title in quotation marks (“Civil War”); a law's by its number. */
+const citedByTitle = (cite: string) => cite.startsWith('“')
+
 /** "section 134" → "Section 134"; "the Third Schedule, Part I, F" → "Third Schedule, Part I, F". */
 function citeAsName(cite: string): string {
   const bare = cite.replace(/^the\s+/i, '')
@@ -103,9 +121,10 @@ function citeAsName(cite: string): string {
 /**
  * A unit's heading: "Section 134: Election: two or more Presidential candidates",
  * "Third Schedule, Part I, F: Independent National Electoral Commission", or just
- * "Preamble" where the title and the name are the same.
+ * "Preamble" where the title and the name are the same. A history's is its title.
  */
 export function unitHeading(unit: Pick<UnitLink, 'cite' | 'title'>): string {
+  if (citedByTitle(unit.cite)) return unit.title
   const name = citeAsName(unit.cite)
   if (!unit.title || unit.title.toLowerCase() === name.toLowerCase()) return name
   return `${name}: ${unit.title}`
@@ -117,7 +136,7 @@ export function unitLine(unit: Pick<UnitLink, 'ref' | 'cite' | 'title'>): string
 }
 
 /** What a unit is called in a sentence: "this section", or "this part" for a schedule part or the Preamble. */
-export const unitKind = (unit: Pick<UnitLink, 'cite'>) => (/^section\s/i.test(unit.cite) ? 'section' : 'part')
+export const unitKind = (unit: Pick<UnitLink, 'cite'>) => (/^section\s/i.test(unit.cite) || citedByTitle(unit.cite) ? 'section' : 'part')
 
 /** An address fragment for a heading or a group: "Chapter VI: The Executive" → "chapter-vi-the-executive". */
 export function anchorFor(path: string[]): string {
@@ -238,6 +257,12 @@ export function calendarDay(day: string): string {
   if (!match) return day
   const at = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
   return Number.isNaN(at.getTime()) ? day : DAY.format(at)
+}
+
+/** What a link out calls the site it leads to: "Wikipedia", or the address without "www.". */
+export const siteName = (url: string) => {
+  const host = new URL(url).hostname.replace(/^www\./, '')
+  return host.endsWith('wikipedia.org') ? 'Wikipedia' : host
 }
 
 /** "1 slip", "3 slips". */

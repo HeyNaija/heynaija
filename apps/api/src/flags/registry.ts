@@ -183,7 +183,19 @@ export const FLAGS = {
   },
   kekeSources: {
     description:
-      'Keke answering from sources (docs/adr/0032): a question about what Nigerian law says is answered by quoting a section of the Constitution, with the section named and a link to its page, and the public pages /sources that show each section. Needs `keke` too. Per member for answers; the pages are there while it is on for anyone. Off: Keke answers from HeyNaija’s own pages only, as before, and the pages are not found.',
+      'Keke answering from sources (docs/adr/0032): a question about what Nigerian law says is answered by quoting a section of the Constitution, with the section named and a link to its page, and the public pages /sources that show each section. Needs `keke` too. Every other source has a flag of its own, and needs this one on as well. Per member for answers; the pages are there while it is on for anyone. Off: Keke answers from HeyNaija’s own pages only, as before, and the pages are not found.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  kekeElectoralAct: {
+    description:
+      'Keke quoting the Electoral Act 2026 (docs/adr/0032), and its public pages under /sources. Needs `kekeSources` too. Per member for answers; the pages are there while it is on for anyone. Off: Keke does not see the Act, and its pages are not found. In production, turn it on only once a person has compared the copy with the Official Gazette.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
+  kekeHistory: {
+    description:
+      'Keke quoting the history chapter of “Nigeria: A Country Study” (Library of Congress, 1991; docs/adr/0032), and its public pages under /sources. Every answer says whose account it is; blame and disputes between peoples are declined. Needs `kekeSources` too. Per member for answers; the pages are there while it is on for anyone. Off: a question about history gets the fixed off-topic reply, as before, and the pages are not found. In production, turn it on only once a person has compared the copy with the printed book.',
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },

@@ -7,7 +7,7 @@ import { PostsSkeleton } from '@/app/ui/post-item'
 import { getSource } from '@/lib/api'
 import { sitePicturePreview } from '@/lib/previews-server'
 import { anchorFor, calendarDay, contentsTree, sourceHref, unitHref, unitLine, type ContentsItem, type UnitLink } from '@/lib/sources'
-import { AboutCopy, LawNotice, SourcesFooter } from '../_parts'
+import { AboutCopy, SourceNotice, SourcesFooter } from '../_parts'
 
 type Props = PageProps<'/sources/[source]'>
 
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const source = await getSource((await params).source)
   if (!source) return { robots: { index: false } }
   const title = `${source.title}: contents`
-  const description = `The contents of HeyNaija’s copy of the ${source.title}. Each entry opens the exact words of that section or part.`
+  const description = `The contents of HeyNaija’s copy of ${source.kind === 'history' ? '' : 'the '}${source.title}. Each entry opens the exact words of that section or part.`
   return { title, description, ...(await sitePicturePreview('sources', { title, description, url: sourceHref(source.id) })) }
 }
 
@@ -60,7 +60,7 @@ async function Contents({ params }: Props) {
       updatedLabel="Copied from the edition on"
       draft={false}
       numbered={false}
-      notice={<LawNotice source={source} many />}
+      notice={<SourceNotice source={source} many />}
       footer={<SourcesFooter />}
       sections={[{ id: 'about-this-copy', title: 'About this copy', body: <AboutCopy source={source} /> }, ...parts]}
     />

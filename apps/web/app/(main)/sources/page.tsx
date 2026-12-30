@@ -7,7 +7,7 @@ import { PostsSkeleton } from '@/app/ui/post-item'
 import { getSources } from '@/lib/api'
 import { sitePicturePreview } from '@/lib/previews-server'
 import { sourceHref } from '@/lib/sources'
-import { AboutCopy, LawNotice, SourcesFooter } from './_parts'
+import { AboutCopy, SourcesFooter, SourcesNotice } from './_parts'
 
 /** Not found, and so not described, while the flag is off. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -45,7 +45,7 @@ async function Sources() {
       draft={false}
       contents={sources.length > 1}
       numbered={false}
-      notice={<LawNotice many />}
+      notice={<SourcesNotice sources={sources} />}
       footer={<SourcesFooter list />}
       sections={sources.map((source) => ({
         id: source.id,
@@ -54,8 +54,8 @@ async function Sources() {
           <>
             <AboutCopy source={source} />
             <p>
-              <Link href={sourceHref(source.id)}>Read the contents</Link>. It lists all {source.units} sections and
-              parts, each with its own page.
+              <Link href={sourceHref(source.id)}>Read the contents</Link>. It lists all {source.units} sections
+              {source.kind === 'history' ? '' : ' and parts'}, each with its own page.
             </p>
           </>
         ),

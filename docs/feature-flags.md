@@ -301,6 +301,14 @@ there while the flag is on for anyone at all (a list of handles counts); otherwi
 answer "not found". Turn it on in production only once a person has checked the copy of
 the Constitution and `checked` is set in `apps/api/src/keke/sources/constitution.json`.
 
+`kekeElectoralAct` and `kekeHistory` (on in development and staging, off in production) each
+add one more source: the Electoral Act 2026, and the history chapter of *Nigeria: A Country
+Study* (1991). Both need `keke` and `kekeSources` too. Each is read per member for answers,
+and its pages under `/sources` are there while it is on for anyone at all. Off: Keke is not
+shown that source, its pages answer "not found", and `/sources` and /about/keke leave it out.
+Turn each on in production only once a person has checked its copy and `checked` is set in
+its file (`electoral-act-2026.json`, `country-study.json`).
+
 ## `promiseBook`
 
 The Promise Book (ADR 0048): a shelf of leader pages, `/promises`, one page per past

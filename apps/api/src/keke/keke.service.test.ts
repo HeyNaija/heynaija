@@ -10,7 +10,7 @@ import { MemoryRateLimiter } from '../rate-limit.js'
 import { db, migrate, pool, reset } from '../test-db.js'
 import { notCoveredText, offTopicText } from './answer.js'
 import { declinedText, offTopicWithSourcesText, sourceNotCoveredText } from './source-answer.js'
-import { SOURCES } from './sources.js'
+import { SOURCES, sourceById } from './sources.js'
 import { KEKE_FALLBACK_HANDLE, KEKE_HANDLE, KEKE_ID } from './keke-ids.js'
 import type { KekeJobs } from './keke-jobs.js'
 import { type KekeModel, ModelCallError, type ModelFamily, type ModelRequest } from './keke-model.js'
@@ -88,7 +88,7 @@ const kekeReplies = () => db.select().from(posts).where(eq(posts.authorId, KEKE_
 before(migrate)
 beforeEach(async () => {
   await reset()
-  await db.delete(featureFlags).where(inArray(featureFlags.key, ['keke', 'kekeDeepSeek', 'kekeSources', 'linkPreviews']))
+  await db.delete(featureFlags).where(inArray(featureFlags.key, ['keke', 'kekeDeepSeek', 'kekeSources', 'kekeElectoralAct', 'kekeHistory', 'linkPreviews']))
   flags.invalidate()
   await db.insert(members).values([
     { id: ada, handle: 'ada' },
@@ -102,6 +102,8 @@ beforeEach(async () => {
   await flags.set(siteMod, 'kekeDeepSeek', { enabled: false })
   // Sources (docs/adr/0032) have their own tests below; the others are about the pages alone.
   await flags.set(siteMod, 'kekeSources', { enabled: false })
+  await flags.set(siteMod, 'kekeElectoralAct', { enabled: false })
+  await flags.set(siteMod, 'kekeHistory', { enabled: false })
   jobs = new Jobs()
   postsService = new PostsService(db, undefined, undefined, undefined, jobs)
   haiku = new FakeModel('haiku')
@@ -304,9 +306,10 @@ test('this month’s numbers for /mod, and what /about/keke and /privacy are tol
 })
 
 // --- Sources (docs/adr/0032) ---
+const constitution = sourceById(SOURCES, 'constitution')!
 const passage = 'he has not less than one-quarter of the votes cast at the election in each of at least two-thirds of all the States in the Federation and the Federal Capital Territory, Abuja'
-const found = { route: 'source', units: ['134', '133'] }
-const quoted = { kind: 'answered', answer: 'The winner needs the most votes, and a quarter of the votes in two-thirds of the States and the FCT.', unit: '134', quote: passage }
+const found = { route: 'source', units: ['C:134', 'C:133'] }
+const quoted = { kind: 'answered', answer: 'The winner needs the most votes, and a quarter of the votes in two-thirds of the States and the FCT.', unit: 'C:134', quote: passage }
 const usageRows = () => db.select({ job: kekeUsage.job, outcome: kekeUsage.outcome }).from(kekeUsage).orderBy(kekeUsage.createdAt)
 
 test('sources: a question about the law is answered in two steps, with the section’s own words, its name and its page', async () => {
@@ -323,11 +326,11 @@ test('sources: a question about the law is answered in two steps, with the secti
   // The first step saw the contents and no section's words; the second saw the two sections it named, and no page.
   const [first, second] = haiku.asked
   assert.equal(first!.schemaName, 'keke_find')
-  assert.match(first!.system, /\n134 \| Election: two or more Presidential candidates\n/)
+  assert.match(first!.system, /\nC:134 \| Election: two or more Presidential candidates\n/)
   assert.doesNotMatch(first!.system, /one-quarter of the votes cast/)
   assert.equal(second!.schemaName, 'keke_source_answer')
-  assert.match(second!.system, /<section id="134"[\s\S]*<section id="133"/)
-  assert.doesNotMatch(second!.system, /<page path=|<section id="135"/)
+  assert.match(second!.system, /<section id="C:134"[\s\S]*<section id="C:133"/)
+  assert.doesNotMatch(second!.system, /<page path=|<section id="C:135"/)
   assert.doesNotMatch(`${first!.system}${first!.user}${second!.system}${second!.user}`, /\bada\b/)
   // Two calls, both counted against the cap; only the answer is one of the month's questions.
   assert.deepEqual(await usageRows(), [{ job: 'find', outcome: 'routed' }, { job: 'answer', outcome: 'answered' }])
@@ -342,7 +345,7 @@ test('sources: a passage that is not in the section is never posted; the fixed w
   haiku.next = [{ json: found }, { json: { ...quoted, kind: 'not_covered' } }]
   await keke.answer(await ask(bayo, '@keke what did the Supreme Court say about section 134?'))
   // The first step named nothing that exists: no second call, and the same words.
-  haiku.next = [{ json: { route: 'source', units: ['section-9000'] } }]
+  haiku.next = [{ json: { route: 'source', units: ['C:9000'] } }]
   await keke.answer(await ask(chi, '@keke what does section 9000 say?'))
   assert.deepEqual((await kekeReplies()).map((r) => r.text), [sourceNotCoveredText(site), sourceNotCoveredText(site), sourceNotCoveredText(site)])
   assert.deepEqual((await usageRows()).map((r) => `${r.job} ${r.outcome}`), ['find routed', 'answer unsourced', 'find routed', 'answer not_covered', 'find routed'])
@@ -357,7 +360,7 @@ test('sources: opinions, disputes and advice are declined in our words, at eithe
   await keke.answer(await ask(bayo, '@keke my governor broke section 134, can I sue?'))
   haiku.next = [{ json: { route: 'off_topic', units: ['134'] } }]
   await keke.answer(await ask(chi, '@keke write me a poem'))
-  assert.deepEqual((await kekeReplies()).map((r) => r.text), [declinedText(site), declinedText(site), offTopicWithSourcesText(site, SOURCES)])
+  assert.deepEqual((await kekeReplies()).map((r) => r.text), [declinedText(site, [constitution]), declinedText(site, [constitution]), offTopicWithSourcesText(site, [constitution])])
   // A question that ends at the first step is one call, and one of the month's questions.
   assert.deepEqual((await usageRows()).map((r) => `${r.job} ${r.outcome}`), ['answer off_topic', 'find routed', 'answer off_topic', 'answer off_topic'])
 })
@@ -374,7 +377,7 @@ test('sources: a question about HeyNaija still goes to the pages, as it does wit
   haiku.next = [{ json: { route: 'heynaija', units: [] } }, { json: { kind: 'off_topic', answer: '', sources: [] } }]
   await keke.answer(await ask(chi, '@keke what is jollof?'))
   const page = `Your email is never shown to anyone.\n\n${site}/privacy`
-  assert.deepEqual((await kekeReplies()).map((r) => r.text), [page, page, offTopicWithSourcesText(site, SOURCES)])
+  assert.deepEqual((await kekeReplies()).map((r) => r.text), [page, page, offTopicWithSourcesText(site, [constitution])])
   assert.match(haiku.asked[1]!.system, /<page path="\/privacy"/)
   assert.deepEqual((await usageRows()).map((r) => `${r.job} ${r.outcome}`), ['find routed', 'answer answered', 'find failed', 'find failed', 'answer answered', 'find routed', 'answer off_topic'])
 })
@@ -400,8 +403,66 @@ test('sources: member by member; and the public pages’ data is there only whil
   const page = (await keke.sourceUnit('constitution', '254c'))!
   assert.deepEqual([page.unit.ref, page.prev!.slug, page.next!.slug, page.source.title], ['254C', '254B', '254D', 'Constitution of the Federal Republic of Nigeria 1999'])
   assert.equal(await keke.sourceUnit('constitution', '9000'), null)
-  assert.equal(await keke.source('electoral-act'), null)
+  assert.equal(await keke.source('no-such-source'), null)
   assert.deepEqual((await keke.about()).sources.map((s) => s.id), ['constitution'])
+})
+
+test('sources: the Electoral Act has a switch of its own, which needs the sources’ one too', async () => {
+  const act = 'electoral-act-2026'
+  const quote = 'The Presiding Officer shall electronically transmit the results from each polling unit to IREV portal'
+  const fromAct = [{ json: { route: 'source', units: ['E:60'] } }, { json: { kind: 'answered', answer: 'Yes. The presiding officer must send each polling unit’s results to the IReV portal.', unit: 'E:60', quote } }]
+  // Its switch alone does nothing.
+  await flags.set(siteMod, 'kekeSources', { enabled: false })
+  await flags.set(siteMod, 'kekeElectoralAct', { enabled: true })
+  assert.deepEqual(await keke.sources(), [])
+  assert.equal(await keke.source(act), null)
+
+  // Sources on, the Act for bayo alone: chi's first step does not list it, and an id from it finds nothing.
+  await flags.set(siteMod, 'kekeSources', { enabled: true })
+  await flags.set(siteMod, 'kekeElectoralAct', { enabled: null, handles: ['bayo'] })
+  haiku.next = [...fromAct]
+  await keke.answer(await ask(bayo, '@keke must INEC send results electronically?'))
+  haiku.next = [fromAct[0]!]
+  await keke.answer(await ask(chi, '@keke must INEC send results electronically?'))
+  assert.deepEqual((await kekeReplies()).map((r) => r.text), [
+    `Yes. The presiding officer must send each polling unit’s results to the IReV portal.\n\n“${quote}”\nElectoral Act, 2026, section 60\n${site}/sources/${act}/60`,
+    sourceNotCoveredText(site),
+  ])
+  const [forBayo, , forChi] = haiku.asked
+  assert.match(forBayo!.system, /<source id="electoral-act-2026"/)
+  assert.doesNotMatch(forChi!.system, /electoral-act-2026/)
+
+  // The public pages are there while it is on for anyone, and go when it is off.
+  assert.deepEqual((await keke.sources()).map((s) => s.id), ['constitution', act])
+  assert.equal((await keke.sourceUnit(act, '60'))!.unit.title, 'Counting of votes and forms')
+  await flags.set(siteMod, 'kekeElectoralAct', { enabled: false })
+  assert.deepEqual((await keke.sources()).map((s) => s.id), ['constitution'])
+  assert.equal(await keke.sourceUnit(act, '60'), null)
+})
+
+test('sources: history has a switch of its own, and its answers say whose account it is', async () => {
+  const quote = 'Nigeria became an independent country within the Commonwealth on October 1, 1960'
+  const fromStudy = [{ json: { route: 'source', units: ['H:independent-nigeria'] } }, { json: { kind: 'answered', answer: 'On 1 October 1960.', unit: 'H:independent-nigeria', quote } }]
+  await flags.set(siteMod, 'kekeSources', { enabled: true })
+  await flags.set(siteMod, 'kekeHistory', { enabled: null, handles: ['bayo'] })
+  haiku.next = [...fromStudy]
+  await keke.answer(await ask(bayo, '@keke when did Nigeria get independence?'))
+  haiku.next = [{ json: { route: 'declined', units: [] } }]
+  await keke.answer(await ask(bayo, '@keke who caused the civil war?'))
+  haiku.next = [{ json: { route: 'off_topic', units: [] } }]
+  await keke.answer(await ask(chi, '@keke when did Nigeria get independence?'))
+  const [answer, blame, off] = (await kekeReplies()).map((r) => r.text)
+  assert.match(answer!, /^According to a 1991 study by the US Library of Congress: On 1 October 1960\./)
+  assert.ok(answer!.includes(`“${quote}.”`) && answer!.endsWith(`${site}/sources/country-study/independent-nigeria`))
+  assert.equal(blame, declinedText(site, SOURCES))
+  // For chi it is off: not listed, and not in what Keke says it answers.
+  assert.equal(off, offTopicWithSourcesText(site, [constitution]))
+  assert.match(haiku.asked[0]!.system, /<source id="country-study"/)
+  assert.doesNotMatch(haiku.asked[3]!.system, /country-study|1990/)
+
+  assert.deepEqual((await keke.sources()).map((s) => [s.id, s.kind]), [['constitution', 'law'], ['country-study', 'history']])
+  await flags.set(siteMod, 'kekeHistory', { enabled: false })
+  assert.equal(await keke.source('country-study'), null)
 })
 
 test('Keke’s account: made at start-up with the automated badge, and its handles are nobody else’s', async () => {
