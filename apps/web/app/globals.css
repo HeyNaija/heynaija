@@ -1933,7 +1933,7 @@ a.notification-row:hover {
   flex: var(--shape) 1 0;
 }
 /* The way along with a mouse: shown while it is over the pictures. */
-.post-images > .post-images-btn.post-images-btn {
+.post-images > .post-images-btn {
   position: absolute;
   z-index: 3;
   top: 50%;
@@ -1948,11 +1948,13 @@ a.notification-row:hover {
   color: var(--ink);
   translate: 0 -50%;
 }
+/* A clickable post card lifts every button with position: relative, which would put both at the row's start. */
+.post-card.is-clickable .post-images > .post-images-btn { position: absolute; z-index: 3; }
 .post-images-btn.is-prev { left: 8px; }
 .post-images-btn.is-next { right: 8px; }
-.post-images > .post-images-btn.post-images-btn:hover { background: var(--panel); }
+.post-images > .post-images-btn:hover { background: var(--panel); }
 @media (hover: hover) and (pointer: fine) {
-  .post-images:hover > .post-images-btn.post-images-btn:not([hidden]) { display: inline-flex; }
+  .post-images:hover > .post-images-btn:not([hidden]) { display: inline-flex; }
 }
 .post-image {
   position: relative;
