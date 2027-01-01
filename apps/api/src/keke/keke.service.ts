@@ -12,7 +12,7 @@ import { KEKE_ID } from './keke-ids.js'
 import { chooseModels, KEKE_MODELS, type KekeModel, type KekeModels, MODEL_NAMES, ModelCallError, type ModelUsage } from './keke-model.js'
 import { Knowledge, type KnowledgePage } from './knowledge.js'
 import {
-  chosenUnits,
+  chosenParts,
   composeSourceReply,
   declinedText,
   FIND_SCHEMA,
@@ -119,18 +119,25 @@ export class KekeService {
 
     // With sources on, a first step says where the answer would be found. A question
     // about the law is then answered from the sections it named, and never from the pages.
-    const sourcesOn = await this.flags.isEnabled('kekeSources', post.authorId)
-    if (sourcesOn) {
-      const fromSources = await this.answerFromSources(order, question, pages, postId)
+    const sources = await this.sourcesOn((flag) => this.flags.isEnabled(flag, post.authorId))
+    if (sources.length) {
+      const fromSources = await this.answerFromSources(order, question, pages, sources, postId)
       if (fromSources) return fromSources
     }
 
     const reply = await this.ask(order, { system: systemPrompt(pages), user: question, schemaName: 'keke_answer', schema: ANSWER_SCHEMA }, modelAnswer, postId, 'answer')
     if (reply === 'over_budget') return { done: 'over_budget' }
     if (!reply) return { done: 'failed' }
-    const composed = composeReply(reply.data, pages, this.settings.siteUrl, sourcesOn ? offTopicWithSourcesText(this.settings.siteUrl, SOURCES) : undefined)
+    const composed = composeReply(reply.data, pages, this.settings.siteUrl, sources.length ? offTopicWithSourcesText(this.settings.siteUrl, sources) : undefined)
     await this.record(reply.model, reply.usage, composed.outcome, reply.started)
     return this.post(postId, composed, reply.model)
+  }
+
+  /** The sources that are on, asked flag by flag: `kekeSources` stands for them all, and each added since has one of its own. */
+  private async sourcesOn(isOn: (flag: Source['flag']) => Promise<boolean>): Promise<Source[]> {
+    if (!(await isOn('kekeSources'))) return []
+    const on = await Promise.all(SOURCES.map((s) => s.flag === 'kekeSources' || isOn(s.flag)))
+    return SOURCES.filter((_, i) => on[i])
   }
 
   /**
@@ -138,9 +145,9 @@ export class KekeService {
    * question is one for HeyNaija's own pages, or the first step gave nothing
    * usable: the pages then answer, as they did before sources.
    */
-  private async answerFromSources(order: KekeModel[], question: string, pages: KnowledgePage[], postId: string): Promise<AnswerResult | null> {
+  private async answerFromSources(order: KekeModel[], question: string, pages: KnowledgePage[], sources: Source[], postId: string): Promise<AnswerResult | null> {
     const siteUrl = this.settings.siteUrl
-    const found = await this.ask(order, { system: findPrompt(pages, SOURCES), user: question, schemaName: 'keke_find', schema: FIND_SCHEMA }, modelFind, postId, 'find')
+    const found = await this.ask(order, { system: findPrompt(pages, sources), user: question, schemaName: 'keke_find', schema: FIND_SCHEMA }, modelFind, postId, 'find')
     if (found === 'over_budget') return { done: 'over_budget' }
     if (!found || found.data.route === 'heynaija') {
       if (found) await this.record(found.model, found.usage, 'routed', found.started, 'find')
@@ -149,20 +156,18 @@ export class KekeService {
     if (found.data.route !== 'source') {
       // The question ends here, with our own words: this call is the answer's record.
       await this.record(found.model, found.usage, 'off_topic', found.started)
-      const text = found.data.route === 'declined' ? declinedText(siteUrl) : offTopicWithSourcesText(siteUrl, SOURCES)
+      const text = found.data.route === 'declined' ? declinedText(siteUrl, sources) : offTopicWithSourcesText(siteUrl, sources)
       return this.post(postId, { text, outcome: 'off_topic' }, found.model)
     }
     await this.record(found.model, found.usage, 'routed', found.started, 'find')
-    // One source today. With more, the first step's ids will say which.
-    const source: Source = SOURCES[0]!
-    const units = chosenUnits(found.data, source)
-    const answer = units.length
-      ? await this.ask(order, { system: sourcePrompt(source, units), user: question, schemaName: 'keke_source_answer', schema: SOURCE_ANSWER_SCHEMA }, modelSourceAnswer, postId, 'answer')
+    const parts = chosenParts(found.data, sources)
+    const answer = parts.length
+      ? await this.ask(order, { system: sourcePrompt(parts), user: question, schemaName: 'keke_source_answer', schema: SOURCE_ANSWER_SCHEMA }, modelSourceAnswer, postId, 'answer')
       : null
     if (answer === 'over_budget') return { done: 'over_budget' }
-    if (!answer && units.length) return { done: 'failed' }
+    if (!answer && parts.length) return { done: 'failed' }
     // No section it named exists: nothing to read, so the sources do not answer.
-    const composed = composeSourceReply(answer?.data ?? { kind: 'not_covered', answer: '', unit: '', quote: '' }, source, units, siteUrl)
+    const composed = composeSourceReply(answer?.data ?? { kind: 'not_covered', answer: '', unit: '', quote: '' }, parts, siteUrl)
     if (answer) await this.record(answer.model, answer.usage, composed.outcome, answer.started)
     return this.post(postId, composed, answer?.model ?? found.model)
   }
@@ -251,19 +256,21 @@ export class KekeService {
     return { election: (await this.knowledge.paths()).includes('/election') }
   }
 
-  /** The sources Keke quotes from, while that is on for anyone: the public pages under /sources show these. */
+  /** The sources Keke quotes from, each while it is on for anyone: the public pages under /sources show these. */
   async sources(): Promise<SourceSummary[]> {
-    return (await this.flags.onForAnyone('kekeSources')) ? SOURCES.map(summary) : []
+    return (await this.sourcesForAnyone()).map(summary)
   }
 
-  /** One source's contents, or one of its sections with the ones either side. Null while sources are off, or for one that is not there. */
+  private sourcesForAnyone = () => this.sourcesOn((flag) => this.flags.onForAnyone(flag))
+
+  /** One source's contents, or one of its sections with the ones either side. Null while that source is off, or for one that is not there. */
   async source(id: string) {
-    const source = (await this.flags.onForAnyone('kekeSources')) ? sourceById(id) : null
+    const source = sourceById(await this.sourcesForAnyone(), id)
     return source ? { ...summary(source), contents: source.units.map(unitLink) } : null
   }
 
   async sourceUnit(id: string, slug: string) {
-    const source = (await this.flags.onForAnyone('kekeSources')) ? sourceById(id) : null
+    const source = sourceById(await this.sourcesForAnyone(), id)
     const found = source ? unitWithNeighbours(source, slug) : null
     return source && found ? { source: summary(source), ...found } : null
   }

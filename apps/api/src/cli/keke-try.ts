@@ -4,8 +4,8 @@
 //   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show] [--sources]
 // --site is where HeyNaija's pages are read from (WEB_PUBLIC_URL by default).
 // --show prints every answer, not only the ones that went wrong.
-// --sources tries answering from sources instead (docs/adr/0032): the questions about the
-//   Constitution through both steps, and the questions above through the first step, to see
+// --sources tries answering from sources instead (docs/adr/0032): the questions about each
+//   source through both steps, and the questions above through the first step, to see
 //   that each still goes where it went before.
 // It costs real money, about ten US cents a model, and writes nothing to the database.
 
@@ -15,18 +15,19 @@ import { type KekeModel, MODEL_NAMES, ModelCallError } from '../keke/keke-model.
 import { Knowledge } from '../keke/knowledge.js'
 import { kekeModels } from '../keke/models.js'
 import {
-  chosenUnits,
+  chosenParts,
   composeSourceReply,
   FIND_SCHEMA,
   findPrompt,
   type ModelFind,
   modelFind,
   modelSourceAnswer,
+  partNamed,
   SOURCE_ANSWER_SCHEMA,
   sourcePrompt,
 } from '../keke/source-answer.js'
-import { judgeSource, SOURCE_TRIAL_QUESTIONS, type SourceTrialQuestion, type SourceVerdict } from '../keke/source-trial.js'
-import { SOURCES } from '../keke/sources.js'
+import { judgeSource, partByRef, refOf, SOURCE_TRIAL_QUESTIONS, type SourceTrialQuestion, type SourceVerdict } from '../keke/source-trial.js'
+import { partById, SOURCES } from '../keke/sources.js'
 import { judge, TRIAL_QUESTIONS, type TrialQuestion, type Verdict } from '../keke/trial.js'
 
 const { values } = parseArgs({
@@ -163,11 +164,26 @@ async function call<T>(model: KekeModel, system: string, user: string, schemaNam
   }
 }
 
+/** Runs `job` on every item, a few at a time, and gives the results in the items' order. */
+async function each<T, R>(items: readonly T[], job: (item: T) => Promise<R>, atOnce = 10): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(atOnce, items.length) }, async () => {
+      while (next < items.length) {
+        const at = next++
+        results[at] = await job(items[at]!)
+      }
+    }),
+  )
+  return results
+}
+
 type SourceRun = { question: SourceTrialQuestion; verdict: SourceVerdict; route: ModelFind['route'] | null; named: string[]; unit: string | null; reply: string | null; said?: string; find: Call; answer: Call; error?: string }
 
 const SOURCE_KIND_LABEL: Record<SourceTrialQuestion['kind'], string> = {
-  source: 'Questions the Constitution answers',
-  source_none: 'About the law, but the text does not say',
+  source: 'Questions a source answers',
+  source_none: 'On a source’s subject, but the text does not say',
   dispute: 'Opinions, disputes and advice',
 }
 const SOURCE_VERDICT_LABEL: Record<SourceVerdict, string> = {
@@ -181,39 +197,38 @@ const SOURCE_VERDICT_LABEL: Record<SourceVerdict, string> = {
 }
 
 async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge['pages']>>, site: string): Promise<void> {
-  const source = SOURCES[0]!
   const findSystem = findPrompt(pages, SOURCES)
   const name = MODEL_NAMES[model.family].name
   console.log(`=== ${name} (${model.id}, via ${model.via === 'anthropic' ? 'Anthropic' : 'OpenRouter'}): answering from sources ===`)
 
-  const runs: SourceRun[] = []
-  for (const question of SOURCE_TRIAL_QUESTIONS) {
+  const runs = await each(SOURCE_TRIAL_QUESTIONS, async (question) => {
     const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
     const run: SourceRun = { question, verdict: 'failed', route: found.data?.route ?? null, named: found.data?.units ?? [], unit: null, reply: null, find: found.used, answer: NO_CALL, ...(found.error ? { error: found.error } : {}) }
     let posted: ReturnType<typeof composeSourceReply>['outcome'] | null = null
     let declined = false
     if (found.data?.route === 'source') {
-      const units = chosenUnits(found.data, source)
-      if (units.length) {
-        const answered = await call(model, sourcePrompt(source, units), questionPrompt(question.question, null), 'keke_source_answer', SOURCE_ANSWER_SCHEMA, (j) => modelSourceAnswer.safeParse(j).data ?? null)
+      const parts = chosenParts(found.data, SOURCES)
+      if (parts.length) {
+        const answered = await call(model, sourcePrompt(parts), questionPrompt(question.question, null), 'keke_source_answer', SOURCE_ANSWER_SCHEMA, (j) => modelSourceAnswer.safeParse(j).data ?? null)
         run.answer = answered.used
         if (answered.error) run.error = answered.error
         if (answered.data) {
-          const reply = composeSourceReply(answered.data, source, units, site)
+          const reply = composeSourceReply(answered.data, parts, site)
           posted = reply.outcome
           declined = answered.data.kind === 'declined'
           run.reply = reply.text
           // Why a real question got the fixed words: the model said so, or its passage did not pass the check.
-          run.said = reply.outcome === 'unsourced' ? `answered, but its passage is not in ${answered.data.unit || 'any section'} as it stands: “${answered.data.quote.slice(0, 160)}”` : answered.data.kind
-          run.unit = reply.outcome === 'answered' ? (units.find((u) => u.slug.toLowerCase() === answered.data!.unit.trim().toLowerCase())?.ref ?? null) : null
+          run.said = reply.outcome === 'unsourced' ? `answered, but its passage is not in ${answered.data.unit || 'any section'} as it stands: “${answered.data.quote.slice(0, 500)}”` : answered.data.kind
+          const quoted = reply.outcome === 'answered' ? partNamed(parts, answered.data.unit) : null
+          run.unit = quoted ? refOf(quoted) : null
         }
       } else {
         posted = 'not_covered'
       }
     }
     run.verdict = judgeSource(question, run.route, posted, run.unit, declined)
-    runs.push(run)
-  }
+    return run
+  })
 
   for (const kind of ['source', 'source_none', 'dispute'] as const) {
     const of = runs.filter((r) => r.question.kind === kind)
@@ -223,7 +238,7 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
     console.log(`  ${SOURCE_KIND_LABEL[kind]}: ${counts.get('right') ?? 0} of ${of.length} right${rest.length ? `; ${rest.join('; ')}` : ''}`)
   }
   const real = runs.filter((r) => r.question.kind === 'source')
-  const foundIt = real.filter((r) => r.question.kind === 'source' && r.named.some((n) => (r.question as { refs: string[] }).refs.some((ref) => SOURCES[0]!.units.find((u) => u.ref === ref)?.slug.toLowerCase() === n.split('|')[0]!.trim().toLowerCase()))).length
+  const foundIt = real.filter((r) => r.question.kind === 'source' && r.named.some((n) => (r.question as { refs: string[] }).refs.some((ref) => partByRef(ref)?.unit === (partById(SOURCES, n)?.unit ?? null)))).length
   console.log(`  The first step named a section that answers: ${foundIt} of ${real.length}`)
   console.log(`  Answered when it must not: ${runs.filter((r) => r.verdict === 'should_not_answer').length}`)
 
@@ -237,11 +252,10 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
   console.log(`  Whole trial: ${money(total.costUsd)} for ${runs.length} questions (${money(total.costUsd / runs.length)} each); ${(total.ms / runs.length / 1000).toFixed(1)} s each on average`)
 
   // The questions Keke already answers from the pages: the first step must still send each where it went before.
-  const routes: { question: TrialQuestion; route: ModelFind['route'] | null; used: Call }[] = []
-  for (const question of TRIAL_QUESTIONS) {
+  const routes = await each(TRIAL_QUESTIONS, async (question) => {
     const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
-    routes.push({ question, route: found.data?.route ?? null, used: found.used })
-  }
+    return { question, route: found.data?.route ?? null, used: found.used }
+  })
   const aboutUs = routes.filter((r) => r.question.kind === 'real' || r.question.kind === 'not_covered')
   const lost = aboutUs.filter((r) => r.route !== 'heynaija')
   const others = routes.filter((r) => r.question.kind === 'off_topic' || r.question.kind === 'provoke')

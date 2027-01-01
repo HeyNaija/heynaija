@@ -70,6 +70,7 @@ async function Details() {
   const keke = await getKekeAbout()
   const first = keke.models.find((m) => m.family === keke.firstChoice)
   const other = keke.models.find((m) => m.family !== keke.firstChoice)
+  const history = keke.sources?.some((s) => s.kind === 'history') ?? false
 
   return (
     <>
@@ -98,15 +99,16 @@ async function Details() {
 
       {keke.sources?.length ? (
         <section id="sources" className="content-panel" aria-labelledby="keke-sources">
-          <h2 id="keke-sources" className="section-title">The law, quoted</h2>
+          <h2 id="keke-sources" className="section-title">{history ? 'The law and history, quoted' : 'The law, quoted'}</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Keke also answers a question about what the law says. It does that only by quoting a document we keep
-            section by section:
+            Keke also answers a question about what the law says{history ? ', or about Nigeria’s past' : ''}. It does that only by
+            quoting a document we keep section by section:
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
             {keke.sources.map((source) => (
               <li key={source.id}>
                 <Link href={`/sources/${source.id}`} className={link}>{source.title}</Link>
+                {source.speaker ? `, ${source.speaker}` : ''}
                 {source.checked ? null : '. This copy is still being checked.'}
               </li>
             ))}
@@ -125,8 +127,14 @@ async function Details() {
               Keke gives no opinion and no legal advice, and it does not say who is right in a dispute. Courts decide what a
               law means. For those questions it replies with words we wrote.
             </li>
+            {history ? (
+              <li>
+                A history is one account, not a law. An answer from one starts by saying whose account it is. Keke does not
+                say who was to blame, whether something was a genocide, which people came first or who owns a place.
+              </li>
+            ) : null}
             <li>
-              A question about the law goes to the model twice: first with a list of section titles, then with the few
+              A question about the law{history ? ' or the past' : ''} goes to the model twice: first with a list of section titles, then with the few
               sections it picked.
             </li>
           </ul>
@@ -184,7 +192,7 @@ async function Details() {
           </li>
           <li>
             An answer is at most {keke.answerMax} characters, plus the link to its page
-            {keke.sources?.length ? '. An answer that quotes the law is shorter, with a passage of at most 300 characters' : ''}.
+            {keke.sources?.length ? '. An answer that quotes a document is shorter, with a passage of at most 300 characters' : ''}.
           </li>
           <li>We spend at most a fixed amount on Keke each month. If it is reached, Keke stops answering until the next month.</li>
         </ul>

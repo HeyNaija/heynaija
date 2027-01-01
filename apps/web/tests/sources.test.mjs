@@ -10,6 +10,7 @@ import {
   isSourceSummary,
   isUnitPage,
   noteText,
+  siteName,
   slips,
   textLines,
   unitHeading,
@@ -36,6 +37,35 @@ test('a unit is headed by its name and title, and listed in the contents by its 
   assert.equal(unitLine(unit('preamble')), 'Preamble')
   assert.equal(unitKind(unit('134')), 'section')
   assert.equal(unitKind(unit('schedule-4')), 'part')
+})
+
+// A history (apps/api/src/keke/sources/country-study.json): its sections are named by title, not by number.
+const history = { ...fixture.source, id: 'country-study', kind: 'history', speaker: 'a 1991 study by the US Library of Congress', title: 'Nigeria: A Country Study', units: 38 }
+const civilWar = {
+  ref: 'Civil War',
+  slug: 'civil-war',
+  cite: '“Civil War”',
+  title: 'Civil War',
+  group: ['Independent Nigeria'],
+  text: 'On May 30, Ojukwu answered the federal decree with the proclamation of the independent Republic of Biafra.\nInitially the FMG launched "police measures".',
+  notes: [],
+  corrected: 1,
+  contested: 'who was right or to blame',
+}
+
+test('a section of a history is headed and listed by its title alone', () => {
+  assert.equal(unitHeading(civilWar), 'Civil War')
+  assert.equal(unitLine(civilWar), 'Civil War')
+  assert.equal(unitHeading({ cite: '“Foreign Policy” (The Gowon Regime)', title: 'Foreign Policy' }), 'Foreign Policy')
+  assert.equal(unitKind(civilWar), 'section')
+  // Its paragraphs have no labels, so none is set in.
+  assert.ok(textLines(civilWar.text).every((l) => l.level === 0 && !l.title))
+})
+
+test('the Electoral Act’s sections and rules are named as the Constitution’s are', () => {
+  assert.equal(unitHeading({ cite: 'section 60', title: 'Counting of votes and forms' }), 'Section 60: Counting of votes and forms')
+  assert.equal(unitHeading({ cite: 'the First Schedule, paragraph 2', title: 'Security for Costs' }), 'First Schedule, paragraph 2: Security for Costs')
+  assert.equal(unitKind({ cite: 'the First Schedule, paragraph 2' }), 'part')
 })
 
 test('the text is shown exactly as it is, one entry a line', () => {
@@ -142,6 +172,18 @@ test("only an answer of the API's shape becomes a page, and only a plain id or s
   assert.ok(isUnitPage({ ...page, unit: unit('schedule-3-part-i-c') }), 'with paragraph titles')
   assert.ok(isSourceContents({ ...source, contents: fixture.units.map(link) }))
   assert.ok(isSourceSummary({ ...source, checked: { by: 'A checker', on: '2026-12-01' } }))
+
+  assert.ok(isUnitPage({ ...page, source: history, unit: civilWar }), 'a history')
+  assert.equal(isSourceSummary({ ...source, kind: 'poem' }), false)
+  assert.equal(isUnitPage({ ...page, unit: { ...civilWar, contested: 1 } }), false)
+  const avoid = [{ words: 'five jet trainers', right: 'They were not jets.', from: 'https://example.org/planes' }, { words: 'unfair words' }]
+  assert.ok(isUnitPage({ ...page, source: history, unit: { ...civilWar, avoid } }), 'with mistakes we know of')
+  assert.equal(isUnitPage({ ...page, unit: { ...civilWar, avoid: ['five jet trainers'] } }), false)
+  assert.equal(isUnitPage({ ...page, unit: { ...civilWar, avoid: [{ ...avoid[0], from: 'not an address' }] } }), false)
+  assert.equal(siteName('https://en.wikipedia.org/wiki/Biafra'), 'Wikipedia')
+  assert.equal(siteName('https://www.wikipedia.org/'), 'Wikipedia')
+  assert.equal(siteName('https://notwikipedia.org/wiki/Biafra'), 'notwikipedia.org', 'another site whose name ends the same')
+  assert.equal(siteName('https://www.withinnigeria.com/2026/10/11/x/'), 'withinnigeria.com')
 
   assert.equal(isUnitPage({ ...page, unit: { ...unit('134'), text: undefined } }), false)
   assert.equal(isUnitPage({ ...page, unit: { ...unit('291'), replacedBy: { act: 'An Act' } } }), false)

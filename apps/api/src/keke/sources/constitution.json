@@ -1872,7 +1872,8 @@
     "[Section 134 (4) is altered by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.9) Act 2017]",
     "[Section 134 (5) is altered by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.9) Act 2017]"
    ],
-   "corrected": 3
+   "corrected": 3,
+   "contested": "whether a candidate must win one-quarter of the votes in the Federal Capital Territory itself, or whether the Territory only counts as one of the places that make up the two-thirds"
   },
   {
    "ref": "135",
@@ -1919,7 +1920,10 @@
     "[Section 137(1)(i) is deleted by Constitution of the Federal Republic of Nigeria, 1999 (First Alteration Act) 2010]",
     "[Section 137(3) is inserted by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.16) Act 2017]"
    ],
-   "corrected": 0
+   "corrected": 0,
+   "topics": [
+    "the limit of two terms"
+   ]
   },
   {
    "ref": "138",
@@ -2568,7 +2572,10 @@
     "[Section 182(1)(i) is deleted by Constitution of the Federal Republic of Nigeria, 1999 (First Alteration Act) 2010]",
     "[Section 182(3) is inserted by Constitution of the Federal Republic of Nigeria, 1999 (Fourth Alteration No.16) Act 2017]"
    ],
-   "corrected": 0
+   "corrected": 0,
+   "topics": [
+    "the limit of two terms"
+   ]
   },
   {
    "ref": "183",

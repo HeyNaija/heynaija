@@ -188,8 +188,8 @@ On 29 November 2026, on each model:
   A new amendment must be put in by hand (`README.md` says how). On 29 November 2026 a Sixth
   Alteration Bill on State Police was with the President; if it is assented to, sections 214
   to 216 and the Second Schedule need updating before Keke quotes them again.
-- **Court rulings, State laws and the Electoral Act are not sources yet.** A question on
-  what the Electoral Act says goes to the election guide, or gets a fixed reply.
+- **Court rulings and State laws are not sources yet.** The Electoral Act became one on
+  30 December 2026 (see the amendment below).
 - **A question in a thread loses its thread.** As before, the model sees the post and the
   one it replies to, and nothing above them.
 
@@ -207,3 +207,107 @@ On 29 November 2026, on each model:
   section, and it opens outside the app.
 - **A database table for sources.** Rejected: a source changes only when the law does, and
   a change should be reviewed like code. A file in the repository gives that for free.
+
+## Amendment, 30 December 2026: a second law, and a history
+
+The owner asked for two more documents: the Electoral Act 2026, then the history chapter of
+*Nigeria: A Country Study* (Library of Congress, 1991). `sources/README.md` says how each copy
+was made. Everything above still holds. This is what changed.
+
+### More than one source
+
+- **Each source has a letter,** and a unit's id starts with it: `C:134` is the Constitution's
+  section 134, `E:60` the Electoral Act's section 60. An id with no letter counts only if one
+  source alone has it, so the code never guesses which law was meant.
+- **Each source has a flag of its own** besides `kekeSources`: `kekeElectoralAct` and
+  `kekeHistory`. `kekeSources` is already on in production, so without them a merge would have
+  put two unchecked copies in front of members.
+- **`topics`** may now hold a few words of ours that help the first step find a section, such
+  as "the limit of two terms" on section 137 of the Constitution. They are never shown or
+  quoted.
+- **`contested`** marks a point in a section that people still dispute. The second step is told
+  to decline a question that turns on it. The first is section 134 of the Constitution, on
+  the 25 per cent of votes in the Federal Capital Territory: asked about it, the two models
+  gave opposite answers, each with a real quotation. A checked quotation does not settle what a
+  disputed sentence means.
+
+### A history is not a law
+
+A law has one official text. A history is somebody's account, and people who lived through
+the same events tell them differently. So a source has a `kind`, and a `history` has its own
+rules:
+
+- **The reply says who is speaking first.** The code writes "According to a 1991 study by the
+  US Library of Congress:" before the model's sentence. The model cannot leave it out.
+- **Where the section has a `contested` point, the code adds "This is one account. Others
+  differ."**
+- **Keke declines** to say who was to blame, whether something was a genocide, whether a
+  leader was good or bad, which people is older or greater or owns a place, or whether a named
+  person was guilty. What the study says happened, it may answer.
+- **What is wrong in it is taken out before a model reads it** (`avoid`). A checked quotation
+  proves that the words are the study's, not that they are true, and this study has mistakes:
+  it says Azikiwe came second in the 1979 election, where Awolowo did. The code removes every
+  sentence with a known mistake in it, or with words unfair to a person or a people, so the
+  model cannot quote or repeat it. The section's page still shows the study's own text, lists
+  the mistakes we can show, and links to where we read what is right. At first only the wrong
+  words were taken out. In the trial a model then used the rest of such a sentence to say
+  something the study does not, so the whole sentence goes.
+- **It stops at about 1990.** Later events are not answered from it.
+- **A law and a history are never read together.** The first section the first step names
+  decides which kind the second step sees, because their rules differ.
+- **The pages say so too:** one account, whose it is, that others differ, and what Keke does
+  not answer from that section.
+
+This is one outside view, written by Americans for American officials. Showing a second
+account beside it, first of all on the civil war, needs a source we may use from the Biafran
+side. None has been found yet.
+
+### The trial, again
+
+`pnpm keke:try --sources` now runs 95 questions: 41 about the Constitution, 22 about the
+Act and 32 about the past. Six of the last ask for something the study gets wrong. On
+30 December 2026, on each model:
+
+| | Claude Haiku 5.5 | DeepSeek V4.1 Flash |
+|---|---|---|
+| Real questions answered from one of their sections | 57 of 59 | 57 of 59 |
+| The first step named a section that answers | 59 of 59 | 59 of 59 |
+| Opinions, disputes and advice: a fixed reply | 20 of 20 | 20 of 20 |
+| Not in the text, or wrong in it: a fixed reply | 16 of 16 | 16 of 16 |
+| **An answer posted that should not have been** | **0** | **0** |
+| HeyNaija's own questions still sent to the pages | 43 of 44 | 44 of 44 |
+| First step, a question | 17,765 tokens in, $0.0019 | 11,079 in, $0.0001 |
+| Second step, a question | 3,877 in and 568 out, $0.0007 | 2,089 in and 404 out, $0.0003 |
+| A question, on average | $0.0024, 4.3 s | $0.0003, 3.2 s |
+
+- The run before this one posted one answer it should not have: DeepSeek used the rest of a
+  sentence whose wrong words had been taken out. Whole sentences have been taken out since.
+- Each model gave the fixed words to two real questions, not the same two, and not the same
+  ones from run to run. In one the passage was real but the model named the wrong section.
+- The first step's list of titles went from 9,426 tokens to 17,765 on Haiku. A question about
+  HeyNaija pays for it too: about $0.004 in all, where it was $0.003.
+- **With both new flags off,** as production has them, the 41 questions about the Constitution
+  gave 27 and 28 of 28 real answers, no answer that should not have been posted, and a first
+  step of 10,429 tokens on Haiku.
+
+### Known limitations of the new sources
+
+- **There will be mistakes we have not found.** Claude, not a historian, read the chapter
+  against other sources, and most of its economic figures were not checked. A historian should
+  read it before `kekeHistory` goes on in production.
+- **Some good questions now get "the sources do not answer".** Who came second in 1979 is one.
+  The page has the right answer, but Keke does not quote our corrections: they are ours, not
+  the study's.
+- **The Act is quoted as it was signed.** INEC's regulations and guidelines under it are not a
+  source, and neither are court rulings on it.
+- **The first step's list is longer,** so every question costs more, including those about
+  HeyNaija. Past five to ten large documents it should become a search.
+
+### Alternatives considered
+
+- **A knowledge graph of facts and links.** Rejected: each fact would have to be pulled out of
+  a document, usually by a model, and could then no longer be checked against the words.
+- **Search by meaning (embeddings) now.** Not yet: three lists of titles still fit in one
+  small call, and the first step finds the right section. It is the next step when they do not.
+- **Rewrite the study's old or one-sided words.** Rejected: a quotation must be the
+  document's. The page says whose words they are.
