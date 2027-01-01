@@ -21,17 +21,23 @@ export async function generateMetadata(): Promise<Metadata> {
 /** The day every fact and link on this page was last checked against its source. Change it only after doing that. */
 const CHECKED = '29 November 2026'
 
+/** The day the PVC collection dates were last checked. The rest of the page was not checked again then. */
+const PVC_CHECKED = '1 January 2027'
+
 const INEC = {
   calendar: 'https://www.inecnigeria.org/elections/calendar',
   voterGuide: 'https://www.inecnigeria.org/voters/education',
   parties: 'https://www.inecnigeria.org/parties',
   portal: 'https://cvr.inecnigeria.org/',
   pvc: 'https://cvr.inecnigeria.org/pvc',
+  pvcExtension: 'https://www.inecnigeria.org/press/extension-of-the-period-for-the-collection-of-permanent-voters-card-pvc',
   voterStatus: 'https://cvr.inecnigeria.org/vvs',
   pollingUnits: 'https://cvr.inecnigeria.org/pu',
   irev: 'https://inecelectionresults.ng/',
   site: 'https://www.inecnigeria.org/',
 }
+/** Daily Trust's report of the same INEC statement, which says more than the page on INEC's site. */
+const PVC_NEWS = 'https://dailytrust.com/breaking-inec-extends-pvc-collection-deadline-to-january-7/'
 const ACT = 'https://placng.org/i/wp-content/uploads/2026/03/ElectoralAct2026.pdf'
 
 /** A link that leaves HeyNaija. */
@@ -170,8 +176,19 @@ async function Guide() {
                   ).
                 </li>
                 <li>
-                  <strong>We have found no closing date for collection.</strong> Do not wait for one. Collect your card as
-                  soon as you can.
+                  <strong>The last day to collect is Thursday 7 January 2027.</strong> INEC moved it from 31 December 2026 (
+                  <Out href={INEC.pvcExtension}>INEC’s press release</Out>). Go to INEC’s office in your Local Government
+                  Area. In the Federal Capital Territory, go to your Area Council office. Cards are not given out on
+                  public holidays (<Out href={PVC_NEWS}>Daily Trust</Out>).
+                </li>
+                <li>
+                  <strong>Some voters can download their PVC until Friday 15 January 2027.</strong> This is for people who
+                  moved their registration, or who asked INEC in time for a replacement card. Choose Get Downloadable PVC on{' '}
+                  <Out href={INEC.portal}>INEC’s voter portal</Out>. If you registered for the first time, you cannot
+                  download yours. Collect the card by 7 January (<Out href={PVC_NEWS}>Daily Trust</Out>).
+                </li>
+                <li>
+                  <strong>If you have missed the last day, ask INEC.</strong> Its phone number and email address are below.
                 </li>
               </ul>
               <h3>To find where your card is</h3>
@@ -364,6 +381,7 @@ async function Guide() {
             <>
               <ul>
                 <li>Every fact and link on this page was checked against its source on {CHECKED}.</li>
+                <li>The dates for collecting a PVC were checked again on {PVC_CHECKED}.</li>
                 <li>
                   The page has no candidates, no opinions, no predictions and no results. HeyNaija supports no party and
                   no candidate.
