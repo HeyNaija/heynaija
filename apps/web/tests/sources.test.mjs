@@ -181,6 +181,8 @@ test("only an answer of the API's shape becomes a page, and only a plain id or s
   assert.equal(isUnitPage({ ...page, unit: { ...civilWar, avoid: ['five jet trainers'] } }), false)
   assert.equal(isUnitPage({ ...page, unit: { ...civilWar, avoid: [{ ...avoid[0], from: 'not an address' }] } }), false)
   assert.equal(siteName('https://en.wikipedia.org/wiki/Biafra'), 'Wikipedia')
+  assert.equal(siteName('https://www.wikipedia.org/'), 'Wikipedia')
+  assert.equal(siteName('https://notwikipedia.org/wiki/Biafra'), 'notwikipedia.org', 'another site whose name ends the same')
   assert.equal(siteName('https://www.withinnigeria.com/2026/10/11/x/'), 'withinnigeria.com')
 
   assert.equal(isUnitPage({ ...page, unit: { ...unit('134'), text: undefined } }), false)

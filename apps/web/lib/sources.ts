@@ -262,7 +262,7 @@ export function calendarDay(day: string): string {
 /** What a link out calls the site it leads to: "Wikipedia", or the address without "www.". */
 export const siteName = (url: string) => {
   const host = new URL(url).hostname.replace(/^www\./, '')
-  return host.endsWith('wikipedia.org') ? 'Wikipedia' : host
+  return host === 'wikipedia.org' || host.endsWith('.wikipedia.org') ? 'Wikipedia' : host
 }
 
 /** "1 slip", "3 slips". */
