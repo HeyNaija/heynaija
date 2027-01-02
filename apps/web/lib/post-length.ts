@@ -5,7 +5,7 @@ import type { TextPart } from './mentions'
 // character, as the person typing sees it.
 
 /** The most characters a post may have: the API's POST_MAX_GRAPHEMES. */
-export const POST_MAX = 1000
+export const POST_MAX = 10000
 
 /**
  * A list shortens a post only past these, so nothing within the old
@@ -26,8 +26,10 @@ const linked = (part: TextPart) => Boolean(part.handle || part.tag || part.href)
 /**
  * The start of a long post, for lists: about PREVIEW_MAX characters and at most
  * PREVIEW_LINES lines, ending at a space or line break so no word is split, with
- * an ellipsis. Mentions, hashtags and links are kept whole or left out, never
- * cut. A post within SHOW_WHOLE_MAX and SHOW_WHOLE_LINES comes back as it is.
+ * an ellipsis. Longer posts are shortened to this preview, followed by "Show more"
+ * linking to the post's own page. Mentions, hashtags and links are kept whole or
+ * left out, never cut. A post within SHOW_WHOLE_MAX and SHOW_WHOLE_LINES comes
+ * back as it is.
  */
 export function previewParts(parts: TextPart[]): { parts: TextPart[]; cut: boolean } {
   const whole = parts.map((part) => part.text).join('')

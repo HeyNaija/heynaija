@@ -28,6 +28,7 @@ import { featuredFromForm } from '@/lib/featured-communities'
 import type { ThreadRow } from '@/lib/thread-state'
 import { POLL_OPTIONS_MAX } from '@/lib/polls'
 import { POST_MAX } from '@/lib/post-length'
+import { ENTRY_MAX } from '@/lib/promise-book'
 import { circlePostRefusal } from '@/lib/circles'
 import { postTextOf, TEXT_LINKS_REFUSED, textLinksOf } from '@/lib/post-form'
 import { isGistReplyAudience, isReplyAudience } from '@/lib/reply-audience'
@@ -901,7 +902,7 @@ async function promiseBookRefusal(res: Response): Promise<PromiseBookPostState> 
   if (res.status === 400) {
     const body = (await res.json().catch(() => ({}))) as { code?: unknown }
     if (body.code === 'story_gone') return { error: 'That entry is no longer there. Reload the page and choose another.' }
-    return { error: `Could not post it. Check the text: 1 to ${POST_MAX} characters.` }
+    return { error: `Could not post it. Check the text: 1 to ${ENTRY_MAX} characters.` }
   }
   return { error: 'Could not post it. Try again in a moment.' }
 }

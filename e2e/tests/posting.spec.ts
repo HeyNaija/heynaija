@@ -14,20 +14,20 @@ test('posts to everyone and the post shows in Latest', async ({ browser }) => {
 })
 
 /**
- * A post past the 400 characters a list shows whole, with an opening and an ending to
- * look for. `tag` (a hashtag) gives the text a link of its own, which sits beside the
- * card's link rather than inside it.
+ * A post past the 400 characters a list shows whole and the old 1,000-character
+ * limit, with an opening and an ending to look for. `tag` (a hashtag) gives the
+ * text a link of its own, which sits beside the card's link rather than inside it.
  */
 function longPost(handle: string, tag = '') {
   const opening = `Long post from ${handle}.`
   const ending = `The end of the long post from ${handle}.`
-  const text = `${opening}${tag} ${'More than the old limit, said plainly. '.repeat(16)}${ending}`
-  expect(text.length).toBeGreaterThan(400)
-  expect(text.length).toBeLessThanOrEqual(1000)
+  const text = `${opening}${tag} ${'More than the old limit, said plainly. '.repeat(30)}${ending}`
+  expect(text.length).toBeGreaterThan(1000)
+  expect(text.length).toBeLessThanOrEqual(10000)
   return { opening, ending, text }
 }
 
-test('Show more shows the rest of a long post in place, and the post still opens @mobile', async ({ browser }) => {
+test("Show more links to a long post's own page, which shows all of it @mobile", async ({ browser }) => {
   const { page, handle, context } = await newMember(browser, 'longer')
   const { opening, ending, text } = longPost(handle)
   // A day old, so the long post is first on the profile with a long list under it.
@@ -39,42 +39,24 @@ test('Show more shows the rest of a long post in place, and the post still opens
   await expect(card).toBeVisible()
   // In the list: its start and Show more, not its end.
   await expect(card).not.toContainText(ending)
-  const more = card.getByRole('button', { name: `Show more of this post by @${handle}` })
+  const more = card.getByRole('link', { name: `Show more of this post by @${handle}` })
   await more.scrollIntoViewIfNeeded()
-  const address = page.url()
-  const scrolled = await page.evaluate(() => window.scrollY)
-  const top = (await card.boundingBox())!.y
+  await expect(more).toHaveAttribute('href', /^\/p\/[0-9a-f-]{36}$/)
 
   await more.click()
-  // All of it, in the same card: the page stays, and nothing above the card moved.
-  await expect(card).toContainText(ending)
-  await expect(more).toHaveCount(0)
-  expect(page.url()).toBe(address)
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
-  expect((await card.boundingBox())!.y).toBe(top)
-
-  // Scrolled far away, where the browser stops drawing the card, and back: still whole.
-  await page.getByRole('main').locator('.post-list article', { hasText: 'Seeded post 15' }).scrollIntoViewIfNeeded()
-  expect(await card.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(0)
-  expect(await card.textContent()).toContain(ending)
-  await card.scrollIntoViewIfNeeded()
-  await expect(card).toContainText(ending)
-  await expect(card.getByRole('button', { name: /Show more/ })).toHaveCount(0)
-
-  // A tap on the text still opens the post.
-  await card.getByText(ending).click()
+  // Its own page shows all of it.
   await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/)
-  await expect(page.getByText(ending).first()).toBeVisible()
+  await expect(page.locator('article.is-focused')).toContainText(ending)
 
-  // Back on the profile, it is still whole.
+  // Back on the profile, the list still shows its start and Show more.
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/u/${handle}$`))
-  await expect(card).toContainText(ending)
-  await expect(card.getByRole('button', { name: /Show more/ })).toHaveCount(0)
+  await expect(card).not.toContainText(ending)
+  await expect(card.getByRole('link', { name: `Show more of this post by @${handle}` })).toBeVisible()
   await context.close()
 })
 
-test('Show more works from the keyboard, and is a link to the post until the page has loaded', async ({ browser }) => {
+test('Show more is a link to the post for keyboard readers and in server HTML', async ({ browser }) => {
   const { page, handle, context } = await newMember(browser, 'keyed')
   const { opening, ending, text } = longPost(handle, ' #longread')
   await post(page, text, undefined, opening)
@@ -84,22 +66,17 @@ test('Show more works from the keyboard, and is a link to the post until the pag
   const id = (await card.locator('a.post-primary-link').getAttribute('href'))!.replace('/p/', '')
   expect(id).toMatch(/^[0-9a-f-]{36}$/)
 
-  // Before the page's scripts run, or without them, it is the link it always was.
+  // In the server HTML and after hydration, it is always the link to the post's page.
   const html = await (await page.request.get(`/u/${handle}`)).text()
   expect(html).toContain(`<a class="post-more" href="/p/${id}">Show more<span class="sr-only"> of this post by @${handle}</span></a>`)
 
   await expect(card.getByRole('link', { name: '#longread' })).toBeVisible()
-  // Opened with Enter. It goes once used, so focus moves to the
-  // text it opened, where a screen reader reads on, instead of falling to the page.
-  const more = card.getByRole('button', { name: `Show more of this post by @${handle}` })
+  const more = card.getByRole('link', { name: `Show more of this post by @${handle}` })
+  await expect(more).toHaveAttribute('href', `/p/${id}`)
   await more.focus()
   await page.keyboard.press('Enter')
-  await expect(card).toContainText(ending)
-  await expect(more).toHaveCount(0)
-  await expect(card.locator('p.post-long')).toBeFocused()
-  // Tab carries on from the text, to the controls under it, not back to the top.
-  await page.keyboard.press('Tab')
-  expect(await card.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
+  await expect(page.getByText(ending).first()).toBeVisible()
   await context.close()
 })
 

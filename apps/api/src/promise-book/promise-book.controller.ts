@@ -7,8 +7,14 @@ import { LinksService } from '../links/links.service.js'
 import { NotAModeratorError } from '../moderation/moderation.service.js'
 import { postText, StoryNotFoundError } from '../posts/posts.service.js'
 import { PromiseBookClosedError, PromiseBookService } from './promise-book.service.js'
+import { graphemes } from '../text.js'
 
-const entryBody = z.object({ text: postText })
+const PROMISE_POST_MAX_GRAPHEMES = 1000
+const promisePostText = postText.refine(
+  (t) => graphemes(t) <= PROMISE_POST_MAX_GRAPHEMES,
+  `post is longer than ${PROMISE_POST_MAX_GRAPHEMES} characters`,
+)
+const entryBody = z.object({ text: promisePostText })
 const repliesBody = z.object({ open: z.boolean() })
 
 const storyParam = (id: string): string => {

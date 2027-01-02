@@ -69,7 +69,7 @@ review exist, the product must not claim ownership that members do not yet have.
 ## Capabilities and Constraints
 
 Built: signup, with an invite while the `inviteOnly` flag is on, and passwordless
-sign-in; text posts (up to 1,000 characters) with
+sign-in; text posts (up to 10,000 characters) with
 up to four images or GIFs with alt text, links with preview cards; threaded replies, likes, reposts and quote posts,
 private bookmarks; profiles with photo, display name (50 characters) and bio (160);
 follow, mute, block; community photos and pinned welcome posts; Latest, Following,
