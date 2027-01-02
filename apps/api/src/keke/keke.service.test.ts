@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, beforeEach, test } from 'node:test'
-import { blocks, featureFlags, follows, kekeUsage, members, notifications, postMentions, posts } from '@heynaija/db'
+import { blocks, featureFlags, follows, kekeUsage, members, mutes, notifications, postMentions, posts } from '@heynaija/db'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { MembersService } from '../members/members.service.js'
 import { PostsService } from '../posts/posts.service.js'
 import { MemoryRateLimiter } from '../rate-limit.js'
-import { db, migrate, pool, reset } from '../test-db.js'
+import { db, giveBirthDates, migrate, pool, reset } from '../test-db.js'
 import { notCoveredText, offTopicText } from './answer.js'
-import { declinedText, offTopicWithSourcesText, sourceNotCoveredText } from './source-answer.js'
+import { threadNotCoveredText } from './conversation.js'
+import { declinedText, offTopicWithSourcesText, resultsText, sourceNotCoveredText } from './source-answer.js'
 import { SOURCES, sourceById } from './sources.js'
 import { KEKE_FALLBACK_HANDLE, KEKE_HANDLE, KEKE_ID } from './keke-ids.js'
 import type { KekeJobs } from './keke-jobs.js'
@@ -88,7 +89,7 @@ const kekeReplies = () => db.select().from(posts).where(eq(posts.authorId, KEKE_
 before(migrate)
 beforeEach(async () => {
   await reset()
-  await db.delete(featureFlags).where(inArray(featureFlags.key, ['keke', 'kekeDeepSeek', 'kekeSources', 'kekeElectoralAct', 'kekeHistory', 'linkPreviews']))
+  await db.delete(featureFlags).where(inArray(featureFlags.key, ['keke', 'kekeDeepSeek', 'kekeSources', 'kekeElectoralAct', 'kekeHistory', 'kekeThreads', 'linkPreviews']))
   flags.invalidate()
   await db.insert(members).values([
     { id: ada, handle: 'ada' },
@@ -104,6 +105,7 @@ beforeEach(async () => {
   await flags.set(siteMod, 'kekeSources', { enabled: false })
   await flags.set(siteMod, 'kekeElectoralAct', { enabled: false })
   await flags.set(siteMod, 'kekeHistory', { enabled: false })
+  await flags.set(siteMod, 'kekeThreads', { enabled: false })
   jobs = new Jobs()
   postsService = new PostsService(db, undefined, undefined, undefined, jobs)
   haiku = new FakeModel('haiku')
@@ -463,6 +465,150 @@ test('sources: history has a switch of its own, and its answers say whose accoun
   assert.deepEqual((await keke.sources()).map((s) => [s.id, s.kind]), [['constitution', 'law'], ['country-study', 'history']])
   await flags.set(siteMod, 'kekeHistory', { enabled: false })
   assert.equal(await keke.source('country-study'), null)
+})
+
+// Reading the conversation (docs/adr/0060).
+const toThread = { json: { route: 'thread', units: [] } }
+const fuel = { first: 'Fuel don reach ₦1,200 for my area. How una dey cope?', second: 'I now work from home three days a week.', third: 'Na government cause am, no be marketers.' }
+
+test('threads: explained from the posts of the conversation, with links to the ones used and nobody named', async () => {
+  await flags.set(siteMod, 'kekeThreads', { enabled: true })
+  const root = await ask(ada, `${fuel.first} @bayo call me on 0803 123 4567`)
+  const second = await ask(bayo, fuel.second, { replyTo: root })
+  await ask(chi, fuel.third, { replyTo: root })
+  const question = await ask(dayo, '@keke summarise this please', { replyTo: second })
+  haiku.next = [
+    toThread,
+    { json: { kind: 'answered', answer: 'The first post says fuel has reached ₦1,200. Member B works from home three days a week, and @chi blames the government.', support: [{ post: '1', words: 'Fuel don reach ₦1,200 for my area' }, { post: '2', words: 'work from home three days a week' }] } },
+  ]
+  const result = await keke.answer(question)
+  assert.deepEqual([result.done, 'outcome' in result && result.outcome], ['posted', 'answered'])
+  const [reply] = await kekeReplies()
+  assert.equal(reply!.replyParentId, question)
+  assert.equal(
+    reply!.text,
+    `The first post says fuel has reached ₦1,200. One member works from home three days a week, and chi blames the government.\n\nFrom these posts:\n${site}/p/${root}\n${site}/p/${second}`,
+  )
+  assert.deepEqual(previews, [], 'no card for a post that is already on the page')
+
+  const [find, answer] = haiku.asked
+  assert.match(find!.system, /- "thread" when the question is about the conversation itself/)
+  assert.match(find!.user, /Keke can read 3 other posts of this conversation/)
+  assert.doesNotMatch(find!.user, /Na government cause am/, 'the first step is not sent the rest of the conversation')
+  assert.match(answer!.user, /<post number="1" by="Member A" place="start of the conversation">\nFuel don reach/)
+  assert.match(answer!.user, /<post number="2" by="Member B" place="above the question" replies_to="1">/)
+  assert.match(answer!.user, /<post number="3" by="Member C" place="another reply" replies_to="1">/)
+  for (const request of haiku.asked) assert.doesNotMatch(JSON.stringify(request), /\b(?:ada|bayo|chi|dayo)\b|0803/)
+  const usage = await db.select({ job: kekeUsage.job, outcome: kekeUsage.outcome }).from(kekeUsage).orderBy(kekeUsage.createdAt)
+  assert.deepEqual(usage, [{ job: 'find', outcome: 'routed' }, { job: 'answer', outcome: 'answered' }])
+})
+
+test('threads: a post is read only if anyone could read it signed out, and neither Keke nor the asker is kept from it', async () => {
+  await flags.set(siteMod, 'kekeThreads', { enabled: true })
+  const people = ['teen', 'blocks_keke', 'blocks_asker', 'blocked_by_asker', 'muted', 'marked', 'gone', 'open'].map((handle) => ({ id: randomUUID(), handle }))
+  await db.insert(members).values(people)
+  const who = Object.fromEntries(people.map((p) => [p.handle, p.id])) as Record<string, string>
+  await giveBirthDates([who['teen']!], 15)
+  await giveBirthDates([who['marked']!, ada])
+  const root = await ask(ada, 'What should we cook on Sunday?')
+  const said = new Map<string, string>()
+  // The teen follows ada, so the site lets the reply under it stand.
+  for (const { id, handle } of people) said.set(handle, await ask(id, `words of ${handle}`, { replyTo: root }))
+  await db.insert(blocks).values([
+    { blockerId: who['blocks_keke']!, blockedId: KEKE_ID },
+    { blockerId: who['blocks_asker']!, blockedId: dayo },
+    { blockerId: dayo, blockedId: who['blocked_by_asker']! },
+  ])
+  await db.insert(mutes).values({ muterId: dayo, mutedId: who['muted']! })
+  await db.update(posts).set({ adultLabel: 'author' }).where(eq(posts.id, said.get('marked')!))
+  await postsService.remove(who['gone']!, said.get('gone')!)
+
+  const question = await ask(dayo, '@keke what did people say?', { replyTo: root })
+  const around = await postsService.conversationAround(KEKE_ID, dayo, question, { above: 10, first: 15, newest: 15 })
+  assert.deepEqual(around.posts.map((p) => [p.post.text, p.place]), [['What should we cook on Sunday?', 'start'], ['words of open', 'reply']])
+  assert.equal(around.more, false, 'what may not be read is not hinted at')
+
+  // The post above by a member under 18 is not sent, not even as context.
+  const below = await ask(ada, '@keke explain this', { replyTo: said.get('teen')! }).catch(() => null)
+  if (below) {
+    haiku.next = [toThread, { json: { kind: 'not_covered', answer: '', support: [] } }]
+    await keke.answer(below)
+    assert.doesNotMatch(JSON.stringify(haiku.asked), /words of teen/)
+  }
+})
+
+test('threads: the start, the posts above and the first and newest replies are read; a quoted post too', async () => {
+  const quoted = await ask(chi, 'The original recipe uses ofada rice.')
+  const root = await ask(ada, 'Who agrees with this?', { quote: quoted })
+  const ids: string[] = []
+  for (let i = 1; i <= 7; i++) ids.push(await ask(bayo, `reply ${i}`, { replyTo: root }))
+  const deep = await ask(chi, 'reply under four', { replyTo: ids[3]! })
+  const question = await ask(dayo, '@keke summarise', { replyTo: deep })
+  await ask(bayo, 'said after the question', { replyTo: root })
+  const around = await postsService.conversationAround(KEKE_ID, dayo, question, { above: 1, first: 2, newest: 2 })
+  assert.deepEqual(
+    around.posts.map((p) => `${p.place}: ${p.post.text}`),
+    ['quoted: The original recipe uses ofada rice.', 'start: Who agrees with this?', 'reply: reply 1', 'reply: reply 2', 'reply: reply 6', 'reply: reply 7', 'above: reply under four'],
+  )
+  assert.equal(around.more, true)
+  const alone = await ask(dayo, '@keke explain', { quote: quoted })
+  assert.deepEqual((await postsService.conversationAround(KEKE_ID, dayo, alone, { above: 1, first: 2, newest: 2 })).posts.map((p) => p.place), ['quoted'])
+})
+
+test('threads: opinions, results and questions the posts do not answer get our own words', async () => {
+  await flags.set(siteMod, 'kekeThreads', { enabled: true })
+  const root = await ask(ada, 'Jollof from Lagos is the best.')
+  const first = await ask(bayo, '@keke who is right?', { replyTo: root })
+  haiku.next = [toThread, { json: { kind: 'declined', answer: 'Lagos', support: [] } }]
+  await keke.answer(first)
+  const second = await ask(chi, '@keke who is winning?', { replyTo: root })
+  haiku.next = [{ json: { route: 'results', units: [] } }]
+  await keke.answer(second)
+  const third = await ask(dayo, '@keke how many people live in Lagos?', { replyTo: root })
+  haiku.next = [toThread, { json: { kind: 'answered', answer: 'About 15 million.', support: [{ post: '1', words: 'Jollof from Lagos is the best' }] } }]
+  await keke.answer(third)
+  const alone = await ask(chi, '@keke explain this')
+  haiku.next = [toThread]
+  const asked = haiku.asked.length
+  await keke.answer(alone)
+  assert.equal(haiku.asked.length, asked + 1, 'nothing to read, so no second call')
+  assert.deepEqual((await kekeReplies()).map((r) => r.text), [declinedText(site, [], true), resultsText(site, false), threadNotCoveredText(site), threadNotCoveredText(site)])
+})
+
+test('threads: under a post, “off topic” at the first step is settled by the step that reads the posts', async () => {
+  await flags.set(siteMod, 'kekeThreads', { enabled: true })
+  const root = await ask(ada, 'Who sabi good mechanic for Enugu?')
+  const answer = await ask(bayo, 'The one near Ogbete market fixed my gearbox in two days.', { replyTo: root })
+  haiku.next = [
+    { json: { route: 'off_topic', units: [] } },
+    { json: { kind: 'answered', answer: 'One member suggests the mechanic near Ogbete market.', support: [{ post: '2', words: 'The one near Ogbete market fixed my gearbox' }] } },
+  ]
+  await keke.answer(await ask(chi, '@keke any answer for this question?', { replyTo: root }))
+  // With no post to read it is off topic, as before.
+  haiku.next = [{ json: { route: 'off_topic', units: [] } }]
+  await keke.answer(await ask(chi, '@keke write me a poem'))
+  assert.deepEqual((await kekeReplies()).map((r) => r.text), [
+    `One member suggests the mechanic near Ogbete market.\n\nFrom this post:\n${site}/p/${answer}`,
+    offTopicWithSourcesText(site, [], true),
+  ])
+  assert.equal(haiku.asked.length, 3)
+})
+
+test('threads: member by member; off, Keke is sent the post and the one above it, and is not offered the conversation', async () => {
+  await flags.set(siteMod, 'kekeThreads', { enabled: null, handles: ['dayo'] })
+  assert.deepEqual((await keke.about()).conversation, { above: 10, first: 15, newest: 15 })
+  const root = await ask(ada, fuel.first)
+  await ask(chi, fuel.third, { replyTo: root })
+  await keke.answer(await ask(bayo, '@keke can anyone see my email?', { replyTo: root }))
+  assert.equal(haiku.asked.length, 1)
+  assert.equal(haiku.asked[0]!.schemaName, 'keke_answer')
+  assert.match(haiku.asked[0]!.user, /Fuel don reach/)
+  assert.doesNotMatch(haiku.asked[0]!.user, /Na government/)
+  haiku.next = [{ json: { route: 'heynaija', units: [] } }, { json: answered }]
+  await keke.answer(await ask(dayo, '@keke can anyone see my email?', { replyTo: root }))
+  assert.deepEqual(haiku.asked.slice(1).map((r) => r.schemaName), ['keke_find', 'keke_answer'])
+  await flags.set(siteMod, 'kekeThreads', { enabled: false })
+  assert.equal((await keke.about()).conversation, null)
 })
 
 test('Keke’s account: made at start-up with the automated badge, and its handles are nobody else’s', async () => {

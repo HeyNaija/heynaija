@@ -550,6 +550,8 @@ export type KekeAbout = {
   pages: string[]
   /** The documents Keke quotes from, section by section (/sources). Empty or absent while that is off. */
   sources?: SourceSummary[]
+  /** How much of the conversation it is mentioned in Keke reads (ADR 0060). Null or absent while that is off for everyone. */
+  conversation?: { above: number; first: number; newest: number } | null
   answerMax: number
   perHour: number
   perDay: number

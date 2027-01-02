@@ -4,6 +4,8 @@
 **Related:** [ADR 0030](0030-keke.md) (Keke, and guides),
 [`apps/api/src/keke/sources/README.md`](../../apps/api/src/keke/sources/README.md) (where each copy came from)
 
+**Later:** [ADR 0060](0060-keke-reads-the-conversation.md) adds the conversation itself as something to answer from, and two routes to the first step.
+
 ## Context
 
 Keke answers `@keke` questions from HeyNaija's own pages, and since the election guide

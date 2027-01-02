@@ -23,13 +23,26 @@ export type ModelRequest = {
    * it a question's limit applies: 30 seconds an attempt, with the usual retries.
    */
   timeoutMs?: number
+  /**
+   * Keep `system` in Anthropic's cache for the calls that follow with the same one
+   * (docs/adr/0030). Only the trial asks for it: writing the cache costs a quarter
+   * more, and members' questions come too far apart to read it back. Only on
+   * Anthropic's own API; through OpenRouter it changes nothing.
+   */
+  cacheSystem?: boolean
 }
 
 /** How long a question waits for the model. */
 export const ANSWER_TIMEOUT_MS = 30_000
 
 /** What a call cost. Tokens as the model counted them, dollars as charged or as worked out from the price list. */
-export type ModelUsage = { inputTokens: number; outputTokens: number; costUsd: number }
+export type ModelUsage = {
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+  /** How many of `inputTokens` were read from a cache that `cacheSystem` asked for; left out when none were. */
+  cachedInputTokens?: number
+}
 
 export const NO_USAGE: ModelUsage = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
 

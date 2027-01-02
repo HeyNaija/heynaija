@@ -309,6 +309,15 @@ shown that source, its pages answer "not found", and `/sources` and /about/keke 
 Turn each on in production only once a person has checked its copy and `checked` is set in
 its file (`electoral-act-2026.json`, `country-study.json`).
 
+`kekeThreads` (on in development and staging, off in production) lets Keke read the public
+conversation it is mentioned in, to explain it or sum it up (ADR 0060). It needs `keke`, not
+`kekeSources`, and is read per member for answers. While it is on for anyone at all,
+/about/keke and the privacy policy say what is read and sent, and the notice on /governance
+says it has started. Off: Keke is sent only the post that mentions it and the one above, and
+the notice says it has not started. The privacy policy promises notice before a change, so
+turn it on in production only once that notice has been up there, and change the policy's
+`updated` date in the same release.
+
 ## `promiseBook`
 
 The Promise Book (ADR 0048): a shelf of leader pages, `/promises`, one page per past

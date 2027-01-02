@@ -199,6 +199,12 @@ export const FLAGS = {
     owner: 'keke',
     defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
   },
+  kekeThreads: {
+    description:
+      'Keke reading the conversation it is mentioned in (docs/adr/0060): explaining a post, summing up what people said and what the sides are, from those posts alone and with links to them. Other members’ posts are then sent to the model, so the privacy policy and /about/keke say so while it is on for anyone, and the governance page must announce it first. Needs `keke` too. Per member. Off: Keke is sent only the post that mentions it and the one above, as before, and a question about the conversation gets the fixed off-topic reply.',
+    owner: 'keke',
+    defaults: { development: true, staging: true, production: false }, // not in main yet; LIVE_IN_MAIN is false
+  },
   promiseBook: {
     description:
       'The Promise Book: the public pages /promises (one page per past president, in their own words, with sources) and /about/promises (how it works), Keke answering from the method page, and the Promise Book section on /mod where site moderators post entries and updates as @promisebook. Pages, and Keke, read it for everyone, not per member. On for a list of members, the pages stay hidden and only those site moderators get the /mod section. Off: the pages are not found and the section is gone; posts already made stay. Keke takes up to an hour to follow a change.',

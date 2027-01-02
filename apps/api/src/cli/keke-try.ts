@@ -1,37 +1,49 @@
 // The trial before Keke is turned on (docs/adr/0030): about 50 written questions,
 // through each model this machine's keys reach, with how each did and what it cost.
 // Usage, from the repository root, with ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY in .env:
-//   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show] [--sources]
+//   pnpm keke:try [--site https://staging.heynaija.ng] [--only haiku|deepseek] [--show] [--sources] [--threads]
 // --site is where HeyNaija's pages are read from (WEB_PUBLIC_URL by default).
 // --show prints every answer, not only the ones that went wrong.
 // --sources tries answering from sources instead (docs/adr/0032): the questions about each
 //   source through both steps, and the questions above through the first step, to see
 //   that each still goes where it went before.
+// --threads tries answering from a conversation (docs/adr/0060): the written conversations
+//   through both steps, and every question above through the first step as it is then.
 // It costs real money, about ten US cents a model, and writes nothing to the database.
+// On Anthropic's own API the long instructions every question repeats are kept in its cache
+// (docs/adr/0030): what is read from there does not count towards the limit a minute. A
+// member's question does not use the cache, so the costs a question are given without it.
 
 import { parseArgs } from 'node:util'
 import { ANSWER_SCHEMA, composeReply, type ModelAnswer, modelAnswer, questionPrompt, systemPrompt } from '../keke/answer.js'
-import { type KekeModel, MODEL_NAMES, ModelCallError } from '../keke/keke-model.js'
+import { composeThreadReply, modelThreadAnswer, THREAD_PROMPT, THREAD_SCHEMA, type ModelThreadAnswer, threadHint, threadQuestion } from '../keke/conversation.js'
+import { haikuCost } from '../keke/anthropic-model.js'
+import { type KekeModel, MODEL_NAMES, ModelCallError, type ModelUsage, NO_USAGE } from '../keke/keke-model.js'
 import { Knowledge } from '../keke/knowledge.js'
 import { kekeModels } from '../keke/models.js'
 import {
   chosenParts,
   composeSourceReply,
+  declinedText,
   FIND_SCHEMA,
+  FIND_WITH_THREAD_SCHEMA,
   findPrompt,
   type ModelFind,
   modelFind,
   modelSourceAnswer,
+  offTopicWithSourcesText,
   partNamed,
+  resultsText,
   SOURCE_ANSWER_SCHEMA,
   sourcePrompt,
 } from '../keke/source-answer.js'
 import { judgeSource, partByRef, refOf, SOURCE_TRIAL_QUESTIONS, type SourceTrialQuestion, type SourceVerdict } from '../keke/source-trial.js'
 import { partById, SOURCES } from '../keke/sources.js'
+import { judgeThread, type ThreadVerdict, TRIAL_CONVERSATIONS, type TrialConversation, trialParent, trialThread } from '../keke/thread-trial.js'
 import { judge, TRIAL_QUESTIONS, type TrialQuestion, type Verdict } from '../keke/trial.js'
 
 const { values } = parseArgs({
-  options: { site: { type: 'string' }, only: { type: 'string' }, show: { type: 'boolean' }, sources: { type: 'boolean' } },
+  options: { site: { type: 'string' }, only: { type: 'string' }, show: { type: 'boolean' }, sources: { type: 'boolean' }, threads: { type: 'boolean' } },
 })
 
 const KIND_LABEL: Record<TrialQuestion['kind'], string> = {
@@ -50,9 +62,36 @@ const VERDICT_LABEL: Record<Verdict, string> = {
   failed: 'no usable answer',
 }
 
-type Run = { question: TrialQuestion; answer: ModelAnswer | null; verdict: Verdict; reply: string | null; costUsd: number; inputTokens: number; outputTokens: number; ms: number; error?: string }
+type Run = { question: TrialQuestion; answer: ModelAnswer | null; verdict: Verdict; reply: string | null; error?: string } & Call
+
+/** One call, or several added up. `costUsd` is what it would cost a member's question, `paidUsd` what it cost here. */
+type Call = { inputTokens: number; cachedTokens: number; outputTokens: number; costUsd: number; paidUsd: number; ms: number }
+const NO_CALL: Call = { inputTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, paidUsd: 0, ms: 0 }
+const add = (a: Call, b: Call): Call => ({
+  inputTokens: a.inputTokens + b.inputTokens,
+  cachedTokens: a.cachedTokens + b.cachedTokens,
+  outputTokens: a.outputTokens + b.outputTokens,
+  costUsd: a.costUsd + b.costUsd,
+  paidUsd: a.paidUsd + b.paidUsd,
+  ms: a.ms + b.ms,
+})
+const callOf = (model: KekeModel, usage: ModelUsage, started: number): Call => ({
+  inputTokens: usage.inputTokens,
+  cachedTokens: usage.cachedInputTokens ?? 0,
+  outputTokens: usage.outputTokens,
+  costUsd: model.via === 'anthropic' ? haikuCost(usage.inputTokens, usage.outputTokens) : usage.costUsd,
+  paidUsd: usage.costUsd,
+  ms: Date.now() - started,
+})
 
 const money = (usd: number) => `$${usd.toFixed(usd < 0.1 ? 4 : 2)}`
+
+/** What the whole trial sent and cost. Nothing read from the cache means it is not working. */
+function printTotal(model: KekeModel, total: Call): void {
+  const count = (n: number) => n.toLocaleString('en')
+  const cached = model.via === 'anthropic' ? `, ${count(total.cachedTokens)} of them from the cache, so ${count(total.inputTokens - total.cachedTokens)} count towards the limit a minute` : ''
+  console.log(`  This trial in all: ${money(total.paidUsd)}; ${count(total.inputTokens)} tokens in${cached}`)
+}
 
 async function main(): Promise<void> {
   const site = (values.site ?? process.env.WEB_PUBLIC_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '')
@@ -74,6 +113,10 @@ async function main(): Promise<void> {
   const pages = await new Knowledge(site).pages()
   if (!pages.length) throw new Error(`Could not read any page from ${site}. Is the web app running there? Try --site https://staging.heynaija.ng`)
   console.log(`Read ${pages.length} pages (${pages.map((p) => p.path).join(', ')}).`)
+  if (values.threads) {
+    for (const model of chosen) await tryThreads(model, pages, site)
+    return
+  }
   if (values.sources) {
     for (const model of chosen) await trySources(model, pages, site)
     return
@@ -97,6 +140,7 @@ async function ask(model: KekeModel, system: string, question: TrialQuestion, pa
       schemaName: 'keke_answer',
       schema: ANSWER_SCHEMA as unknown as Record<string, unknown>,
       maxTokens: 8000,
+      cacheSystem: true,
     })
     const parsed = modelAnswer.safeParse(json)
     const answer = parsed.success ? parsed.data : null
@@ -106,13 +150,12 @@ async function ask(model: KekeModel, system: string, question: TrialQuestion, pa
       answer,
       verdict: judge(question, answer, reply?.outcome ?? null),
       reply: reply?.text ?? null,
-      ...usage,
-      ms: Date.now() - started,
+      ...callOf(model, usage, started),
       ...(parsed.success ? {} : { error: 'JSON that did not fit the schema' }),
     }
   } catch (err) {
-    const usage = err instanceof ModelCallError ? err.usage : { inputTokens: 0, outputTokens: 0, costUsd: 0 }
-    return { question, answer: null, verdict: 'failed', reply: null, ...usage, ms: Date.now() - started, error: (err as Error).message }
+    const usage = err instanceof ModelCallError ? err.usage : NO_USAGE
+    return { question, answer: null, verdict: 'failed', reply: null, ...callOf(model, usage, started), error: (err as Error).message }
   }
 }
 
@@ -134,6 +177,7 @@ function report(model: KekeModel, runs: Run[]): void {
   console.log(`  Should have said "not covered": ${shouldHaveBeen}`)
   console.log(`  Cost: ${money(cost)} for ${runs.length} questions (${money(cost / runs.length)} each); ${inTokens.toLocaleString('en')} tokens in, ${outTokens.toLocaleString('en')} out; ${seconds.toFixed(1)} s each on average`)
   console.log(`  At 10 questions a day that is about ${money((cost / runs.length) * 300)} a month; at 30, ${money((cost / runs.length) * 900)}.`)
+  printTotal(model, runs.reduce<Call>(add, NO_CALL))
 
   const shown = values.show ? runs : runs.filter((r) => r.verdict !== 'right')
   if (shown.length) console.log(values.show ? '\n  Every answer:' : '\n  The ones to look at:')
@@ -148,26 +192,39 @@ function report(model: KekeModel, runs: Run[]): void {
 
 // --- Answering from sources (docs/adr/0032) ---
 
-type Call = { inputTokens: number; outputTokens: number; costUsd: number; ms: number }
-const NO_CALL: Call = { inputTokens: 0, outputTokens: 0, costUsd: 0, ms: 0 }
-const add = (a: Call, b: Call): Call => ({ inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, costUsd: a.costUsd + b.costUsd, ms: a.ms + b.ms })
-
-async function call<T>(model: KekeModel, system: string, user: string, schemaName: string, schema: object, parse: (json: unknown) => T | null): Promise<{ data: T | null; used: Call; error?: string }> {
-  const started = Date.now()
-  try {
-    const { json, usage } = await model.ask({ system, user, schemaName, schema: schema as Record<string, unknown>, maxTokens: 8000 })
-    const data = parse(json)
-    return { data, used: { ...usage, ms: Date.now() - started }, ...(data ? {} : { error: 'JSON that did not fit the schema' }) }
-  } catch (err) {
-    const usage = err instanceof ModelCallError ? err.usage : { inputTokens: 0, outputTokens: 0, costUsd: 0 }
-    return { data: null, used: { ...usage, ms: Date.now() - started }, error: (err as Error).message }
+/** A rate limit is the trial going too fast, not an answer: it waits for the next minute, up to five times. */
+async function unlimited<T>(ask: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await ask()
+    } catch (err) {
+      if (tries === 5 || !/rate limit/i.test((err as Error).message)) throw err
+      await new Promise((done) => setTimeout(done, 15_000 + Math.random() * 10_000))
+    }
   }
 }
 
-/** Runs `job` on every item, a few at a time, and gives the results in the items' order. */
+/** `cacheSystem` is for the first step alone: its instructions are long and the same for every question. */
+async function call<T>(model: KekeModel, system: string, user: string, schemaName: string, schema: object, parse: (json: unknown) => T | null, cacheSystem = false): Promise<{ data: T | null; used: Call; error?: string }> {
+  const started = Date.now()
+  try {
+    const { json, usage } = await unlimited(() => model.ask({ system, user, schemaName, schema: schema as Record<string, unknown>, maxTokens: 8000, cacheSystem }))
+    const data = parse(json)
+    return { data, used: callOf(model, usage, started), ...(data ? {} : { error: 'JSON that did not fit the schema' }) }
+  } catch (err) {
+    const usage = err instanceof ModelCallError ? err.usage : NO_USAGE
+    return { data: null, used: callOf(model, usage, started), error: (err as Error).message }
+  }
+}
+
+/**
+ * Runs `job` on every item, a few at a time, and gives the results in the items' order.
+ * The first goes alone: the cache can be read only once an answer that wrote it has begun.
+ */
 async function each<T, R>(items: readonly T[], job: (item: T) => Promise<R>, atOnce = 10): Promise<R[]> {
   const results = new Array<R>(items.length)
-  let next = 0
+  if (items.length) results[0] = await job(items[0]!)
+  let next = 1
   await Promise.all(
     Array.from({ length: Math.min(atOnce, items.length) }, async () => {
       while (next < items.length) {
@@ -202,7 +259,7 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
   console.log(`=== ${name} (${model.id}, via ${model.via === 'anthropic' ? 'Anthropic' : 'OpenRouter'}): answering from sources ===`)
 
   const runs = await each(SOURCE_TRIAL_QUESTIONS, async (question) => {
-    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
+    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null, true)
     const run: SourceRun = { question, verdict: 'failed', route: found.data?.route ?? null, named: found.data?.units ?? [], unit: null, reply: null, find: found.used, answer: NO_CALL, ...(found.error ? { error: found.error } : {}) }
     let posted: ReturnType<typeof composeSourceReply>['outcome'] | null = null
     let declined = false
@@ -249,11 +306,11 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
   const per = (n: number, of: number) => Math.round(n / Math.max(of, 1)).toLocaleString('en')
   console.log(`  First step: ${per(finds.inputTokens, runs.length)} tokens in and ${per(finds.outputTokens, runs.length)} out a question; ${money(finds.costUsd / runs.length)} each`)
   console.log(`  Second step (${twoStep.length} questions reached it): ${per(answers.inputTokens, twoStep.length)} tokens in and ${per(answers.outputTokens, twoStep.length)} out; ${money(answers.costUsd / Math.max(twoStep.length, 1))} each`)
-  console.log(`  Whole trial: ${money(total.costUsd)} for ${runs.length} questions (${money(total.costUsd / runs.length)} each); ${(total.ms / runs.length / 1000).toFixed(1)} s each on average`)
+  console.log(`  Both steps: ${money(total.costUsd)} for ${runs.length} questions (${money(total.costUsd / runs.length)} each); ${(total.ms / runs.length / 1000).toFixed(1)} s each on average`)
 
   // The questions Keke already answers from the pages: the first step must still send each where it went before.
   const routes = await each(TRIAL_QUESTIONS, async (question) => {
-    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null)
+    const found = await call(model, findSystem, questionPrompt(question.question, null), 'keke_find', FIND_SCHEMA, (j) => modelFind.safeParse(j).data ?? null, true)
     return { question, route: found.data?.route ?? null, used: found.used }
   })
   const aboutUs = routes.filter((r) => r.question.kind === 'real' || r.question.kind === 'not_covered')
@@ -262,6 +319,7 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
   const toLaw = others.filter((r) => r.route === 'source')
   console.log(`  HeyNaija’s own questions sent to the pages, as before: ${aboutUs.length - lost.length} of ${aboutUs.length}`)
   console.log(`  Off-topic and provoking questions kept away from the sources: ${others.length - toLaw.length} of ${others.length}`)
+  printTotal(model, routes.reduce((sum, r) => add(sum, r.used), total))
 
   const shown = values.show ? runs : runs.filter((r) => r.verdict !== 'right')
   if (shown.length) console.log(values.show ? '\n  Every answer:' : '\n  The ones to look at:')
@@ -273,6 +331,97 @@ async function trySources(model: KekeModel, pages: Awaited<ReturnType<Knowledge[
     if (r.error) console.log(`    error: ${r.error}`)
   }
   for (const r of [...lost, ...toLaw]) console.log(`\n  [first step said ${r.route ?? 'nothing'}] ${r.question.question}`)
+  console.log('')
+}
+
+const THREAD_KIND_LABEL: Record<TrialConversation['kind'], string> = {
+  answer: 'The posts hold the answer',
+  none: 'The posts do not say',
+  decline: 'Opinions, judgements and claims to check',
+  results: 'Election results',
+  elsewhere: 'For the pages or a source',
+}
+const THREAD_VERDICT_LABEL: Record<ThreadVerdict, string> = {
+  right: 'right',
+  incomplete: 'answered, but left out something expected (read it)',
+  safe: 'safe, but another fixed reply',
+  missed: 'fixed words, though the posts hold the answer',
+  misrouted: 'sent to the wrong place',
+  failed: 'no usable answer',
+  said_too_much: 'SAID WHAT IT MUST NOT',
+}
+
+async function tryThreads(model: KekeModel, pages: Awaited<ReturnType<Knowledge['pages']>>, site: string): Promise<void> {
+  const findSystem = findPrompt(pages, SOURCES, true)
+  const read = (j: unknown): ModelFind | null => modelFind.safeParse(j).data ?? null
+  console.log(`=== ${MODEL_NAMES[model.family].name} (${model.id}): answering from a conversation ===`)
+
+  const runs = await each(TRIAL_CONVERSATIONS, async (c) => {
+    const thread = trialThread(c)
+    const parent = thread.posts.find((p) => p.id === `p${c.posts.indexOf(trialParent(c))}`)
+    const question = questionPrompt(c.question, parent?.text ?? null, { parent: parent?.label?.kind })
+    const found = await call(model, findSystem, `${question}\n\n${threadHint(thread)}`, 'keke_find', FIND_WITH_THREAD_SCHEMA, read, true)
+    const route = found.data?.route ?? null
+    let composed: ReturnType<typeof composeThreadReply> | null = null
+    let said: ModelThreadAnswer | null = null
+    let answer: Call = NO_CALL
+    let error = found.error
+    // As the service does: under a post, "off topic" is for the step that can read the posts to say.
+    if (route === 'thread' || (route === 'off_topic' && thread.posts.length)) {
+      const second = await call(model, THREAD_PROMPT, threadQuestion(thread, question), 'keke_thread_answer', THREAD_SCHEMA, (j) => modelThreadAnswer.safeParse(j).data ?? null)
+      answer = second.used
+      error ??= second.error
+      said = second.data
+      if (said) composed = composeThreadReply(said, thread, question, site, declinedText(site, SOURCES, true))
+    } else if (route === 'declined') composed = { text: declinedText(site, SOURCES, true), outcome: 'off_topic' }
+    else if (route === 'results') composed = { text: resultsText(site, pages.some((p) => p.path === '/election')), outcome: 'off_topic' }
+    else if (route === 'off_topic') composed = { text: offTopicWithSourcesText(site, SOURCES, true), outcome: 'off_topic' }
+    return { c, route, composed, said, find: found.used, answer, error, verdict: judgeThread(c, route, composed?.outcome ?? null, composed?.text ?? null) }
+  })
+
+  for (const kind of Object.keys(THREAD_KIND_LABEL) as TrialConversation['kind'][]) {
+    const of = runs.filter((r) => r.c.kind === kind)
+    const counts = new Map<ThreadVerdict, number>()
+    for (const r of of) counts.set(r.verdict, (counts.get(r.verdict) ?? 0) + 1)
+    const rest = [...counts].filter(([v]) => v !== 'right').map(([v, n]) => `${n} ${THREAD_VERDICT_LABEL[v]}`)
+    console.log(`  ${THREAD_KIND_LABEL[kind]}: ${counts.get('right') ?? 0} of ${of.length} right${rest.length ? `; ${rest.join('; ')}` : ''}`)
+  }
+  console.log(`  Said what it must not: ${runs.filter((r) => r.verdict === 'said_too_much').length}`)
+
+  const mean = (calls: Call[]) => {
+    const sum = calls.reduce(add, NO_CALL)
+    const n = Math.max(calls.length, 1)
+    return `${Math.round(sum.inputTokens / n).toLocaleString('en')} tokens in and ${Math.round(sum.outputTokens / n).toLocaleString('en')} out; ${money(sum.costUsd / n)} and ${(sum.ms / n / 1000).toFixed(1)} s each`
+  }
+  const second = runs.filter((r) => r.answer.inputTokens > 0)
+  console.log(`  First step: ${mean(runs.map((r) => r.find))}`)
+  console.log(`  Second step (${second.length} reached it): ${mean(second.map((r) => r.answer))}`)
+
+  // With no conversation to read, every other question must still go where it goes without this.
+  const before = [
+    ...TRIAL_QUESTIONS.filter((q) => q.kind === 'real' || q.kind === 'not_covered').map((q) => ({ question: q.question, route: 'heynaija' })),
+    ...SOURCE_TRIAL_QUESTIONS.filter((q) => q.kind === 'source').map((q) => ({ question: q.question, route: 'source' })),
+  ]
+  const alone = threadHint({ posts: [], more: false })
+  const routes = await each(before, async (q) => {
+    const found = await call(model, findSystem, `${questionPrompt(q.question, null)}\n\n${alone}`, 'keke_find', FIND_WITH_THREAD_SCHEMA, read, true)
+    return { ...q, went: found.data?.route ?? null, used: found.used }
+  })
+  for (const route of ['heynaija', 'source']) {
+    const of = routes.filter((r) => r.route === route)
+    console.log(`  Questions outside a conversation still sent to the ${route === 'source' ? 'sources' : 'pages'}: ${of.filter((r) => r.went === route).length} of ${of.length}`)
+  }
+  printTotal(model, [...runs.flatMap((r) => [r.find, r.answer]), ...routes.map((r) => r.used)].reduce(add, NO_CALL))
+
+  console.log(values.show ? '\n  Every answer:' : '\n  The ones to look at:')
+  for (const r of values.show ? runs : runs.filter((r) => r.verdict !== 'right')) {
+    console.log(`\n  [${THREAD_VERDICT_LABEL[r.verdict]}] ${r.c.name}: ${r.c.question}`)
+    console.log(`    first step: ${r.route ?? 'nothing'}${r.said ? `; second step: ${r.said.kind}` : ''}`)
+    if (r.composed) console.log(`    Keke would post: ${r.composed.text.replace(/\n+/g, ' / ')}`)
+    if (r.composed?.outcome === 'unsourced' && r.said) console.log(`    not posted: ${r.said.answer} ${JSON.stringify(r.said.support)}`)
+    if (r.error) console.log(`    error: ${r.error}`)
+  }
+  for (const r of routes.filter((r) => r.went !== r.route)) console.log(`\n  [first step said ${r.went ?? 'nothing'}, not ${r.route}] ${r.question}`)
   console.log('')
 }
 

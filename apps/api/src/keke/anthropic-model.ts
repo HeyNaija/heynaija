@@ -10,10 +10,15 @@ export const HAIKU_ID = 'claude-haiku-5-5'
 const LONG_PROMPT = 100_000
 const PRICE = { input: 0.1, output: 0.5 }
 const LONG_PRICE = { input: 0.5, output: 2.5 }
+// Of the input price: what writing a prompt to the five-minute cache costs, and reading it back.
+const CACHE_WRITE = 1.25
+const CACHE_READ = 0.1
 
-export const haikuCost = (inputTokens: number, outputTokens: number): number => {
+/** `inputTokens` is the whole prompt, with the tokens written to and read from the cache, as its length sets the rate. */
+export const haikuCost = (inputTokens: number, outputTokens: number, cache = { written: 0, read: 0 }): number => {
   const price = inputTokens > LONG_PROMPT ? LONG_PRICE : PRICE
-  return (inputTokens * price.input + outputTokens * price.output) / 1_000_000
+  const atInputPrice = inputTokens - cache.written - cache.read + cache.written * CACHE_WRITE + cache.read * CACHE_READ
+  return (atInputPrice * price.input + outputTokens * price.output) / 1_000_000
 }
 
 /** A short, safe description of a failed call: the kind of error, never the request. */
@@ -51,17 +56,21 @@ export class AnthropicModel implements KekeModel {
       response = await this.client.messages.create({
         model: HAIKU_ID,
         max_tokens: request.maxTokens,
-        system: request.system,
+        system: request.cacheSystem ? [{ type: 'text', text: request.system, cache_control: { type: 'ephemeral' } }] : request.system,
         messages: [{ role: 'user', content: request.user }],
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: request.schema } },
       }, request.timeoutMs ? { timeout: request.timeoutMs, maxRetries: 0 } : undefined)
     } catch (err) {
       throw new ModelCallError('failed', describe(err))
     }
-    const usage = {
-      inputTokens: response.usage.input_tokens,
+    // `input_tokens` leaves out what went to the cache and what came from it.
+    const cache = { written: response.usage.cache_creation_input_tokens ?? 0, read: response.usage.cache_read_input_tokens ?? 0 }
+    const inputTokens = response.usage.input_tokens + cache.written + cache.read
+    const usage: ModelUsage = {
+      inputTokens,
       outputTokens: response.usage.output_tokens,
-      costUsd: haikuCost(response.usage.input_tokens, response.usage.output_tokens),
+      costUsd: haikuCost(inputTokens, response.usage.output_tokens, cache),
+      ...(cache.read ? { cachedInputTokens: cache.read } : {}),
     }
     if (response.stop_reason === 'refusal') throw new ModelCallError('refused', `declined (${response.stop_details?.category ?? 'no category'})`, usage)
     if (response.stop_reason !== 'end_turn') throw new ModelCallError('failed', `stopped: ${response.stop_reason}`, usage)

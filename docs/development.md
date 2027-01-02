@@ -147,6 +147,9 @@ costs real money, about ten cents a model. Nothing is written to the database.
 pnpm keke:try --site https://staging.heynaija.ng
 ```
 
+The last line for Haiku says how many tokens came from Anthropic's cache. If it says
+0, caching is not working, and the run can go over the limit a minute.
+
 With the `kekeNews` flag on as well, Keke also writes a daily news roundup
 (ADR 0030, "The daily news"):
 
