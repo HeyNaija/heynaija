@@ -933,14 +933,16 @@ test('search finds whole words in posts and replies, and treats input as text, n
   assert.equal((await db.select().from(posts)).length, 4)
 })
 
-test('post text: trimmed, non-empty, at most 1,000 characters as a person counts them', () => {
+test('post text: trimmed, non-empty, at most 10,000 characters as a person counts them', () => {
   assert.equal(postText.parse('  hi  '), 'hi')
   assert.equal(postText.safeParse('   ').success, false)
   assert.equal(postText.safeParse('a'.repeat(1000)).success, true)
-  assert.equal(postText.safeParse('a'.repeat(1001)).success, false)
-  // 1,000 flag emoji are 1,000 characters to a person but 4,000 UTF-16 code units.
+  assert.equal(postText.safeParse('a'.repeat(10000)).success, true)
+  assert.equal(postText.safeParse('a'.repeat(10001)).success, false)
+  // 10,000 flag emoji are 10,000 characters to a person but 40,000 UTF-16 code units.
   assert.equal(postText.safeParse('🇳🇬'.repeat(1000)).success, true)
-  assert.equal(postText.safeParse('🇳🇬'.repeat(1001)).success, false)
+  assert.equal(postText.safeParse('🇳🇬'.repeat(10000)).success, true)
+  assert.equal(postText.safeParse('🇳🇬'.repeat(10001)).success, false)
 })
 
 test('@handles are found where they stand alone, and read as lower case', () => {

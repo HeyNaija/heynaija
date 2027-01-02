@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useActionState, useEffect, useId, useState } from 'react'
 import { addPromiseUpdate, postPromiseEntry, type PromiseBookPostState, setPromiseReplies } from '@/app/actions'
 import type { PromiseBookDesk as Desk } from '@/lib/api'
-import { graphemes, POST_MAX } from '@/lib/post-length'
+import { graphemes } from '@/lib/post-length'
+import { ENTRY_MAX } from '@/lib/promise-book'
 import { previewParts } from '@/lib/promise-book-text'
 import { OfficialBadge } from './official-badge'
 import { PostText } from './post-text'
@@ -202,8 +203,8 @@ function PostField({ id, text, setText, label, hint }: { id: string; text: strin
         <p id={`${id}-text-hint`} className="field-hint">
           {hint}
         </p>
-        <p id={`${id}-text-count`} className={`field-hint ${used > POST_MAX ? 'text-danger' : ''}`} aria-live="polite">
-          {used} of {POST_MAX} characters
+        <p id={`${id}-text-count`} className={`field-hint ${used > ENTRY_MAX ? 'text-danger' : ''}`} aria-live="polite">
+          {used} of {ENTRY_MAX} characters
         </p>
       </div>
       {text.trim() ? (

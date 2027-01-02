@@ -6,8 +6,8 @@ const plain = (text) => [{ text }]
 const joined = (parts) => parts.map((part) => part.text).join('')
 const words = (n) => Array.from({ length: n }, (_, i) => `word${i % 10}`).join(' ')
 
-test('posts are allowed 1,000 characters', () => {
-  assert.equal(POST_MAX, 1000)
+test('posts are allowed 10,000 characters', () => {
+  assert.equal(POST_MAX, 10000)
 })
 
 test('a post within the old 300-character limit, or up to 400, is never shortened', () => {

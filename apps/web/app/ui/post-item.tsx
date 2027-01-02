@@ -175,8 +175,8 @@ export function PostItem({
   const compact = inThread && !focused
   const openLabel = `Open ${post.replyParentId ? 'reply' : 'post'} by @${post.authorHandle}`
   const parts = textParts(post.text, post.mentions, post.links, post.hashtags)
-  // A long post shows only its start in a list, and Show more shows the rest in place;
-  // its own page shows all of it.
+  // A long post shows only its start in a list, with Show more linking to its own
+  // page, which shows all of it.
   // Keke's daily news is shown whole in lists too: five headlines read at once (docs/adr/0030).
   const shown = focused || post.wholeInLists ? { parts, cut: false } : previewParts(parts)
   // Text with links of its own cannot sit inside the post's permalink.
@@ -448,14 +448,12 @@ export function PostItem({
       {replyLabel}
 
       {shown.cut ? (
-        // Its start, and Show more for the rest in the same card.
+        // Its start, and Show more linking to the post's own page.
         <LongPostText
-          id={post.id}
           href={href}
           label={openLabel}
           rich={rich}
           start={shown.parts}
-          whole={parts}
           of={` of this ${post.replyParentId ? 'reply' : 'post'} by @${post.authorHandle}`}
         />
       ) : post.text ? (
