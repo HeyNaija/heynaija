@@ -226,6 +226,7 @@ test('arrivals close together go out as one update, when the wait since the last
   shift += BEAT_MIN_MS - 150 - 150
   const asked = next(ada, id, page)
   await elsewhere.view(bayo, id, true)
+  shift += 1 // two arrivals in the same millisecond have no order
   await elsewhere.view(chidi, id, true)
   assert.equal(await within(asked, 60), 'waiting', 'not before the wait is up')
   const got = answered(await within(asked, 2_000))

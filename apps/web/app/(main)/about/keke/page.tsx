@@ -24,7 +24,7 @@ export default function KekePage() {
         <h1 className="page-title">Keke, the help bot</h1>
         <p className="page-description">
           Keke answers questions about HeyNaija, and questions its guides cover. Write @keke in a post or a reply with your
-          question, and it answers in the thread, from HeyNaija&rsquo;s own pages and nothing else. It also posts a short roundup of the day&rsquo;s
+          question, and it answers in the thread, only from what this page lists below. It also posts a short roundup of the day&rsquo;s
           Nigerian news, written by AI from the outlets&rsquo; headlines. It is an automated account, and it can be wrong.
         </p>
       </header>
@@ -43,7 +43,7 @@ export default function KekePage() {
             HeyNaija nor a guide&rsquo;s subject, it says that too. Both of those replies are words we wrote, not the model&rsquo;s.
           </li>
           <li>
-            Every answer ends with a link to the page it came from. The page is what counts: where Keke and the page disagree, the
+            Every answer ends with a link to where it came from. That is what counts: where Keke and the page disagree, the
             page is right.
           </li>
           <li>Keke never names anyone in a reply and never links anywhere but HeyNaija.</li>
@@ -71,6 +71,7 @@ async function Details() {
   const first = keke.models.find((m) => m.family === keke.firstChoice)
   const other = keke.models.find((m) => m.family !== keke.firstChoice)
   const history = keke.sources?.some((s) => s.kind === 'history') ?? false
+  const conversation = keke.conversation ?? null
 
   return (
     <>
@@ -85,8 +86,10 @@ async function Details() {
       <section id="pages" className="content-panel" aria-labelledby="keke-pages">
         <h2 id="keke-pages" className="section-title">What it answers from</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          These pages, as anyone can read them without signing in, read again every hour. Nothing else: not other
-          posts, not your profile, not the rest of the web.
+          These pages, as anyone can read them without signing in, read again every hour.{' '}
+          {conversation
+            ? 'It does not use your profile or the rest of the web. For a question about a conversation, it uses the posts in it, as the next part says.'
+            : 'Nothing else: not other posts, not your profile, not the rest of the web.'}
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
           {keke.pages.map((path) => (
@@ -96,6 +99,40 @@ async function Details() {
           ))}
         </ul>
       </section>
+
+      {conversation ? (
+        <section id="conversation" className="content-panel" aria-labelledby="keke-conversation">
+          <h2 id="keke-conversation" className="section-title">The conversation you ask it in</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Mention Keke under a post and ask it to explain the post, put it in plain English, sum up what people said, or
+            say what the sides are. It answers only from the posts in that conversation.
+          </p>
+          <h3 className="mt-4 text-sm font-semibold">What it reads</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+            <li>The first post, and the {conversation.above} posts directly above your question.</li>
+            <li>The {conversation.first} oldest and the {conversation.newest} newest of the other replies. If there are more, its answer says it did not read them all.</li>
+            <li>A post that your question, or one of the posts above it, quotes.</li>
+          </ul>
+          <h3 className="mt-4 text-sm font-semibold">What it never reads</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+            <li>A post that people cannot read without signing in. That leaves out circles, Gists, posts marked sensitive and posts by members under 18.</li>
+            <li>A post by someone you blocked, or who blocked you.</li>
+            <li>A post by anyone who blocked Keke. To keep your posts out, open <Link href="/u/keke" className={link}>Keke&rsquo;s profile</Link> and block it.</li>
+          </ul>
+          <h3 className="mt-4 text-sm font-semibold">How it answers</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+            <li>It links to up to three of the posts it used, and it names nobody.</li>
+            <li>
+              Our code checks the words it relied on. They must be in those posts, word for word. Every number in its
+              answer must be there too, unless it counts the posts or the people. If not, nothing the model wrote is posted.
+            </li>
+            <li>It can still misread what somebody meant, so read the posts themselves.</li>
+            <li>It does not say who is right, whether a claim is true, or what it thinks of a member. It is told not to repeat insults or accusations.</li>
+            <li>It does not say who is winning or has won an election. Only INEC declares results.</li>
+            <li>Its answer stays up if a post it used is deleted later. Report the answer if it should go too.</li>
+          </ul>
+        </section>
+      ) : null}
 
       {keke.sources?.length ? (
         <section id="sources" className="content-panel" aria-labelledby="keke-sources">
@@ -150,6 +187,14 @@ async function Details() {
             the question makes sense. Other members&rsquo; @handles in them are replaced with @someone. Your name, your
             handle, your email, your pictures and anything private are not sent.
           </p>
+          {conversation ? (
+            <p>
+              For a question about the conversation, the text of the other posts listed above is sent too. Each writer is
+              &ldquo;Member A&rdquo;, &ldquo;Member B&rdquo; and so on, never their name or handle. Phone numbers, long
+              numbers such as an account number, and email addresses are taken out first. A picture or a video is not sent,
+              only that there is one.
+            </p>
+          ) : null}
           {keke.models.length === 0 ? (
             <p>This server has no model set up, so Keke does not answer here and nothing is sent.</p>
           ) : (

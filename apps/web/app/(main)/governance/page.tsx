@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { sitePicturePreview } from '@/lib/previews-server'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { FeedbackNotice, FoundingStageNotice, GovernanceNav, MilestoneStatusChip, ProposedChip } from '@/app/ui/governance'
 import {
   ArrowUpRightIcon,
@@ -14,6 +15,7 @@ import {
   TreasuryIcon,
   VoteIcon,
 } from '@/app/ui/icons'
+import { getKekeAbout } from '@/lib/api'
 import { CONSTITUTION, MINIMUM_ELECTORATE, OWNERSHIP_MILESTONES, PROPOSAL_RULES, PROPOSED_THRESHOLDS, TRANSITION_EXPLANATION } from '@/lib/governance'
 
 const pageMetadata = {
@@ -381,6 +383,9 @@ export default function GovernancePage() {
           <li><Link href="/governance/constitution">Draft constitution</Link><span>{CONSTITUTION.label}: the proposed rules for membership, votes, the council and ownership. Not adopted.</span></li>
           <li><Link href="/licence">Licence</Link><span>The code is open source under the AGPL.</span></li>
         </ul>
+        <Suspense fallback={null}>
+          <PolicyChange />
+        </Suspense>
       </section>
 
       <footer className="governance-footer">
@@ -391,6 +396,36 @@ export default function GovernancePage() {
         <p className="text-sm text-muted">The conversation starts with the community.</p>
         <Link href="/c" className="btn btn-secondary btn-sm mt-3">Explore communities</Link>
       </footer>
+    </div>
+  )
+}
+
+/**
+ * The privacy policy promises that a change to it is announced here before it takes
+ * effect. This one is Keke reading the conversation it is mentioned in (ADR 0060): the
+ * policy changes when that is turned on, so the notice says which side of it we are on.
+ * Nothing where Keke answers nobody, or if the API cannot say.
+ */
+async function PolicyChange() {
+  const keke = await getKekeAbout().catch(() => null)
+  if (!keke?.inUse) return null
+  const on = Boolean(keke.conversation)
+  return (
+    <div id="policy-changes" className="mt-5">
+      <h3 className="text-sm font-semibold">{on ? 'A change to the privacy policy' : 'A planned change to the privacy policy'}</h3>
+      <div className="mt-2 space-y-2 text-sm leading-relaxed text-muted">
+        <p>
+          <strong>{on ? 'This has started.' : 'This has not started yet.'}</strong>{' '}
+          <Link href="/about/keke" className="font-semibold text-accent-strong hover:underline">Keke</Link>, our help bot,{' '}
+          {on ? 'can now' : 'will be able to'} read the public conversation it is mentioned in, so that it can explain it or sum it up.
+        </p>
+        <p>
+          To do that, the text of other members&rsquo; public posts in the conversation {on ? 'is' : 'will be'} sent to the company that
+          runs Keke&rsquo;s model. Names and handles {on ? 'are' : 'will'} not{on ? '' : ' be'} sent. Posts by members under 18, in circles and in Gists{' '}
+          {on ? 'are' : 'will'} never{on ? '' : ' be'} sent.
+        </p>
+        <p>To keep your posts out, block Keke. You can do that now, from <Link href="/u/keke" className="font-semibold text-accent-strong hover:underline">its profile</Link>.</p>
+      </div>
     </div>
   )
 }

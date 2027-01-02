@@ -131,7 +131,7 @@ export default function PrivacyPage() {
                 <li>To email you sign-in codes and account messages, and, if notification emails are on for you, a short email when there is something new for you (grouped, at most about twice an hour). Every one has a link that turns them off.</li>
                 <li>If weekly highlights are on for you and you have not opened HeyNaija for a few days: at most one message a week with a few conversations you missed, chosen by <Link href="/about/highlights">published rules</Link>. It comes as a push notification where you turned those on, otherwise as an email if notification emails are on. It has its own switch in Settings and its own link that turns it off. To judge whether these are worth sending we keep when we last sent you one; we do not track whether you open it or what you tap. We send no advertising or marketing.</li>
                 <li>If you turn on push notifications in a browser or the app, to show your notifications there as they happen. What reaches you that way is not emailed as well.</li>
-                <li>If you mention <Link href="/about/keke">Keke</Link>, our help bot, in a post, to answer you: the text of that post, and of the post it replies to if it is a reply, is sent to the company that runs Keke&rsquo;s model (below), with other members&rsquo; @handles replaced. Your name, handle, email and pictures are not sent. We keep which model answered, its length and cost, and what kind of answer it was, but not who asked or what.</li>
+                <li>If you mention <Link href="/about/keke">Keke</Link>, our help bot, in a post, to answer you: the text of that post, and of the post it replies to if it is a reply, is sent to the company that runs Keke&rsquo;s model (below), with other members&rsquo; @handles replaced. Your name, handle, email and pictures are not sent. We keep which model answered, its length and cost, and what kind of answer it was, but not who asked or what.<Suspense fallback={null}><KekeConversation /></Suspense></li>
               </ul>
               <p>
                 Latest and Following are in time order. <Link href="/about/discover">Discover</Link> ranks recent
@@ -384,6 +384,20 @@ export default function PrivacyPage() {
   )
 }
 
+/** What else goes to Keke's model while it may read the conversation it is mentioned in (ADR 0060). Nothing while that is off for everyone. */
+async function KekeConversation() {
+  const keke = await getKekeAbout().catch(() => null)
+  if (!keke?.inUse || !keke.conversation) return null
+  return (
+    <>
+      {' '}
+      If somebody asks Keke about a conversation, the text of other public posts in it is sent too, and yours may be one of
+      them. Names and handles are not sent, and phone numbers and email addresses are taken out first. Posts by members under
+      18, in circles and in Gists are never sent. To keep your posts out, block Keke.
+    </>
+  )
+}
+
 /**
  * Who handles a question to Keke on this server (ADR 0030), read from the API so
  * this never names a company that is not used. Nothing while Keke answers nobody;
@@ -399,7 +413,7 @@ async function KekeProcessors() {
   return (
     <li>
       <strong>{who}</strong>, only
-      if you mention <Link href="/about/keke">Keke</Link>: the post that mentions it and the one it replies to, to answer
+      if you mention <Link href="/about/keke">Keke</Link>: the post that mentions it{keke.conversation ? ', the one it replies to, and other public posts in the same conversation if it is asked about that' : ' and the one it replies to'}, to answer
       it.{' '}
       {keke.models.map((m) => `For ${m.name}, made by ${m.maker}, it ${kekeRoute(m)}`).join(' ')}
     </li>

@@ -507,6 +507,21 @@ export class AnnouncementTooSoonError extends Error {
 }
 
 const MAX_THREAD_DEPTH = 50
+/** Most posts of one conversation looked through for Keke, before the few it reads are chosen. */
+const MAX_CONVERSATION_SCAN = 2000
+
+/** How much of a conversation to read: the posts just above, and its first and newest other replies. */
+export type ConversationTake = { above: number; first: number; newest: number }
+
+/** Where a post sits for the one that asked: the conversation's start, above it, quoted by one of them, or another reply. */
+export type ConversationPlace = 'start' | 'above' | 'quoted' | 'reply'
+
+/** What is around a post, oldest first, without the post itself. */
+export type Conversation = {
+  posts: { post: PostView; place: ConversationPlace }[]
+  /** There were more readable posts than were taken. Says nothing about posts left out because they may not be read. */
+  more: boolean
+}
 const REPLY_PAGE_SIZE = 20
 const TRENDING_WINDOW_DAYS = 7
 // The ranking is the same for every viewer, so it is computed at most once per
@@ -1744,6 +1759,58 @@ export class PostsService implements OnModuleDestroy {
   async post(viewerId: string | null, id: string): Promise<PostView | null> {
     const [post] = await this.select(viewerId, eq(posts.id, id), { limit: 1, withReplyContext: false })
     return post ?? null
+  }
+
+  /**
+   * The conversation around a post, for an automated reader to answer a member
+   * from (Keke, docs/adr/0060). It holds only what both may read and what anyone
+   * could read without signing in: nothing by a member under 18, nothing marked
+   * sensitive or in a circle, and nothing by someone either of them blocked, was
+   * blocked by or, for the member, muted. A post left out for that leaves no sign.
+   */
+  async conversationAround(readerId: string, askerId: string, id: string, take: ConversationTake): Promise<Conversation> {
+    const [asked] = await this.db
+      .select({ rootId: posts.rootId, parentId: posts.replyParentId, quoted: posts.quotePostId })
+      .from(posts)
+      .where(and(eq(posts.id, id), isNull(posts.gistId), isNull(posts.circleId)))
+    if (!asked) return { posts: [], more: false }
+    const readable = sql<boolean>`(${openToVisitors}
+      and ${visibleAuthor(readerId, sql`${posts.authorId}`, sql`${members.active}`)}
+      and ${visibleAuthor(askerId, sql`${posts.authorId}`, sql`${members.active}`)}
+      and not ${hiddenFromPlayer(askerId, sql`${posts.rootId}`, sql`${posts.authorId}`)})`
+
+    // Down from the first post by the index on a reply's parent: there is none on the root.
+    const { rows } = asked.rootId
+      ? await this.db.execute<{ id: string; parent: string | null; quoted: string | null; readable: boolean }>(sql`
+      with recursive down as (
+        select p.id, array[p.id] as path from posts p where p.id = ${asked.rootId}
+        union all
+        select p.id, down.path || p.id from posts p join down on p.reply_parent_id = down.id where not p.id = any(down.path)
+      ), around as (select id from down limit ${MAX_CONVERSATION_SCAN})
+      select posts.id, posts.reply_parent_id as parent, posts.quote_post_id as quoted, ${readable} as readable
+      from around join posts on posts.id = around.id join members on members.id = posts.author_id
+      where (posts.created_at, posts.id) < (select q.created_at, q.id from posts q where q.id = ${id})
+      order by posts.created_at, posts.id`)
+      : { rows: [] }
+    const byId = new Map(rows.map((row) => [row.id, row]))
+
+    const place = new Map<string, ConversationPlace>()
+    const above: string[] = []
+    for (let at = asked.parentId; at && at !== asked.rootId && !above.includes(at); at = byId.get(at)?.parent ?? null) above.push(at)
+    if (asked.rootId) place.set(asked.rootId, 'start')
+    for (const near of above.slice(0, take.above)) place.set(near, 'above')
+    const others = rows.filter((row) => row.readable && !place.has(row.id)).map((row) => row.id)
+    const taken = others.length > take.first + take.newest ? [...others.slice(0, take.first), ...others.slice(-take.newest)] : others
+    const quoted = [asked.quoted, ...[...place.keys()].map((near) => byId.get(near)?.quoted ?? null)].filter((q): q is string => q !== null && q !== id)
+    for (const other of taken) place.set(other, 'reply')
+    for (const q of quoted) if (!place.has(q)) place.set(q, 'quoted')
+    if (!place.size) return { posts: [], more: false }
+
+    const found = await this.select(readerId, and(postIdIn([...place.keys()]), readable), {
+      withReplyContext: false,
+      order: [asc(posts.createdAt), asc(posts.id)],
+    })
+    return { posts: found.map((post) => ({ post, place: place.get(post.id)! })), more: others.length > taken.length }
   }
 
   async postInGist(viewerId: string | null, gistId: string, id: string): Promise<PostView | null> {

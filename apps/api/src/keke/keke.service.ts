@@ -3,11 +3,12 @@ import { HttpException, Inject, Injectable, Logger } from '@nestjs/common'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { FeatureFlags } from '../flags/feature-flags.js'
 import { LinksService } from '../links/links.service.js'
-import { ParentNotFoundError, PostsService, ReplyNotAllowedError } from '../posts/posts.service.js'
+import { type ConversationTake, ParentNotFoundError, PostsService, ReplyNotAllowedError } from '../posts/posts.service.js'
 import { LIMITS, RateLimiter } from '../rate-limit.js'
 import { DB } from '../tokens.js'
 import type { z } from 'zod'
 import { ANSWER_MAX, ANSWER_SCHEMA, composeReply, modelAnswer, questionPrompt, type ReplyOutcome, systemPrompt } from './answer.js'
+import { composeThreadReply, CONVERSATION_TAKE, modelThreadAnswer, THREAD_PROMPT, THREAD_SCHEMA, type Thread, threadHint, threadNotCoveredText, threadOf, threadQuestion } from './conversation.js'
 import { KEKE_ID } from './keke-ids.js'
 import { chooseModels, KEKE_MODELS, type KekeModel, type KekeModels, MODEL_NAMES, ModelCallError, type ModelUsage } from './keke-model.js'
 import { Knowledge, type KnowledgePage } from './knowledge.js'
@@ -16,10 +17,12 @@ import {
   composeSourceReply,
   declinedText,
   FIND_SCHEMA,
+  FIND_WITH_THREAD_SCHEMA,
   findPrompt,
   modelFind,
   modelSourceAnswer,
   offTopicWithSourcesText,
+  resultsText,
   SOURCE_ANSWER_SCHEMA,
   sourcePrompt,
 } from './source-answer.js'
@@ -113,22 +116,33 @@ export class KekeService {
       this.log.warn(`no pages could be read, so Keke did not answer ${postId}`)
       return { done: 'no_pages' }
     }
-    const parent = post.parentId ? await this.posts.post(KEKE_ID, post.parentId) : null
+    // While Keke may read the conversation, the post above is read by the same rules as
+    // the rest of it, so one by a member under 18, say, is not sent even as context.
+    const around = (await this.flags.isEnabled('kekeThreads', post.authorId))
+      ? await this.posts.conversationAround(KEKE_ID, post.authorId, postId, CONVERSATION_TAKE)
+      : null
+    const thread = around ? threadOf(around, post.authorId) : null
+    const parent = around
+      ? (around.posts.find((p) => p.post.id === post.parentId)?.post ?? null)
+      : post.parentId
+        ? await this.posts.post(KEKE_ID, post.parentId)
+        : null
     const shownParent = parent && !parent.deleted ? parent : null
     const question = questionPrompt(post.text, shownParent?.text ?? null, { post: post.label, parent: shownParent?.moderatorLabel?.kind })
 
-    // With sources on, a first step says where the answer would be found. A question
-    // about the law is then answered from the sections it named, and never from the pages.
+    // With sources on, or a conversation to read, a first step says where the answer
+    // would be found. A question about the law is then answered from the sections it
+    // named, one about the conversation from its posts, and neither from the pages.
     const sources = await this.sourcesOn((flag) => this.flags.isEnabled(flag, post.authorId))
-    if (sources.length) {
-      const fromSources = await this.answerFromSources(order, question, pages, sources, postId)
-      if (fromSources) return fromSources
+    if (sources.length || thread) {
+      const found = await this.answerElsewhere(order, question, pages, sources, thread, postId)
+      if (found) return found
     }
 
     const reply = await this.ask(order, { system: systemPrompt(pages), user: question, schemaName: 'keke_answer', schema: ANSWER_SCHEMA }, modelAnswer, postId, 'answer')
     if (reply === 'over_budget') return { done: 'over_budget' }
     if (!reply) return { done: 'failed' }
-    const composed = composeReply(reply.data, pages, this.settings.siteUrl, sources.length ? offTopicWithSourcesText(this.settings.siteUrl, sources) : undefined)
+    const composed = composeReply(reply.data, pages, this.settings.siteUrl, sources.length || thread ? offTopicWithSourcesText(this.settings.siteUrl, sources, thread !== null) : undefined)
     await this.record(reply.model, reply.usage, composed.outcome, reply.started)
     return this.post(postId, composed, reply.model)
   }
@@ -141,22 +155,47 @@ export class KekeService {
   }
 
   /**
-   * The two steps of an answer from a source (source-answer.ts). Null when the
-   * question is one for HeyNaija's own pages, or the first step gave nothing
-   * usable: the pages then answer, as they did before sources.
+   * The two steps of an answer from a source (source-answer.ts) or from the
+   * conversation itself (conversation.ts). Null when the question is one for
+   * HeyNaija's own pages, or the first step gave nothing usable: the pages then
+   * answer, as they did before sources.
    */
-  private async answerFromSources(order: KekeModel[], question: string, pages: KnowledgePage[], sources: Source[], postId: string): Promise<AnswerResult | null> {
+  private async answerElsewhere(order: KekeModel[], question: string, pages: KnowledgePage[], sources: Source[], thread: Thread | null, postId: string): Promise<AnswerResult | null> {
     const siteUrl = this.settings.siteUrl
-    const found = await this.ask(order, { system: findPrompt(pages, sources), user: question, schemaName: 'keke_find', schema: FIND_SCHEMA }, modelFind, postId, 'find')
+    const found = await this.ask(
+      order,
+      {
+        system: findPrompt(pages, sources, thread !== null),
+        user: thread ? `${question}\n\n${threadHint(thread)}` : question,
+        schemaName: 'keke_find',
+        schema: thread ? FIND_WITH_THREAD_SCHEMA : FIND_SCHEMA,
+      },
+      modelFind,
+      postId,
+      'find',
+    )
     if (found === 'over_budget') return { done: 'over_budget' }
     if (!found || found.data.route === 'heynaija') {
       if (found) await this.record(found.model, found.usage, 'routed', found.started, 'find')
       return null
     }
+    // The first step judges by subject and sees little of the conversation, so under a
+    // post its "off topic" is often wrong ("any answer for this question?"). The second
+    // step can read the posts, and answers from them or says that they do not say.
+    const inThread = found.data.route === 'thread' || (found.data.route === 'off_topic' && Boolean(thread?.posts.length))
+    if (inThread && thread) {
+      await this.record(found.model, found.usage, 'routed', found.started, 'find')
+      return this.answerFromThread(order, question, thread, sources, found.model, postId)
+    }
     if (found.data.route !== 'source') {
       // The question ends here, with our own words: this call is the answer's record.
       await this.record(found.model, found.usage, 'off_topic', found.started)
-      const text = found.data.route === 'declined' ? declinedText(siteUrl, sources) : offTopicWithSourcesText(siteUrl, sources)
+      const text =
+        found.data.route === 'declined'
+          ? declinedText(siteUrl, sources, thread !== null)
+          : found.data.route === 'results' && thread
+            ? resultsText(siteUrl, pages.some((p) => p.path === '/election'))
+            : offTopicWithSourcesText(siteUrl, sources, thread !== null)
       return this.post(postId, { text, outcome: 'off_topic' }, found.model)
     }
     await this.record(found.model, found.usage, 'routed', found.started, 'find')
@@ -170,6 +209,19 @@ export class KekeService {
     const composed = composeSourceReply(answer?.data ?? { kind: 'not_covered', answer: '', unit: '', quote: '' }, parts, siteUrl)
     if (answer) await this.record(answer.model, answer.usage, composed.outcome, answer.started)
     return this.post(postId, composed, answer?.model ?? found.model)
+  }
+
+  /** The second step for a question about the conversation: answered from its posts alone. */
+  private async answerFromThread(order: KekeModel[], question: string, thread: Thread, sources: Source[], finder: KekeModel, postId: string): Promise<AnswerResult> {
+    const siteUrl = this.settings.siteUrl
+    // Nothing above it that may be read: our own words, with no second call.
+    if (!thread.posts.length) return this.post(postId, { text: threadNotCoveredText(siteUrl), outcome: 'not_covered' }, finder)
+    const answer = await this.ask(order, { system: THREAD_PROMPT, user: threadQuestion(thread, question), schemaName: 'keke_thread_answer', schema: THREAD_SCHEMA }, modelThreadAnswer, postId, 'answer')
+    if (answer === 'over_budget') return { done: 'over_budget' }
+    if (!answer) return { done: 'failed' }
+    const composed = composeThreadReply(answer.data, thread, question, siteUrl, declinedText(siteUrl, sources, true))
+    await this.record(answer.model, answer.usage, composed.outcome, answer.started)
+    return this.post(postId, composed, answer.model, false)
   }
 
   /**
@@ -202,11 +254,11 @@ export class KekeService {
     return null
   }
 
-  /** Posts Keke's reply under the post that asked. */
-  private async post(postId: string, reply: { text: string; outcome: ReplyOutcome }, model: KekeModel): Promise<AnswerResult> {
+  /** Posts Keke's reply under the post that asked, with a card for its link unless that is to a post beside it. */
+  private async post(postId: string, reply: { text: string; outcome: ReplyOutcome }, model: KekeModel, card = true): Promise<AnswerResult> {
     try {
       const { id, linkUrl } = await this.posts.create(KEKE_ID, reply.text, { replyTo: postId })
-      if (linkUrl && (await this.flags.isEnabled('linkPreviews', KEKE_ID))) await this.links.request(linkUrl)
+      if (card && linkUrl && (await this.flags.isEnabled('linkPreviews', KEKE_ID))) await this.links.request(linkUrl)
       return { done: 'posted', outcome: reply.outcome, replyId: id, model: model.id }
     } catch (err) {
       // The post went, or its conversation closed to Keke, while the model was thinking.
@@ -278,11 +330,12 @@ export class KekeService {
   /** Whether Keke can answer at all on this server, and who handles a question: for /about/keke and /privacy. */
   async about(): Promise<KekeAbout> {
     const configured = Boolean(this.models.haiku || this.models.deepseek)
-    const [everyone, anyone, deepSeekForAll, deepSeekForAny] = await Promise.all([
+    const [everyone, anyone, deepSeekForAll, deepSeekForAny, threads] = await Promise.all([
       this.flags.isEnabled('keke', null),
       this.flags.onForAnyone('keke'),
       this.flags.isEnabled('kekeDeepSeek', null),
       this.flags.onForAnyone('kekeDeepSeek'),
+      this.flags.onForAnyone('kekeThreads'),
     ])
     const models = (['haiku', 'deepseek'] as const).flatMap((family) => {
       const model = this.models[family]
@@ -296,6 +349,7 @@ export class KekeService {
       trial: Boolean(this.models.haiku && this.models.deepseek) && deepSeekForAny && !deepSeekForAll,
       pages: await this.knowledge.paths(),
       sources: await this.sources(),
+      conversation: threads ? CONVERSATION_TAKE : null,
       answerMax: ANSWER_MAX,
       perHour: LIMITS.kekeAsk[0]!.max,
       perDay: LIMITS.kekeAsk[1]!.max,
@@ -350,6 +404,8 @@ export type KekeAbout = {
   pages: readonly string[]
   /** The documents Keke quotes from, section by section. Empty while that is off. */
   sources: SourceSummary[]
+  /** How much of the conversation Keke reads when it is mentioned in one. Null while that is off for everyone. */
+  conversation: ConversationTake | null
   answerMax: number
   perHour: number
   perDay: number

@@ -74,6 +74,22 @@ test('Anthropic: Haiku 5.5 with JSON by schema and effort set, and the cost work
   assert.equal('temperature' in sent!.body, false)
 })
 
+test('Anthropic: the trial can keep the instructions in the cache, and its tokens are counted whole and priced apart', async () => {
+  const cached = (written: number, read: number) => ({ input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: written, cache_read_input_tokens: read })
+  replies = [
+    { status: 200, body: message('{"kind":"answered"}', 'end_turn', cached(18_000, 0)) },
+    { status: 200, body: message('{"kind":"answered"}', 'end_turn', cached(0, 18_000)) },
+  ]
+  const model = new AnthropicModel('k', base)
+  const first = await model.ask({ ...request, cacheSystem: true })
+  const second = await model.ask({ ...request, cacheSystem: true })
+  // The marker is on the instructions, which repeat, and not on the question, which does not.
+  assert.deepEqual(received[0]!.body.system, [{ type: 'text', text: 'pages', cache_control: { type: 'ephemeral' } }])
+  assert.deepEqual(received[0]!.body.messages, [{ role: 'user', content: 'question' }])
+  assert.deepEqual(first.usage, { inputTokens: 18_100, outputTokens: 50, costUsd: haikuCost(18_100, 50, { written: 18_000, read: 0 }) })
+  assert.deepEqual(second.usage, { inputTokens: 18_100, outputTokens: 50, costUsd: haikuCost(18_100, 50, { written: 0, read: 18_000 }), cachedInputTokens: 18_000 })
+})
+
 test('Anthropic: a refusal, an answer cut short or one that is not JSON is no answer, and still costs', async () => {
   replies = [{ status: 200, body: { ...message(''), content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: null } } }]
   const refused = await new AnthropicModel('k', base).ask(request).catch((e: unknown) => e)
@@ -97,6 +113,13 @@ test('Anthropic: an error answer is a failure with nothing spent', async () => {
 test('Haiku’s price goes up for prompts over 100,000 tokens', () => {
   assert.equal(haikuCost(100_000, 1_000), (100_000 * 0.1 + 1_000 * 0.5) / 1e6)
   assert.equal(haikuCost(100_001, 1_000), (100_001 * 0.5 + 1_000 * 2.5) / 1e6)
+})
+
+test('Haiku’s cache costs a quarter more to write and a tenth to read, and counts towards the 100,000', () => {
+  const near = (got: number, want: number) => assert.ok(Math.abs(got - want) < 1e-12, `${got} is not ${want}`)
+  near(haikuCost(18_100, 0, { written: 18_000, read: 0 }), (100 * 0.1 + 18_000 * 0.125) / 1e6)
+  near(haikuCost(18_100, 0, { written: 0, read: 18_000 }), (100 * 0.1 + 18_000 * 0.01) / 1e6)
+  near(haikuCost(100_001, 0, { written: 0, read: 100_000 }), (1 * 0.5 + 100_000 * 0.05) / 1e6)
 })
 
 const completion = (content: string, usage: Record<string, number> = { prompt_tokens: 20_000, completion_tokens: 300, cost: 0.00091 }, finish = 'stop') => ({

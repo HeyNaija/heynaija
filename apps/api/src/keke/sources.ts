@@ -207,6 +207,12 @@ const isWordChar = (c: string) => /[\p{L}\p{N}]/u.test(c)
  * long to post. What Keke posts is therefore always the source's own words.
  */
 export function locateQuote(text: string, quote: string): string | null {
+  const passage = passageIn(text, quote)
+  return passage && passage.length >= QUOTE_MIN && passage.length <= QUOTE_MAX ? passage : null
+}
+
+/** The same search, for a passage of any length. */
+export function passageIn(text: string, quote: string): string | null {
   const letters: string[] = []
   const at: number[] = []
   for (let i = 0; i < text.length; i++) {
@@ -227,6 +233,5 @@ export function locateQuote(text: string, quote: string): string | null {
   // An opening bracket or quotation mark just before, and closing punctuation just after, belong to the passage.
   if (start > 0 && /[(“‘"']/.test(text[start - 1]!)) start -= 1
   while (end < text.length && /[)”’"'.,;:]/.test(text[end]!)) end += 1
-  const passage = text.slice(start, end).replace(/\s+/g, ' ').trim().replace(/[,;:]$/, '')
-  return passage.length >= QUOTE_MIN && passage.length <= QUOTE_MAX ? passage : null
+  return text.slice(start, end).replace(/\s+/g, ' ').trim().replace(/[,;:]$/, '')
 }

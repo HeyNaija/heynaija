@@ -70,6 +70,7 @@ const LIVE_IN_MAIN: Record<FlagKey, boolean> = {
   kekeSources: false,
   kekeElectoralAct: false,
   kekeHistory: false,
+  kekeThreads: false,
   promiseBook: false,
   trivia: false,
   findYourSet: false,

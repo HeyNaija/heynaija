@@ -81,7 +81,14 @@ export function withoutHandles(text: string): string {
   return out + text.slice(at)
 }
 
-const block = (text: string) => text.replace(/<\/?post>/gi, '')
+/** Ten digits or more in one piece (a phone, bank account, BVN or NIN number), or a phone number with gaps in it. */
+const NUMBERS = /(?<![\d.,])(?:\+\d(?:[\s().-]?\d){8,14}|(?:234|0)[\s.-]?[789][01]\d(?:[\s.-]?\d){7}|\d{10,})(?![\d])/g
+const EMAILS = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
+
+/** The same for a phone, bank or identity number, and an email address, that somebody wrote in a post. */
+export const withoutContacts = (text: string) => text.replace(EMAILS, '[email removed]').replace(NUMBERS, '[number removed]')
+
+const block = (text: string) => withoutContacts(text).replace(/<\/?post>/gi, '')
 
 /** The question as the model sees it: the post that named Keke and, for context, the one it replies to. Text only. */
 export const questionPrompt = (
